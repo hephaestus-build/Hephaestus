@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
     <changeSet id="1798050600000-1" author="hephaestus">
-        <comment>Each commit row records what an erasure removed from it: the message, the author, the committer. The marks hold no personal data. A constant default adds each column without a table rewrite.</comment>
+        <comment>Each commit row records what an erasure removed from it: the message, the author, the committer. The marks name no person. A constant default adds each column without a table rewrite.</comment>
         <addColumn tableName="git_commit">
             <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
                 <constraints nullable="false"/>
@@ -15,7 +15,7 @@
         </addColumn>
     </changeSet>
     <changeSet id="1798050600000-2" author="hephaestus">
-        <comment>What an erasure removed from a commit stays removed for as long as the row exists. A sync, a push and a clone all write the commit again, and Git keeps the message and the emails, so the database holds the rule for every writer. A mark never clears, and a write that names an erased author or committer sets the mark. An erased author implies an erased message. The signer login goes with the author and with the committer, as in their person-data stores, because either can be the signer. The first trigger replaces the one that only cleared an erased link on insert. The second removes the contributor row of an actor when the actor is marked, and the file list with an author. The third refuses such a row later. It also refuses an unlinked co-author of a commit whose message is erased, because that co-author can be the erased person. It locks the commit row first, as an erasure does, so neither misses the other's write. CREATE OR REPLACE and IF EXISTS let a retry after a partial commit run again.</comment>
+        <comment>What an erasure removed from a commit stays removed for as long as the row exists. A sync, a push and a clone all write the commit again, and Git keeps the message and the emails, so the database holds the rule for every writer. A mark never clears, and a write that names an erased author or committer sets the mark. An erased author implies an erased message. The signer login goes with the author and with the committer, as in their person-data stores, because either can be the signer. The first trigger replaces the one that only cleared an erased link on insert. The second removes the contributor row of an actor when the actor is marked, and the file list when the message is marked. It deletes by commit, because a capture can store new file rows after an erasure selected its rows. The third refuses such a row later. It also refuses an unlinked co-author of a commit whose message is erased, because that co-author can be the erased person. It locks the commit row first, as an erasure does, so neither misses the other's write. CREATE OR REPLACE and IF EXISTS let a retry after a partial commit run again.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
     LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
@@ -54,7 +54,7 @@ BEGIN
     DELETE FROM public.commit_contributor
     WHERE commit_id = NEW.id
       AND ((NEW.author_erased AND role = 'AUTHOR') OR (NEW.committer_erased AND role = 'COMMITTER'));
-    IF NEW.author_erased AND NOT OLD.author_erased THEN
+    IF NEW.authored_text_erased AND NOT OLD.authored_text_erased THEN
         DELETE FROM public.commit_file_change WHERE commit_id = NEW.id;
     END IF;
     RETURN NULL;
@@ -86,7 +86,9 @@ ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
 CREATE OR REPLACE TRIGGER trg_git_commit_drops_erased_rows
     AFTER UPDATE ON public.git_commit
     FOR EACH ROW
-    WHEN ((NEW.author_erased AND NOT OLD.author_erased) OR (NEW.committer_erased AND NOT OLD.committer_erased))
+    WHEN ((NEW.authored_text_erased AND NOT OLD.authored_text_erased)
+        OR (NEW.author_erased AND NOT OLD.author_erased)
+        OR (NEW.committer_erased AND NOT OLD.committer_erased))
     EXECUTE FUNCTION public.git_commit_drops_erased_rows();
 ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_rows;
 CREATE OR REPLACE TRIGGER trg_commit_contributor_keeps_erased

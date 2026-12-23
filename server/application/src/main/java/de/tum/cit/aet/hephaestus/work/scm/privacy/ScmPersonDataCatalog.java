@@ -237,8 +237,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "resolved_by_id=NULL",
                         200),
                 // A commit has a mark for its message, its author and its committer. The marks keep what each redaction
-                // removed out of every later write (#6850).
-                new JdbcPersonDataStore(
+                // removed out of every later write (#6850). So a commit that names another person by now gets none.
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit",
@@ -249,7 +249,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "author_id=NULL,author_email=NULL,message='',message_body=NULL,signature_signer_login=NULL,"
                                 + "author_erased=TRUE",
-                        250) {
+                        250,
+                        unlinkedOrTheirs("t.author_id")) {
                     // The signer of a commit that the person authored can be another person, such as the committer.
                     // A person export shows the signer only when it is one of the person's logins on that provider.
                     @Override
@@ -271,7 +272,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                                 .toList();
                     }
                 },
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "commit_contributor",
@@ -280,14 +281,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,commit_id,user_id,role,name,email,ordinal",
                         "id",
                         "",
-                        200) {
-                    // The mark of a commit already removed the row of its author or committer.
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        super.erase(selection, frozenScope);
-                        return selection.rows().size();
-                    }
-                },
+                        200,
+                        unlinkedOrTheirs("t.user_id")),
                 new JdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -298,7 +293,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         195),
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "commit_file_change",
@@ -307,15 +302,9 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,filename,change_type,additions,deletions,changes,previous_filename,commit_id",
                         "id",
                         "",
-                        190) {
-                    // The mark of a commit already removed the file list of its author.
-                    @Override
-                    public long erase(PersonDataSelection selection, PersonScope frozenScope) {
-                        super.erase(selection, frozenScope);
-                        return selection.rows().size();
-                    }
-                },
-                new JdbcPersonDataStore(
+                        190,
+                        "t.commit_id IN (SELECT c.id FROM git_commit c WHERE " + stillTheirText("c") + ")"),
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit_authored_content",
@@ -324,7 +313,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id,sha,repository_id,message,message_body,authored_at,committed_at",
                         "id",
                         "message='',message_body=NULL,authored_text_erased=TRUE",
-                        180) {
+                        180,
+                        stillTheirText("t")) {
                     // The message of a commit that the person only co-authored is its author's text: a person export
                     // names that commit without it.
                     @Override
@@ -343,7 +333,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                                 .toList();
                     }
                 },
-                new JdbcPersonDataStore(
+                new CommitPersonDataStore(
                         jdbc,
                         mapper,
                         "git_commit_committer",
@@ -354,7 +344,8 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         // The signer is the committer when the committer signed someone else's commit.
                         "committer_id=NULL,committer_email=NULL,signature_signer_login=NULL,committer_erased=TRUE",
-                        250),
+                        250,
+                        unlinkedOrTheirs("t.committer_id")),
                 new StillMatchingJdbcPersonDataStore(
                         jdbc,
                         mapper,
@@ -379,5 +370,55 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
     /** The person's SCM user ids as an SQL array literal. Each id is a number, so the literal holds no input text. */
     private static String userIds(PersonScope scope) {
         return scope.userIds().stream().map(String::valueOf).collect(Collectors.joining(",", "ARRAY[", "]::bigint[]"));
+    }
+
+    /** The linked person, or nobody: a link that was cleared since the selection can still be the erased person's. */
+    private static String unlinkedOrTheirs(String link) {
+        return "(" + link + " IS NULL OR " + link + " = ANY(:users))";
+    }
+
+    /** Whether the person can still be the author or a co-author of the commit with this alias. */
+    private static String stillTheirText(String commit) {
+        return "(" + unlinkedOrTheirs(commit + ".author_id")
+                + " OR EXISTS (SELECT 1 FROM commit_contributor writer WHERE writer.commit_id = " + commit + ".id"
+                + " AND writer.role IN ('AUTHOR','CO_AUTHOR') AND " + unlinkedOrTheirs("writer.user_id") + "))";
+    }
+
+    /**
+     * A store of commit data. An erasure can wait between its selection and its steps, and a corrected link can give a
+     * selected row to another person in that time. That row stays. The selection predicate cannot decide this, because
+     * an earlier step deletes the contributor rows that it reads.
+     */
+    private static class CommitPersonDataStore extends JdbcPersonDataStore {
+        private final String table;
+        private final boolean deletes;
+        private final String stillTheirs;
+
+        CommitPersonDataStore(
+                NamedParameterJdbcTemplate jdbc,
+                ObjectMapper mapper,
+                String store,
+                String table,
+                String predicate,
+                String columns,
+                String keys,
+                String redaction,
+                int order,
+                String stillTheirs) {
+            super(jdbc, mapper, store, table, predicate, columns, keys, redaction, order);
+            this.table = table;
+            this.deletes = redaction.isEmpty();
+            this.stillTheirs = stillTheirs;
+        }
+
+        /** The mark of a commit can remove a selected row before its own step does, and the receipt counts that row. */
+        @Override
+        public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+            long erased = eraseSelectedWhere(selection, frozenScope, stillTheirs);
+            return deletes
+                    ? selection.rows().size()
+                            - querySelected("'1'", table + " t", selection).size()
+                    : erased;
+        }
     }
 }

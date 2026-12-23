@@ -249,6 +249,7 @@ It stores them as no author, committer or contributor of a commit.
 The erasure marks the commits that were linked to the person.
 A sync, a push or a local Git capture cannot write the erased message, author or committer of a marked commit again.
 If the person wrote or co-wrote the commit, they cannot write its file list again either.
+The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
 
 GitHub names the accounts of a commit when Hephaestus asks for its details.
 If it names an erased person then, Hephaestus marks the commit and removes that person's part.
@@ -264,6 +265,13 @@ These limits apply:
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
 - On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
   Such a co-author can be the erased person, but also another person.
+- The marks are part of the stored commit and go with it.
+  If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
+  Such a commit can hold the person's email, the message and the file list again.
+- While an erasure waits, the provider can link a commit to another person.
+  The erasure then keeps the commit of that person.
+  It still removes the message and the file list if an author or co-author of the commit has no link.
+  That can be the erased person.
 - An earlier release set no marks.
   A sync, a push or a local Git capture can write the data of a commit that it erased again.
 - A write that started just before the erasure can store a link to the person after it.

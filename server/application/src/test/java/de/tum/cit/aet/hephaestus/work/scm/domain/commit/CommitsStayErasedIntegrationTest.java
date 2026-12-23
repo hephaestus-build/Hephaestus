@@ -1,24 +1,32 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -27,6 +35,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Git keeps the message, the emails and the file list of a commit, so a sync, a push and a clone bring them again. What
@@ -67,6 +77,12 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ScmPersonDataCatalog catalog;
+
+    @Autowired
+    private CommitIdentityChangeRepository corrections;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -216,6 +232,142 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(marksOf(commit)).isEqualTo("true true false");
     }
 
+    /** An erasure selects its rows and can then wait, and a first capture stores the file list in that time. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "CO_AUTHOR"})
+    void shouldRemoveTheFileListThatACaptureStoresWhileTheErasureWaits(Place place) {
+        long commit = commit(place);
+        long erased = link(commit, place);
+        restrict();
+        var erasure = new Erasure(erased);
+        assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        assertThat(filesOf(commit)).containsExactly("secret-plan.md");
+
+        erasure.run();
+
+        assertThat(filesOf(commit)).isEmpty();
+        assertThat(textOf(commit)).isEqualTo(" null");
+    }
+
+    /** The provider can say that the email belongs to somebody else while the erasure waits. */
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldKeepACommitThatACorrectionGivesToAnotherPersonWhileTheErasureWaits(Place place) {
+        long commit = commit(place);
+        assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        correct(OTHER, user(961_930_006L, "colleague"));
+        long erased = link(commit, place);
+        restrict();
+        var erasure = new Erasure(erased);
+        var emails = emailsOf(commit);
+        long live = user(961_930_005L, "live");
+        correct(ERASED, live);
+
+        assertThat(erasure.run().values())
+                .as("nothing is erased, so no receipt counts a row")
+                .containsOnly(0L);
+
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+        assertThat(filesOf(commit)).containsExactly("secret-plan.md");
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+        assertThat(emailsOf(commit)).containsExactlyInAnyOrderElementsOf(emails);
+        assertThat(jdbc.queryForList(
+                        "SELECT user_id FROM commit_contributor WHERE commit_id = ? AND email = ?",
+                        Long.class,
+                        commit,
+                        ERASED))
+                .containsExactly(live);
+    }
+
+    /** A link that the provider's answer only cleared names nobody else, so the commit can still be the person's. */
+    @ParameterizedTest
+    @EnumSource(Place.class)
+    void shouldEraseACommitWhoseLinkIsClearedWhileTheErasureWaits(Place place) {
+        long commit = commit(place);
+        assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+        correct(OTHER, user(961_930_006L, "colleague"));
+        long erased = link(commit, place);
+        restrict();
+        var erasure = new Erasure(erased);
+        correct(ERASED, 0);
+
+        erasure.run();
+
+        assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
+        assertThat(filesOf(commit)).isEqualTo(place.wrote() ? List.of() : List.of("secret-plan.md"));
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+    }
+
+    /**
+     * The erased person's stored profile keeps its email until the last steps of the erasure, so a sync can still
+     * propose them by that email. The provider's own link to somebody else is better evidence.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepACommitOfAnotherPersonWhenAStoredEmailNamesTheErasedPerson(Place place) {
+        long commit = commit(place);
+        long live = user(961_930_005L, "live");
+        String column = place == Place.AUTHOR ? "author_id" : "committer_id";
+        jdbc.update("UPDATE git_commit SET " + column + " = ? WHERE id = ?", live, commit);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        restrict();
+
+        storeFromStoredEmail(place, erased);
+        assertThat(textOf(commit)).as("before a Git capture").isEqualTo("Headline Body");
+        assertThat(capture(place, email -> ERASED.equals(email) ? erased : null))
+                .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
+
+        assertThat(jdbc.queryForObject("SELECT " + column + " FROM git_commit WHERE id = ?", Long.class, commit))
+                .isEqualTo(live);
+        assertThat(marksOf(commit)).isEqualTo("false false false");
+        assertThat(textOf(commit)).isEqualTo("Headline Body");
+        assertThat(filesOf(commit)).containsExactly("secret-plan.md");
+        assertThat(emailsOf(commit)).contains(ERASED);
+    }
+
+    /** Without a link to somebody else, the stored email decides. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldMarkACommitThatNamesNobodyElseWhenAStoredEmailNamesTheErasedPerson(Place place) {
+        long commit = commit(place);
+        long erased = user(ERASED_NATIVE_ID, "erased");
+        restrict();
+
+        storeFromStoredEmail(place, erased);
+
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+    }
+
+    /** A sync can store a contributor while an uncommitted erasure holds the commit, and must then see its mark. */
+    @Test
+    void shouldRefuseTheErasedAuthorsRowWhenItsInsertWaitsForTheErasure() throws Exception {
+        long commit = commit(Place.AUTHOR);
+        try (var executor = Executors.newSingleThreadExecutor()) {
+            Future<?> insert = Objects.requireNonNull(new TransactionTemplate(transactions).execute(_ -> {
+                commits.markErased(commit, true, false, false);
+                int erasurePid = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                Future<?> waiting = executor.submit(
+                        () -> contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0));
+                // Ends once the insert waits for the erasure, or has already finished without it.
+                await().atMost(Duration.ofSeconds(30)).until(() -> waiting.isDone() || isBlockedBy(erasurePid));
+                return waiting;
+            }));
+            insert.get(30, TimeUnit.SECONDS);
+        }
+
+        assertThat(emailsOf(commit)).containsOnly(OTHER);
+    }
+
     /** A live person's own row stays writable on a commit that lost another person's part. */
     @Test
     void shouldStillStoreALinkedCoAuthorOfACommitWhoseMessageIsErased() {
@@ -234,6 +386,12 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     /** Links the person to their place on the commit, and erases them as a request does. */
     private void erase(long commit, Place place) {
+        long erased = link(commit, place);
+        restrict();
+        eraseLinked(erased);
+    }
+
+    private long link(long commit, Place place) {
         long erased = user(ERASED_NATIVE_ID, "erased");
         switch (place) {
             case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
@@ -241,8 +399,40 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             case CO_AUTHOR -> {}
         }
         linkContributor(commit, erased);
-        restrict();
-        eraseLinked(erased);
+        return erased;
+    }
+
+    /** Moves every link of an email in the repository, as the provider's answer does. The user 0 clears it. */
+    private void correct(String email, long user) {
+        corrections.changeAuthors(repository, email, user, "resolved", AT);
+        corrections.changeCommitters(repository, email, user, "resolved", AT);
+        corrections.changeContributors(repository, email, user, "resolved", AT);
+    }
+
+    /** A sync that finds the person by the email of their stored profile. */
+    private void storeFromStoredEmail(Place place, long user) {
+        new CommitObservation(
+                        repository,
+                        SHA,
+                        "Headline",
+                        "Body",
+                        null,
+                        AT,
+                        AT,
+                        place == Place.AUTHOR
+                                ? new CommitObservation.Actor(user, ERASED)
+                                : new CommitObservation.Actor(null, OTHER),
+                        place == Place.COMMITTER
+                                ? new CommitObservation.Actor(user, ERASED)
+                                : new CommitObservation.Actor(null, OTHER))
+                .storeEmailResolvedCommit(commits);
+    }
+
+    private boolean isBlockedBy(int holderPid) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT count(*) > 0 FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
+                Boolean.class,
+                holderPid));
     }
 
     private void linkContributor(long commit, long user) {
@@ -299,17 +489,44 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
      * that its store selected, also what the mark of a commit removed first.
      */
     private void eraseLinked(long user) {
-        var scope = new PersonScope(null, List.of(), List.of(user));
-        var stores = catalog.contributors().stream()
-                .filter(store -> store.store().startsWith("git_commit")
-                        || List.of("commit_contributor", "commit_file_change").contains(store.store()))
-                .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
-                .toList();
-        var selections = stores.stream().map(store -> store.select(scope)).toList();
-        for (int i = 0; i < stores.size(); i++) {
-            assertThat(stores.get(i).erase(selections.get(i), scope))
-                    .as(stores.get(i).store())
-                    .isEqualTo(selections.get(i).rows().size());
+        var erasure = new Erasure(user);
+        assertThat(erasure.run()).isEqualTo(erasure.selected());
+    }
+
+    /** The erasure of one person. It selects when it is created, so a test can write to the commit before it runs. */
+    private final class Erasure {
+        private final PersonScope scope;
+        private final List<PersonDataContributor> stores;
+        private final List<PersonDataSelection> selections;
+
+        private Erasure(long user) {
+            scope = new PersonScope(null, List.of(), List.of(user));
+            stores = catalog.contributors().stream()
+                    .filter(store -> store.store().startsWith("git_commit")
+                            || List.of("commit_contributor", "commit_file_change")
+                                    .contains(store.store()))
+                    .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
+                    .toList();
+            selections = stores.stream().map(store -> store.select(scope)).toList();
+        }
+
+        /** The receipt of each store. */
+        private Map<String, Long> run() {
+            var receipts = new LinkedHashMap<String, Long>();
+            for (int i = 0; i < stores.size(); i++) {
+                receipts.put(stores.get(i).store(), stores.get(i).erase(selections.get(i), scope));
+            }
+            return receipts;
+        }
+
+        /** The number of rows that each store selected. */
+        private Map<String, Long> selected() {
+            var selected = new LinkedHashMap<String, Long>();
+            for (int i = 0; i < stores.size(); i++) {
+                selected.put(
+                        stores.get(i).store(), (long) selections.get(i).rows().size());
+            }
+            return selected;
         }
     }
 

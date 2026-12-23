@@ -49,7 +49,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
 
     /**
      * Whether an erasure removed the message of a commit, and with it the file list. A writer of file changes asks this
-     * after its upsert: the upsert locks the row, so an erasure waits and then also selects the new file changes.
+     * after its upsert: the upsert locks the row, so an erasure waits, and its mark then removes the new file changes.
      */
     @Query("SELECT c.authoredTextErased FROM Commit c WHERE c.repository.id = :repositoryId AND c.sha = :sha")
     boolean isAuthoredTextErased(@Param("repositoryId") Long repositoryId, @Param("sha") String sha);
@@ -57,13 +57,12 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     /**
      * Removes the erased people whom the provider names on a commit: the message and the file list of an author or a
      * co-author, and the link and email of the author and the committer. The commit's triggers remove what a mark stands
-     * for. Only the file list of a co-author goes here, because no mark says that a co-author was erased.
+     * for.
      */
     @WorkspaceAgnostic("GitHub names an erased person on one stored commit of a shared repository")
     @Modifying
     @Transactional
     @Query(value = """
-        WITH files AS (DELETE FROM commit_file_change WHERE commit_id = :commitId AND :coAuthor)
         UPDATE git_commit SET
             authored_text_erased = authored_text_erased OR :author OR :coAuthor,
             author_erased = author_erased OR :author,
@@ -224,7 +223,9 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * Existing actor links take precedence over the stored-email match supplied by commit capture.
      * Only provider resolution may replace a linked actor.
      * Read counts from the nullable parameters on update. The insert has already converted missing counts to zero.
-     * The database marks a proposed row that links an erased person, so the update takes the mark from it.
+     * The database marks a proposed row that links an erased person, and empties its message. The update takes the
+     * mark, and the mark then empties the stored message. A stored-email match to an erased person marks only an
+     * unlinked actor: an existing link names somebody else, or the commit's trigger marks it.
      */
     @Modifying
     @Transactional
@@ -237,7 +238,8 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             :lastSyncAt, NOW(), NOW(),
             :repositoryId, :authorId, :committerId, :authorEmail, :committerEmail, :gitDetailsCapturedAt)
         ON CONFLICT (sha, repository_id) DO UPDATE SET
-            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL THEN git_commit.message
+            message = CASE WHEN git_commit.git_details_captured_at IS NOT NULL OR EXCLUDED.authored_text_erased
+                THEN git_commit.message
                 ELSE EXCLUDED.message END,
             message_body = COALESCE(EXCLUDED.message_body, git_commit.message_body),
             html_url = COALESCE(EXCLUDED.html_url, git_commit.html_url),
@@ -260,8 +262,10 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
             author_email = COALESCE(EXCLUDED.author_email, git_commit.author_email),
             committer_email = COALESCE(EXCLUDED.committer_email, git_commit.committer_email),
             git_details_captured_at = COALESCE(EXCLUDED.git_details_captured_at, git_commit.git_details_captured_at),
-            author_erased = git_commit.author_erased OR EXCLUDED.author_erased,
-            committer_erased = git_commit.committer_erased OR EXCLUDED.committer_erased
+            author_erased = git_commit.author_erased OR (EXCLUDED.author_erased
+                AND (NOT :fromStoredEmail OR git_commit.author_id IS NULL)),
+            committer_erased = git_commit.committer_erased OR (EXCLUDED.committer_erased
+                AND (NOT :fromStoredEmail OR git_commit.committer_id IS NULL))
         """, nativeQuery = true)
     void upsertCommit(
             @Param("sha") String sha,
