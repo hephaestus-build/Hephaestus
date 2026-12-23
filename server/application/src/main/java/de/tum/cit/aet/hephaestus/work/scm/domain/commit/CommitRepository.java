@@ -58,6 +58,19 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
         """, nativeQuery = true)
     List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
 
+    /**
+     * When the merge request that was updated first since {@code since}, and that holds a commit with no linked author,
+     * was updated; null when none does.
+     */
+    @Query(value = """
+        SELECT MIN(i.updated_at) FROM git_commit gc
+        JOIN commit_pull_request cp ON cp.commit_id = gc.id
+        JOIN issue i ON i.id = cp.pull_request_id
+        WHERE gc.repository_id = :repositoryId AND gc.author_id IS NULL AND i.updated_at >= :since
+        """, nativeQuery = true)
+    @Nullable
+    Instant findFirstUpdateWithUnlinkedAuthor(@Param("repositoryId") Long repositoryId, @Param("since") Instant since);
+
     /** Distinct committer emails on commits with no linked user yet ({@code committer_id IS NULL}). */
     @Query(value = """
         SELECT DISTINCT gc.committer_email FROM git_commit gc

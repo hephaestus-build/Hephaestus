@@ -160,6 +160,11 @@ public class ReviewCommandListener {
                 "this " + work(kind) + " or its author is outside the workspace’s review scope.";
             case PRACTICES_DISABLED -> "practice review is turned off for this workspace.";
             case GATE_WITHHELD -> "requested reviews are turned off for this workspace.";
+            case COMMIT_AUTHOR_UNKNOWN ->
+                "it cannot match an email address in the commits of this " + work(kind) + " to a " + provider(kind)
+                        + " account. The person can add the address to their account, or the commit can use an address of"
+                        + " that account. Ask again after the next sync.";
+            case COMMITS_UNREADABLE -> "it could not read the commits of this " + work(kind) + ". Ask again later.";
             default -> COULD_NOT_START;
         };
     }

@@ -26,7 +26,9 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -71,6 +73,9 @@ public class GitLabCommitMergeRequestLinker {
     private final GitLabProjectAdmission admission;
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitMergeRequestLinker.class);
+
+    /** As long as an event of the merge request waits by default ({@code hephaestus.item-event-ledger.pending-lapse-after}). */
+    private static final Duration UNLINKED_AUTHORS_ASKED_FOR = Duration.ofDays(7);
 
     private static final String LINK_COMMITS_DOCUMENT = "LinkCommitsToMergeRequests";
     private static final String GET_MR_COMMITS_DOCUMENT = "GetMergeRequestCommits";
@@ -127,6 +132,19 @@ public class GitLabCommitMergeRequestLinker {
             if (!admission.hold(read)) return 0;
             return write.getAsInt();
         }));
+    }
+
+    /**
+     * {@code updatedAfter}, or an earlier time that also reads the recent merge requests with an unlinked commit author.
+     * A person can add an address to their GitLab account without any update of the merge request, and a review waits
+     * for that link.
+     */
+    public OffsetDateTime reachingUnlinkedAuthors(Repository repository, OffsetDateTime updatedAfter) {
+        var first = commitRepository.findFirstUpdateWithUnlinkedAuthor(
+                repository.getId(), clock.instant().minus(UNLINKED_AUTHORS_ASKED_FOR));
+        return first == null || !first.isBefore(updatedAfter.toInstant())
+                ? updatedAfter
+                : first.minus(Duration.ofSeconds(1)).atOffset(ZoneOffset.UTC);
     }
 
     /**

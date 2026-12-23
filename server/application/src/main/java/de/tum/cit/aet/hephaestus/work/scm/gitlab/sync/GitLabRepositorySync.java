@@ -746,13 +746,17 @@ public class GitLabRepositorySync {
                 var read = reads.get(repo.getId());
                 if (read == null || !admission.current(read)) continue;
                 // An INITIAL sync links every merge request. A commit stored after its merge request was last read
-                // gets its link only from this full sweep. Other runs read merge requests updated since the watermark.
+                // gets its link only from this full sweep. Other runs read merge requests updated since the watermark,
+                // and
+                // the recent ones with an unlinked author.
                 OffsetDateTime repoUpdatedAfter = null;
                 if (type != SyncJobType.INITIAL && repo.getLastSyncAt() != null) {
                     Instant buffered = repo.getLastSyncAt().minus(Duration.ofMinutes(5));
                     repoUpdatedAfter = buffered.atOffset(ZoneOffset.UTC);
                 }
                 try {
+                    if (repoUpdatedAfter != null)
+                        repoUpdatedAfter = commitMrLinker.reachingUnlinkedAuthors(repo, repoUpdatedAfter);
                     SyncResult result = commitMrLinker.linkCommits(session.scopeId(), repo, repoUpdatedAfter, read);
                     if (!admission.current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {

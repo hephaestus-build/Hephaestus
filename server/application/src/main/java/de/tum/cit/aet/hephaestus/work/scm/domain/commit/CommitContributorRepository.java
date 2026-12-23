@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Modifying;
@@ -69,6 +70,21 @@ public interface CommitContributorRepository extends JpaRepository<CommitContrib
             @Param("name") @Nullable String name,
             @Param("email") String email,
             @Param("ordinal") int ordinal);
+
+    /** An address that no user is linked to, and one commit that names it as a co-author. */
+    interface UnlinkedCoAuthor {
+        String getEmail();
+
+        String getSha();
+    }
+
+    @Query(value = """
+        SELECT DISTINCT ON (cc.email) cc.email AS email, gc.sha AS sha
+        FROM git_commit gc JOIN commit_contributor cc ON cc.commit_id = gc.id
+        WHERE gc.repository_id = :repositoryId AND cc.role = 'CO_AUTHOR' AND cc.user_id IS NULL
+        ORDER BY cc.email, gc.id DESC
+        """, nativeQuery = true)
+    List<UnlinkedCoAuthor> findUnlinkedCoAuthors(@Param("repositoryId") Long repositoryId);
 
     /**
      * Backfill {@code user_id} on the contributor rows of one repository whose email matches

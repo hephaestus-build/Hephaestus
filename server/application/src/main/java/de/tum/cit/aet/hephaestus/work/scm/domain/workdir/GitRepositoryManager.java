@@ -429,6 +429,32 @@ public class GitRepositoryManager {
         });
     }
 
+    /** Who a commit names: the addresses as its author and its committer typed them, and its full message. */
+    public record CommitSignature(String sha, String authorEmail, String committerEmail, String message) {
+        /** Without the addresses, so that no log line can hold one. */
+        @Override
+        public String toString() {
+            return "CommitSignature[sha=" + sha + "]";
+        }
+    }
+
+    /**
+     * The signature of every commit in {@code base..head}, the range of {@link #forEachCommitBetween}, without its file
+     * changes.
+     *
+     * @throws IllegalStateException as {@link #forEachCommitBetween}
+     */
+    public void forEachCommitSignature(
+            RepositoryKey repository, String base, String head, Consumer<CommitSignature> consumer) {
+        if (!isEnabled()) {
+            throw new IllegalStateException("Local git storage is disabled; the commits of a range cannot be read");
+        }
+        read(repository, repo -> {
+            walks.forEachCommitSignature(repo, base, head, consumer);
+            return null;
+        });
+    }
+
     /** The full message, subject and body, of every commit in {@code base..head}. */
     public void forEachCommitMessage(RepositoryKey repository, String base, String head, Consumer<String> consumer) {
         if (!isEnabled()) return;

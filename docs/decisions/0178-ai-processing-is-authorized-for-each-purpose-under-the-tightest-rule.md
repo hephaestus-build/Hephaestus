@@ -355,6 +355,33 @@ A review of the person's own item still does not run, because nothing is left of
 
 **Confirmation of this update:** `ScmCaptureConsentTest`, `ScmItemSourceAccessTest`, `ScmItemSourceIntegrationTest`, `ThreadItemSourceIntegrationTest`, `ResultSourceAuthorizationTest` and `ReviewOutputServiceTest`.
 
+## Update — 2026-12-23: a review knows the people of its commits
+
+**Status of this update:** Accepted (coordinator, 2026-12-23). It completes "Who is checked" in the update of 2026-12-09.
+
+A review of a pull request needs the AI choice of each author, committer and co-author of its commits.
+If Hephaestus does not know one of these people, nobody can say what that person chose. The review then waits.
+
+- **The range.** The server reads the commits between the pinned base and head from its mirror, before it records the review.
+  Database rows are not enough, because a sync can store the commits hours after the pull request.
+  A new push has a new head, so its request reads the commits again.
+- **Who is known.** A person is known when a commit's own row links them to a user of the provider.
+  Without that link, a person is known when exactly one user of the provider owns the email address.
+  A link on another stored commit and the address on a profile both show an owner. If they name two users, the person is not known.
+  A known user does not need a Hephaestus account.
+- **No new link.** The server does not store a person whom it finds only by an address. An author can type any address.
+- **Who is no person.** The web committer of GitHub or GitLab is the server. Coding tools are known by a short list of exact addresses in the code.
+  A GitHub App is known by the address that GitHub gives it, because GitHub reserves its `[bot]` ending for apps.
+  The server never infers a tool from a display name.
+  A co-author line without an email address names nobody, as on GitHub.
+- **What the reason says.** `COMMIT_AUTHOR_UNKNOWN` names no person and no address, and it is not a refusal of consent.
+  A known person who chose No AI keeps the refusal of the update of 2026-12-09.
+- **A server without Git mirrors** reads no commit and no diff, so it checks nothing here.
+- **Rejected: a wait only for stored commits.** A review could start before the first sync of the commits.
+- **Rejected: a refusal that does not wait.** The author can link the address later, and the review must then start by itself.
+
+**Confirmation of this update:** `ScmRangeAuthorsIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
+
 ## Revisit trigger
 
 Revisit when a device model becomes available, when approved processors have recorded retention terms, or when an institution resolves the assessment question.

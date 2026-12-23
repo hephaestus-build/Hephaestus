@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.AdditionalMatchers.and;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -30,6 +31,7 @@ import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
 
@@ -104,6 +106,32 @@ class ReviewCommandListenerTest extends BaseUnitTest {
                         22L,
                         ADDRESS,
                         "Hephaestus did not start a review: an AI review is not available for this merge request now.");
+    }
+
+    @Test
+    void shouldSayWhatToDoWhenTheAuthorOfACommitIsNotKnown() {
+        assertThat(replyTo(ReviewRefusal.COMMIT_AUTHOR_UNKNOWN, ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN))
+                .isEqualTo("Hephaestus did not start a review: it cannot match an email address in the commits of this"
+                        + " merge request to a GitLab account. The person can add the address to their account, or the"
+                        + " commit can use an address of that account. Ask again after the next sync.");
+    }
+
+    @Test
+    void shouldSayThatTheCommitsCannotBeRead() {
+        assertThat(replyTo(ReviewRefusal.COMMITS_UNREADABLE, ReviewRequestReason.COMMITS_UNREADABLE))
+                .isEqualTo("Hephaestus did not start a review: it could not read the commits of this merge request. Ask"
+                        + " again later.");
+    }
+
+    private String replyTo(ReviewRefusal refusal, ReviewRequestReason reason) {
+        when(requests.requestByComment(anyLong(), anyLong(), any(), any(), any()))
+                .thenThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, refusal, reason));
+
+        listener.on(command(ADDRESS));
+
+        var reply = ArgumentCaptor.forClass(String.class);
+        verify(sink).reply(eq(IntegrationKind.GITLAB), eq("44"), eq(11L), eq(22L), eq(ADDRESS), reply.capture());
+        return reply.getValue();
     }
 
     /** The reply is public, so it does not tell the choice of the person who asked either. */

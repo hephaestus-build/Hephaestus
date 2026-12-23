@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
@@ -90,6 +91,11 @@ public class ProductItemQuery {
     /** The version, state and roles the occasion {@code eventId} recorded, as its source retained them. */
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion version, UUID eventId) {
         return source(item).pinOccasion(item, version, eventId);
+    }
+
+    /** {@link ItemSource#hold}, for the source of the item. */
+    public Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
+        return source(pinned.item()).hold(pinned, eventId);
     }
 
     /** {@link ItemSource#refusedForNow}, for the source of the item. */

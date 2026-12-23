@@ -137,11 +137,11 @@ public class ItemEventReviewListener {
                 .toList();
         if (window.isEmpty()) return Optional.empty();
         var newest = window.getLast();
-        if (newest.reason() == ReviewRequestReason.CONSENT_WITHHELD) return Optional.of(new ReadyWindow(kind, window));
-        // Consent-held occasions already reached a readiness edge. They join selection but keep their wait reason
+        if (OccasionSettlement.keeps(newest.reason())) return Optional.of(new ReadyWindow(kind, window));
+        // Occasions that wait for people already reached a readiness edge. They join selection but keep their reason
         // if a newer occasion opens a quiet window.
         var joining = window.stream()
-                .filter(waiting -> waiting.reason() != ReviewRequestReason.CONSENT_WITHHELD)
+                .filter(waiting -> !OccasionSettlement.keeps(waiting.reason()))
                 .toList();
         var closes = events.windowCloses(kind, joining);
         if (closes.isAfter(clock.instant())) {
@@ -314,6 +314,8 @@ public class ItemEventReviewListener {
         // A refusal that can pass keeps the whole window waiting, so its occasions still select when it is retried. A
         // conflict concerns the newest occasion's version only.
         var outcome = refusal.reason().transientReason()
+                        || reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                        || reason == ReviewRequestReason.COMMITS_UNREADABLE
                 ? OccasionSettlement.Outcome.WAIT
                 : refusal.reason() == ReviewRequestRejected.Reason.REQUEST_CONFLICT
                         ? OccasionSettlement.Outcome.REFUSED_NEWEST

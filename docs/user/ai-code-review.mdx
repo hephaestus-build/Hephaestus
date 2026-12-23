@@ -195,6 +195,28 @@ Ask a workspace admin.
 The workspace cannot match your work to your membership.
 In [User settings](./user-settings.mdx), connect the account that the workspace uses, or ask a workspace admin.
 
+#### "Hephaestus cannot match an email address in the commits of this work" [#an-email-address-in-the-commits]
+
+Hephaestus reviews a pull request only when it knows each author, committer and co-author of its commits.
+One of these email addresses leads to no GitHub or GitLab account that Hephaestus knows, or to more than one.
+
+1. Open the commits of the pull request on GitHub or GitLab.
+   Look for a person whose name does not lead to a profile.
+2. Ask that person to add the address to their GitHub or GitLab account and to confirm it.
+   Nobody can confirm a placeholder address. Then change the commit to an address of an account.
+   On GitLab, a committer or co-author needs an address with which they already wrote a commit here.
+3. Wait for the next sync of the repository. If you asked for the review, ask again.
+
+An automatic review waits and starts by itself when Hephaestus knows everyone.
+It waits up to 7 days, unless your instance operator changed that time.
+Hephaestus does not wait for GitHub Apps or for the coding tools that it knows, such as Claude and Copilot.
+
+#### "Hephaestus could not read the commits of this work"
+
+Hephaestus could not get the commits from GitHub or GitLab.
+An automatic review tries again by itself. If you asked for the review, ask again later.
+If the message stays, ask a workspace admin to check the connection.
+
 #### "No practice here reviews your work yet"
 
 No practice in the workspace reviews the work of the person who did it.

@@ -51,6 +51,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -553,6 +554,22 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitAuthorsReconciled.class));
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "-",
+            value = {
+                "-, 2026-04-01T00:00:00Z",
+                "2026-03-30T12:00:00Z, 2026-03-30T11:59:59Z",
+                "2026-04-01T06:00:00Z, 2026-04-01T00:00:00Z",
+            })
+    void shouldReadBackToTheFirstRecentMergeRequestWithAnUnlinkedAuthor(@Nullable Instant first, Instant expected) {
+        when(commitRepository.findFirstUpdateWithUnlinkedAuthor(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(7))))
+                .thenReturn(first);
+
+        assertThat(linker.reachingUnlinkedAuthors(repository, UPDATED_AFTER).toInstant())
+                .isEqualTo(expected);
     }
 
     @Test

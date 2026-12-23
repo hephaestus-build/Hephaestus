@@ -56,6 +56,15 @@ public interface ItemSource {
         return pin(item, requested);
     }
 
+    /**
+     * Why a review of {@code pinned} must wait now: {@link ReviewRequestReason#COMMIT_AUTHOR_UNKNOWN} or
+     * {@link ReviewRequestReason#COMMITS_UNREADABLE}. Empty when nothing holds it. It can fetch from the provider, so the
+     * caller holds no transaction. {@code eventId} is the occasion of {@link #pinOccasion}, or null.
+     */
+    default Optional<ReviewRequestReason> hold(ItemSnapshot pinned, @Nullable UUID eventId) {
+        return Optional.empty();
+    }
+
     /** Captures what {@code pinned} names; a request with an event ID captures what that occasion retained. */
     CaptureContribution capture(ItemSnapshot pinned, CaptureRequest request);
 

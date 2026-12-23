@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.workdir;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetails.FileChange;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitFileChange.ChangeType;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -88,6 +89,45 @@ final class GitCommitWalks {
                 consumer.accept(read);
             }
         }
+    }
+
+    void forEachCommitSignature(Repository repo, String base, String head, Consumer<CommitSignature> consumer)
+            throws IOException {
+        ObjectId from = repo.resolve(base);
+        ObjectId to = repo.resolve(head);
+        if (from == null || to == null) {
+            throw new IllegalStateException("The mirror does not hold the pinned range " + base + ".." + head);
+        }
+        try (RevWalk walk = new RevWalk(repo)) {
+            walk.setRetainBody(false);
+            walk.markStart(walk.parseCommit(to));
+            walk.markUninteresting(walk.parseCommit(from));
+            // The walk's iterator would throw a commit it cannot read as an unchecked RevWalkException.
+            for (RevCommit commit = walk.next(); commit != null; commit = walk.next()) {
+                checkInterrupted();
+                walk.parseBody(commit);
+                consumer.accept(signature(commit));
+                commit.disposeBody();
+            }
+        }
+    }
+
+    /** As {@link #details}, JGit reports some malformed objects unchecked. */
+    private static CommitSignature signature(RevCommit commit) {
+        try {
+            return new CommitSignature(
+                    commit.getName(),
+                    address(commit.getAuthorIdent()),
+                    address(commit.getCommitterIdent()),
+                    commit.getFullMessage());
+        } catch (RuntimeException e) {
+            throw new GitOperationException("Cannot read commit " + commit.getName(), e);
+        }
+    }
+
+    /** Empty when the commit names no readable person. */
+    private static String address(@Nullable PersonIdent person) {
+        return person == null || person.getEmailAddress() == null ? "" : person.getEmailAddress();
     }
 
     void forEachCommitMessage(Repository repo, String base, String head, Consumer<String> consumer) throws IOException {
