@@ -48,7 +48,7 @@ export const Phone = meta.story({
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
 		for (const element of [
 			canvas.getByRole("heading", { level: 1 }),
-			canvas.getByRole("link", { name: "See an example of feedback" }),
+			canvas.getByRole("link", { name: "See sample feedback" }),
 			signIn,
 			hero.getByText("Hi, I’m Hephaestus."),
 			hero.getByRole("link", { name: /^Who can see what/u }),
@@ -72,9 +72,7 @@ export const KeyboardPath = meta.story({
 	play: async ({ canvas }) => {
 		const header = within(canvas.getByRole("banner"));
 		const hero = within(canvas.getByRole("region", { name: "Your personal AI mentor." }));
-		const closing = within(
-			canvas.getByRole("region", { name: "Start with the work in front of you." }),
-		);
+		const closing = within(canvas.getByRole("region", { name: "What shall we look at together?" }));
 		const footer = within(canvas.getByRole("contentinfo"));
 		const links = [
 			canvas.getByRole("link", { name: "Skip to main content" }),
@@ -82,8 +80,7 @@ export const KeyboardPath = meta.story({
 			header.getByRole("link", { name: /^Code on GitHub/u }),
 			header.getByRole("button", { name: "Change theme" }),
 			header.getByRole("button", { name: "Sign in" }),
-			canvas.getByRole("link", { name: "See an example of feedback" }),
-			hero.getByRole("button", { name: "Sign in" }),
+			canvas.getByRole("link", { name: "See sample feedback" }),
 			hero.getByRole("link", { name: /^Who can see what/u }),
 		];
 		for (const link of links) {
@@ -91,11 +88,7 @@ export const KeyboardPath = meta.story({
 			await expect(link).toHaveFocus();
 		}
 		closing.getByRole("button", { name: "Sign in" }).focus();
-		for (const link of [
-			closing.getByRole("link", { name: /^Code on GitHub/u }),
-			closing.getByRole("link", { name: "Developed at the Technical University of Munich" }),
-			footer.getByRole("link", { name: /^AET Team/u }),
-		]) {
+		for (const link of [footer.getByRole("link", { name: /^AET Team/u })]) {
 			await userEvent.tab();
 			await expect(link).toHaveFocus();
 		}

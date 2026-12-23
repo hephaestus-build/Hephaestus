@@ -59,7 +59,7 @@ const readmeCaptures: ReadmeCapture[] = [
 	},
 	{
 		name: "feedback-scene",
-		storyId: "site-landing-landingexamplesection--scene-export",
+		storyId: "site-landing-landinglastseatsection--scene-export",
 		selector: '[data-readme-export="feedback-scene"]',
 		viewportWidth: 1024,
 		expectedWidth: 896,

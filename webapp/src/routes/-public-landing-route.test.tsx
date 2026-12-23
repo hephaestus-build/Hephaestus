@@ -14,19 +14,21 @@ it("introduces Hephaestus and opens the example of feedback for a signed-out vis
 
 	const main = within(await screen.findByRole("main", undefined, ROUTE_RENDER_WAIT));
 	await main.findByRole("heading", { level: 1, name: "Your personal AI mentor." });
-	expect(main.getByText(/^Hephaestus reads your pull requests and issues/u).textContent).toBe(
-		"Get better at the work you already do. Hephaestus reads your pull requests and issues, and it can tell you what matters, why, and what to try next.",
-	);
+	main.getByText("Hi, I’m Hephaestus.");
 	expect(
 		main.getAllByRole("heading", { level: 2 }).map((heading) => heading.textContent),
 	).toStrictEqual([
-		"Fix the work, ask why, or disagree.",
-		"How the feedback works",
-		"Open source, from TUM",
-		"Frequently asked questions",
-		"Start with the work in front of you.",
+		"I can point out what’s worth keeping.",
+		"Want to try it on me first?",
+		"We can pick up where we left off.",
+		"I’d love to hear about two first talks.",
+		"You can talk to me in private.",
+		"I’m starting with teams that build software.",
+		"I’m open source.",
+		"What else would you like to know?",
+		"What shall we look at together?",
 	]);
-	const example = main.getByRole("link", { name: "See an example of feedback" });
+	const example = main.getByRole("link", { name: "See sample feedback" });
 	expect(example.getAttribute("href")).toBe("/example");
 	await userEvent.click(example);
 	await main.findByText(/A made-up pull request in a made-up web shop/u);

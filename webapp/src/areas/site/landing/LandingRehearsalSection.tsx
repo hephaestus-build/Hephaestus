@@ -1,0 +1,124 @@
+import { cn } from "cn";
+import { useState } from "react";
+
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+
+import { Hephaestus, HephaestusHand, type HephaestusMood } from "./Hephaestus";
+import { LandingCard, LandingMessage, LandingNote, LandingNoteText } from "./LandingCards";
+import { LandingSeat } from "./LandingSeat";
+import styles from "./LandingScenes.module.css";
+
+interface Try {
+	label: string;
+	mood: HephaestusMood;
+	you: string;
+	hephaestus: string;
+}
+
+const TALK: Try = {
+	label: "Open a talk",
+	mood: "glad",
+	you: "“We both bought the last seat. Which of us gets to sit down?” And then?",
+	hephaestus: "Wait. Let them wonder. Then tell them: we both looked before either of us booked.",
+};
+
+/** Each answer rests on work or documents that Hephaestus can read in the app. */
+const TRIES: readonly Try[] = [
+	TALK,
+	{
+		label: "Explain a decision",
+		mood: "curious",
+		you: "How do I tell the team why we send tickets by mail?",
+		hephaestus:
+			"Start at the door. Your note from Friday says the phones had no signal there. A printed ticket still works.",
+	},
+	{
+		label: "Give feedback",
+		mood: "quiet",
+		you: "The new seat map is hard to read. How do I say that kindly?",
+		hephaestus:
+			"Say what you tried and where you got stuck. “I looked for row G and found it last.” That gives them something to change.",
+	},
+];
+
+/** The evening before the talk: an empty hall, and Hephaestus in the front row. */
+export function LandingRehearsalSection() {
+	const [active, setActive] = useState(TALK.label);
+	const mood = TRIES.find(({ label }) => label === active)?.mood ?? TALK.mood;
+	return (
+		<div className="dark">
+			<section
+				aria-labelledby="landing-ask-heading"
+				className={cn(styles.evening, "pt-20 sm:pt-24")}
+			>
+				<span className={styles.spot} aria-hidden="true" />
+				<div className={cn(styles.wrap, "grid items-start gap-12 lg:grid-cols-2 lg:gap-16")}>
+					<div>
+						<h2 id="landing-ask-heading" className={styles.headline}>
+							Want to try it on me first?
+						</h2>
+						<p className="mt-6 max-w-lg text-lg leading-relaxed text-pretty text-muted-foreground sm:text-xl">
+							In the app, ask me how to explain a decision or give a teammate feedback. In Slack,
+							send me a direct message about your team’s practices.
+						</p>
+					</div>
+					<Tabs
+						value={active}
+						onValueChange={(value) => {
+							if (value !== null) {
+								setActive(value);
+							}
+						}}
+						className="gap-5"
+					>
+						<TabsList aria-label="What you could try on Hephaestus">
+							{TRIES.map(({ label }) => (
+								<TabsTrigger key={label} value={label}>
+									{label}
+								</TabsTrigger>
+							))}
+						</TabsList>
+						{TRIES.map(({ label, you, hephaestus }) => (
+							<TabsContent key={label} value={label}>
+								<LandingCard tilt={1}>
+									<div className="p-5">
+										<LandingMessage from="you">
+											<p className="text-xl leading-snug sm:text-2xl">{you}</p>
+										</LandingMessage>
+									</div>
+								</LandingCard>
+								<LandingNote tilt={-1} className={styles.answer}>
+									<LandingNoteText>
+										<LandingMessage from="hephaestus">
+											<p className="text-lg leading-snug sm:text-xl">{hephaestus}</p>
+										</LandingMessage>
+									</LandingNoteText>
+								</LandingNote>
+							</TabsContent>
+						))}
+					</Tabs>
+				</div>
+				<div className={styles.stalls}>
+					<div className={cn(styles.row, styles.back)}>
+						{["a", "b", "c", "d", "e", "f", "g", "h"].map((seat) => (
+							<LandingSeat key={seat} />
+						))}
+					</div>
+					<div className={styles.row}>
+						<LandingSeat />
+						<LandingSeat />
+						<LandingSeat />
+						<LandingSeat taken>
+							<Hephaestus mood={mood} stands={false} follows />
+							<HephaestusHand side="left" />
+							<HephaestusHand side="right" />
+						</LandingSeat>
+						<LandingSeat />
+						<LandingSeat />
+						<LandingSeat />
+					</div>
+				</div>
+			</section>
+		</div>
+	);
+}

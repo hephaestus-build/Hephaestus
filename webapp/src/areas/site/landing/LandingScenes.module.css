@@ -1,0 +1,593 @@
+/*
+ * The scenes below the first screen. One small theater runs through them: the last seat of the bug
+ * report, the empty hall on the evening before the talk, the way home, and the hall again.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.headline {
+	font-size: clamp(2.6rem, 6.4vw, 5.75rem);
+	font-weight: 700;
+	line-height: 0.98;
+	letter-spacing: -0.045em;
+	text-wrap: balance;
+}
+
+/* For the parts after the story: what one looks up. */
+.quiet {
+	font-size: clamp(2.25rem, 4.6vw, 3.75rem);
+	line-height: 1.02;
+	letter-spacing: -0.04em;
+}
+
+.wrap {
+	width: min(100%, 72rem);
+	margin-inline: auto;
+	padding-inline: 1rem;
+}
+
+@media (width >= 40rem) {
+	.wrap {
+		padding-inline: 1.5rem;
+	}
+}
+
+/* ---- A seat, seen from the stage ---- */
+
+.seat {
+	display: block;
+	flex: none;
+	width: var(--seat);
+	color: var(--seat-ink, var(--foreground));
+}
+
+.seat > svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.seat > svg :is(path, rect) {
+	fill: var(--seat-fill, var(--card));
+	stroke: currentColor;
+	stroke-width: var(--seat-stroke, 1.6);
+	stroke-linejoin: round;
+}
+
+.row {
+	display: flex;
+	justify-content: center;
+	gap: calc(var(--seat) * 0.05);
+}
+
+/* ---- The last seat ---- */
+
+.lastSeat {
+	--figure: clamp(7.5rem, 13vw, 11rem);
+}
+
+.lastRow {
+	--seat: clamp(6.5rem, 11.5vw, 10.5rem);
+
+	position: relative;
+	margin-top: 9rem;
+	margin-bottom: calc(var(--seat) * -0.1);
+	border-bottom: 1px solid var(--border);
+}
+
+.lastRow .seat {
+	--seat-fill: color-mix(in oklab, var(--foreground) 7%, var(--background));
+	--seat-ink: color-mix(in oklab, var(--foreground) 22%, var(--background));
+}
+
+.lastRow .seat[data-free] {
+	--seat-fill: color-mix(in oklab, var(--highlight) 24%, var(--card));
+	--seat-ink: var(--foreground);
+	--seat-stroke: 2.4;
+}
+
+.sold {
+	position: relative;
+}
+
+/* On a narrow screen the row moves along until its last seat stands in the middle. */
+@media (width < 64rem) {
+	.lastRow .row {
+		transform: translateX(calc(var(--seat) * -3.15));
+	}
+}
+
+.ticket {
+	position: absolute;
+	z-index: 1;
+	right: 50%;
+	bottom: calc(100% + 0.9rem);
+	display: grid;
+	grid-template-columns: 1fr auto;
+	align-items: center;
+	width: 13rem;
+	margin-right: -6.5rem;
+	border: 3px solid var(--foreground);
+	border-radius: 0.8rem;
+	background: var(--card);
+	transform: rotate(var(--tilt));
+	box-shadow: 0.35rem 0.4rem 0 var(--brand);
+}
+
+.ticket > :last-child {
+	border-left: 3px dashed var(--foreground);
+}
+
+/* ---- The evening before ---- */
+
+.evening {
+	--seat: clamp(10.5rem, 19vw, 17rem);
+	--figure: calc(var(--seat) * 0.72);
+	--hall: oklch(0.17 0.025 264);
+
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background:
+		radial-gradient(
+			ellipse 46rem 34rem at 50% 88%,
+			color-mix(in oklab, var(--brand) 42%, transparent),
+			transparent 70%
+		),
+		var(--hall);
+	color: var(--foreground);
+}
+
+/* Cards at night take the color of the night. */
+.evening,
+.home {
+	--card: oklch(0.225 0.04 264);
+	--border: oklch(0.38 0.05 264);
+	--muted: oklch(0.225 0.04 264);
+	--muted-foreground: oklch(0.78 0.03 264);
+}
+
+/* The spotlight: one cone from above onto the seat that is taken. */
+.spot {
+	position: absolute;
+	inset: -2rem 0 0;
+	z-index: -1;
+	filter: blur(18px);
+}
+
+.spot::before {
+	content: "";
+	position: absolute;
+	inset: 0;
+	background: linear-gradient(180deg, oklch(1 0 0 / 0.02), oklch(0.9 0.06 264 / 0.26));
+	clip-path: polygon(
+		48% 0,
+		52% 0,
+		calc(50% + var(--seat) * 0.85) 100%,
+		calc(50% - var(--seat) * 0.85) 100%
+	);
+}
+
+.evening .seat {
+	--seat-fill: oklch(0.25 0.035 264);
+	--seat-ink: oklch(0.37 0.04 264);
+}
+
+.evening .seat[data-taken] {
+	--seat-fill: oklch(0.42 0.12 264);
+	--seat-ink: oklch(0.86 0.04 264);
+}
+
+.stalls {
+	position: relative;
+	z-index: -1;
+	margin-top: 1rem;
+	margin-bottom: calc(var(--seat) * -0.16);
+}
+
+.back {
+	--seat: clamp(7.5rem, 13.5vw, 12rem);
+
+	margin-bottom: calc(var(--seat) * -0.5);
+}
+
+.back .seat {
+	--seat-fill: oklch(0.2 0.03 264);
+	--seat-ink: oklch(0.28 0.035 264);
+}
+
+/* Hephaestus on the seat, with its hands on the arms. */
+.sits {
+	position: relative;
+}
+
+.sits > [data-mood] {
+	position: absolute;
+	bottom: 27%;
+	left: 50%;
+	margin-left: calc(var(--figure) * -0.5);
+}
+
+.sits > [data-hand] {
+	position: absolute;
+	bottom: 31%;
+}
+
+.sits > [data-hand="left"] {
+	left: 0.5%;
+}
+
+.sits > [data-hand="right"] {
+	right: 0.5%;
+}
+
+/* ---- The way home ---- */
+
+.home {
+	--figure: clamp(8rem, 13vw, 11.5rem);
+
+	position: relative;
+	isolation: isolate;
+	overflow: hidden;
+	background: linear-gradient(180deg, oklch(0.15 0.025 264), oklch(0.27 0.08 264));
+	color: var(--foreground);
+}
+
+.street {
+	position: relative;
+	margin-top: 3rem;
+	border-bottom: 3px solid oklch(0.62 0.09 264);
+}
+
+.houses {
+	position: absolute;
+	bottom: 0;
+	left: 50%;
+	z-index: -1;
+	display: block;
+	width: max(100%, 80rem);
+	height: auto;
+	color: oklch(0.255 0.05 264);
+	transform: translateX(-50%);
+}
+
+.walk {
+	display: flex;
+	flex-direction: column;
+	gap: 2rem;
+	padding-block: 2rem;
+	list-style: none;
+}
+
+/* What was before stands at the street like a sign, on its own post. */
+.sign {
+	position: relative;
+	width: min(100%, 17rem);
+}
+
+@media (width >= 64rem) {
+	.walk {
+		flex-direction: row;
+		align-items: flex-end;
+		gap: 2.5rem;
+		min-height: 21rem;
+		padding-block: 0;
+	}
+
+	.sign {
+		flex: none;
+		padding-bottom: var(--post);
+	}
+
+	.sign::after {
+		content: "";
+		position: absolute;
+		bottom: 0;
+		left: 50%;
+		z-index: -1;
+		width: 3px;
+		height: var(--post);
+		background: oklch(0.62 0.09 264);
+	}
+}
+
+.lamp {
+	position: relative;
+}
+
+/* The light of the bulb on what is near it. */
+.lamp::before {
+	content: "";
+	position: absolute;
+	z-index: -1;
+	top: calc(var(--figure) * -1.4);
+	left: 50%;
+	width: calc(var(--figure) * 3);
+	aspect-ratio: 1;
+	border-radius: 50%;
+	background: radial-gradient(
+		circle,
+		color-mix(in oklab, var(--highlight) 55%, transparent),
+		transparent 68%
+	);
+	transform: translateX(-50%);
+}
+
+/* ---- Somebody else's turn ---- */
+
+.next {
+	--seat: clamp(9rem, 17vw, 14.5rem);
+	--figure: clamp(7rem, 12vw, 10rem);
+
+	position: relative;
+	overflow: hidden;
+}
+
+/* Drawn with a dashed pencil: this is not there yet. */
+.next .seat {
+	--seat-fill: transparent;
+	--seat-ink: color-mix(in oklab, var(--foreground) 34%, var(--background));
+}
+
+.next .seat > svg :is(path, rect) {
+	stroke-dasharray: 3 2.4;
+	fill: var(--background);
+}
+
+.next .seat[data-taken] {
+	--seat-ink: var(--foreground);
+	--seat-stroke: 2.2;
+}
+
+.next .seat[data-taken] > svg :is(path, rect) {
+	stroke-dasharray: none;
+	fill: color-mix(in oklab, var(--highlight) 20%, var(--card));
+}
+
+.turn {
+	display: flex;
+	align-items: flex-end;
+	justify-content: center;
+	margin-top: 5rem;
+	border-bottom: 3px solid var(--foreground);
+}
+
+.asks {
+	position: relative;
+}
+
+.asks > :first-child {
+	position: absolute;
+	bottom: calc(100% + 1.6rem);
+	left: 50%;
+	width: max-content;
+	max-width: min(86vw, 40rem);
+	transform: translateX(-50%);
+}
+
+/* A narrow screen has room for one seat and for Hephaestus beside it. */
+@media (width < 48rem) {
+	.wide {
+		display: none;
+	}
+
+	.asks > :first-child {
+		--tail-at: calc(var(--seat) / 2);
+
+		left: 0;
+		transform: none;
+	}
+}
+
+.aside {
+	margin-left: clamp(1rem, 9vw, 9rem);
+}
+
+/* ---- Behind the curtain ---- */
+
+.stage {
+	--figure: clamp(7rem, 11vw, 9.5rem);
+
+	position: relative;
+	display: grid;
+	overflow: hidden;
+	border: 3px solid var(--foreground);
+	border-radius: 1.75rem;
+	background: var(--card);
+}
+
+.curtain {
+	position: relative;
+	padding: 2rem 1.25rem 2.5rem;
+	background:
+		linear-gradient(180deg, transparent 60%, oklch(0 0 0 / 0.22)),
+		repeating-linear-gradient(
+			90deg,
+			oklch(0 0 0 / 0.24) 0,
+			oklch(1 0 0 / 0.07) 1.6rem,
+			oklch(0 0 0 / 0.02) 2.8rem,
+			oklch(0 0 0 / 0.24) 4rem
+		),
+		var(--brand);
+}
+
+.front {
+	position: relative;
+	padding: 2rem 1.25rem 2.5rem;
+}
+
+@media (width >= 64rem) {
+	.stage {
+		grid-template-columns: 1.15fr 1fr;
+	}
+
+	.curtain,
+	.front {
+		padding: 2.75rem;
+	}
+}
+
+/* ---- The tools ---- */
+
+.juggles {
+	--figure: clamp(7.5rem, 15vw, 12.5rem);
+
+	position: relative;
+	width: calc(var(--figure) * 2.1);
+	margin-inline: auto;
+	padding-top: calc(var(--figure) * 0.85);
+}
+
+.juggles > [data-mood] {
+	margin-inline: auto;
+}
+
+.juggles > [data-hand] {
+	position: absolute;
+	bottom: calc(var(--figure) * 0.38);
+}
+
+.juggles > [data-hand="left"] {
+	left: 4%;
+	transform: rotate(160deg);
+}
+
+.juggles > [data-hand="right"] {
+	right: 4%;
+	transform: rotate(-160deg);
+}
+
+.tool {
+	position: absolute;
+	bottom: calc(var(--figure) * var(--up));
+	left: var(--at);
+	display: grid;
+	place-items: center;
+	width: calc(var(--figure) * 0.42);
+	aspect-ratio: 1;
+	margin-left: calc(var(--figure) * -0.21);
+	border: 1px solid var(--border);
+	border-radius: 28%;
+	background: var(--card);
+	transform: rotate(var(--tilt));
+	box-shadow: 0 1rem 1.75rem -0.9rem color-mix(in oklab, var(--foreground) 40%, transparent);
+}
+
+.tool svg {
+	width: 52%;
+	height: 52%;
+}
+
+/* ---- Goodbye ---- */
+
+.closing {
+	--card: var(--brand);
+	--highlight: oklch(0.86 0.08 264);
+	--figure: clamp(9rem, 20vw, 17rem);
+
+	position: relative;
+	overflow: hidden;
+}
+
+.waves {
+	position: relative;
+}
+
+.waves > [data-hand] {
+	position: absolute;
+	top: 24%;
+	right: -16%;
+	transform: rotate(194deg);
+	transform-origin: 50% -20%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	/* The answer comes a moment after the question. */
+	.answer {
+		animation: answer 280ms var(--ease-enter) 120ms both;
+	}
+
+	@supports (animation-timeline: view()) {
+		.waves > [data-hand] {
+			animation: wave linear both;
+			animation-timeline: view();
+			animation-range: entry 20% cover 60%;
+		}
+
+		/* Hephaestus walks the last steps of the way home with the reader. */
+		.lamp {
+			animation: walk linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 45%;
+		}
+
+		.aside {
+			animation: step-aside linear both;
+			animation-timeline: view();
+			animation-range: entry 30% cover 45%;
+		}
+
+		.tool {
+			animation: toss linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 50%;
+		}
+
+		.ticket {
+			animation: land linear both;
+			animation-timeline: view();
+			animation-range: entry 0% cover 28%;
+		}
+	}
+}
+
+@keyframes answer {
+	from {
+		transform: translateY(1.25rem) rotate(2deg);
+	}
+}
+
+@keyframes wave {
+	0%,
+	40%,
+	80% {
+		transform: rotate(166deg);
+	}
+
+	20%,
+	60%,
+	100% {
+		transform: rotate(198deg);
+	}
+}
+
+@keyframes walk {
+	from {
+		transform: translateX(-9rem);
+	}
+}
+
+@keyframes step-aside {
+	from {
+		transform: translateX(-9rem);
+	}
+}
+
+@keyframes toss {
+	from {
+		transform: translateY(calc(var(--figure) * 0.6)) rotate(calc(var(--tilt) * -5));
+	}
+}
+
+@keyframes land {
+	from {
+		transform: translateY(-6rem) rotate(calc(var(--tilt) - 14deg));
+	}
+}
+
+/* ---- The questions ---- */
+
+.questions {
+	--figure: 11rem;
+}

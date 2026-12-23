@@ -1,0 +1,187 @@
+/*
+ * Hephaestus as a character: the brand mark's own geometry, cut into parts that a mood or a glance
+ * moves. A scene sets `--figure`, the width of the figure. Hands and holds take their size from it.
+ *
+ * Vite emits these rules unlayered, so a declaration here beats a utility on the same element.
+ */
+
+.figure {
+	display: block;
+	flex: none;
+	width: var(--figure);
+	color: var(--foreground);
+}
+
+.figure svg,
+.hand svg {
+	display: block;
+	width: 100%;
+	height: auto;
+	overflow: visible;
+}
+
+.head {
+	fill: var(--card);
+}
+
+.fingers {
+	stroke: var(--card);
+	stroke-width: 0.45;
+	stroke-linecap: round;
+}
+
+.ground {
+	fill: currentColor;
+	stroke: none;
+	opacity: 0.1;
+}
+
+:global(.dark) .ground {
+	opacity: 0.22;
+}
+
+/* The bulb is the one part with the brand's color: it is lit while Hephaestus thinks or brings light. */
+.figure[data-lit] .bulb {
+	fill: var(--highlight);
+	stroke: var(--highlight);
+}
+
+.blush {
+	stroke: var(--highlight);
+	stroke-width: 1.5;
+	opacity: 0.45;
+}
+
+.figure[data-mood="glad"] .blush {
+	opacity: 0.8;
+}
+
+.laugh {
+	fill: currentColor;
+	stroke-width: 1;
+}
+
+.body {
+	transform-box: view-box;
+	transform-origin: 12px 20px;
+	transform: rotate(var(--lean, 0deg));
+}
+
+.antenna {
+	transform-box: view-box;
+	transform-origin: 12px 8px;
+	transform: rotate(var(--antenna, 0deg));
+}
+
+.eyes {
+	transform-box: view-box;
+	transform-origin: 12px 13.4px;
+}
+
+.gaze {
+	transform: translate(calc(var(--look-x, 0) * 1.1px), calc(var(--look-y, 0) * 0.9px));
+}
+
+.figure[data-mood="curious"] {
+	--lean: -5deg;
+	--antenna: 6deg;
+}
+
+.figure[data-mood="quiet"] {
+	--antenna: 16deg;
+}
+
+.figure[data-mood="thinking"] {
+	--look-x: 0.6;
+	--look-y: -0.9;
+	--antenna: -5deg;
+}
+
+.figure[data-looks="left"] {
+	--look-x: -0.8;
+}
+
+.figure[data-looks="right"] {
+	--look-x: 0.8;
+}
+
+.figure[data-looks="down"] {
+	--look-y: 0.7;
+}
+
+/* ---- Hands. Only where Hephaestus holds something. ---- */
+
+.hand {
+	display: block;
+	width: calc(var(--figure) * 0.22);
+	color: var(--foreground);
+}
+
+/* Hephaestus behind a card, with its hands on the upper edge. */
+.holds {
+	--peek: calc(var(--figure) * 0.76);
+
+	position: relative;
+	padding-top: var(--peek);
+}
+
+.holds > .figure {
+	position: absolute;
+	top: 0;
+	left: var(--at, 50%);
+	margin-left: calc(var(--figure) * -0.5);
+}
+
+.holds > .hand {
+	position: absolute;
+	z-index: 2;
+	top: calc(var(--peek) - var(--figure) * 0.13);
+	left: var(--at, 50%);
+}
+
+.holds > .hand[data-hand="left"] {
+	margin-left: calc(var(--figure) * -0.6);
+	transform: rotate(-5deg);
+}
+
+.holds > .hand[data-hand="right"] {
+	margin-left: calc(var(--figure) * 0.38);
+	transform: rotate(5deg);
+}
+
+@media (prefers-reduced-motion: no-preference) {
+	.gaze {
+		transition: transform 160ms var(--ease-enter);
+	}
+
+	.body,
+	.antenna {
+		transition: transform 220ms var(--ease-enter);
+	}
+
+	/* Two blinks when the figure arrives. */
+	.eyes {
+		animation: blink 220ms ease-in-out 900ms 2 both;
+	}
+
+	/* Hephaestus comes up from behind the card as the card comes into view. */
+	@supports (animation-timeline: view()) {
+		.holds > .figure {
+			animation: come-up linear both;
+			animation-timeline: view();
+			animation-range: entry 40% cover 32%;
+		}
+	}
+}
+
+@keyframes blink {
+	50% {
+		transform: scaleY(0.1);
+	}
+}
+
+@keyframes come-up {
+	from {
+		transform: translateY(60%);
+	}
+}
