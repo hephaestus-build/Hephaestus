@@ -84,7 +84,9 @@ const NAMED_PROJECTS = 3;
 
 /** "the webhooks of 2 projects: acme/api and acme/web". The list is empty while no project of the report is monitored any more. */
 function webhooksOf(projects: string[]) {
-	if (projects.length === 0) return "the webhooks of some projects";
+	if (projects.length === 0) {
+		return "the webhooks of some projects";
+	}
 	const named = projects.slice(0, NAMED_PROJECTS);
 	const more = projects.length - named.length;
 	const webhooks =
