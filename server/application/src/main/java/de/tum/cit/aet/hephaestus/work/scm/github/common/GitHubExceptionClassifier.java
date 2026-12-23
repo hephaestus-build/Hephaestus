@@ -260,9 +260,14 @@ public class GitHubExceptionClassifier {
             return classifyNetworkException(cause);
         }
 
-        // Check for IOException (may indicate network issues)
-        if (cause instanceof IOException) {
-            return ClassificationResult.of(Category.UNAVAILABLE, "IO error: " + type(cause));
+        // A failed request for a token wraps its outage once more than a failed read.
+        var broken = ProviderReply.causeOf(e, IOException.class);
+        if (broken != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "IO error: " + type(broken));
+        }
+        var late = ProviderReply.causeOf(e, TimeoutException.class);
+        if (late != null) {
+            return ClassificationResult.of(Category.UNAVAILABLE, "Timeout: " + type(late));
         }
 
         var fieldFailure = ProviderReply.causeOf(e, FieldAccessException.class);

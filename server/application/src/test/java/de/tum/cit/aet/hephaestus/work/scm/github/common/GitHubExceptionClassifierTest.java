@@ -535,6 +535,18 @@ class GitHubExceptionClassifierTest {
                     Arguments.of(httpFailure(429), Category.RATE_LIMITED, "HTTP 429"),
                     Arguments.of(
                             new IOException("read private-io-canary"), Category.UNAVAILABLE, "IO error: IOException"),
+                    Arguments.of(
+                            tokenFailure(new RuntimeException(new IOException("read private-io-canary"))),
+                            Category.UNAVAILABLE,
+                            "IO error: IOException"),
+                    Arguments.of(
+                            tokenFailure(new IllegalStateException(new TimeoutException("private-timeout-canary"))),
+                            Category.UNAVAILABLE,
+                            "Timeout: TimeoutException"),
+                    Arguments.of(
+                            tokenFailure(new IllegalStateException("private-key-canary")),
+                            Category.UNKNOWN,
+                            "Unclassified: IllegalStateException"),
                     Arguments.of(missingField(), Category.NOT_FOUND, "GraphQL NOT_FOUND"),
                     Arguments.of(
                             new RuntimeException(new DataIntegrityViolationException(
@@ -557,6 +569,10 @@ class GitHubExceptionClassifierTest {
                             new TimeoutException("private-timeout-canary"),
                             Category.UNAVAILABLE,
                             "Timeout: TimeoutException"));
+        }
+
+        private static IllegalStateException tokenFailure(RuntimeException cause) {
+            return new IllegalStateException("GitHub error minting installation token for private-id-canary", cause);
         }
 
         @ParameterizedTest
