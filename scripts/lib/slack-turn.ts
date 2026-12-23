@@ -29,6 +29,14 @@ export function slackSignature(secret: string, timestamp: number, body: string):
 	return `v0=${createHmac("sha256", secret).update(`v0:${timestamp}:${body}`).digest("hex")}`;
 }
 
+/**
+ * The Slack `ts` of a message sent at `at`, in milliseconds. The server answers no message from before its connection,
+ * so a `ts` cut to the full second would date a message before an install of the same second.
+ */
+export function slackTs(at: number): string {
+	return `${(at / 1000).toFixed(3)}000`;
+}
+
 /** The Events API delivery of a member's direct message to the app. */
 export function directMessageEvent(message: {
 	team: string;
