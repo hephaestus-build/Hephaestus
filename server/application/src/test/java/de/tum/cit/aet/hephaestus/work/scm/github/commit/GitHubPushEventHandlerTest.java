@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -614,6 +615,18 @@ class GitHubPushEventHandlerTest extends BaseUnitTest {
             mockWorkspaceConnection(appConnection(77L));
             when(installationTokens.isAppConfigured()).thenReturn(true);
             when(installationTokens.installationToken(77L)).thenThrow(new InstallationSuspendedException(77L));
+
+            handlePushOfActiveScope();
+
+            assertPayloadStoredWithoutAFetch();
+        }
+
+        @Test
+        void shouldStoreThePayloadCommitsWithoutAFetchWhenGitHubLimitsTheToken() {
+            mockWorkspaceConnection(appConnection(77L));
+            when(installationTokens.isAppConfigured()).thenReturn(true);
+            when(installationTokens.installationToken(77L))
+                    .thenThrow(new ProviderReply.ThrottleException(Instant.now().plusSeconds(60)));
 
             handlePushOfActiveScope();
 

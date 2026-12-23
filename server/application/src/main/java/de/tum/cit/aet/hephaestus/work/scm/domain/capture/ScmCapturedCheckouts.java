@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.CapturedCheckouts;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException.Reason;
@@ -76,7 +77,7 @@ public class ScmCapturedCheckouts implements CapturedCheckouts {
         } catch (GitRepositoryManager.TreeMismatchException mismatch) {
             count(Reason.MISMATCH.tag());
             throw new CheckoutUnverifiedException(Reason.MISMATCH, "The rebuilt checkout has another tree", mismatch);
-        } catch (GitRepositoryManager.GitOperationException failure) {
+        } catch (GitRepositoryManager.GitOperationException | ScmTokenUnavailableException failure) {
             count(Reason.FETCH_FAILED.tag());
             throw new CheckoutUnverifiedException(
                     Reason.FETCH_FAILED, "The captured checkout could not be built", failure);

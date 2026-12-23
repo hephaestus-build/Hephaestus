@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ScopeIdResolver;
 import java.time.Instant;
 import java.util.Optional;
@@ -200,6 +201,7 @@ public class GitHubPushEventHandler extends AbstractProviderEventHandler<GitHubP
                         access.get().token());
             }
         } catch (GitOperationException
+                | ScmTokenUnavailableException
                 | CredentialUnreadableException
                 | EncryptionException
                 | IllegalArgumentException
