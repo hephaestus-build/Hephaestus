@@ -95,11 +95,9 @@ export {
 	adminCountConfigAuditEventsOptions,
 	adminCountConfigAuditEventsQueryKey,
 } from "./react-query/adminCountConfigAuditEvents.gen.js";
-export { adminCreateLlmCallPoolMutation } from "./react-query/adminCreateLlmCallPool.gen.js";
 export { adminCreateLlmConnectionMutation } from "./react-query/adminCreateLlmConnection.gen.js";
 export { adminCreateLlmModelMutation } from "./react-query/adminCreateLlmModel.gen.js";
 export { adminCreateLoginProviderMutation } from "./react-query/adminCreateLoginProvider.gen.js";
-export { adminDeleteLlmCallPoolMutation } from "./react-query/adminDeleteLlmCallPool.gen.js";
 export { adminDeleteLlmConnectionMutation } from "./react-query/adminDeleteLlmConnection.gen.js";
 export { adminDeleteLlmModelMutation } from "./react-query/adminDeleteLlmModel.gen.js";
 export { adminDeleteLoginProviderMutation } from "./react-query/adminDeleteLoginProvider.gen.js";
@@ -220,8 +218,6 @@ export { adminRevokeUserSessionsMutation } from "./react-query/adminRevokeUserSe
 export { adminSendTestEmailMutation } from "./react-query/adminSendTestEmail.gen.js";
 export { adminStopRestoreChecksMutation } from "./react-query/adminStopRestoreChecks.gen.js";
 export { adminTriageProductFeedbackMutation } from "./react-query/adminTriageProductFeedback.gen.js";
-export { adminUpdateLlmCallPoolMutation } from "./react-query/adminUpdateLlmCallPool.gen.js";
-export { adminUpdateLlmCallPoolModelsMutation } from "./react-query/adminUpdateLlmCallPoolModels.gen.js";
 export { adminUpdateLlmConnectionMutation } from "./react-query/adminUpdateLlmConnection.gen.js";
 export { adminUpdateLlmModelMutation } from "./react-query/adminUpdateLlmModel.gen.js";
 export { adminUpdateLlmModelPriceMutation } from "./react-query/adminUpdateLlmModelPrice.gen.js";

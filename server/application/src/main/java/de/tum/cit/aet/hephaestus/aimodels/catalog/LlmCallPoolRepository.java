@@ -13,8 +13,6 @@ import org.springframework.stereotype.Repository;
 @WorkspaceAgnostic("Instance-owned provider capacity, shared across workspaces.")
 public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> {
 
-    boolean existsBySlug(String slug);
-
     /** What a permit is decided on, read under the pool row lock, with the cooldown left on the database clock. */
     interface Admission {
         String getSlug();
@@ -115,8 +113,4 @@ public interface LlmCallPoolRepository extends JpaRepository<LlmCallPool, Long> 
             @Param("baseline") @Nullable Integer baseline,
             @Param("window") @Nullable Integer window,
             @Param("samples") int samples);
-
-    /** Serialize rare membership edits without taking admission locks on unrelated pools. */
-    @Query(value = "SELECT true FROM pg_advisory_xact_lock(728193463)", nativeQuery = true)
-    boolean lockMembership();
 }

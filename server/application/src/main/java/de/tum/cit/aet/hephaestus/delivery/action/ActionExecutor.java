@@ -71,6 +71,10 @@ public class ActionExecutor implements SmartLifecycle {
      */
     static final Duration RETENTION = Duration.ofDays(30);
 
+    /** The failed ends that {@code HephaestusOutboxFailing} counts. A recipient or target that the server finds missing is a normal end. */
+    private static final List<ActionStopReason> FAILURES_TO_FIX =
+            List.of(ActionStopReason.REJECTED, ActionStopReason.NOT_CONFIGURED, ActionStopReason.ATTEMPTS_EXHAUSTED);
+
     /** Actions one replica claims and runs at the same time. */
     static final int SLOTS = 16;
 
@@ -119,11 +123,13 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionKind kind : ActionKind.values())
             if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         admission = ActionAdmission.of(adapters);
-        // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
-        // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionStopReason reason : ActionStopReason.values()) {
-            if (!reason.outcomeUnknown()) continue;
-            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
+        // increase to Prometheus, so each of these series exists at 0 from the start.
+        for (ActionKind kind : ActionKind.values()) {
+            for (ActionStopReason reason : ActionStopReason.values()) {
+                if (reason.outcomeUnknown()) endCounter(kind, ActionState.UNCERTAIN, reason);
+            }
+            for (ActionStopReason reason : FAILURES_TO_FIX) endCounter(kind, ActionState.FAILED, reason);
         }
         recordFailures("end");
         recordFailures("settle");

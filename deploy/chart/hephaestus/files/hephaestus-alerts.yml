@@ -1041,6 +1041,30 @@ groups:
         annotations:
           summary: Attempts to send email fail, and none succeeds
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A recipient or target that the server finds missing ends an action for a normal reason, and does not count. A
+      # relay that refuses a deleted mailbox ends it as REJECTED, and does. Three failures show that sends of the kind
+      # do not work. An instance without email ends each email as NOT_CONFIGURED, which is normal for it.
+      - alert: HephaestusOutboxFailing
+        expr: >-
+          sum by (kind) (
+            increase(action_ended_total{job="hephaestus",state="FAILED",reason=~"REJECTED|ATTEMPTS_EXHAUSTED"}[24h])
+            or increase(action_ended_total{job="hephaestus",state="FAILED",reason="NOT_CONFIGURED",kind!="EMAIL"}[24h])
+          ) >= 3
+        labels:
+          severity: warning
+        annotations:
+          summary: At least three outbox actions of one kind failed for good in one day
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An action that is put off again becomes due again later, so HephaestusOutboxStalled never sees it. The daily
+      # email limit and a paused workspace can defer an action. A large batch of emails can take more than two days.
+      - alert: HephaestusOutboxWaitingLong
+        expr: max by (kind) (action_oldest_open_seconds{job="hephaestus"}) > 172800
+        for: 15m
+        labels:
+          severity: warning
+        annotations:
+          summary: An outbox action was admitted more than two days ago and has not ended
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The barrier is up while a migration's session holds its lock. A session that outlived its migration stops all
       # new work, and only the alerts on waiting work show it indirectly.
       - alert: HephaestusMaintenanceBarrierStuck

@@ -6326,3 +6326,57 @@ tests:
       - eval_time: 45m
         alertname: HephaestusRepositoryReadersWaiting
         exp_alerts: []
+
+  - name: three failed actions of one kind fire, normal ends and two failures do not
+    interval: 1m
+    input_series:
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="REJECTED"}'
+        values: "0 0 1 2x20"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="ATTEMPTS_EXHAUSTED"}'
+        values: "0x10 1x20"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_JOIN",state="FAILED",reason="RECIPIENT_UNAVAILABLE"}'
+        values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="EMAIL",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0 1+1x29"
+      - series: 'action_ended_total{job="hephaestus",instance="server:9090",kind="SLACK_NOTICE",state="FAILED",reason="NOT_CONFIGURED"}'
+        values: "0x10 3x20"
+    alert_rule_test:
+      - eval_time: 9m
+        alertname: HephaestusOutboxFailing
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusOutboxFailing
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: EMAIL
+            exp_annotations:
+              summary: At least three outbox actions of one kind failed for good in one day
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+          - exp_labels:
+              severity: warning
+              kind: SLACK_NOTICE
+            exp_annotations:
+              summary: At least three outbox actions of one kind failed for good in one day
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
+  - name: an action open for two days fires, a younger one does not
+    interval: 1m
+    input_series:
+      - series: 'action_oldest_open_seconds{job="hephaestus",instance="server:9090",kind="EMAIL"}'
+        values: "90000x30"
+      - series: 'action_oldest_open_seconds{job="hephaestus",instance="server:9090",kind="SLACK_JOIN"}'
+        values: "180000x30"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusOutboxWaitingLong
+        exp_alerts: []
+      - eval_time: 20m
+        alertname: HephaestusOutboxWaitingLong
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              kind: SLACK_JOIN
+            exp_annotations:
+              summary: An outbox action was admitted more than two days ago and has not ended
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response

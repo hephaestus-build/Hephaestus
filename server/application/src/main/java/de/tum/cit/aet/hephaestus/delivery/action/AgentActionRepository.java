@@ -500,6 +500,12 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
          * leased_until}.
          */
         long getOldestDueSeconds();
+
+        /**
+         * Seconds since the oldest of these actions was admitted. A deferred action becomes due again later each time,
+         * so only this age shows that it never ends.
+         */
+        long getOldestOpenSeconds();
     }
 
     /** One pass over the actions that have not ended, for the backlog gauges; ended rows are not read. */
@@ -510,7 +516,9 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
                                       - CASE state WHEN 'ADMITTED' THEN next_attempt_at ELSE leased_until END))
                        FILTER (WHERE (state = 'ADMITTED' AND next_attempt_at <= clock_timestamp())
                                   OR (state = 'EXECUTING' AND leased_until <= clock_timestamp()))), 0)::bigint
-                       AS "oldestDueSeconds"
+                       AS "oldestDueSeconds",
+                   COALESCE(floor(max(EXTRACT(EPOCH FROM clock_timestamp() - created_at))), 0)::bigint
+                       AS "oldestOpenSeconds"
               FROM agent_action WHERE state IN ('PROPOSED', 'ADMITTED', 'EXECUTING') AND\s""" + DECODABLE + """
              GROUP BY kind, state
             """, nativeQuery = true)

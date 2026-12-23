@@ -117,11 +117,6 @@ public class LlmCatalogAuditAdapter implements LlmConnectionAudit, LlmModelAudit
         if (!staged) throw new IllegalStateException("The audit event of a personal AI change could not be recorded");
     }
 
-    @Override
-    public void callPoolChanged(Long poolId, String slug, String change) {
-        record(AuthEvent.EventType.LLM_SETTINGS_CHANGED, details("callPoolId", poolId, "slug", slug, "change", change));
-    }
-
     private void record(AuthEvent.EventType type, Map<String, Object> details) {
         event(type, details).record();
     }

@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync, readdirSync } from "node:fs";
 import { describe, it } from "node:test";
 
 import { parse as parseYaml } from "yaml";
 
-import { asRecord, asString } from "./lib/json.ts";
+import { asRecord, asString, asStringArray } from "./lib/json.ts";
 import { RETIRED_NAME } from "./lib/retired-name.ts";
 import {
 	parseRecord,
@@ -20,6 +20,10 @@ const configuration: unknown = await import(
 const exported = asRecord(
 	asRecord(configuration, "commitlint.config.ts").pullRequestTitlePolicy,
 	"title policy",
+);
+const moduleScopes = asStringArray(
+	asRecord(configuration, "commitlint.config.ts").MODULE_SCOPES,
+	"module scopes",
 );
 const titlePolicy = {
 	types: asString(exported.types, "types"),
@@ -142,13 +146,26 @@ void describe("pull request policy", () => {
 		assert.match(problem(`fix: ${"x".repeat(100)}`), /the limit is 100/u);
 	});
 
-	void it("refuses the retired short name as a word and names the words to use", () => {
-		assert.match(
-			problem(`feat(conversation): ${RETIRED_NAME} reads the thread`),
-			/Ask Hephaestus/u,
+	void it("has one scope for each module of the server", () => {
+		const root = new URL(
+			"../server/application/src/main/java/de/tum/cit/aet/hephaestus/",
+			import.meta.url,
 		);
+		const modules = readdirSync(root).filter((name) => {
+			const declaration = new URL(`${name}/package-info.java`, root);
+			return (
+				existsSync(declaration) && readFileSync(declaration, "utf8").includes("ApplicationModule(")
+			);
+		});
+		// A Java package name takes no hyphen.
+		const scopes = moduleScopes.map((scope) => scope.replaceAll("-", ""));
+		assert.deepEqual(scopes.toSorted(), modules.toSorted());
+	});
+
+	void it("refuses the retired short name as a word and names the words to use", () => {
+		assert.match(problem(`feat(mentor): ${RETIRED_NAME} reads the thread`), /Ask Hephaestus/u);
 		assert.match(problem(`fix: the answer from ${RETIRED_NAME}'s turn`), /retired/u);
-		assert.equal(problem("feat(conversation): Hephaestus reads the thread"), "");
+		assert.equal(problem("feat(mentor): Hephaestus reads the thread"), "");
 		assert.equal(problem("fix(scripts): the heph-tools sandbox stops"), "");
 	});
 

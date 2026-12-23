@@ -27,7 +27,7 @@ public class WorkspaceSettingsService {
 
     @Transactional
     public void updatePasskeyPolicy(Long workspaceId, boolean required) {
-        Workspace workspace = requireWorkspace(workspaceId);
+        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
         boolean previous = workspace.isAdminPasskeyRequired();
         workspace.setAdminPasskeyRequired(required);
         workspaceRepository.save(workspace);
@@ -41,9 +41,7 @@ public class WorkspaceSettingsService {
 
     @Transactional
     public Workspace updatePublicActivity(Long workspaceId, PublicActivityChoice choice) {
-        Workspace workspace = workspaceRepository
-                .findByIdForUpdate(workspaceId)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
+        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
         // A page that is off has no choices, so publishing again starts from "not listed" and "not named".
         boolean published =
                 choice.enabled() != null ? choice.enabled() : Boolean.TRUE.equals(workspace.getPublicActivityEnabled());
@@ -83,7 +81,7 @@ public class WorkspaceSettingsService {
      */
     @Transactional
     public Workspace updateFeatures(Long workspaceId, UpdateWorkspaceFeaturesRequestDTO request) {
-        Workspace workspace = requireWorkspace(workspaceId);
+        Workspace workspace = requireWorkspaceForUpdate(workspaceId);
         var before = WorkspaceAuditSnapshots.FeaturesSnapshot.of(workspace.getFeatures());
         workspace.getFeatures().applyPatch(request);
         configAudit.record(ConfigAuditEntry.updated(
@@ -107,6 +105,16 @@ public class WorkspaceSettingsService {
     private Workspace requireWorkspace(Long workspaceId) {
         return workspaceRepository
                 .findById(workspaceId)
+                .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
+    }
+
+    /**
+     * Each save waits for the one before it. Only changed columns are written, so a save that compared with older values
+     * would write nothing for a value that another admin just changed, and still report it as saved.
+     */
+    private Workspace requireWorkspaceForUpdate(Long workspaceId) {
+        return workspaceRepository
+                .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId.toString()));
     }
 }
