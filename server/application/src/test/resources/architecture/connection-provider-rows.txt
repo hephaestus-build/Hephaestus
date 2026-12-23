@@ -7,4 +7,3 @@ de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenLife
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookService uses the stored connection | a service of connections.connection answers the question instead
 de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionRepository uses the stored connection | a service of connections.connection answers the question instead
 de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver uses the stored connection | a service of connections.connection answers the question instead
-de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackBotTokenRevocationService uses the stored connection | it reports what Slack says about the token, and Connection ends the connection

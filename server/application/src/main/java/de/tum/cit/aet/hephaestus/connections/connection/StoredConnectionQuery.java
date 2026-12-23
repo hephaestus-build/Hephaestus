@@ -9,6 +9,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -89,15 +90,30 @@ public class StoredConnectionQuery {
     }
 
     private static StoredConnection read(Connection connection) {
-        return new StoredConnection(connection.fencingToken(), connection.getConfig(), connection.hasCredentials());
+        return new StoredConnection(
+                connection.getWorkspaceId(),
+                connection.fencingToken(),
+                connection.getConfig(),
+                connection.hasCredentials(),
+                connection.getActivatedAt());
+    }
+
+    public List<Long> findActiveWorkspaceIds(IntegrationKind kind) {
+        return connections.findWorkspaceIdsByKindAndState(kind, ConnectionState.ACTIVE);
     }
 
     /**
-     * All values come from one row. The credential itself is not among them: {@link CredentialReader} reads it, and the
-     * same fencing token shows that both belong together.
+     * All values come from one row. The credential itself is not among them: {@link CredentialReader#findBearerToken}
+     * reads it while the row stays the same.
+     *
+     * @param activatedAt when the connection last became active; null when no record names the time
      */
     public record StoredConnection(
-            ConnectionFencingToken fencingToken, ConnectionConfig config, boolean hasCredentials) {
+            long workspaceId,
+            ConnectionFencingToken fencingToken,
+            ConnectionConfig config,
+            boolean hasCredentials,
+            @Nullable Instant activatedAt) {
         public long id() {
             return fencingToken.connectionId();
         }

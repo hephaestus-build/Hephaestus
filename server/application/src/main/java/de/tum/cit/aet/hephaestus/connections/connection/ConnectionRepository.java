@@ -287,22 +287,33 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<Long> holdActiveForActivity(
             @Param("workspaceId") long workspaceId, @Param("connectionId") long connectionId);
 
+    /** The Slack team of a connection and its authorization generation. */
     interface AuthorizationRow {
-        String getProviderAccountId();
+        String getTeamId();
 
         long getGeneration();
     }
 
-    /** A row that a writer holds is skipped with no error, so the caller's transaction stays usable. */
-    @NativeQuery("SELECT " + Connection.PROVIDER_ACCOUNT_ID + """
-             AS "providerAccountId", authorization_generation AS "generation" FROM connection
-             WHERE workspace_id = :workspaceId AND id = :connectionId AND kind = :kind AND state = 'ACTIVE'
-             FOR SHARE SKIP LOCKED
+    /**
+     * Share-locks an active connection that has an account at the provider. The caller names the connection by its ID,
+     * so the query asks for no kind. A row that a writer holds is skipped with no error, so the caller's transaction
+     * stays usable.
+     */
+    @NativeQuery("""
+            SELECT provider_team_id AS "teamId", authorization_generation AS "generation" FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL
+            FOR SHARE SKIP LOCKED
             """)
-    Optional<AuthorizationRow> tryShareAuthorization(long workspaceId, String kind, long connectionId);
+    Optional<AuthorizationRow> tryShareAuthorization(long workspaceId, long connectionId);
 
-    boolean existsByIdAndWorkspaceIdAndKindAndState(
-            long id, long workspaceId, IntegrationKind kind, ConnectionState state);
+    /** Without a lock: it tells a skipped row of {@link #tryShareAuthorization} from a missing one. */
+    @NativeQuery("""
+            SELECT EXISTS (SELECT 1 FROM connection
+            WHERE workspace_id = :workspaceId AND id = :connectionId
+              AND state = 'ACTIVE' AND provider_team_id IS NOT NULL)
+            """)
+    boolean hasActiveAuthorization(long workspaceId, long connectionId);
 
     default Optional<Connection> findActive(long workspaceId, IntegrationKind kind) {
         return findFirstByWorkspaceIdAndKindAndStateOrderByCreatedAtDesc(workspaceId, kind, ConnectionState.ACTIVE);

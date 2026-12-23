@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection.StoredToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import java.time.Clock;
@@ -102,32 +102,29 @@ public class CredentialReader {
     }
 
     /**
-     * The bearer token of the connection that {@code ref} names, if it is active. Both values come from one row, so a
-     * caller that acts on the provider's answer about the token, or read the settings before, compares the fencing token.
+     * The bearer token of a connection that the caller read before. Empty when it ended, was made again or stores another
+     * credential by now, so a token never goes to the address or the account of an earlier credential.
      */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<FencedBearerToken> findActiveFencedBearerToken(WorkspaceConnectionRef ref) {
-        return activeBearerToken(ref, true);
+    public Optional<BearerToken> findBearerToken(StoredConnection connection) {
+        return bearerToken(connection, true);
     }
 
-    /** As {@link #findActiveFencedBearerToken}, with the rule of {@link #readWithoutRecording}. */
+    /** As {@link #findBearerToken}, with the rule of {@link #readWithoutRecording}. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
-    public Optional<FencedBearerToken> findActiveFencedBearerTokenWithoutRecording(WorkspaceConnectionRef ref) {
-        return activeBearerToken(ref, false);
+    public Optional<BearerToken> findBearerTokenWithoutRecording(StoredConnection connection) {
+        return bearerToken(connection, false);
     }
 
-    private Optional<FencedBearerToken> activeBearerToken(WorkspaceConnectionRef ref, boolean recordReadability) {
+    private Optional<BearerToken> bearerToken(StoredConnection read, boolean recordReadability) {
         return connectionRepository
-                .findByIdAndWorkspaceId(ref.connectionId(), ref.workspaceId())
-                .filter(connection -> connection.getKind() == ref.kind())
+                .findByIdAndWorkspaceId(read.id(), read.workspaceId())
                 .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .flatMap(connection -> read(connection, recordReadability)
-                        .filter(BearerToken.class::isInstance)
-                        .map(BearerToken.class::cast)
-                        .map(bearer -> new FencedBearerToken(connection.fencingToken(), bearer)));
+                .filter(connection -> connection.fencingToken().equals(read.fencingToken()))
+                .flatMap(connection -> read(connection, recordReadability))
+                .filter(BearerToken.class::isInstance)
+                .map(BearerToken.class::cast);
     }
-
-    public record FencedBearerToken(ConnectionFencingToken fencingToken, BearerToken bearer) {}
 
     /** The credential a disconnect retained, read only to remove what it controls at the provider. */
     public Optional<CredentialBundle> retainedForRemoval(Connection connection) {

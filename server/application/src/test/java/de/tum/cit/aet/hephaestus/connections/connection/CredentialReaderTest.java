@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -168,40 +167,47 @@ class CredentialReaderTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReadTheTokenOfTheReferencedConnectionOnlyWhileItIsActive() {
+    void shouldReadTheTokenOnlyWhileTheConnectionIsTheOneThatWasRead() {
         var converter = new CredentialBundleConverter(KEY_A);
         connection.setCredentials(TOKEN, converter);
         var reader = readerWith(converter);
-        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, TEAM_ID, 55L);
-        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        var read = readBefore();
 
-        var stored = new CredentialReader.FencedBearerToken(connection.fencingToken(), TOKEN);
-        assertThat(reader.findActiveFencedBearerToken(ref)).contains(stored);
-        assertThat(reader.findActiveFencedBearerTokenWithoutRecording(ref)).contains(stored);
-        assertThat(reader.findActiveFencedBearerToken(
-                        new WorkspaceConnectionRef(IntegrationKind.OUTLINE, 7L, TEAM_ID, 55L)))
-                .isEmpty();
+        assertThat(reader.findBearerToken(read)).contains(TOKEN);
+        assertThat(reader.findBearerTokenWithoutRecording(read)).contains(TOKEN);
 
+        connection.setCredentials(new BearerToken("replacing-token", null), converter);
+        assertThat(reader.findBearerToken(read)).isEmpty();
+        assertThat(reader.findBearerTokenWithoutRecording(read)).isEmpty();
+
+        var replaced = readBefore();
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
-        assertThat(reader.findActiveFencedBearerToken(ref)).isEmpty();
-        assertThat(reader.findActiveFencedBearerTokenWithoutRecording(ref)).isEmpty();
+        assertThat(reader.findBearerToken(replaced)).isEmpty();
+        assertThat(reader.findBearerTokenWithoutRecording(replaced)).isEmpty();
     }
 
     @Test
-    void shouldRecordAnUnreadableTokenOfAReferencedConnectionExceptForARestore() {
+    void shouldRecordAnUnreadableTokenOfAConnectionThatWasReadExceptForARestore() {
         connection.setCredentials(TOKEN, new CredentialBundleConverter(KEY_A));
         var reader = readerWith(new CredentialBundleConverter(KEY_B));
-        var ref = new WorkspaceConnectionRef(IntegrationKind.SLACK, 7L, TEAM_ID, 55L);
-        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        var read = readBefore();
 
-        assertThatThrownBy(() -> reader.findActiveFencedBearerTokenWithoutRecording(ref))
+        assertThatThrownBy(() -> reader.findBearerTokenWithoutRecording(read))
                 .isInstanceOf(CredentialUnreadableException.class);
         verify(connectionRepository, never()).markCredentialsUnreadable(any(), any(), any(), any());
 
-        assertThatThrownBy(() -> reader.findActiveFencedBearerToken(ref))
-                .isInstanceOf(CredentialUnreadableException.class);
+        assertThatThrownBy(() -> reader.findBearerToken(read)).isInstanceOf(CredentialUnreadableException.class);
         verify(connectionRepository)
                 .markCredentialsUnreadable(eq(55L), eq(7L), eq(connection.getCredentialsEncrypted()), eq(NOW));
+    }
+
+    /** What an adapter holds after it read the settings. */
+    private StoredConnectionQuery.StoredConnection readBefore() {
+        when(connectionRepository.findByIdAndWorkspaceId(55L, 7L)).thenReturn(Optional.of(connection));
+        when(connectionRepository.findActive(7L, IntegrationKind.SLACK)).thenReturn(Optional.of(connection));
+        return new StoredConnectionQuery(connectionRepository)
+                .findActive(7L, IntegrationKind.SLACK)
+                .orElseThrow();
     }
 
     @Test

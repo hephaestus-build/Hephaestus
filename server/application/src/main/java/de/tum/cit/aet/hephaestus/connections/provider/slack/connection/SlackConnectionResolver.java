@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionActivationQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -27,10 +25,8 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class SlackConnectionResolver implements SlackStoredConnections {
 
-    private final ConnectionQueries queries;
     private final StoredConnectionQuery stored;
     private final WorkspaceSummaryQuery workspaces;
-    private final ConnectionActivationQuery metadata;
 
     @Override
     public List<WorkspaceConnectionRef> findActiveRefs(long workspaceId) {
@@ -39,9 +35,9 @@ class SlackConnectionResolver implements SlackStoredConnections {
                 .filter(WorkspaceSummaryQuery.WorkspaceState::active)
                 .filter(_ -> stored.findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
                         .isEmpty())
-                .flatMap(_ -> queries.findActive(workspaceId, IntegrationKind.SLACK))
+                .flatMap(_ -> stored.findActive(workspaceId, IntegrationKind.SLACK))
                 .map(connection -> List.of(new WorkspaceConnectionRef(
-                        IntegrationKind.SLACK, workspaceId, connection.providerAccountId(), connection.id())))
+                        IntegrationKind.SLACK, workspaceId, connection.config().providerAccountId(), connection.id())))
                 .orElseGet(List::of);
     }
 
@@ -118,8 +114,7 @@ class SlackConnectionResolver implements SlackStoredConnections {
 
     @Override
     public Optional<Instant> activeSince(long workspaceId) {
-        return queries.findActive(workspaceId, IntegrationKind.SLACK)
-                .flatMap(connection -> metadata.latestActivation(workspaceId, connection.id()));
+        return stored.findActive(workspaceId, IntegrationKind.SLACK).map(StoredConnection::activatedAt);
     }
 
     @Override

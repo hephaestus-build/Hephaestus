@@ -5,12 +5,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.authority.spi.Hold;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAuthorizations.Authorization;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.BindingGenerations.ActiveBinding;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
@@ -50,7 +51,7 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     private ConnectionLocks locks;
 
     @Autowired
-    private ConnectionAuthorizations authorizations;
+    private BindingGenerations authorizations;
 
     @Test
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
@@ -314,26 +315,22 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldTheAuthorizationOnlyOfTheActiveConnectionOfThisWorkspaceAndKind() {
+    void shouldHoldTheAuthorizationOnlyOfTheActiveConnectionOfThisWorkspace() {
         var mine = activeConnection();
         long workspaceId = mine.getWorkspaceId();
         long id = Objects.requireNonNull(mine.getId());
         long otherWorkspace = activeConnection().getWorkspaceId();
 
-        assertThat(authorizations.holdActive(workspaceId, IntegrationKind.SLACK, id))
+        assertThat(authorizations.holdActive(workspaceId, id))
                 .isInstanceOfSatisfying(
                         Hold.Held.class,
                         held -> assertThat(held.value())
                                 .isEqualTo(
-                                        new Authorization(providerAccountId(mine), storedAuthorizationGeneration(id))));
-        assertThat(authorizations.holdActive(otherWorkspace, IntegrationKind.SLACK, id))
-                .isInstanceOf(Hold.Missing.class);
-        assertThat(authorizations.holdActive(workspaceId, IntegrationKind.OUTLINE, id))
-                .isInstanceOf(Hold.Missing.class);
+                                        new ActiveBinding(providerAccountId(mine), storedAuthorizationGeneration(id))));
+        assertThat(authorizations.holdActive(otherWorkspace, id)).isInstanceOf(Hold.Missing.class);
 
         jdbc.update("UPDATE connection SET state = 'DISCONNECTED' WHERE id = ?", id);
-        assertThat(authorizations.holdActive(workspaceId, IntegrationKind.SLACK, id))
-                .isInstanceOf(Hold.Missing.class);
+        assertThat(authorizations.holdActive(workspaceId, id)).isInstanceOf(Hold.Missing.class);
     }
 
     @Test
@@ -345,8 +342,8 @@ class ConnectionConsumerCommandsIntegrationTest extends BaseIntegrationTest {
 
         var writer = HeldTransaction.holdIn(
                 template, jdbc, () -> jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", id));
-        var reader = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(template.execute(
-                status -> authorizations.holdActive(mine.getWorkspaceId(), IntegrationKind.SLACK, id))));
+        var reader = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(
+                template.execute(status -> authorizations.holdActive(mine.getWorkspaceId(), id))));
         try {
             assertThat(reader.get(20, TimeUnit.SECONDS)).isInstanceOf(Hold.Busy.class);
         } finally {

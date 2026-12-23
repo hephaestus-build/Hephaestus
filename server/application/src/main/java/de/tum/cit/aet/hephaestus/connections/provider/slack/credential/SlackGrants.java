@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.provider.slack.credential;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader.FencedBearerToken;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
@@ -30,9 +29,7 @@ public class SlackGrants implements SlackAccess {
     @Override
     @Transactional(readOnly = true)
     public Optional<Grant> find(long workspaceId) {
-        return connections
-                .findActive(workspaceId, IntegrationKind.SLACK)
-                .flatMap(connection -> grantOf(workspaceId, connection));
+        return connections.findActive(workspaceId, IntegrationKind.SLACK).flatMap(SlackGrants::grantOf);
     }
 
     /** One snapshot holds both answers, so a reply never goes to a team that the eligible person did not write in. */
@@ -47,8 +44,8 @@ public class SlackGrants implements SlackAccess {
     @Transactional(readOnly = true)
     public Optional<Bot> findBot(long workspaceId, long connectionId, String teamId) {
         return connections
-                .findActive(new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, teamId, connectionId))
-                .flatMap(connection -> botOf(workspaceId, connection, teamId));
+                .findActive(ref(workspaceId, connectionId, teamId))
+                .flatMap(connection -> botOf(connection, teamId));
     }
 
     @Override
@@ -56,50 +53,50 @@ public class SlackGrants implements SlackAccess {
     public Optional<Bot> findBot(long workspaceId, String teamId) {
         return connections
                 .findActive(workspaceId, IntegrationKind.SLACK)
-                .flatMap(connection -> botOf(workspaceId, connection, teamId));
+                .flatMap(connection -> botOf(connection, teamId));
     }
 
     /** Empty when the connection ended, was made again, or stores no token. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
     public Optional<BearerToken> token(Grant grant) {
-        return token(grant, credentials::findActiveFencedBearerToken);
+        return token(grant, credentials::findBearerToken);
     }
 
     /** The same token, without a record of whether it could be read. */
     @Transactional(readOnly = true, noRollbackFor = CredentialUnreadableException.class)
     public Optional<BearerToken> tokenForRestore(Grant grant) {
-        return token(grant, credentials::findActiveFencedBearerTokenWithoutRecording);
+        return token(grant, credentials::findBearerTokenWithoutRecording);
     }
 
     /** A connection of another team, or one that was made again, is not the one that the grant names. */
-    private Optional<BearerToken> token(
-            Grant grant, Function<WorkspaceConnectionRef, Optional<FencedBearerToken>> read) {
-        var ref = new WorkspaceConnectionRef(
-                IntegrationKind.SLACK, grant.workspaceId(), grant.teamId(), grant.connectionId());
+    private Optional<BearerToken> token(Grant grant, Function<StoredConnection, Optional<BearerToken>> read) {
         return connections
-                .findActive(ref)
-                .filter(connection -> grantOf(grant.workspaceId(), connection)
-                        .filter(grant::equals)
-                        .isPresent())
-                .flatMap(connection -> read.apply(ref)
-                        .filter(token -> token.fencingToken().equals(connection.fencingToken()))
-                        .map(FencedBearerToken::bearer));
+                .findActive(ref(grant.workspaceId(), grant.connectionId(), grant.teamId()))
+                .filter(connection -> grantOf(connection).filter(grant::equals).isPresent())
+                .flatMap(read);
     }
 
-    private static Optional<Bot> botOf(long workspaceId, StoredConnection connection, String teamId) {
+    private static WorkspaceConnectionRef ref(long workspaceId, long connectionId, String teamId) {
+        return new WorkspaceConnectionRef(IntegrationKind.SLACK, workspaceId, teamId, connectionId);
+    }
+
+    private static Optional<Bot> botOf(StoredConnection connection, String teamId) {
         if (!(connection.config() instanceof SlackConfig config)) return Optional.empty();
         String botUserId = config.botUserId();
         if (botUserId == null) return Optional.empty();
-        return grantOf(workspaceId, connection)
+        return grantOf(connection)
                 .filter(grant -> grant.teamId().equals(teamId))
                 .map(grant -> new Bot(grant, botUserId));
     }
 
-    private static Optional<Grant> grantOf(long workspaceId, StoredConnection connection) {
+    private static Optional<Grant> grantOf(StoredConnection connection) {
         if (!(connection.config() instanceof SlackConfig config)) return Optional.empty();
         String teamId = config.teamId();
         if (teamId == null) return Optional.empty();
         return Optional.of(new Grant(
-                workspaceId, connection.id(), teamId, connection.fencingToken().lifecycleGeneration()));
+                connection.workspaceId(),
+                connection.id(),
+                teamId,
+                connection.fencingToken().lifecycleGeneration()));
     }
 }

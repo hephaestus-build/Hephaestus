@@ -25,7 +25,7 @@ public final class CredentialReaders {
         return forTests(mock(ConnectionRepository.class), converter);
     }
 
-    /** As {@link #forTests(CredentialBundleConverter)}, for a caller that finds the connection by its reference. */
+    /** As {@link #forTests(CredentialBundleConverter)}, for a caller that read the connection before. */
     public static CredentialReader forTests(ConnectionRepository connections, CredentialBundleConverter converter) {
         return new CredentialReader(
                 connections,

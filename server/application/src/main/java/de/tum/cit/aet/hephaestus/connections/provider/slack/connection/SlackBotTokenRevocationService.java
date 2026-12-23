@@ -1,18 +1,15 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionChangeLogWriter;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls.Report;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswer;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenEndedEvent;
@@ -74,9 +71,8 @@ public class SlackBotTokenRevocationService {
      */
     static final Duration KEEP_DATA = Duration.ofDays(7);
 
-    private final ConnectionService connectionService;
-    private final ConnectionLifecycle connectionLifecycle;
-    private final ConnectionChangeLogWriter connectionChangeLogWriter;
+    private final StoredConnectionQuery connections;
+    private final ProviderUninstalls uninstalls;
     private final RestoreBarrierHistory restore;
     private final CredentialReader credentials;
     private final SlackOAuthClient tokens;
@@ -87,9 +83,8 @@ public class SlackBotTokenRevocationService {
     private final Set<Long> checking = ConcurrentHashMap.newKeySet();
 
     SlackBotTokenRevocationService(
-            ConnectionService connectionService,
-            ConnectionLifecycle connectionLifecycle,
-            ConnectionChangeLogWriter connectionChangeLogWriter,
+            StoredConnectionQuery connections,
+            ProviderUninstalls uninstalls,
             RestoreBarrierHistory restore,
             CredentialReader credentials,
             SlackOAuthClient tokens,
@@ -97,9 +92,8 @@ public class SlackBotTokenRevocationService {
             ActiveWorkspaceIds workspaces,
             TransactionTemplate transactions,
             Clock clock) {
-        this.connectionService = connectionService;
-        this.connectionLifecycle = connectionLifecycle;
-        this.connectionChangeLogWriter = connectionChangeLogWriter;
+        this.connections = connections;
+        this.uninstalls = uninstalls;
         this.restore = restore;
         this.credentials = credentials;
         this.tokens = tokens;
@@ -117,34 +111,30 @@ public class SlackBotTokenRevocationService {
         long workspaceId = IntegrationDispatchScope.current()
                 .flatMap(scope -> Optional.ofNullable(scope.workspaceId()))
                 .orElseThrow(() -> new IllegalStateException("A Slack removal requires the workspace of its event"));
-        var live = connectionService
-                .findByProviderAccountId(workspaceId, IntegrationKind.SLACK, teamId)
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE);
-        if (live.isEmpty()) {
+        var live = connections
+                .findActive(workspaceId, IntegrationKind.SLACK)
+                .filter(connection -> teamId.equals(teamOf(connection)))
+                .orElse(null);
+        if (live == null) {
             log.info("Slack {} for team {} — no live connection, nothing to tear down", eventType, teamId);
             return;
         }
-        live.ifPresent(connection -> {
-            BearerToken token = storedToken(connection)
-                    .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
-            var check = tokens.check(teamId, token);
-            switch (check.answer()) {
-                case ENDED ->
-                    remove(
-                            connection,
-                            new Cause(
-                                    "app_uninstalled".equalsIgnoreCase(eventType)
-                                            ? "APP_UNINSTALLED"
-                                            : "TOKENS_REVOKED",
-                                    "SLACK",
-                                    teamId,
-                                    uninstallCorrelationId(teamId, eventType, eventId),
-                                    "Slack " + eventType + " received"));
-                case REFUSED -> warn(connection, token, eventType, check.error());
-                case ACCEPTED -> keep(connection, eventType);
-                case OTHER -> throw new IllegalStateException("Slack said nothing about the bot token");
-            }
-        });
+        BearerToken token = credentials
+                .findBearerToken(live)
+                .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
+        var check = tokens.check(teamId, token);
+        switch (check.answer()) {
+            case ENDED ->
+                remove(
+                        live,
+                        new Report(
+                                "app_uninstalled".equalsIgnoreCase(eventType) ? "APP_UNINSTALLED" : "TOKENS_REVOKED",
+                                uninstallCorrelationId(teamId, eventType, eventId),
+                                "Slack " + eventType + " received"));
+            case REFUSED -> warn(live, token, eventType, check.error());
+            case ACCEPTED -> keep(live, eventType);
+            case OTHER -> throw new IllegalStateException("Slack said nothing about the bot token");
+        }
     }
 
     /**
@@ -166,8 +156,7 @@ public class SlackBotTokenRevocationService {
     @Scheduled(fixedDelayString = "PT10M", initialDelayString = "PT5M")
     @SchedulerLock(name = "slack-refused-tokens", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void checkRefusedTokens() {
-        for (long workspaceId :
-                connectionService.findWorkspaceIdsWithConnection(IntegrationKind.SLACK, ConnectionState.ACTIVE)) {
+        for (long workspaceId : connections.findActiveWorkspaceIds(IntegrationKind.SLACK)) {
             if (workspaces.isActive(workspaceId)) checkAgain(workspaceId, null);
         }
     }
@@ -194,26 +183,32 @@ public class SlackBotTokenRevocationService {
      * @param refused the token of the refused call, or null to ask about the stored one if it has the problem
      */
     private void checkStoredToken(long workspaceId, @Nullable BearerToken refused) {
-        var active = connectionService.findActive(workspaceId, IntegrationKind.SLACK);
-        active.ifPresent(connection -> {
-            if (refused == null && !connection.hasReported(ConnectionProblemType.CREDENTIAL_REFUSED)) return;
-            BearerToken token = storedToken(connection).orElse(null);
-            String teamId = connection.getProviderAccountId();
-            if (token == null || teamId == null) return;
-            if (refused != null && !token.token().equals(refused.token())) return;
-            var answer = tokens.check(teamId, token).answer();
-            if (answer == SlackTokenAnswer.ACCEPTED)
-                recorder.observeCredential(IntegrationKind.SLACK, workspaceId, token.token(), false);
-            if (answer != SlackTokenAnswer.ENDED || mayPredateARestore(connection)) return;
-            var cause = new Cause(
-                    "TOKENS_REVOKED",
-                    "SLACK",
-                    teamId,
-                    // One credential ends once, so its generation names this removal.
-                    "slack-token-ended-" + connection.getId() + "-" + connection.getCredentialsGeneration(),
-                    "Slack says that the bot token has ended");
-            remove(connection, cause);
-        });
+        if (refused == null
+                && connections
+                        .findCredentialRefusedSince(workspaceId, IntegrationKind.SLACK)
+                        .isEmpty()) return;
+        var connection =
+                connections.findActive(workspaceId, IntegrationKind.SLACK).orElse(null);
+        String teamId = connection == null ? null : teamOf(connection);
+        if (connection == null || teamId == null) return;
+        var token = credentials.findBearerToken(connection).orElse(null);
+        if (token == null || (refused != null && !token.token().equals(refused.token()))) return;
+        var answer = tokens.check(teamId, token).answer();
+        if (answer == SlackTokenAnswer.ACCEPTED)
+            recorder.observeCredential(IntegrationKind.SLACK, workspaceId, token.token(), false);
+        if (answer != SlackTokenAnswer.ENDED || mayPredateARestore(connection)) return;
+        remove(
+                connection,
+                new Report(
+                        "TOKENS_REVOKED",
+                        // One credential ends once, so its generation names this removal.
+                        "slack-token-ended-" + connection.id() + "-"
+                                + connection.fencingToken().credentialGeneration(),
+                        "Slack says that the bot token has ended"));
+    }
+
+    private static @Nullable String teamOf(StoredConnection connection) {
+        return connection.config() instanceof SlackConfig config ? config.teamId() : null;
     }
 
     /**
@@ -221,62 +216,50 @@ public class SlackBotTokenRevocationService {
      * installed, so its end must not erase what the restore brought back. Only a connect after the restore proves a new
      * token: a token that replaces another one leaves the time of the connect.
      */
-    private boolean mayPredateARestore(Connection connection) {
-        Instant connected = connection.getActivatedAt();
+    private boolean mayPredateARestore(StoredConnection connection) {
+        Instant connected = connection.activatedAt();
         return restore.lastHeldSince()
                 .filter(held -> connected == null || !connected.isAfter(held))
                 .isPresent();
     }
 
-    private Optional<BearerToken> storedToken(Connection connection) {
-        return credentials
-                .credentialsOf(connection)
-                .filter(BearerToken.class::isInstance)
-                .map(BearerToken.class::cast);
-    }
-
-    private void remove(Connection connection, Cause cause) {
-        // One row supplies the token and its generation, so the recheck compares the token that Slack judged.
-        ConnectionFencingToken refused = connection.fencingToken();
+    /** @param checked the connection whose token Slack judged: Connection compares it under the row lock */
+    private void remove(StoredConnection checked, Report report) {
         Instant eraseAfter =
                 DeliveryInbox.current().receivedAtOr(clock.instant()).plus(KEEP_DATA);
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
             // Slack sends both notices for one removal, in any order. Only the one that ends the connection reports it.
-            if (connectionLifecycle.uninstallFromProvider(connection, cause, refused, eraseAfter))
-                recorder.reportEnded(connection.getId(), connection.getWorkspaceId());
+            if (uninstalls.recordRefusedCredential(checked.workspaceId(), checked.fencingToken(), report, eraseAfter))
+                recorder.reportEnded(checked.id(), checked.workspaceId());
         });
     }
 
     /** Slack can refuse the token of an app that is still installed, so this ends nothing and dates no erasure. */
-    private void warn(Connection connection, BearerToken token, String eventType, @Nullable String error) {
-        log.warn("Slack {} did not end connection {}: Slack answers {}", eventType, connection.getId(), error);
+    private void warn(StoredConnection connection, BearerToken token, String eventType, @Nullable String error) {
+        log.warn("Slack {} did not end connection {}: Slack answers {}", eventType, connection.id(), error);
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
-            connectionChangeLogWriter.recordSystemEvent(
-                    connection.getWorkspaceId(),
-                    connection.getId(),
-                    "REMOVAL_NOT_CONFIRMED",
+            uninstalls.recordUnconfirmed(
+                    connection.workspaceId(),
+                    connection.id(),
                     "Slack does not accept the bot token after " + eventType + ", but does not say that it has ended: "
                             + error);
-            recorder.observeCredential(IntegrationKind.SLACK, connection.getWorkspaceId(), token.token(), true);
+            recorder.observeCredential(IntegrationKind.SLACK, connection.workspaceId(), token.token(), true);
         });
     }
 
     /** The notice is about an earlier installation: Slack accepts the token that the workspace uses now. */
-    private void keep(Connection connection, String eventType) {
+    private void keep(StoredConnection connection, String eventType) {
         Instant settled = clock.instant().minus(SETTLING);
         if (DeliveryInbox.current().receivedAtOr(Instant.EPOCH).isAfter(settled))
             throw new RemovalNotSettledException();
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
-            connectionChangeLogWriter.recordSystemEvent(
-                    connection.getWorkspaceId(),
-                    connection.getId(),
-                    "REMOVAL_NOT_CONFIRMED",
-                    "Slack still accepts the bot token after " + eventType);
+            uninstalls.recordUnconfirmed(
+                    connection.workspaceId(), connection.id(), "Slack still accepts the bot token after " + eventType);
         });
-        log.info("Slack {} kept connection {}: Slack still accepts its bot token", eventType, connection.getId());
+        log.info("Slack {} kept connection {}: Slack still accepts its bot token", eventType, connection.id());
     }
 
     private static String uninstallCorrelationId(String teamId, String eventType, String eventId) {

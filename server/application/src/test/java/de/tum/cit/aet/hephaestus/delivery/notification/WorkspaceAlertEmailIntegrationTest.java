@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
@@ -142,9 +143,12 @@ class WorkspaceAlertEmailIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     void shouldPromiseNoDateWhenAnAdminErasedTheSlackDataBeforeTheEmailWasSent() throws Exception {
-        var removal = new ConnectionLifecycle.Cause("APP_UNINSTALLED", "SLACK", "team", "removed", null);
-        lifecycle.uninstallFromProvider(
-                connection, removal, connection.fencingToken(), Instant.now().plus(Duration.ofDays(7)));
+        var removal = new ProviderUninstalls.Report("APP_UNINSTALLED", "removed", "Slack app_uninstalled received");
+        lifecycle.recordRefusedCredential(
+                workspace.getId(),
+                connection.fencingToken(),
+                removal,
+                Instant.now().plus(Duration.ofDays(7)));
         recorder.reportEnded(connection.getId(), workspace.getId());
 
         lifecycle.disconnectForErasure(

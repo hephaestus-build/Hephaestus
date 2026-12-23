@@ -58,10 +58,6 @@ import org.jspecify.annotations.Nullable;
                     columnNames = {"id", "workspace_id"}),
         })
 public class Connection {
-    /** The account at the provider, for queries. {@link #getProviderAccountId} answers for the settings that an object has. */
-    static final String PROVIDER_ACCOUNT_ID =
-            "COALESCE(cast(github_installation_id as text), cast(gitlab_group_id as text), provider_team_id)";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     private @Nullable Long id;
@@ -84,7 +80,8 @@ public class Connection {
                     + "It names nothing, and only the encryption reads it.")
     private String credentialsAssociatedData = UUID.randomUUID().toString();
 
-    @Formula(PROVIDER_ACCOUNT_ID)
+    /** For queries. {@link #getProviderAccountId} answers for the settings that this object has now. */
+    @Formula("COALESCE(cast(github_installation_id as text), cast(gitlab_group_id as text), provider_team_id)")
     @SuppressWarnings("UnusedVariable") // JPQL names it
     private @Nullable String providerAccountId;
 
