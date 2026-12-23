@@ -6,7 +6,6 @@ import type {
 	AdminCheckReleaseResponse,
 	AdminCompleteLlmModelPriceResponse,
 	AdminConfirmPublicAddressResponse,
-	AdminCreateLlmCallPoolResponse,
 	AdminCreateLlmConnectionResponse,
 	AdminCreateLlmModelResponse,
 	AdminCreateLoginProviderResponse,
@@ -30,7 +29,6 @@ import type {
 	AdminListWorkspacesResponse,
 	AdminPreviewPersonDataResponse,
 	AdminTriageProductFeedbackResponse,
-	AdminUpdateLlmCallPoolResponse,
 	AdminUpdateLlmConnectionResponse,
 	AdminUpdateLlmModelPriceResponse,
 	AdminUpdateLlmModelResponse,
@@ -382,20 +380,6 @@ export const adminListLlmCallPoolsResponseTransformer = async (
 	data: any,
 ): Promise<AdminListLlmCallPoolsResponse> => {
 	data = data.map((item: any) => llmCallPoolSchemaResponseTransformer(item));
-	return data;
-};
-
-export const adminCreateLlmCallPoolResponseTransformer = async (
-	data: any,
-): Promise<AdminCreateLlmCallPoolResponse> => {
-	data = llmCallPoolSchemaResponseTransformer(data);
-	return data;
-};
-
-export const adminUpdateLlmCallPoolResponseTransformer = async (
-	data: any,
-): Promise<AdminUpdateLlmCallPoolResponse> => {
-	data = llmCallPoolSchemaResponseTransformer(data);
 	return data;
 };
 

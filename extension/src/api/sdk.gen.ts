@@ -49,9 +49,6 @@ import type {
 	AdminCountConfigAuditEventsData,
 	AdminCountConfigAuditEventsErrors,
 	AdminCountConfigAuditEventsResponses,
-	AdminCreateLlmCallPoolData,
-	AdminCreateLlmCallPoolErrors,
-	AdminCreateLlmCallPoolResponses,
 	AdminCreateLlmConnectionData,
 	AdminCreateLlmConnectionErrors,
 	AdminCreateLlmConnectionResponses,
@@ -61,9 +58,6 @@ import type {
 	AdminCreateLoginProviderData,
 	AdminCreateLoginProviderErrors,
 	AdminCreateLoginProviderResponses,
-	AdminDeleteLlmCallPoolData,
-	AdminDeleteLlmCallPoolErrors,
-	AdminDeleteLlmCallPoolResponses,
 	AdminDeleteLlmConnectionData,
 	AdminDeleteLlmConnectionErrors,
 	AdminDeleteLlmConnectionResponses,
@@ -181,12 +175,6 @@ import type {
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackErrors,
 	AdminTriageProductFeedbackResponses,
-	AdminUpdateLlmCallPoolData,
-	AdminUpdateLlmCallPoolErrors,
-	AdminUpdateLlmCallPoolModelsData,
-	AdminUpdateLlmCallPoolModelsErrors,
-	AdminUpdateLlmCallPoolModelsResponses,
-	AdminUpdateLlmCallPoolResponses,
 	AdminUpdateLlmConnectionData,
 	AdminUpdateLlmConnectionErrors,
 	AdminUpdateLlmConnectionResponses,
@@ -1890,33 +1878,7 @@ export const adminListLlmCallPools = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Create a pool of provider capacity
- */
-export const adminCreateLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminCreateLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminCreateLlmCallPoolResponses, AdminCreateLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		AdminCreateLlmCallPoolResponses,
-		AdminCreateLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List every model that can join a pool, with the pool it is in
+ * List every model with the pool it is in
  */
 export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminListLlmCallPoolModelsData, ThrowOnError>,
@@ -1939,84 +1901,6 @@ export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>
 		],
 		url: "/admin/llm/call-pools/models",
 		...options,
-	});
-
-/**
- * Delete a shared pool; each of its models gets a pool of its own
- */
-export const adminDeleteLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminDeleteLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminDeleteLlmCallPoolResponses, AdminDeleteLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		AdminDeleteLlmCallPoolResponses,
-		AdminDeleteLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}",
-		...options,
-	});
-
-/**
- * Change a pool's name and limits
- */
-export const adminUpdateLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminUpdateLlmCallPoolResponses, AdminUpdateLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		AdminUpdateLlmCallPoolResponses,
-		AdminUpdateLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Replace the models in a pool
- */
-export const adminUpdateLlmCallPoolModels = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateLlmCallPoolModelsData, ThrowOnError>,
-): RequestResult<
-	AdminUpdateLlmCallPoolModelsResponses,
-	AdminUpdateLlmCallPoolModelsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		AdminUpdateLlmCallPoolModelsResponses,
-		AdminUpdateLlmCallPoolModelsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}/models",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
