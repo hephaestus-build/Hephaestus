@@ -88,14 +88,19 @@ class ProviderLimitsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountAgainAfterAnAnswerWithAWrongReset() {
+    void shouldIgnoreAWrongResetAndKeepTheCount() {
+        Instant reset = NOW.plusSeconds(3600);
         limits.observed("a", count(7, Instant.MAX));
+        assertThat(remaining()).isEqualTo(7);
 
-        limits.observed("a", new RateLimitSnapshot(5000, 4999, NOW.plus(Duration.ofDays(2)), NOW.plusSeconds(1), null));
+        limits.observed("a", count(4999, reset));
+        assertThat(remaining()).isEqualTo(4999);
 
+        limits.observed("a", count(4998, NOW.plus(Duration.ofDays(2))));
+        limits.observed("a", count(4990, reset));
         assertThat(limits.latest("a"::equals)).get().satisfies(last -> {
-            assertThat(last.remaining()).isEqualTo(4999);
-            assertThat(last.resetAt()).isEqualTo(NOW.plusSeconds(1).plus(Duration.ofDays(1)));
+            assertThat(last.remaining()).isEqualTo(4990);
+            assertThat(last.resetAt()).isEqualTo(reset);
         });
     }
 
