@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
@@ -33,19 +33,19 @@ public class GitHubClosedWorkspaceErasure {
 
     private final ClosedWorkspaceErasure erasure;
     private final ConnectionQueries connections;
-    private final GitHubInstallationTokens tokens;
+    private final GitHubApp app;
     private final AppInstallations installations;
     private final OrganizationService organizations;
 
     public GitHubClosedWorkspaceErasure(
             ClosedWorkspaceErasure erasure,
             ConnectionQueries connections,
-            GitHubInstallationTokens tokens,
+            GitHubApp app,
             AppInstallations installations,
             OrganizationService organizations) {
         this.erasure = erasure;
         this.connections = connections;
-        this.tokens = tokens;
+        this.app = app;
         this.installations = installations;
         this.organizations = organizations;
     }
@@ -82,7 +82,7 @@ public class GitHubClosedWorkspaceErasure {
     }
 
     private Optional<String> reasonToKeep(DueErasure due) {
-        if (!tokens.isAppConfigured()) return Optional.of("appNotConfigured");
+        if (!app.isAppConfigured()) return Optional.of("appNotConfigured");
         long workspaceId = due.workspaceId();
         // A malformed installation ID must stop erasure just as an unavailable provider does.
         List<Long> used = connections.findAppInstallationKeys(workspaceId, IntegrationKind.GITHUB).stream()

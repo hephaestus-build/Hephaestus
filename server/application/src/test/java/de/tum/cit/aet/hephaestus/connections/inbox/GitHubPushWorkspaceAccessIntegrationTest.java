@@ -23,8 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubSubjectParser;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -148,7 +148,7 @@ class GitHubPushWorkspaceAccessIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     private final GitRepositoryManager git = mock(GitRepositoryManager.class);
-    private final GitHubInstallationTokens appTokens = mock(GitHubInstallationTokens.class);
+    private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
     private final SimpleMeterRegistry registry = new SimpleMeterRegistry();
     private ProviderEventConsumer consumer;
     private long repositoryId;

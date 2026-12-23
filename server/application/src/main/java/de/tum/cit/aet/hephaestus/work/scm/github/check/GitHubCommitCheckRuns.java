@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
@@ -58,7 +58,7 @@ public class GitHubCommitCheckRuns {
 
     private final GitHubGraphQlClientProvider clients;
     private final GitHubSyncProperties syncProperties;
-    private final GitHubInstallationTokens installationTokens;
+    private final GitHubApp app;
     private final SourceWrites sourceWrites;
 
     /**
@@ -102,7 +102,7 @@ public class GitHubCommitCheckRuns {
                     response.field("repository.object.statusCheckRollup").toEntity(GHStatusCheckRollup.class);
             GHCheckSuiteConnection suites =
                     response.field("repository.object.checkSuites").toEntity(GHCheckSuiteConnection.class);
-            var runs = toRuns(sha, rollup, suites, installationTokens.appId(), observedAt);
+            var runs = toRuns(sha, rollup, suites, app.appId(), observedAt);
             if (runs.isEmpty())
                 log.info(
                         "Check runs not stored: repoName={}, sha={}, reason=noRollup",

@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing;
 import java.util.List;
@@ -14,9 +14,8 @@ public class StubInstallationRepositoryListing extends InstallationRepositoryLis
 
     private LongFunction<List<InstallationRepository>> response = ignored -> List.of();
 
-    public StubInstallationRepositoryListing(
-            GitHubInstallationTokens installationTokens, GitHubCalls calls, GitHubExceptionClassifier failures) {
-        super(installationTokens, calls, failures);
+    public StubInstallationRepositoryListing(GitHubApp app, GitHubCalls calls, GitHubExceptionClassifier failures) {
+        super(app, calls, failures);
     }
 
     public void returns(List<InstallationRepository> repositories) {

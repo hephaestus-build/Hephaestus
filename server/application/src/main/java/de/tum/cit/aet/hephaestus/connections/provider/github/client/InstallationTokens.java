@@ -1,13 +1,17 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import java.time.Duration;
 
 /** The current token of each installation of the App. The client asks for it before each request. */
 public interface InstallationTokens {
     /**
-     * Mints a token if there is none that is valid for long enough.
+     * Mints a token if there is none that is valid for long enough. Ask again for each use.
      *
      * @param atMost for the mint, also for one that another caller began
+     * @throws InstallationNotFoundException if the installation is gone
+     * @throws InstallationSuspendedException if GitHub paused the installation
      */
     String installationToken(long installationId, Duration atMost);
 

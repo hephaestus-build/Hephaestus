@@ -14,7 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -99,7 +99,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     private SharedEventRecorder events;
 
     @Autowired
-    private GitHubInstallationTokens installationTokens;
+    private GitHubApp installationTokens;
 
     private IdentityProvider gitProvider;
     private Repository repository;
@@ -243,7 +243,7 @@ class GitHubCheckEventsIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveTheHeadAsItIsWhenHephaestusOwnSuiteEnds() throws Exception {
         PullRequest onHead = persistPullRequest(9, CHECKED_SHA);
         GitHubCommitCheckRuns checkRuns = mock(GitHubCommitCheckRuns.class);
-        var ownApp = mock(GitHubInstallationTokens.class);
+        var ownApp = mock(GitHubApp.class);
         when(ownApp.appId()).thenReturn(4242L);
         var handler = new GitHubCheckSuiteEventHandler(
                 contextFactory,

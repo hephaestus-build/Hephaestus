@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.GitCredentialSource;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GitTokenCredential;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
@@ -45,7 +44,7 @@ class GitHubGitCredentials implements GitCredentialSource {
     };
 
     private final SourceCredentials credentials;
-    private final GitHubInstallationTokens appTokens;
+    private final GitHubAppTokenService appTokens;
     private final GitHubCalls github;
 
     @Override

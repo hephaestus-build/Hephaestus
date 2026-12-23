@@ -4,7 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
@@ -19,7 +19,7 @@ class InstallationRepositoryListingTest extends BaseUnitTest {
 
     @Test
     void shouldCountTheFailureThatEndsTheListing() {
-        var tokens = mock(GitHubInstallationTokens.class);
+        var tokens = mock(GitHubApp.class);
         when(tokens.isAppConfigured()).thenReturn(true);
         var metrics = new SimpleMeterRegistry();
         var refused = WebClient.builder()

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.installation;
 
 import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier;
 import java.time.Duration;
@@ -41,7 +41,7 @@ public class InstallationRepositoryListing {
     private static final Logger log = LoggerFactory.getLogger(InstallationRepositoryListing.class);
     private static final Duration LONGEST_READ = Duration.ofSeconds(30);
 
-    private final GitHubInstallationTokens installationTokens;
+    private final GitHubApp app;
     private final GitHubCalls calls;
     private final GitHubExceptionClassifier failures;
 
@@ -54,7 +54,7 @@ public class InstallationRepositoryListing {
      * must not read an empty list as "the installation reaches nothing".
      */
     public List<InstallationRepository> enumerate(long installationId) {
-        if (!installationTokens.isAppConfigured()) {
+        if (!app.isAppConfigured()) {
             log.warn("Skipped installation enumeration: reason=missingCredentials, installationId={}", installationId);
             return List.of();
         }

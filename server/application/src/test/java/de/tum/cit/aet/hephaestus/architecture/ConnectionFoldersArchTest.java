@@ -62,6 +62,9 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
             Arrays.stream(IntegrationKind.values()).map(Enum::name).collect(Collectors.joining("|")),
             Pattern.CASE_INSENSITIVE);
 
+    private static final Pattern SECRET_NAME =
+            Pattern.compile("(?:token|secret|password|(?:api|private)Key)(?!Fingerprint)", Pattern.CASE_INSENSITIVE);
+
     private static final Pattern PROVIDER_BEFORE_WORKSPACE =
             Pattern.compile("(?:GitHub|GitLab|Slack|Outline|Figma)Workspace");
 
@@ -138,6 +141,30 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 found,
                 "A published type of Connections uses published types of its own folder and of connections.provider."
                         + " Outside connections.provider it shows no credential");
+    }
+
+    /** Another module asks through the client of a provider, which signs the request. */
+    @Test
+    void shouldOfferNoTokenToAnotherModule() {
+        var found = new TreeSet<String>();
+        for (JavaClass type : classes) {
+            if (!inConnections(type)) {
+                if (used(type).stream().anyMatch(used -> outermost(used).isEquivalentTo(CredentialBundle.class))) {
+                    found.add(type.getName() + " uses a stored credential");
+                }
+            } else if ((isPublished(type) || isPublishedByAProvider(type))
+                    && !outermost(type).isEquivalentTo(CredentialBundle.class)) {
+                type.getMethods().stream()
+                        .filter(method -> !method.getModifiers().contains(JavaModifier.PRIVATE))
+                        .filter(method -> SECRET_NAME.matcher(method.getName()).find())
+                        .filter(method -> method.getReturnType().getAllInvolvedRawTypes().stream()
+                                .anyMatch(shown -> shown.isEquivalentTo(String.class)))
+                        .forEach(method -> found.add(type.getName() + " offers " + method.getName()));
+            }
+        }
+        assertThat(found)
+                .as("only Connections holds what signs a request to a provider. Ask the client of the provider")
+                .isEmpty();
     }
 
     @Test
@@ -367,6 +394,14 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
         return !type.getSimpleName().equals("package-info")
                 && providerFolder(type).isEmpty()
                 && !marks(type).isEmpty();
+    }
+
+    /** What {@code provider.<name>} itself holds is for the code of that provider in other modules. */
+    private static boolean isPublishedByAProvider(JavaClass type) {
+        String name = providerFolder(type);
+        return !name.isEmpty()
+                && type.getPackageName().equals(PROVIDER + "." + name)
+                && type.getModifiers().contains(JavaModifier.PUBLIC);
     }
 
     private static Set<String> marks(JavaClass type) {

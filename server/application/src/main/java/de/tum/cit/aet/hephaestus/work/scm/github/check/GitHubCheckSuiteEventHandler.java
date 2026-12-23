@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.inbox.AbstractProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventPayloadDeserializer;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.CheckState;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.HeadCheckRunsRecorder;
@@ -36,7 +36,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
     private final GitHubCommitCheckRuns checkRuns;
     private final HeadCheckRunsRecorder checkRunsRecorder;
     private final TransactionTemplate transactionTemplate;
-    private final GitHubInstallationTokens installationTokens;
+    private final GitHubApp ownApp;
 
     GitHubCheckSuiteEventHandler(
             ProcessingContextFactory contextFactory,
@@ -45,7 +45,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
             PullRequestRepository pullRequestRepository,
             GitHubCommitCheckRuns checkRuns,
             HeadCheckRunsRecorder checkRunsRecorder,
-            GitHubInstallationTokens installationTokens,
+            GitHubApp ownApp,
             EventPayloadDeserializer deserializer,
             TransactionTemplate transactionTemplate) {
         super(
@@ -61,7 +61,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
         this.checkRuns = checkRuns;
         this.checkRunsRecorder = checkRunsRecorder;
         this.transactionTemplate = transactionTemplate;
-        this.installationTokens = installationTokens;
+        this.ownApp = ownApp;
     }
 
     /**
@@ -106,7 +106,7 @@ public class GitHubCheckSuiteEventHandler extends AbstractProviderEventHandler<G
         // Hephaestus's own check run follows the review; it says nothing about the work.
         var app = suite.app();
         Long appId = app == null ? null : app.id();
-        if (appId != null && appId == installationTokens.appId()) {
+        if (appId != null && appId == ownApp.appId()) {
             log.debug("Skipped check_suite event: reason=ownApp, action={}", event.action());
             return null;
         }

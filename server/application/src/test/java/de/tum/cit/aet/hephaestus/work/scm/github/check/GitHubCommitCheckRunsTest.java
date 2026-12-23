@@ -9,7 +9,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.DeliveryInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -202,10 +202,7 @@ class GitHubCommitCheckRunsTest extends BaseUnitTest {
 
     private GitHubCommitCheckRuns reader() {
         return new GitHubCommitCheckRuns(
-                clients,
-                SYNC,
-                mock(GitHubInstallationTokens.class),
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
+                clients, SYNC, mock(GitHubApp.class), SourceWritesFixture.over(new PassThroughTransactionTemplate()));
     }
 
     private static GHCheckSuiteConnection suitesWithOwn(String ownStatus) {

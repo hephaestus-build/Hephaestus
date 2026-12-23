@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.CapabilityImplementation;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCalls;
@@ -39,10 +39,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @Service
 @EgressExempt(EgressExemption.OAUTH_CONTROL_PLANE)
 public class GitHubAppTokenService
-        implements CapabilityImplementation,
-                GitHubInstallationTokens,
-                InstallationTokens,
-                InstallationSuspensionTracker {
+        implements CapabilityImplementation, GitHubApp, InstallationTokens, InstallationSuspensionTracker {
 
     private static final int INSTALLATIONS_PAGE_SIZE = 100;
 
@@ -84,7 +81,6 @@ public class GitHubAppTokenService
      * Return a valid installation access token for the given installation.
      * Uses the cached token if it exists and has >60s of validity left; otherwise refreshes.
      */
-    @Override
     public String installationToken(long installationId) {
         return installationToken(installationId, LONGEST);
     }
