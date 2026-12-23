@@ -1,8 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -13,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Purpose;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -206,7 +205,8 @@ class SlackJoinRestoreIntegrationTest extends BaseIntegrationTest {
     }
 
     private void lookup(SlackMessageService.ConversationLookup answer) {
-        when(slack.lookupConversationDetailed(eq(workspace), eq(CHANNEL), any()))
+        when(slack.lookupConversationDetailed(workspace, CHANNEL)).thenReturn(answer);
+        when(slack.lookupConversationDetailed(workspace, CHANNEL, Purpose.RESTORE_READBACK))
                 .thenReturn(answer);
     }
 
