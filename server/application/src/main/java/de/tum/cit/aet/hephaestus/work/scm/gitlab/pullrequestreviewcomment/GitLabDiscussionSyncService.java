@@ -269,9 +269,20 @@ public class GitLabDiscussionSyncService {
      * for a thread whose resolution the read did not state.
      */
     public void applyThreadResolutions(Repository repository, int iid, DiscussionRead read, Long scopeId) {
-        Long providerId = repository.getProviderId();
+        threadProcessor.applyDiscussionRead(
+                repository,
+                iid,
+                read.nativeId(),
+                read.requestedAt(),
+                () -> withResolvers(read.threads(), repository.getProviderId()),
+                scopeId);
+    }
+
+    /** The threads that a read records, with the user who resolved each one where that is known. Writes those users. */
+    private List<GitLabPullRequestReviewThreadProcessor.ThreadData> withResolvers(
+            List<ThreadResolution> read, Long providerId) {
         List<GitLabPullRequestReviewThreadProcessor.ThreadData> threads = new ArrayList<>();
-        for (ThreadResolution thread : read.threads()) {
+        for (ThreadResolution thread : read) {
             // Applying a read creates a discussion's thread when none is stored; an erased person's discussion has
             // none.
             if (onlyErasedAuthors(thread.commentAuthors(), providerId)) continue;
@@ -284,7 +295,7 @@ public class GitLabDiscussionSyncService {
                     : null;
             threads.add(thread.thread().withResolvedBy(resolver));
         }
-        threadProcessor.applyDiscussionRead(repository, iid, read.nativeId(), read.requestedAt(), threads, scopeId);
+        return threads;
     }
 
     /** Now, to the microsecond the database stores, so that a read compares with the one recorded exactly. */
