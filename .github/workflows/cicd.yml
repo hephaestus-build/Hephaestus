@@ -1423,7 +1423,7 @@ jobs:
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # A merge group leaves Windows and the client generators to quality-nightly.yml, but not for a release.
       windows_changed: ${{ (github.event_name != 'merge_group' || needs.detect-changes.outputs.release-candidate == 'true') && needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
-      client_generators_changed: ${{ (github.event_name != 'merge_group' || needs.detect-changes.outputs.release-candidate == 'true') && (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      client_generators_changed: ${{ (github.event_name != 'merge_group' || needs.detect-changes.outputs.release-candidate == 'true') && (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
       ios_changed: ${{ needs.detect-changes.outputs.ios }}

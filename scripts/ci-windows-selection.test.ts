@@ -125,16 +125,17 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 });
 
 void test("a merge group runs the client generators only for a release", () => {
-	for (const [event, release, runs] of [
-		["pull_request", "false", "true"],
-		["merge_group", "false", "false"],
-		["merge_group", "true", "true"],
+	for (const [event, matched, release, runs] of [
+		["pull_request", "true", "false", "true"],
+		["pull_request", "false", "false", "false"],
+		["merge_group", "true", "false", "false"],
+		["merge_group", "false", "true", "true"],
 	] as const) {
 		const changed = evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
 			github: { event_name: event },
 			needs: {
 				"detect-changes": {
-					outputs: { "client-generators": "true", "release-candidate": release },
+					outputs: { "client-generators": matched, "release-candidate": release },
 				},
 			},
 		});
