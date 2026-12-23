@@ -27,6 +27,7 @@ import java.util.ArrayDeque;
 import java.util.Collections;
 import java.util.List;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Consumer;
 import java.util.stream.IntStream;
 import java.util.stream.Stream;
 import mockwebserver3.MockResponse;
@@ -45,7 +46,6 @@ import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mock;
 import org.springframework.http.HttpHeaders;
-import org.springframework.web.client.RestClient;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.WebClient;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -89,14 +89,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
                                 .build())),
                 "no workspace asks here",
                 app);
-        adapter = new GitHubProductFeedbackIssues(
-                calls,
-                app,
-                suspensions,
-                installations,
-                EgressGuards.open(),
-                RestClient.builder(),
-                github.url("/").toString());
+        adapter = new GitHubProductFeedbackIssues(calls, suspensions, installations, EgressGuards.open());
     }
 
     @AfterEach
@@ -117,14 +110,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("refusingGuards")
     void shouldHoldEveryWriteBeforeItReachesGitHubWhenTheGuardRefuses(OutboundEgressGuard guard) {
-        var held = new GitHubProductFeedbackIssues(
-                calls,
-                app,
-                suspensions,
-                installations,
-                guard,
-                RestClient.builder(),
-                github.url("/").toString());
+        var held = new GitHubProductFeedbackIssues(calls, suspensions, installations, guard);
         List<ThrowingCallable> writes = List.of(
                 () -> held.create(REPOSITORY, "title", "body", null),
                 () -> held.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "https://example.test/7"), REPOSITORY),
@@ -442,13 +428,7 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         moved("/repositories/99/issues/3");
         var silent = new ArrayDeque<>(List.of(false, false, true));
         var held = new GitHubProductFeedbackIssues(
-                calls,
-                app,
-                suspensions,
-                installations,
-                EgressGuards.of(silent::remove, () -> false),
-                RestClient.builder(),
-                github.url("/").toString());
+                calls, suspensions, installations, EgressGuards.of(silent::remove, () -> false));
 
         assertThatThrownBy(() -> held.close(REPOSITORY, 7, "completed")).isInstanceOf(ProductFeedbackIssues.Held.class);
 
@@ -607,20 +587,23 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThat(github.getRequestCount()).isEqualTo(1);
     }
 
-    @Test
-    void shouldAskSilentModeAgainJustBeforeTheWriteLeaves() {
+    static Stream<Named<Consumer<GitHubProductFeedbackIssues>>> writes() {
+        return Stream.of(
+                Named.of("REST", issues -> issues.comment(REPOSITORY, 7, "body")),
+                Named.of(
+                        "GraphQL",
+                        issues -> issues.transfer(new ProductFeedbackIssues.Issue(7, "I_7", "url"), REPOSITORY)));
+    }
+
+    @ParameterizedTest
+    @MethodSource("writes")
+    void shouldAskSilentModeAgainJustBeforeTheWriteLeaves(Consumer<GitHubProductFeedbackIssues> write) {
         installationToken();
         var answers = new ArrayDeque<>(List.of(false, true));
         var held = new GitHubProductFeedbackIssues(
-                calls,
-                app,
-                suspensions,
-                installations,
-                EgressGuards.of(answers::remove, () -> false),
-                RestClient.builder(),
-                github.url("/").toString());
+                calls, suspensions, installations, EgressGuards.of(answers::remove, () -> false));
 
-        assertThatThrownBy(() -> held.comment(REPOSITORY, 7, "body")).isInstanceOf(ProductFeedbackIssues.Held.class);
+        assertThatThrownBy(() -> write.accept(held)).isInstanceOf(ProductFeedbackIssues.Held.class);
 
         assertThat(answers).isEmpty();
         assertThat(github.getRequestCount()).isZero();
@@ -634,6 +617,49 @@ class GitHubProductFeedbackIssuesTest extends BaseUnitTest {
         assertThatThrownBy(() -> adapter.permission(REPOSITORY, "reader"))
                 .isInstanceOf(ProductFeedbackIssues.Refused.class)
                 .hasMessageContaining("installation is unavailable");
+    }
+
+    @Test
+    void shouldCarryTheLimitOfAGraphQlAnswerOverToTheNextCall() {
+        installationToken();
+        github.enqueue(new MockResponse.Builder()
+                .code(403)
+                .addHeader("Retry-After", "120")
+                .body("{}")
+                .build());
+        assertThatThrownBy(() -> adapter.issueTypes(REPOSITORY))
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at");
+
+        assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
+                .isInstanceOf(ProductFeedbackIssues.Limited.class)
+                .hasMessageContaining("Retry at");
+
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldSendATransferOnceWhenGitHubGivesNoAnswer() {
+        installationToken();
+        respond(502, "{}");
+
+        assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
+                .isInstanceOf(ProductFeedbackIssues.Unknown.class)
+                .hasMessageContaining("502");
+
+        assertThat(github.getRequestCount()).isEqualTo(1);
+    }
+
+    @Test
+    void shouldRefuseWhenGraphQlForbidsTheTransfer() {
+        installationToken();
+        respond(
+                200,
+                "{\"errors\":[{\"type\":\"FORBIDDEN\",\"message\":\"private text\"}],\"data\":{\"transferIssue\":null}}");
+
+        assertThatThrownBy(() -> adapter.transfer(new ProductFeedbackIssues.Issue(1, "I_issue", "url"), REPOSITORY))
+                .isInstanceOf(ProductFeedbackIssues.Refused.class)
+                .hasMessageNotContaining("private text");
     }
 
     @Test

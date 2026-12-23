@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
-import static de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi.BASE_URL;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.array;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.body;
 import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi.bool;
@@ -13,7 +12,6 @@ import static de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitH
 import de.tum.cit.aet.hephaestus.connections.provider.InstallationSuspensionTracker;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssueUpdates;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues;
@@ -30,10 +28,8 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Component;
-import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
 @Component
@@ -52,7 +48,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
             }
             """;
     private static final String TRANSFER = """
-            mutation($issue: ID!, $repository: ID!) {
+            mutation TransferIssue($issue: ID!, $repository: ID!) {
               transferIssue(input: {issueId: $issue, repositoryId: $repository}) {
                 issue { number id url repository { id } }
               }
@@ -88,14 +84,10 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     public GitHubProductFeedbackIssues(
             GitHubCalls calls,
-            GitHubInstallationTokens tokens,
             InstallationSuspensionTracker suspensions,
             AppInstallations installations,
-            OutboundEgressGuard egress,
-            RestClient.Builder restClients,
-            @Value("${hephaestus.integration.github.app.api-base-url:" + BASE_URL + "}") String apiBaseUrl) {
-        this.github = new GitHubProductFeedbackApi(
-                calls, tokens, suspensions, installations, egress, restClients, apiBaseUrl);
+            OutboundEgressGuard egress) {
+        this.github = new GitHubProductFeedbackApi(calls, suspensions, installations, egress);
     }
 
     @Override
@@ -126,13 +118,13 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public List<String> issueTypes(Repository repository) {
-        String token = github.installationToken(repository.installationId());
         var result = new ArrayList<String>();
         String cursor = null;
         var cursors = new HashSet<String>();
         do {
             var variables = variables("id", repository.nodeId(), cursor);
-            JsonNode node = github.graphQl(token, ISSUE_TYPES, variables, false).path("node");
+            JsonNode node = github.query(repository.installationId(), ISSUE_TYPES, variables)
+                    .path("node");
             if (node.isNull() || node.isMissingNode()) throw incomplete();
             JsonNode owner = node.path("owner");
             if (text(owner, "__typename").equals("User")) return List.of();
@@ -214,12 +206,11 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
 
     @Override
     public Issue transfer(Issue issue, Repository target) {
-        github.allowWrite("product-feedback.transfer");
-        JsonNode transferred = github.graphQl(
-                        github.installationToken(target.installationId()),
+        JsonNode transferred = github.mutate(
+                        target.installationId(),
+                        "product-feedback.transfer",
                         TRANSFER,
-                        Map.of("issue", issue.nodeId(), "repository", target.nodeId()),
-                        false)
+                        Map.of("issue", issue.nodeId(), "repository", target.nodeId()))
                 .path("transferIssue")
                 .path("issue");
         if (!text(transferred.path("repository"), "id").equals(target.nodeId())) throw incomplete();
@@ -266,11 +257,10 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         // Enumerate the app's installations so following also works after a server restart.
         for (long installation : installations()) {
             if (remaining.isEmpty()) break;
-            String token = github.installationToken(installation);
             var pending = List.copyOf(remaining);
             for (int start = 0; start < pending.size(); start += 100) {
                 var batch = pending.subList(start, Math.min(start + 100, pending.size()));
-                JsonNode data = github.graphQl(token, STATES, variables("ids", batch, null), true);
+                JsonNode data = github.queryNodes(installation, STATES, variables("ids", batch, null));
                 JsonNode nodes = array(data.path("nodes"));
                 if (nodes.size() != batch.size()) throw incomplete();
                 for (JsonNode node : nodes) {
@@ -278,7 +268,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
                     if (!text(node, "__typename").equals("Issue")) throw incomplete();
                     String id = text(node, "id");
                     if (!batch.contains(id)) throw incomplete();
-                    var comments = comments(token, node, ownLogin);
+                    var comments = comments(installation, node, ownLogin);
                     String state = text(node, "state");
                     if (!state.equals("OPEN") && !state.equals("CLOSED")) throw incomplete();
                     String reason = nullableText(node, "stateReason");
@@ -319,7 +309,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
         return permission;
     }
 
-    private List<Comment> comments(String token, JsonNode issue, String ownLogin) {
+    private List<Comment> comments(long installation, JsonNode issue, String ownLogin) {
         var result = new ArrayList<Comment>();
         var cursors = new HashSet<String>();
         JsonNode connection = issue.path("comments");
@@ -338,7 +328,7 @@ public class GitHubProductFeedbackIssues implements ProductFeedbackIssues, Produ
             }
             cursor = nextCursor(connection, cursors);
             if (cursor != null) {
-                connection = github.graphQl(token, MORE_COMMENTS, variables("id", text(issue, "id"), cursor), false)
+                connection = github.query(installation, MORE_COMMENTS, variables("id", text(issue, "id"), cursor))
                         .path("node")
                         .path("comments");
             }
