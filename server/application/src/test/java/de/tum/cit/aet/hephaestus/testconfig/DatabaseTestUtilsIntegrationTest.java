@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.testconfig;
 
+import static java.util.Objects.requireNonNull;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.platform.persistence.RowSweepAdmissionKey;
@@ -21,35 +21,67 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
 class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
 
-    /**
-     * Rows that TRUNCATE would remove, but that a plain DELETE of the application role would leave or refuse: no policy
-     * shows them, a trigger refuses the delete, and a child row references its parent.
-     */
     @Test
-    void shouldEmptyATableWhoseRowsNoPolicyShowsAndNoTriggerLetsGo() {
-        JdbcTemplate administrator = administratorJdbc();
-        administrator.execute("""
+    void shouldDeleteARowThatRowSecurityHidesFromTheApplication() {
+        String application = PostgreSQLTestContainer.application().username();
+        withFixture("""
                 CREATE TABLE cleanup_fixture (id bigint PRIMARY KEY);
-                CREATE TABLE cleanup_fixture_child (parent_id bigint NOT NULL REFERENCES cleanup_fixture);
                 ALTER TABLE cleanup_fixture ENABLE ROW LEVEL SECURITY;
+                GRANT ALL ON cleanup_fixture TO %s;
+                INSERT INTO cleanup_fixture VALUES (1);
+                """.formatted(application), "DROP TABLE cleanup_fixture", () -> {
+            assertThat(rows(applicationJdbc(), "cleanup_fixture"))
+                    .as("the application role may read the table, but no policy shows it the row")
+                    .isZero();
+
+            databaseTestUtils.cleanDatabase();
+
+            assertThat(rows(administratorJdbc(), "cleanup_fixture")).isZero();
+        });
+    }
+
+    @Test
+    void shouldDeleteARowThatAnAppendOnlyTriggerKeeps() {
+        withFixture("""
+                CREATE TABLE cleanup_fixture (id bigint PRIMARY KEY);
                 CREATE FUNCTION cleanup_fixture_refuses() RETURNS trigger LANGUAGE plpgsql AS $$
                     BEGIN RAISE EXCEPTION 'cleanup_fixture is append-only'; END $$;
                 CREATE TRIGGER cleanup_fixture_refuses BEFORE DELETE ON cleanup_fixture
                     FOR EACH ROW EXECUTE FUNCTION cleanup_fixture_refuses();
                 INSERT INTO cleanup_fixture VALUES (1);
-                INSERT INTO cleanup_fixture_child VALUES (1);
-                """);
-        try {
+                """, "DROP TABLE cleanup_fixture; DROP FUNCTION cleanup_fixture_refuses()", () -> {
             databaseTestUtils.cleanDatabase();
 
-            assertThat(administrator.queryForObject("SELECT count(*) FROM cleanup_fixture", Long.class))
-                    .isZero();
-            assertThat(administrator.queryForObject("SELECT count(*) FROM cleanup_fixture_child", Long.class))
-                    .isZero();
-        } finally {
-            administrator.execute(
-                    "DROP TABLE cleanup_fixture_child, cleanup_fixture; DROP FUNCTION cleanup_fixture_refuses()");
-        }
+            assertThat(rows(administratorJdbc(), "cleanup_fixture")).isZero();
+        });
+    }
+
+    /** The cleanup deletes in the order of the names, so it meets the parent first. */
+    @Test
+    void shouldDeleteAParentWhoseChildStillReferencesIt() {
+        withFixture("""
+                CREATE TABLE cleanup_fixture_1_parent (id bigint PRIMARY KEY);
+                CREATE TABLE cleanup_fixture_2_child
+                    (parent_id bigint NOT NULL REFERENCES cleanup_fixture_1_parent);
+                INSERT INTO cleanup_fixture_1_parent VALUES (1);
+                INSERT INTO cleanup_fixture_2_child VALUES (1);
+                """, "DROP TABLE cleanup_fixture_2_child, cleanup_fixture_1_parent", () -> {
+            databaseTestUtils.cleanDatabase();
+
+            assertThat(rows(administratorJdbc(), "cleanup_fixture_1_parent")).isZero();
+            assertThat(rows(administratorJdbc(), "cleanup_fixture_2_child")).isZero();
+        });
+    }
+
+    /** Such a trigger also fires in the replica role of the cleanup. It could keep a row without an error. */
+    @Test
+    void shouldFindNoTriggerThatStillActsOnTheDeletesOfTheCleanup() {
+        assertThat(administratorJdbc().queryForList("""
+                        SELECT tgrelid::regclass || '.' || tgname FROM pg_catalog.pg_trigger
+                        WHERE tgenabled IN ('A', 'R') AND tgtype & 8 <> 0
+                        """, String.class))
+                .as("DELETE triggers with ENABLE ALWAYS or ENABLE REPLICA; TestDatabaseEraser must handle their tables")
+                .isEmpty();
     }
 
     @Test
@@ -64,13 +96,20 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCleanWhileAReaderKeepsItsTransactionOpen() throws SQLException {
+    void shouldCleanWhileAReaderKeepsItsTransactionOpen() {
+        JdbcTemplate administrator = administratorJdbc();
+        administrator.execute("INSERT INTO system_secret (name, sealed_value) VALUES ('cleanup-fixture', '')");
         try (Connection reader = connect();
                 Statement statement = reader.createStatement()) {
             reader.setAutoCommit(false);
-            statement.execute("SELECT 1 FROM conversation_turn LIMIT 0");
+            statement.execute("SELECT 1 FROM system_secret");
 
-            assertThatCode(databaseTestUtils::cleanDatabase).doesNotThrowAnyException();
+            databaseTestUtils.cleanDatabase();
+
+            assertThat(rows(administrator, "system_secret WHERE name = 'cleanup-fixture'"))
+                    .isZero();
+        } catch (SQLException failure) {
+            throw new AssertionError(failure);
         }
     }
 
@@ -119,8 +158,29 @@ class DatabaseTestUtilsIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    private static void withFixture(String create, String drop, Runnable test) {
+        JdbcTemplate administrator = administratorJdbc();
+        administrator.execute(create);
+        try {
+            test.run();
+        } finally {
+            administrator.execute(drop);
+        }
+    }
+
+    private static long rows(JdbcTemplate jdbc, String table) {
+        return requireNonNull(jdbc.queryForObject("SELECT count(*) FROM " + table, Long.class));
+    }
+
     private static JdbcTemplate administratorJdbc() {
-        var database = PostgreSQLTestContainer.administrator();
+        return jdbc(PostgreSQLTestContainer.administrator());
+    }
+
+    private static JdbcTemplate applicationJdbc() {
+        return jdbc(PostgreSQLTestContainer.application());
+    }
+
+    private static JdbcTemplate jdbc(PostgreSQLTestContainer.TestDatabase database) {
         return new JdbcTemplate(
                 new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }

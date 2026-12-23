@@ -367,8 +367,8 @@ The test database starts with silent mode engaged, as a new instance does.
 A test that asserts a posted copy turns silent mode off and restores it afterwards.
 
 The shared integration PostgreSQL container keeps its ephemeral data directory on tmpfs. Database
-cleanup empties every application table in one transaction. SQL constraints and isolation checks
-remain enabled. This container does not prove storage durability across container restarts.
+cleanup empties every application table in one transaction, in a superuser session that no row policy,
+foreign key or ordinary trigger stops. Those checks stay on for the sessions of the application. This container does not prove storage durability across container restarts.
 
 `vp run test:server:selection` runs dedicated Gradle/JUnit inventory tasks without executing tests.
 They use the same tier and shard selectors as the execution tasks.

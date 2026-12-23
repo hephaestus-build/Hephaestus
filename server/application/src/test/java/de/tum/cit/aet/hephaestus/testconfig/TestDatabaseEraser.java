@@ -72,8 +72,23 @@ final class TestDatabaseEraser {
             statement.executeBatch();
             connection.commit();
         } catch (SQLException failure) {
-            connection.rollback();
+            rollback(connection, failure);
             throw failure;
+        }
+    }
+
+    /** A connection that cannot roll back is broken. The next cleanup opens another one. */
+    private void rollback(Connection broken, SQLException failure) {
+        try {
+            broken.rollback();
+        } catch (SQLException rollback) {
+            failure.addSuppressed(rollback);
+            connection = null;
+            try {
+                broken.close();
+            } catch (SQLException close) {
+                failure.addSuppressed(close);
+            }
         }
     }
 
@@ -85,7 +100,9 @@ final class TestDatabaseEraser {
             var properties = new Properties();
             properties.setProperty("user", administrator.username());
             properties.setProperty("password", administrator.password());
-            properties.setProperty("options", "-c session_replication_role=replica");
+            properties.setProperty("options", "-c session_replication_role=replica -c statement_timeout=30s");
+            // A server that no longer answers ends the cleanup too, in seconds.
+            properties.setProperty("socketTimeout", "60");
             // The question about every table runs before each test. The server then plans it once.
             properties.setProperty("prepareThreshold", "1");
             current = DriverManager.getConnection(jdbcUrl, properties);
