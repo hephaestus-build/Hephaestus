@@ -4,12 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.http.BlockedAddressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.OfflineNetwork;
 import de.tum.cit.aet.hephaestus.workspaces.dto.CreateWorkspaceRequestDTO;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
-import java.net.UnknownHostException;
 import java.time.Duration;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -269,7 +269,7 @@ class ScmServerEndpointPolicyTest extends BaseUnitTest {
                         .retrieve()
                         .toBodilessEntity()
                         .block(Duration.ofSeconds(10)))
-                .hasRootCauseInstanceOf(UnknownHostException.class)
+                .hasRootCauseInstanceOf(BlockedAddressException.class)
                 .rootCause()
                 .hasMessageContaining("(SSRF guard)");
     }
