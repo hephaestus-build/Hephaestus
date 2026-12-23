@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
@@ -47,18 +47,18 @@ public class ProviderResourceCleanups {
      * a {@code connection}, whose workspace was removed, only the pseudonymous identity stays for an instance admin.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void request(@Nullable RequestingConnection connection, Resource resource) {
+    public void request(@Nullable RequestingConnection connection, ProviderResource resource) {
         request(connection, resource, new ProviderResourceOperation(resource, clock.instant()));
     }
 
-    /** As {@link #request(RequestingConnection, Resource)}, when an earlier release can have sent it already. */
+    /** As {@link #request(RequestingConnection, ProviderResource)}, when an earlier release can have sent it already. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requestUntracked(RequestingConnection connection, Resource resource) {
+    public void requestUntracked(RequestingConnection connection, ProviderResource resource) {
         request(connection, resource, ProviderResourceOperation.untrackedRemoval(resource, clock.instant()));
     }
 
     private void request(
-            @Nullable RequestingConnection connection, Resource resource, ProviderResourceOperation first) {
+            @Nullable RequestingConnection connection, ProviderResource resource, ProviderResourceOperation first) {
         ProviderResourceOperation operation =
                 operations.findByIdentityHash(resource.identity()).orElseGet(() -> operations.save(first));
         if (connection != null
@@ -76,7 +76,7 @@ public class ProviderResourceCleanups {
      * closes its registration in the same transaction, and this reads the registration again under the same lock.
      */
     @Transactional
-    public void recordDiscovered(UUID registrationId, List<Resource> discovered) {
+    public void recordDiscovered(UUID registrationId, List<ProviderResource> discovered) {
         ProviderResourceOperation registration =
                 operations.findById(registrationId).orElse(null);
         if (registration == null) return;
@@ -87,7 +87,7 @@ public class ProviderResourceCleanups {
         registration = operations.findById(registrationId).orElse(null);
         if (registration == null) return;
         for (ProviderResourceOperationOwner reference : references.findByOperation_Id(registrationId)) {
-            for (Resource resource : discovered)
+            for (ProviderResource resource : discovered)
                 request(reference.requestedBy(), resource, new ProviderResourceOperation(resource, clock.instant()));
         }
         // An empty listing does not exclude a timed-out creation completing later.

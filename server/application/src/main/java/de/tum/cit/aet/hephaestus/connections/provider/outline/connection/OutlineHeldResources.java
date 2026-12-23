@@ -4,9 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookUrl;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
@@ -30,13 +29,13 @@ public class OutlineHeldResources implements HeldResources {
     }
 
     @Override
-    public List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
+    public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
         return List.of();
     }
 
     @Override
-    public Resource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
-        return new Resource(
+    public ProviderResource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
+        return new ProviderResource(
                 IntegrationKind.OUTLINE,
                 ScmOrigin.of(((OutlineConfig) config).serverUrl()).orElseThrow(),
                 ResourceType.SUBSCRIPTION,
@@ -48,25 +47,24 @@ public class OutlineHeldResources implements HeldResources {
     /** The ownership of a subscription from before its URL was recorded: the URL of its route at this server. */
     private @Nullable String routeOwnership(@Nullable String route) {
         return route != null && route.indexOf('/') > 0
-                ? ProviderResourceAdapter.fingerprint(
-                        OutlineWebhookUrl.of(urls, route).value())
+                ? ProviderResource.fingerprint(OutlineWebhookUrl.of(urls, route).value())
                 : null;
     }
 
     /** Outline gives each subscription one ID, so a subscription has one exact identity. */
     @Override
-    public List<Resource> lessExact(Resource resource) {
+    public List<ProviderResource> lessExact(ProviderResource resource) {
         return List.of();
     }
 
     @Override
-    public boolean overlaps(Resource owned, Resource target) {
+    public boolean overlaps(ProviderResource owned, ProviderResource target) {
         return false;
     }
 
     @Override
     public Optional<CredentialBundle> removalCredential(
-            Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
+            ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
         return ScmOrigin.of(((OutlineConfig) config).serverUrl())
                 .filter(target.origin()::equals)
                 .flatMap(origin -> stored.get());

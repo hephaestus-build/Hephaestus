@@ -30,7 +30,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
@@ -521,7 +521,7 @@ class GitLabWorkspaceCreationIntegrationTest extends AbstractWorkspaceIntegratio
                 .originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{id}/key/route", previousId)
                 .toString();
         // A 1.0 registration records the fingerprint of the hook URL that GitLab reports as the hook's ownership.
-        String ownership = ProviderResourceAdapter.fingerprint(oldRoute);
+        String ownership = ProviderResource.fingerprint(oldRoute);
         ConnectionWebhookFixtures.store(
                 transactions,
                 connectionRepository,

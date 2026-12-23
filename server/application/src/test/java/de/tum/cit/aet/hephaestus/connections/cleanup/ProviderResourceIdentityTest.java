@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import java.time.Instant;
 import java.util.List;
 import org.junit.jupiter.api.Tag;
@@ -84,7 +84,7 @@ class ProviderResourceIdentityTest {
         }
     }
 
-    private static Resource resource(String origin, String parent, String id, ResourceType type) {
-        return new Resource(IntegrationKind.GITLAB, origin, type, parent, id, null);
+    private static ProviderResource resource(String origin, String parent, String id, ResourceType type) {
+        return new ProviderResource(IntegrationKind.GITLAB, origin, type, parent, id, null);
     }
 }

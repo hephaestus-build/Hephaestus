@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.EnumType;
@@ -79,7 +79,7 @@ public class ProviderResourceOperation {
 
     protected ProviderResourceOperation() {}
 
-    public ProviderResourceOperation(Resource resource, Instant now) {
+    public ProviderResourceOperation(ProviderResource resource, Instant now) {
         this.id = UUID.randomUUID();
         this.identityHash = resource.identity();
         this.kind = resource.kind();
@@ -100,7 +100,7 @@ public class ProviderResourceOperation {
      * A removal that the connection requested before its resources were captured: an earlier call could already have
      * reached the provider without a durable dispatch permit.
      */
-    public static ProviderResourceOperation untrackedRemoval(Resource resource, Instant now) {
+    public static ProviderResourceOperation untrackedRemoval(ProviderResource resource, Instant now) {
         var operation = new ProviderResourceOperation(resource, now);
         operation.removalAttempts = 1;
         operation.state = ProviderResourceOperationState.AWAITING_CONFIRMATION;
@@ -217,7 +217,7 @@ public class ProviderResourceOperation {
         return nextAttemptAt;
     }
 
-    public Resource resource() {
-        return new Resource(kind, origin, resourceType, parentId, resourceId, ownershipHash);
+    public ProviderResource resource() {
+        return new ProviderResource(kind, origin, resourceType, parentId, resourceId, ownershipHash);
     }
 }

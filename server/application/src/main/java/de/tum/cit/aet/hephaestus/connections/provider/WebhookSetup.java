@@ -113,7 +113,7 @@ public interface WebhookSetup {
             String secret,
             @Nullable String route) {
         public WebhookSet.Hook created(String nativeId) {
-            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResourceAdapter.fingerprint(url));
+            return new WebhookSet.Hook(id, projectId, nativeId, ProviderResource.fingerprint(url));
         }
 
         @Override

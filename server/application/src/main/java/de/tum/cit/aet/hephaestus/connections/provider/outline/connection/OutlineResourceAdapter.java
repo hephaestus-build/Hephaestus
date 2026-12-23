@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -43,7 +45,8 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+    public Removal remove(
+            ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         OutlineWebhookClient client = clients.getIfAvailable();
         if (client == null
                 || !(credentials.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
@@ -65,7 +68,10 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     }
 
     private Removal remove(
-            OutlineWebhookClient client, Resource resource, BearerToken bearer, BooleanSupplier beforeDispatch) {
+            OutlineWebhookClient client,
+            ProviderResource resource,
+            BearerToken bearer,
+            BooleanSupplier beforeDispatch) {
         var target = client.listWebhookSubscriptions(resource.origin(), bearer.token()).stream()
                 .filter(subscription -> resource.resourceId().equals(subscription.getId()))
                 .findFirst();
@@ -77,8 +83,8 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
         if (recorded == null) return Removal.NEEDS_AUTHORIZATION;
         // A subscription from before its URL was recorded has the hash of its route at this server's address. After a
         // move it still posts to the same route at the old one.
-        boolean owned = recorded.equals(ProviderResourceAdapter.fingerprint(url))
-                || recorded.equals(ProviderResourceAdapter.fingerprint(urls.atOwnOrigin(url)));
+        boolean owned = recorded.equals(ProviderResource.fingerprint(url))
+                || recorded.equals(ProviderResource.fingerprint(urls.atOwnOrigin(url)));
         if (!owned) return Removal.DIFFERENT_OWNER;
         if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;
         boolean completed = client.deleteWebhookSubscription(resource.origin(), bearer.token(), resource.resourceId());
@@ -86,7 +92,7 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
+    public Discovery discoverRegistration(ProviderResource registration, List<WorkspaceConnectionRef> owners) {
         OutlineWebhookClient client = clients.getIfAvailable();
         if (client == null
                 || !(credentials.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
@@ -100,16 +106,15 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
         }
     }
 
-    private List<Resource> created(OutlineWebhookClient client, Resource registration, BearerToken bearer) {
+    private List<ProviderResource> created(
+            OutlineWebhookClient client, ProviderResource registration, BearerToken bearer) {
         return client.listWebhookSubscriptions(registration.origin(), bearer.token()).stream()
                 .filter(subscription -> ("Hephaestus documentation sync [" + registration.resourceId() + "]")
                                 .equals(subscription.getName())
                         && subscription.getUrl() != null
                         && registration.ownershipHash() != null
-                        && registration
-                                .ownershipHash()
-                                .equals(ProviderResourceAdapter.fingerprint(subscription.getUrl())))
-                .map(subscription -> new Resource(
+                        && registration.ownershipHash().equals(ProviderResource.fingerprint(subscription.getUrl())))
+                .map(subscription -> new ProviderResource(
                         kind(),
                         registration.origin(),
                         ResourceType.SUBSCRIPTION,

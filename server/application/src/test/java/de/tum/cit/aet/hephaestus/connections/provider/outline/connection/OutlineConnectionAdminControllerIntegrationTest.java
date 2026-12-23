@@ -26,9 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
@@ -474,14 +473,14 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
         String url = publicApiUrls
                 .originUri("/webhooks/outline/{keyId}/{routeId}", "key-1", "late-route")
                 .toString();
-        String ownership = ProviderResourceAdapter.fingerprint(url);
+        String ownership = ProviderResource.fingerprint(url);
         UUID registration = registrations.beginRegistration(
                 workspace.getId(),
                 connection.getId(),
                 connection.getLifecycleGeneration(),
                 connection.getCredentialsGeneration(),
                 WebhookSet.NONE,
-                new Resource(
+                new ProviderResource(
                         IntegrationKind.OUTLINE,
                         SERVER_URL,
                         ResourceType.REGISTRATION,
@@ -509,7 +508,7 @@ class OutlineConnectionAdminControllerIntegrationTest extends AbstractWorkspaceI
                 workspace.getId(),
                 connection.getId(),
                 registration,
-                new Resource(
+                new ProviderResource(
                         IntegrationKind.OUTLINE,
                         SERVER_URL,
                         ResourceType.SUBSCRIPTION,

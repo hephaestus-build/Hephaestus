@@ -33,8 +33,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -890,13 +890,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         UUID id = request(context, old).getFirst();
         UUID registration = Objects.requireNonNull(context.transactions().execute(status -> {
-            var marker = new Resource(
+            var marker = new ProviderResource(
                     IntegrationKind.OUTLINE,
                     provider.origin(),
-                    ProviderResourceAdapter.ResourceType.REGISTRATION,
+                    ProviderResource.ResourceType.REGISTRATION,
                     "subscriptions",
                     UUID.randomUUID().toString(),
-                    ProviderResourceAdapter.fingerprint(provider.hookUrl(false)));
+                    ProviderResource.fingerprint(provider.hookUrl(false)));
             var row = rows.saveAndFlush(
                     new ProviderResourceOperation(marker, context.clock().instant()));
             references.save(new ProviderResourceOperationOwner(ProviderResourceCleanupServices.requesting(old), row));
@@ -1072,7 +1072,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 context, owner, provider.holding(owner, provider.oldId), registration(provider, id != provider.oldId));
     }
 
-    private UUID begin(Context context, Connection owner, WebhookSet read, Resource registration) {
+    private UUID begin(Context context, Connection owner, WebhookSet read, ProviderResource registration) {
         UUID intent = Objects.requireNonNull(context.transactions()
                 .execute(status -> context.services()
                         .registrations
@@ -1087,14 +1087,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         return intent;
     }
 
-    private static Resource registration(Wire provider, boolean fresh) {
-        return new Resource(
+    private static ProviderResource registration(Wire provider, boolean fresh) {
+        return new ProviderResource(
                 provider.kind,
                 provider.origin(),
-                ProviderResourceAdapter.ResourceType.REGISTRATION,
+                ProviderResource.ResourceType.REGISTRATION,
                 provider.kind == IntegrationKind.GITLAB ? "99" : "",
                 UUID.randomUUID().toString(),
-                ProviderResourceAdapter.fingerprint(provider.hookUrl(fresh)));
+                ProviderResource.fingerprint(provider.hookUrl(fresh)));
     }
 
     private boolean complete(Context context, Wire provider, Connection owner, UUID intent, long id) {
@@ -1110,7 +1110,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** What the connection leaves to remove, read inside a transaction: the removal behind a reference is lazy. */
-    private record Captured(UUID id, Resource resource) {}
+    private record Captured(UUID id, ProviderResource resource) {}
 
     private List<Captured> captured(Context context, Connection owner) {
         List<Captured> found = Objects.requireNonNull(context.transactions()
@@ -1165,7 +1165,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     .requireAdoptable(new ConnectionTarget(provider.kind, workspace.getId(), null), config, credential);
             long hook = fresh ? provider.freshId : provider.oldId;
             if (config.holdsHooks()) {
-                List<Resource> adopted = List.of(provider.hook(hook));
+                List<ProviderResource> adopted = List.of(provider.hook(hook));
                 context.services().operations.coordinate(adopted);
                 context.services().adoption.requireAdoptableHooks(adopted);
             }
@@ -1341,7 +1341,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         WebhookSet holding(Connection owner, long id) {
             return holdings.computeIfAbsent(new Holding(Objects.requireNonNull(owner.getId()), id), ignored -> {
                 boolean fresh = id != oldId;
-                String ownership = ProviderResourceAdapter.fingerprint(hookUrl(fresh));
+                String ownership = ProviderResource.fingerprint(hookUrl(fresh));
                 if (kind == IntegrationKind.GITLAB) return ConnectionWebhookFixtures.groupHook(id, ownership);
                 WebhookSet set = ConnectionWebhookFixtures.subscription(
                         Long.toString(id), "key/" + (fresh ? freshRoute : oldRoute));
@@ -1353,16 +1353,16 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
 
         /** The webhook {@code id}, as its registration requested it. */
-        Resource hook(long id) {
-            return new Resource(
+        ProviderResource hook(long id) {
+            return new ProviderResource(
                     kind,
                     origin(),
                     kind == IntegrationKind.GITLAB
-                            ? ProviderResourceAdapter.ResourceType.GROUP_HOOK
-                            : ProviderResourceAdapter.ResourceType.SUBSCRIPTION,
+                            ? ProviderResource.ResourceType.GROUP_HOOK
+                            : ProviderResource.ResourceType.SUBSCRIPTION,
                     kind == IntegrationKind.GITLAB ? "99" : "",
                     Long.toString(id),
-                    ProviderResourceAdapter.fingerprint(hookUrl(id != oldId)));
+                    ProviderResource.fingerprint(hookUrl(id != oldId)));
         }
 
         void completeAccepted() {

@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -26,7 +26,7 @@ public record ProviderResourceOperationView(
     /** A removal and every connection that requested it. The list is empty when their workspaces are gone. */
     public record WithOwners(ProviderResourceOperationView removal, List<Owner> owners) {}
 
-    public Resource resource() {
-        return new Resource(kind, origin, resourceType, parentId, resourceId, ownershipHash);
+    public ProviderResource resource() {
+        return new ProviderResource(kind, origin, resourceType, parentId, resourceId, ownershipHash);
     }
 }

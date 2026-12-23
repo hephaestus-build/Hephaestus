@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
@@ -107,18 +108,18 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example")))));
     }
 
-    private static ProviderResourceAdapter.Resource target() {
+    private static ProviderResource target() {
         return target(3L);
     }
 
-    private static ProviderResourceAdapter.Resource target(long hook) {
-        return new ProviderResourceAdapter.Resource(
+    private static ProviderResource target(long hook) {
+        return new ProviderResource(
                 IntegrationKind.GITLAB,
                 "https://gitlab.example",
-                ProviderResourceAdapter.ResourceType.GROUP_HOOK,
+                ProviderResource.ResourceType.GROUP_HOOK,
                 "42",
                 Long.toString(hook),
-                ProviderResourceAdapter.fingerprint(OWN + "key/route"));
+                ProviderResource.fingerprint(OWN + "key/route"));
     }
 
     @Test
@@ -137,7 +138,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     @Test
     void shouldNotDeleteAHookWithoutRecordedOwnership() {
         hooks.put(3L, OWN + "key/route");
-        var unowned = new ProviderResourceAdapter.Resource(
+        var unowned = new ProviderResource(
                 target().kind(), target().origin(), target().type(), target().parentId(), target().resourceId(), null);
 
         assertThat(adapter().remove(unowned, OWNERS, () -> true))

@@ -4,7 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -380,7 +380,7 @@ public class ConnectionLifecycle implements ProviderUninstalls {
             @Nullable Instant eraseAfter) {
         long workspaceId = requested.getWorkspaceId();
         long seenGeneration = requested.getLifecycleGeneration();
-        List<Resource> identities = resources.held(requested);
+        List<ProviderResource> identities = resources.held(requested);
         adoption.coordinateEnding(workspaceId, identities);
         Connection connection = lockCurrent(requested, identities, admit);
         long connectionId = connection.getId();
@@ -450,7 +450,8 @@ public class ConnectionLifecycle implements ProviderUninstalls {
     }
 
     /** The row as it is now, under the lifecycle lock. The caller's instance can be stale, so it is never changed. */
-    private Connection lockCurrent(Connection requested, List<Resource> identities, Consumer<Connection> admit) {
+    private Connection lockCurrent(
+            Connection requested, List<ProviderResource> identities, Consumer<Connection> admit) {
         long connectionId = requested.getId();
         long workspaceId = requested.getWorkspaceId();
         connectionRepository.acquireLifecycleLock(connectionId, workspaceId);

@@ -4,6 +4,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.RemovalCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -49,7 +51,8 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+    public Removal remove(
+            ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null
                 || !(credentials.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
@@ -92,7 +95,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     private Removal remove(
-            GitLabWebhookClient client, Resource resource, BearerToken bearer, BooleanSupplier beforeDispatch) {
+            GitLabWebhookClient client, ProviderResource resource, BearerToken bearer, BooleanSupplier beforeDispatch) {
         Optional<Long> project = projectOf(resource.parentId());
         List<WebhookInfo> hooks;
         try {
@@ -120,7 +123,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         if (target.isEmpty()) return Removal.VERIFIED_ABSENT;
         if (resource.ownershipHash() == null) return Removal.NEEDS_AUTHORIZATION;
         boolean owned = resource.ownershipHash()
-                .equals(ProviderResourceAdapter.fingerprint(target.get().url()));
+                .equals(ProviderResource.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
         if (!webhooks.isRemovable(target.get().url())) return Removal.ADMIN_CONFIRMATION;
         ProviderWriteGuard permit = operation -> {
@@ -147,7 +150,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
+    public Discovery discoverRegistration(ProviderResource registration, List<WorkspaceConnectionRef> owners) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null
                 || !(credentials.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
@@ -161,7 +164,8 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
         }
     }
 
-    private List<Resource> created(GitLabWebhookClient client, Resource registration, BearerToken bearer) {
+    private List<ProviderResource> created(
+            GitLabWebhookClient client, ProviderResource registration, BearerToken bearer) {
         Optional<Long> project = projectOf(registration.parentId());
         var hooks = project.isPresent()
                 ? client.listProjectWebhooksWithCredentials(registration.origin(), bearer.token(), project.get())
@@ -169,8 +173,8 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                         registration.origin(), bearer.token(), Long.parseLong(registration.parentId()));
         return hooks.stream()
                 .filter(hook -> registration.ownershipHash() != null
-                        && registration.ownershipHash().equals(ProviderResourceAdapter.fingerprint(hook.url())))
-                .map(hook -> new Resource(
+                        && registration.ownershipHash().equals(ProviderResource.fingerprint(hook.url())))
+                .map(hook -> new ProviderResource(
                         kind(),
                         registration.origin(),
                         project.isPresent() ? ResourceType.PROJECT_HOOK : ResourceType.GROUP_HOOK,

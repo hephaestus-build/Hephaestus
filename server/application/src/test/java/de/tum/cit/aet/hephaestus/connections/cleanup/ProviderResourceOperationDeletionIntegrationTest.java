@@ -14,8 +14,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupList;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.ReleaseProviderResourceCleanupRequestDTO;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
@@ -207,7 +207,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void absenceAfterAnUncertainDeleteCannotAdmitAReusedIdentity() {
         UUID id = pending();
-        Resource target = rows.findById(id).orElseThrow().resource();
+        ProviderResource target = rows.findById(id).orElseThrow().resource();
         dispatcher.dispatch(id);
         assertThat(rows.findById(id).orElseThrow().getState())
                 .isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
@@ -455,7 +455,7 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
     @Test
     void shouldRetainAnUntrackedRemovalEvenAfterVerifiedAbsence() {
         UUID id = pending(true);
-        Resource target = rows.findById(id).orElseThrow().resource();
+        ProviderResource target = rows.findById(id).orElseThrow().resource();
         assertThat(rows.findById(id).orElseThrow().getRemovalAttempts()).isEqualTo(1);
         provider.upstream.clear();
         dispatcher.dispatch(id);
@@ -543,10 +543,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         var owner = references.findByOperation_Id(seed).getFirst();
         UUID registration = Objects.requireNonNull(transactions.execute(status -> {
             var record = rows.save(new ProviderResourceOperation(
-                    new Resource(
+                    new ProviderResource(
                             IntegrationKind.OUTLINE,
                             "https://outline.example.test",
-                            ProviderResourceAdapter.ResourceType.REGISTRATION,
+                            ProviderResource.ResourceType.REGISTRATION,
                             "",
                             UUID.randomUUID().toString(),
                             null),
@@ -585,10 +585,10 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
             ConnectionFixtures.reachState(owner, ConnectionState.DISCONNECTED);
             owner = connections.saveAndFlush(owner);
             var record = rows.save(new ProviderResourceOperation(
-                    new Resource(
+                    new ProviderResource(
                             IntegrationKind.SLACK,
                             "https://slack.com",
-                            ProviderResourceAdapter.ResourceType.BOT_TOKEN,
+                            ProviderResource.ResourceType.BOT_TOKEN,
                             team + "/U-BOT",
                             fingerprint,
                             null),
@@ -645,11 +645,11 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         return id;
     }
 
-    private static Resource subscription(String nativeId) {
-        return new Resource(
+    private static ProviderResource subscription(String nativeId) {
+        return new ProviderResource(
                 IntegrationKind.OUTLINE,
                 "https://outline.example.test",
-                ProviderResourceAdapter.ResourceType.SUBSCRIPTION,
+                ProviderResource.ResourceType.SUBSCRIPTION,
                 "",
                 nativeId,
                 "ownership");
@@ -667,7 +667,8 @@ class ProviderResourceOperationDeletionIntegrationTest extends AbstractWorkspace
         }
 
         @Override
-        public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+        public Removal remove(
+                ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
             assertThat(TransactionSynchronizationManager.isActualTransactionActive())
                     .isFalse();
             if (crash == CrashPoint.BEFORE_DISPATCH) {

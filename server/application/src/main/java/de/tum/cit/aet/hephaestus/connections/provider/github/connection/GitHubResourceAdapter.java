@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -31,7 +32,8 @@ public class GitHubResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+    public Removal remove(
+            ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         if (!"https://github.com".equals(resource.origin())
                 || !app.isAppConfigured()
                 || !resource.parentId().equals(Long.toString(app.appId()))) return Removal.NEEDS_AUTHORIZATION;

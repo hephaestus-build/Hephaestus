@@ -6,9 +6,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -28,8 +27,7 @@ class OutlineHeldResourcesTest extends BaseUnitTest {
     @Test
     void shouldProveItsSubscriptionByTheAddressThatItPostsTo() {
         assertThat(subscription("key/route").ownershipHash())
-                .isEqualTo(ProviderResourceAdapter.fingerprint(
-                        "https://receiver.example.test/webhooks/outline/key/route"));
+                .isEqualTo(ProviderResource.fingerprint("https://receiver.example.test/webhooks/outline/key/route"));
     }
 
     @Test
@@ -40,7 +38,7 @@ class OutlineHeldResourcesTest extends BaseUnitTest {
     @Test
     void shouldNotReadTheTokenOfAnotherServer() {
         var reads = new AtomicInteger();
-        var elsewhere = new Resource(
+        var elsewhere = new ProviderResource(
                 IntegrationKind.OUTLINE, "https://other.example.test", ResourceType.SUBSCRIPTION, "", "s1", null);
 
         assertThat(held.removalCredential(elsewhere, CONFIG, () -> {
@@ -51,7 +49,7 @@ class OutlineHeldResourcesTest extends BaseUnitTest {
         assertThat(reads).hasValue(0);
     }
 
-    private Resource subscription(@Nullable String route) {
+    private ProviderResource subscription(@Nullable String route) {
         var set = new WebhookSet(
                 UUID.randomUUID(),
                 WebhookSet.Target.SUBSCRIPTION,

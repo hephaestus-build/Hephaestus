@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -76,7 +76,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
     }
 
     private boolean isCurrent(GitLabWebhookTarget target, WebhookSet stored, Hook webhook) {
-        return ProviderResourceAdapter.fingerprint(addresses.expectedUrl(target, stored, webhook))
+        return ProviderResource.fingerprint(addresses.expectedUrl(target, stored, webhook))
                 .equals(webhook.ownershipHash());
     }
 
@@ -135,8 +135,7 @@ public class GitLabWebhookSetup implements WebhookSetup {
                     && addresses.isReleaseCandidateHook(
                             target, stored, group, live.get().url())) {
                 ownership = Map.of(
-                        group.id(),
-                        ProviderResourceAdapter.fingerprint(live.get().url()));
+                        group.id(), ProviderResource.fingerprint(live.get().url()));
                 stored = stored.withOwnership(group.id(), Objects.requireNonNull(ownership.get(group.id())));
                 group = stored.single().orElseThrow();
             }

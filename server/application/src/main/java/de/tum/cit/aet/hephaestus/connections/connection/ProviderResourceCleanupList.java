@@ -7,7 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationVi
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.Owner;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationView.WithOwners;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -34,7 +34,7 @@ public class ProviderResourceCleanupList {
     private final WorkspaceSummaryQuery workspaces;
 
     /** What an active connection holds now, except what only its credential names. */
-    private record Held(WorkspaceConfigRow connection, List<Resource> resources) {}
+    private record Held(WorkspaceConfigRow connection, List<ProviderResource> resources) {}
 
     @Transactional(readOnly = true)
     public OffsetPageDTO<ProviderResourceCleanupDTO> ofConnection(

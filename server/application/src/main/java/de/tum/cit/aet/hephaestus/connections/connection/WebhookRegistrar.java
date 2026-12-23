@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
@@ -538,18 +538,18 @@ public class WebhookRegistrar {
             waiting.clear();
         }
 
-        private Map<UUID, Resource> resourcesOf(Map<UUID, Hook> created) {
-            var found = new LinkedHashMap<UUID, Resource>();
+        private Map<UUID, ProviderResource> resourcesOf(Map<UUID, Hook> created) {
+            var found = new LinkedHashMap<UUID, ProviderResource>();
             created.forEach((request, hook) -> found.put(request, resource(hook, null)));
             return found;
         }
 
         /** The identity of a webhook at the provider, or of its record under another {@code type}. */
-        private Resource resource(Hook hook, @Nullable ResourceType type) {
-            Resource named = resources.hookResource(setup.kind(), binding.config(), WebhookSet.NONE, hook);
+        private ProviderResource resource(Hook hook, @Nullable ResourceType type) {
+            ProviderResource named = resources.hookResource(setup.kind(), binding.config(), WebhookSet.NONE, hook);
             return type == null
                     ? named
-                    : new Resource(
+                    : new ProviderResource(
                             named.kind(),
                             named.origin(),
                             type,

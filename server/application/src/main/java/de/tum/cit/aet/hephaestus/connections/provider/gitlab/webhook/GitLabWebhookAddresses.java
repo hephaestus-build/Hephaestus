@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.NewWebhook;
@@ -94,7 +94,7 @@ class GitLabWebhookAddresses {
         if (!webhookSecretToken.isAccepted(named[0])) return HookState.UNKNOWN_KEY;
         if (live.isDisabled()) return HookState.BROKEN;
         if (live.url().equals(expectedUrl(target, set, hook))
-                && ProviderResourceAdapter.fingerprint(live.url()).equals(hook.ownershipHash())) {
+                && ProviderResource.fingerprint(live.url()).equals(hook.ownershipHash())) {
             return HookState.CURRENT;
         }
         return webhookSecretToken.names(

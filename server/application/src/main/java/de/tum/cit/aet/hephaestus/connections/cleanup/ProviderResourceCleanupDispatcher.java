@@ -1,10 +1,10 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Discovery;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -215,7 +215,7 @@ public class ProviderResourceCleanupDispatcher {
     }
 
     private void finish(Attempt attempt, UUID id, Removal outcome) {
-        Resource resource = attempt.resource();
+        ProviderResource resource = attempt.resource();
         ProviderResourceOperation operation = attempted(attempt, id);
         if (operation == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
@@ -250,7 +250,7 @@ public class ProviderResourceCleanupDispatcher {
         }
     }
 
-    private record Attempt(Resource resource, List<WorkspaceConnectionRef> owners, long epoch) {
+    private record Attempt(ProviderResource resource, List<WorkspaceConnectionRef> owners, long epoch) {
         @Override
         public String toString() {
             return "Attempt[kind=" + resource.kind() + "]";

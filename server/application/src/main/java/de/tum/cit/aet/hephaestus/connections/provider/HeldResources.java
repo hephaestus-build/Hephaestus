@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import java.util.List;
 import java.util.Optional;
 import java.util.function.Supplier;
@@ -19,29 +18,29 @@ public interface HeldResources {
     /**
      * @param credential the stored credential, if it can be read. It is newer than the facts in {@code config}.
      */
-    List<Resource> of(ConnectionConfig config, @Nullable CredentialBundle credential);
+    List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential);
 
     /**
      * The resource of a webhook that a connection with {@code config} stores in {@code set}. Only a kind whose settings
      * hold webhooks ({@link ConnectionConfig#holdsHooks}) answers.
      */
-    default Resource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
+    default ProviderResource hook(ConnectionConfig config, WebhookSet set, WebhookSet.Hook hook) {
         throw new IllegalArgumentException("A connection to " + kind() + " stores no webhooks");
     }
 
     /** The less exact identities under which an earlier removal can have recorded {@code resource}. */
-    List<Resource> lessExact(Resource resource);
+    List<ProviderResource> lessExact(ProviderResource resource);
 
     /**
      * Whether a removal of {@code target} can also take {@code owned} away, although their identities differ. Both
      * are of this kind.
      */
-    boolean overlaps(Resource owned, Resource target);
+    boolean overlaps(ProviderResource owned, ProviderResource target);
 
     /**
      * The credential of a connection with {@code config}, if it may remove {@code target}. Reading {@code stored}
      * records whether the credential is readable, so read it only for a configuration that {@code target} belongs to.
      */
     Optional<CredentialBundle> removalCredential(
-            Resource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored);
+            ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored);
 }

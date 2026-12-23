@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.util.List;
 import java.util.Optional;
@@ -13,5 +13,5 @@ public interface RemovalCredentials {
      * ended, and it keeps its credential for this for a limited time. The settings and the credential come from one
      * read, so a credential never goes to an address that it does not belong to.
      */
-    Optional<CredentialBundle> removalCredential(Resource target, List<WorkspaceConnectionRef> owners);
+    Optional<CredentialBundle> removalCredential(ProviderResource target, List<WorkspaceConnectionRef> owners);
 }

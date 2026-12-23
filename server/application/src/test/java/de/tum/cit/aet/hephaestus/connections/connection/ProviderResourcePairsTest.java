@@ -15,9 +15,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
@@ -53,7 +53,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     private static final String PRINT = SlackHeldResources.tokenFingerprint(TOKEN);
     private static final String OTHER_PRINT = SlackHeldResources.tokenFingerprint("xoxb-other");
 
-    private static final Map<String, Resource> RESOURCES = resources();
+    private static final Map<String, ProviderResource> RESOURCES = resources();
 
     /** By owned resource, each other resource that is the same thing. A resource is always the same as itself. */
     private static final Map<String, Set<String>> SAME = Map.ofEntries(
@@ -109,7 +109,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
             IntegrationKind kind,
             ConnectionConfig config,
             @Nullable CredentialBundle credential,
-            List<Resource> locked) {
+            List<ProviderResource> locked) {
         var taken = new ArrayList<String>();
         when(rows.lockIdentity(anyString())).thenAnswer(call -> taken.add(call.getArgument(0)));
 
@@ -127,7 +127,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
         assertThat(taken)
                 .containsExactlyInAnyOrderElementsOf(
-                        locked.stream().map(Resource::identity).toList());
+                        locked.stream().map(ProviderResource::identity).toList());
     }
 
     static List<Arguments> adoptions() {
@@ -178,11 +178,11 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     @ParameterizedTest
     @MethodSource("hooks")
     void shouldNameTheHooksThatAConnectionStores(
-            IntegrationKind kind, ConnectionConfig config, WebhookSet stored, List<Resource> expected) {
+            IntegrationKind kind, ConnectionConfig config, WebhookSet stored, List<ProviderResource> expected) {
         assertThat(resources.hookResources(kind, config, stored))
-                .extracting(Resource::identity)
+                .extracting(ProviderResource::identity)
                 .containsExactlyElementsOf(
-                        expected.stream().map(Resource::identity).toList());
+                        expected.stream().map(ProviderResource::identity).toList());
     }
 
     static List<Arguments> hooks() {
@@ -208,7 +208,7 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     @MethodSource("removals")
     void shouldOfferACredentialOnlyForAResourceOfItsConnection(
             String target, ConnectionConfig config, String token, boolean permitted) {
-        Resource resource = resource(target);
+        ProviderResource resource = resource(target);
         var owner = new Connection(7L, resource.kind(), config);
         when(connections.findByIdAndWorkspaceId(5L, 7L)).thenReturn(Optional.of(owner));
         var credential = new BearerToken(token, null);
@@ -252,17 +252,17 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         return new GitLabConfig("https://gitlab.example.test", group, null);
     }
 
-    private static Resource resource(String name) {
+    private static ProviderResource resource(String name) {
         return Optional.ofNullable(RESOURCES.get(name)).orElseThrow();
     }
 
-    private static List<Resource> named(String... names) {
+    private static List<ProviderResource> named(String... names) {
         return Arrays.stream(names).map(ProviderResourcePairsTest::resource).toList();
     }
 
     /** By name: the provider, the type, the parent ({@code -} for a missing one) and the ID. */
-    private static Map<String, Resource> resources() {
-        var all = new LinkedHashMap<String, Resource>();
+    private static Map<String, ProviderResource> resources() {
+        var all = new LinkedHashMap<String, ProviderResource>();
         String github = "https://github.com";
         all.put("github 77 1", github(github, "77", "1"));
         all.put("github 78 1", github(github, "78", "1"));
@@ -295,19 +295,19 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         return all;
     }
 
-    private static Resource github(String origin, String parent, String id) {
-        return new Resource(IntegrationKind.GITHUB, origin, ResourceType.INSTALLATION, parent, id, null);
+    private static ProviderResource github(String origin, String parent, String id) {
+        return new ProviderResource(IntegrationKind.GITHUB, origin, ResourceType.INSTALLATION, parent, id, null);
     }
 
-    private static Resource gitlab(String origin, ResourceType type, String parent, String id) {
-        return new Resource(IntegrationKind.GITLAB, origin, type, parent, id, null);
+    private static ProviderResource gitlab(String origin, ResourceType type, String parent, String id) {
+        return new ProviderResource(IntegrationKind.GITLAB, origin, type, parent, id, null);
     }
 
-    private static Resource slack(ResourceType type, String parent, String id) {
-        return new Resource(IntegrationKind.SLACK, "https://slack.com", type, parent, id, null);
+    private static ProviderResource slack(ResourceType type, String parent, String id) {
+        return new ProviderResource(IntegrationKind.SLACK, "https://slack.com", type, parent, id, null);
     }
 
-    private static Resource outline(String origin, String id) {
-        return new Resource(IntegrationKind.OUTLINE, origin, ResourceType.SUBSCRIPTION, "", id, null);
+    private static ProviderResource outline(String origin, String id) {
+        return new ProviderResource(IntegrationKind.OUTLINE, origin, ResourceType.SUBSCRIPTION, "", id, null);
     }
 }

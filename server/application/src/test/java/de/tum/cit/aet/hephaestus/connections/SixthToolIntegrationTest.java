@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.ProviderStep;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -431,7 +432,9 @@ class SixthToolIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
                 @Override
                 public Removal remove(
-                        Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+                        ProviderResource resource,
+                        List<WorkspaceConnectionRef> owners,
+                        BooleanSupplier beforeDispatch) {
                     var credential =
                             credentials.removalCredential(resource, owners).orElse(null);
                     if (!beforeDispatch.getAsBoolean()) return Removal.CANCELLED;

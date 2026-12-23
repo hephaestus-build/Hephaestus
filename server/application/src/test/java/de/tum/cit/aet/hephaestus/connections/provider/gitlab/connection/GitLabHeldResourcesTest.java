@@ -5,8 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicInteger;
@@ -37,8 +37,8 @@ class GitLabHeldResourcesTest extends BaseUnitTest {
         assertThat(reads).hasValue(0);
     }
 
-    private static Resource projectHook(String parent) {
-        return new Resource(
+    private static ProviderResource projectHook(String parent) {
+        return new ProviderResource(
                 IntegrationKind.GITLAB, "https://gitlab.example.test", ResourceType.PROJECT_HOOK, parent, "5", null);
     }
 }
