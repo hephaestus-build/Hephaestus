@@ -22,6 +22,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -55,6 +56,7 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.slf4j.LoggerFactory;
@@ -341,7 +343,7 @@ class MentorReviewRunnerTest {
         assertThat(committed().page()).extracting(FeedbackDraft::id).containsExactly(withheld.id());
     }
 
-    /** A second call is only for a cut answer: when both first answers are complete, the review makes no more calls. */
+    /** A second call is only for a cut or refused answer: when both first answers stand, the review makes no more calls. */
     @Test
     void shouldMakeTwoCallsWhenTheWorkAndThePageAnswerAtOnce() {
         when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
@@ -616,6 +618,7 @@ class MentorReviewRunnerTest {
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
                 .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
                 .thenReturn(new ReviewModelCalls.Answer.Cut());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()))
@@ -636,6 +639,155 @@ class MentorReviewRunnerTest {
         assertThat(kept().decision().workRefusal()).isNull();
         runner.run(ACCOUNT);
         assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.OUTPUT_LIMIT);
+    }
+
+    /**
+     * The check refuses the first answer for its text: the model is asked once more on the same prompt, with what it sent
+     * and why it was refused, and the corrected answer is submitted. No refusal is recorded.
+     */
+    @Test
+    void shouldAskOnceMoreWithTheReasonsWhenTheCheckRefusesTheText() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"first\"}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{\"summary\":\"second\"}", "m"));
+        when(workPlaces.call(any(), any(), eq(PROMPT), any(), eq("{\"summary\":\"first\"}")))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+        when(workPlaces.call(any(), any(), eq(PROMPT), any(), eq("{\"summary\":\"second\"}")))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        var asked = asked(2);
+        assertThat(asked.getFirst().prompt()).isEqualTo(PROMPT);
+        var correction = asked.getLast().prompt();
+        assertThat(correction.session()).isEqualTo(PROMPT.session());
+        assertThat(correction.system()).isEqualTo(PROMPT.system());
+        assertThat(correction.input())
+                .startsWith(PROMPT.input())
+                .contains("{\"summary\":\"first\"}", "- the reason", "check_package");
+        assertThat(asked.getLast())
+                .usingRecursiveComparison()
+                .ignoringFields("prompt")
+                .isEqualTo(asked.getFirst());
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(kept().decision().workRefusal()).isNull();
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .isZero();
+    }
+
+    /** The second answer stands: when the check refuses it too, the outcome is the refusal and no third call is made. */
+    @Test
+    void shouldNeverAskAThirdTimeWhenTheCorrectedAnswerIsRefusedToo() {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.CHECK_REFUSED);
+        assertThat(kept().decision().workRefusal()).isEqualTo(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED);
+        assertThat(checkRefused(WorkPlaceCompositions.CheckRefusal.TEXT_REFUSED))
+                .isOne();
+    }
+
+    /** A refusal that no other answer can change makes no second call: the review pays for nothing that cannot help. */
+    @ParameterizedTest
+    @EnumSource(
+            value = WorkPlaceCompositions.CheckRefusal.class,
+            mode = EnumSource.Mode.EXCLUDE,
+            names = {"NOT_JSON", "DRAFT_INVALID", "TEXT_REFUSED"})
+    void shouldNotAskAgainWhenNoOtherAnswerCouldPass(WorkPlaceCompositions.CheckRefusal reason) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any())).thenReturn(refused(reason));
+
+        runner.run(ACCOUNT);
+
+        asked(1);
+        assertThat(kept().decision().workRefusal()).isEqualTo(reason);
+    }
+
+    /** An answer without the tool call is asked for once more too. */
+    @Test
+    void shouldAskOnceMoreWhenTheModelCallsNoTool() {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.NoCall())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+
+        runner.run(ACCOUNT);
+
+        assertThat(asked(2).getLast().prompt().input())
+                .startsWith(PROMPT.input())
+                .contains("without calling");
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    /** A correction that the gateway refuses takes the path of a first call's refusal, as a lean call's does. */
+    @ParameterizedTest
+    @CsvSource({"BUDGET, true, LIMITS_CHANGED", "STATUS_502, false, "})
+    void shouldEndOrKeepTheAttemptAsTheCorrectionsRefusalSays(String reason, boolean ended, @Nullable Refusal refusal) {
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
+
+        runner.run(ACCOUNT);
+
+        asked(2);
+        if (refusal == null) verify(attempts, never()).commit(any(), any());
+        else verify(attempts).commit(lease, new Outcome.Failed(refusal));
+        verify(attempts, never()).keepWork(any(), any());
+    }
+
+    /**
+     * The most calls of one claim: the work's and the page's, each cut, then refused, then corrected. The gateway counts
+     * them, so one more than its limit would end the attempt. A correction after a cut stays lean.
+     */
+    @Test
+    void shouldStayWithinTheCallsOfAClaimWhenEachAnswerIsCutAndThenRefused() {
+        when(pages.prompt(any(), eq(ACCOUNT))).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        when(calls.ask(any()))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"))
+                .thenReturn(new ReviewModelCalls.Answer.Cut())
+                .thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(draft(null))));
+        when(pages.call(any(), anyLong(), any(), any(), any()))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("page", List.of(page(FeedbackState.READY))));
+
+        runner.run(ACCOUNT);
+
+        var asked = asked(MentorCallFixtures.CALLS_PER_EPOCH);
+        assertThat(asked).extracting(ReviewModelCalls.Call::lean).containsExactly(false, true, true, false, true, true);
+        assertThat(asked)
+                .extracting(call -> call.prompt().session())
+                .containsExactly(
+                        ReviewModelCalls.Session.WORK_PLACE,
+                        ReviewModelCalls.Session.WORK_PLACE,
+                        ReviewModelCalls.Session.WORK_PLACE,
+                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        ReviewModelCalls.Session.PRACTICE_PAGE,
+                        ReviewModelCalls.Session.PRACTICE_PAGE);
+        assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
+        assertThat(committed().decision().advice()).isEqualTo(ReviewOutcome.SUBMITTED);
+    }
+
+    private List<ReviewModelCalls.Call> asked(int times) {
+        var asked = ArgumentCaptor.forClass(ReviewModelCalls.Call.class);
+        verify(calls, times(times)).ask(asked.capture());
+        return asked.getAllValues();
+    }
+
+    private static WorkPlaceCompositions.Check refused(WorkPlaceCompositions.CheckRefusal reason) {
+        return new WorkPlaceCompositions.Check.Refused(reason, List.of("the reason"));
     }
 
     /** An answer that the output limit cut is asked once more, lean, and the lean answer is checked as the first. */

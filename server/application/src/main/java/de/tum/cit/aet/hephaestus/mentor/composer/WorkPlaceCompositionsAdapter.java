@@ -160,7 +160,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         if (answer.isMissingNode()) return new Check.Refused(CheckRefusal.NOT_JSON, List.of("The answer is not JSON"));
         var checked = WorkPlaceComposer.check(session, answer);
         var composed = checked.draft();
-        if (composed == null) return new Check.Refused(CheckRefusal.DRAFT_INVALID, checked.errors());
+        if (composed == null) return WorkPlaceComposer.refused(answer, CheckRefusal.DRAFT_INVALID, checked.errors());
         var request = CompositionPackages.review(
                 answer(job, composed), prompt.publicationContext(), WorkPlaceComposer.publicBasis(scope));
         var kept = WorkPlaceScope.receipts(handoff.getPayload(), handoff.getPayloadDigest());
@@ -185,10 +185,14 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
-            return new Check.Refused(
+            return WorkPlaceComposer.refused(
+                    answer,
                     preparationRefusal(e),
-                    List.of(Objects.requireNonNullElse(
-                            e.getMessage(), e.getClass().getSimpleName())));
+                    List.of(
+                            e instanceof FeedbackTextRefusedException text
+                                    ? text.correction()
+                                    : Objects.requireNonNullElse(
+                                            e.getMessage(), e.getClass().getSimpleName())));
         }
     }
 
@@ -291,17 +295,16 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             @Nullable List<PersonCopyIdentity> historyPeople) {
         byte @Nullable [] change = scope.files().get(PinnedInlineAnchorQuery.CHANGE_PATH);
         return receipts.indexLateRead(
-                        identity(job, kept),
-                        () -> Objects.requireNonNull(transactions.execute(status -> {
-                            receipts.holdCopyAdmission();
-                            requireVouched(job, kept);
-                            var rows = rows(job);
-                            var anchors = projection.anchors(rows, change);
-                            return workDrafts.build(
-                                    job, request, rows, WorkPlaceScope.resultIds(scope), anchors, historyPeople);
-                        })),
-                        built -> new AttemptCopyReceipts.LateCopies(built.copies()))
-                .drafts();
+                identity(job, kept),
+                () -> Objects.requireNonNull(transactions.execute(status -> {
+                    receipts.holdCopyAdmission();
+                    requireVouched(job, kept);
+                    var rows = rows(job);
+                    var anchors = projection.anchors(rows, change);
+                    return workDrafts.build(
+                            job, request, rows, WorkPlaceScope.resultIds(scope), anchors, historyPeople);
+                })),
+                built -> new AttemptCopyReceipts.LateCopies(List.of()));
     }
 
     /**

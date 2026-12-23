@@ -183,7 +183,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                             built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                     .check();
         } catch (FeedbackTextRefusedException e) {
-            return refused(CheckRefusal.TEXT_REFUSED, message(e));
+            return refused(CheckRefusal.TEXT_REFUSED, e.correction());
         } catch (AdmissionConflictException e) {
             return refused(CheckRefusal.ADMISSION_CONFLICT, message(e));
         } catch (EvidenceReceipts.CopyUnavailableException e) {

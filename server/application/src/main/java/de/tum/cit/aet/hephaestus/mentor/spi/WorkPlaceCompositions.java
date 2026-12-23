@@ -129,10 +129,15 @@ public interface WorkPlaceCompositions {
          * @param reason the step that refused it, a closed code that the request stores and the log names
          * @param errors what that step said, for the composer only: it can quote the model's answer, so it is never
          *     stored or logged
+         * @param correctable whether another answer to the same prompt can pass
          */
-        record Refused(CheckRefusal reason, List<String> errors) implements Check {
+        record Refused(CheckRefusal reason, List<String> errors, boolean correctable) implements Check {
             public Refused {
                 errors = List.copyOf(errors);
+            }
+
+            public Refused(CheckRefusal reason, List<String> errors) {
+                this(reason, errors, reason.isOfTheAnswer());
             }
         }
     }
@@ -156,6 +161,19 @@ public interface WorkPlaceCompositions {
         /** Another review communicated on the work after the prompt read its public history. */
         PUBLIC_HISTORY_CHANGED,
         /** A write on the work started without a known outcome, so its public history is not known. */
-        PUBLIC_DELIVERY_UNRESOLVED
+        PUBLIC_DELIVERY_UNRESOLVED;
+
+        /** Whether the answer itself was refused. Every other step refuses whatever the model answers. */
+        public boolean isOfTheAnswer() {
+            return switch (this) {
+                case NOT_JSON, DRAFT_INVALID, TEXT_REFUSED -> true;
+                case TOOL_NOT_BOUND,
+                        PLACE_GONE,
+                        ADMISSION_CONFLICT,
+                        COPY_UNAVAILABLE,
+                        PUBLIC_HISTORY_CHANGED,
+                        PUBLIC_DELIVERY_UNRESOLVED -> false;
+            };
+        }
     }
 }

@@ -39,9 +39,10 @@ class MentorAttemptCalls implements AttemptCallScope, AttemptCallBilling, Attemp
 
     /**
      * How many model calls a person's mentor attempt makes in one lease epoch: its runner asks once for the work and once
-     * for the person's practice page, and each once more with a lean call when the output limit cut the answer.
+     * for the person's practice page, each once more with a lean call when the output limit cut the answer, and each
+     * once more when the check refused the answer.
      */
-    static final int CALLS_PER_EPOCH = 4;
+    static final int CALLS_PER_EPOCH = 6;
 
     /** A team's runner asks once, and once more when a reply fails its check. */
     static final int TEAM_CALLS_PER_EPOCH = 2;

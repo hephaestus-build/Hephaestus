@@ -533,7 +533,7 @@ public class CompositionSessions {
         } catch (FeedbackTextRefusedException refused) {
             return Answered.text(
                     destination,
-                    "review refused, nothing was stored: " + textRefusal(refused) + "\nSend the whole review again.");
+                    "review refused, nothing was stored: " + refused.correction() + "\nSend the whole review again.");
         } catch (AdmissionConflictException refused) {
             return Answered.text(
                     destination,
@@ -614,7 +614,7 @@ public class CompositionSessions {
                     ToolResult.text(checkedReceipt(id, List.of())),
                     new CompositionToolTrace.Decision(destination, id, mapper.valueToTree(proposal), false, null));
         } catch (FeedbackTextRefusedException refused) {
-            return Answered.text(destination, "Package check refused; nothing was accepted: " + textRefusal(refused));
+            return Answered.text(destination, "Package check refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {
             return Answered.text(destination, "Package check refused; nothing was accepted. " + PRIVATE_CONFLICT);
         } catch (PublicationContextRefusedException | IllegalArgumentException | ResponseStatusException refused) {
@@ -658,7 +658,7 @@ public class CompositionSessions {
                             null),
                     new CompositionToolTrace.Decision(destination, id, null, true, null));
         } catch (FeedbackTextRefusedException refused) {
-            return Answered.text(destination, "Publication refused; nothing was accepted: " + textRefusal(refused));
+            return Answered.text(destination, "Publication refused; nothing was accepted: " + refused.correction());
         } catch (AdmissionConflictException refused) {
             return Answered.text(destination, "Publication refused; nothing was accepted. " + PRIVATE_CONFLICT);
         } catch (PublicationContextRefusedException | IllegalArgumentException | ResponseStatusException refused) {
@@ -802,30 +802,6 @@ public class CompositionSessions {
                 .limit(visiblePieces)
                 .forEach(piece -> ids.add(piece.feedbackId().toString()));
         return result.toString();
-    }
-
-    /** What the model must rewrite: the server names the rule and the field, never the text. */
-    static String textRefusal(FeedbackTextRefusedException refused) {
-        String broken = switch (refused.rule()) {
-            case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
-            case "COUNT" ->
-                "states a number that no cited quote supplies. Leave the count out, or state only a number that a cited quote has";
-            case "MENTION" ->
-                "has an @-mention or Slack mention. Mention no one, and put code such as `@Override` in backticks";
-            case "HTML" -> "has raw HTML. Put code such as `List<String>` in backticks";
-            case "IMAGE" -> "has an image. Write no images";
-            case "HIDDEN_CHARACTER" -> "has a hidden or direction-changing character. Remove it";
-            case "ONLY_REVIEW_TERMS" ->
-                "has only sentences with internal review terms, such as a severity or a threshold, which Hephaestus removes. Say what to change in the work";
-            default -> "breaks the feedback text rules";
-        };
-        String field = refused.field();
-        String name;
-        if (field.equals("summary")) name = "The summary";
-        else if (field.startsWith("notes[") && field.endsWith("]"))
-            name = "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
-        else name = "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
-        return name + " " + broken + ".";
     }
 
     // ------------------------------------------------------------ what a session reads

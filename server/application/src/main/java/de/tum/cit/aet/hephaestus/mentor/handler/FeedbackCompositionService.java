@@ -246,11 +246,7 @@ public class FeedbackCompositionService {
     }
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
-    public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return readForPreparation(job, admitted, null);
-    }
-
-    Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
+    public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
         return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), answerAsOf);
     }
 

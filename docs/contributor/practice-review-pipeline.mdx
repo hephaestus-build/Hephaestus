@@ -1683,8 +1683,10 @@ The workspace's budget and the person's AI choice apply to it, as they apply to 
 
 The Mentor's owner of these calls (`MentorAttemptCalls`) checks that the attempt answers a person's review in the call's workspace.
 It counts the calls that the ledger has for the attempt's lease epoch, and refuses the next one at the limit.
-A person's review makes at most four calls. These are the work call, the practice-page call, and one lean call after each answer that the output limit cut.
-Its limit is four, so a fifth call is refused. A team's review can make two, and its limit is twice that.
+
+A person's review makes at most six calls: the work call, the practice-page call, and for each of them one lean call and one correction.
+A lean call follows an answer that the output limit cut. A correction follows an answer that the check refused.
+Its limit is six, so a seventh call is refused. A team's review can make two, and its limit is twice that.
 
 The runner puts each refusal of the work call into one of two groups.
 The same groups apply to a practice-page call that ran without a work call:
@@ -1721,6 +1723,14 @@ The limit itself never grows.
 
 When the lean call is cut too, the review ends with `OUTPUT_LIMIT`, and a team post stays silent.
 The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
+
+When the check refuses an answer for what it says, the same prompt goes out once more with that answer and the reasons.
+The reasons name the rule and the part of the text.
+An answer without the tool call gets a correction too.
+The second answer stands. If the check refuses it too, the outcome is `CHECK_REFUSED`, and no third call follows.
+
+A refusal that no other answer can change gets no correction. Examples are a changed public history and a removed work place.
+A refused edit of an earlier comment gets none either, because a second answer could post a new comment beside it.
 
 An attempt freezes its route before its first call: the payer, the model, the connection and the catalog that numbers them.
 The instance catalog and each workspace's own catalog number their rows apart, so the same IDs can name a model in each.

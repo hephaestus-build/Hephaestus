@@ -73,7 +73,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * review. A work place has no person, so no page.
  *
  * <p>An answer that the output limit cut is asked once more with a lean call; when that one is cut too, the outcome is
- * {@code OUTPUT_LIMIT}. A work call that the gateway refused for good, such as a spent budget, ends the attempt at once
+ * {@code OUTPUT_LIMIT}. An answer that the check refused is asked once more with the reasons, and never a third time. A
+ * work call that the gateway refused for good, such as a spent budget, ends the attempt at once
  * with its refusal. One that it could not make for a passing reason commits nothing: the lease lapses, and a later claim
  * tries the attempt again until its claims run out. A refused page call ends the attempt for a reason that concerns the
  * whole attempt. Any other refusal commits the page's refusal as its outcome beside the stored work
@@ -400,8 +401,8 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // With no stored work, the page's call may use the whole lease.
-        // A claim's calls are exactly CALLS_PER_EPOCH = 4: work, lean, page, lean. A further call in one epoch must
-        // raise it.
+        // A claim's calls are at most CALLS_PER_EPOCH = 6: the work's and the page's, each with a lean call and a
+        // correction. A further call in one epoch must raise it.
         Instant deadline = lease.workKept() ? lease.leasedUntil().minus(COMMIT_MARGIN) : lease.leasedUntil();
         return switch (sessions.page(review, account, prompt -> call(lease, deadline, route, review, prompt))) {
             case null -> submit(lease, review, work, null);

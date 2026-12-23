@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
-import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackDraftBuilder;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
@@ -34,24 +32,20 @@ import org.springframework.web.server.ResponseStatusException;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class WorkPlaceDrafts {
-    private final FeedbackCompositionService composition;
     private final FeedbackHistoryQuery publication;
     private final FeedbackRepair repairs;
 
-    Built build(
+    /** Only the handoff and the public history were available to the composer, so nothing private is read here. */
+    List<FeedbackDraft> build(
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
             Set<UUID> publicResults,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             @Nullable List<PersonCopyIdentity> historyPeople) {
-        var read = composition.readForPreparation(job, rows);
-        var built = FeedbackDraftBuilder.build(job, request, rows, publicResults, read.support(), anchors);
-        // Only the handoff and the public history were available to the composer.
-        var drafts = built.stream()
+        return FeedbackDraftBuilder.build(job, request, rows, publicResults, List.of(), anchors).stream()
                 .map(draft -> draft.withCopiedPeople(historyPeople))
                 .toList();
-        return new Built(drafts, read.copies());
     }
 
     /** A public piece composed from a history that changed since the prompt read it cannot be prepared. */
@@ -83,10 +77,8 @@ class WorkPlaceDrafts {
             // Check the recorded readback now. The commit repeats the check under the target lock.
             repairs.check(draft, target, draftId);
         } catch (IllegalArgumentException | ResponseStatusException refused) {
-            return new Check.Refused(CheckRefusal.DRAFT_INVALID, List.of("This copy cannot be edited."));
+            return new Check.Refused(CheckRefusal.DRAFT_INVALID, List.of("This copy cannot be edited."), false);
         }
         return new Check.Checked(draftId, List.of(draft));
     }
-
-    record Built(List<FeedbackDraft> drafts, List<HistoryCopy> copies) {}
 }
