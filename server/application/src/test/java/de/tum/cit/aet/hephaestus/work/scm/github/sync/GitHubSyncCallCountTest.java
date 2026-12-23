@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueComment
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentSyncService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.InetAddress;
 import java.net.URI;
@@ -77,6 +78,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(1);
 
     private final GitHub github = new GitHub();
+    private final MeterRegistry metrics = new SimpleMeterRegistry();
     private final MockWebServer server = new MockWebServer();
     private final List<Integer> stored = new ArrayList<>();
 
@@ -126,6 +128,10 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         assertThat(github.askedAt).hasSize(CALLS + 1);
         assertThat(github.refusals).isEqualTo(1);
         assertThat(github.callsBeforeTheDeadline).isZero();
+        // The page waits and then succeeds, so no caller sees this limit.
+        assertThat(metrics.counter("github.sync.errors.total", "category", "rate_limited")
+                        .count())
+                .isEqualTo(1);
     }
 
     @Test
@@ -161,7 +167,7 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
         });
         var manager = mock(PlatformTransactionManager.class);
         when(manager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
-        var classifier = new GitHubExceptionClassifier(new SimpleMeterRegistry());
+        var classifier = new GitHubExceptionClassifier(metrics);
         var clients = clients();
         var service = new GitHubIssueSyncService(
                 repositories,
@@ -185,7 +191,6 @@ class GitHubSyncCallCountTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new SourceAccess(SourceConnectionFixtures.gitHubApp(10L, 77L), null)));
         var tokens = mock(GitHubInstallationTokens.class);
         when(tokens.installationToken(77L)).thenReturn("installation");
-        var metrics = new SimpleMeterRegistry();
         var config = new GitHubGraphQlConfig(metrics, Clock.systemUTC());
         var factory = new ProviderGraphQlClientFactory();
         var address = URI.create("http://127.0.0.1:" + server.getPort() + "/graphql");
