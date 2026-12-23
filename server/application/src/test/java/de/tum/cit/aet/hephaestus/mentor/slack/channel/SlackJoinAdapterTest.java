@@ -71,7 +71,9 @@ class SlackJoinAdapterTest extends BaseUnitTest {
         channel.setWorkspaceId(WORKSPACE);
         channel.setSlackChannelId(CHANNEL);
         channel.setSlackTeamId("T1");
-        when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL)).thenReturn(Optional.of(channel));
+        lenient()
+                .when(channels.findByWorkspaceIdAndSlackChannelId(WORKSPACE, CHANNEL))
+                .thenReturn(Optional.of(channel));
         lenient().when(connections.findActiveTeamId(WORKSPACE)).thenReturn(Optional.of("T1"));
         var beans = new StaticListableBeanFactory(Map.of("slack", client));
         adapter = new SlackJoinAdapter(
