@@ -16,11 +16,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -420,7 +420,7 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {QUERY, MUTATION})
-    void shouldEndACallToAServerThatNeverAnswers(String document) throws IOException {
+    void shouldEndACallToAServerThatNeverAnswers(String document) throws Exception {
         try (var silent = new MockWebServer()) {
             silent.enqueue(new MockResponse.Builder()
                     .addHeader("Content-Type", "application/json")
@@ -435,7 +435,8 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
             failureOf(github.graphQl(Duration.ofMillis(300), operation -> {}), document);
 
-            assertThat(silent.getRequestCount()).isEqualTo(2);
+            assertThat(silent.takeRequest(10, TimeUnit.SECONDS)).isNotNull();
+            assertThat(silent.takeRequest(10, TimeUnit.SECONDS)).isNotNull();
         }
     }
 

@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackToke
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import java.util.Set;
-import java.util.concurrent.atomic.AtomicLong;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 
 class SlackScopesControllerTest extends BaseUnitTest {
@@ -24,13 +24,12 @@ class SlackScopesControllerTest extends BaseUnitTest {
     @Test
     void shouldAskTheAdminToReconnectWhenTheConnectionEndsBeforeItsTokenIsRead() {
         var workspaces = new ConnectedWorkspaces();
-        var lifecycle = new AtomicLong();
-        workspaces.connect(
-                17L,
-                () -> new Row(
-                        new ConnectionFencingToken(42L, IntegrationKind.SLACK, lifecycle.incrementAndGet(), 1L),
-                        new SlackConfig("T1", null, null),
-                        new BearerToken("synthetic-token", null)));
+        var slackConnection = new Row(
+                new ConnectionFencingToken(42L, IntegrationKind.SLACK, 1L, 1L),
+                new SlackConfig("T1", null, null),
+                new BearerToken("synthetic-token", null));
+        var reads = new AtomicInteger();
+        workspaces.connect(17L, () -> reads.incrementAndGet() == 1 ? slackConnection : null);
         var slack = mock(SlackOAuthClient.class);
         var answers = mock(SlackTokenAnswers.class);
         var controller = new SlackScopesController(new SlackGrants(workspaces.query(), workspaces), answers, slack);
@@ -39,6 +38,7 @@ class SlackScopesControllerTest extends BaseUnitTest {
         var refusal = catchThrowableOfType(SlackOAuthException.class, () -> controller.getSlackScopes(workspace));
 
         assertThat(refusal.error()).isEqualTo("no_active_slack_connection");
+        assertThat(reads).as("one read for the connection, one for its token").hasValue(2);
         verifyNoInteractions(slack, answers);
     }
 }
