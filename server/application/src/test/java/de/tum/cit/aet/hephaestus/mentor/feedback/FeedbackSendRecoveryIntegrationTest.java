@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 
@@ -42,6 +43,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
@@ -1017,6 +1020,9 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         provider.summaryFailure = Failure.AFTER_CREATE;
         sender.send(workspace.getId(), feedbackId);
         workspaceStatus("SUSPENDED");
+        doThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"))
+                .when(gate)
+                .syncSources(anyLong(), any());
         due();
         newSender().send(workspace.getId(), feedbackId);
 

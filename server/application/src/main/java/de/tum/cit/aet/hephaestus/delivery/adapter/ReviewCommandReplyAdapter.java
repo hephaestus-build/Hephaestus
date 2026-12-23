@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.delivery.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
@@ -133,7 +134,9 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
             ScmCommentReplySink sink, long workspaceId, Payload payload, ActionAttempt attempt) {
         String marker = DeliveryKeys.replyMarker(attempt.deliveryKey());
         // Even a new admission can follow a restore or the expiry of a previous receipt.
-        var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
+        // A suspended workspace still reads its started answer back.
+        var purpose = attempt.writeStarted() ? ConnectionPurpose.STARTED_WRITE : ConnectionPurpose.WORK;
+        var target = sink.read(workspaceId, purpose, payload.address(), payload.command(), marker);
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
         // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
         if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
@@ -156,6 +159,7 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         try {
             target = sink.read(
                     Objects.requireNonNull(check.workspaceId()),
+                    ConnectionPurpose.WORK,
                     payload.address(),
                     payload.command(),
                     DeliveryKeys.replyMarker(check.deliveryKey()));

@@ -44,6 +44,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -275,6 +277,20 @@ class FeedbackSendServiceTest {
 
         assertThatThrownBy(() -> sender.send(owner)).isSameAs(unreachable);
         verify(transactions, never()).claim(anyLong(), any(), any());
+    }
+
+    /** A repeated check names no earlier send when the outbox no longer keeps that one. */
+    @Test
+    void shouldNeedCurrentSourcesOnlyForASendThatWritesACopy() {
+        attempt(FeedbackCopyState.WRITE_STARTED);
+        var unavailable = new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Unavailable");
+        doThrow(unavailable).when(gate).syncSources(1L, id);
+
+        sender.send(owner);
+        verify(transactions).claim(1L, id, owner);
+
+        payload.put(FeedbackSendQueue.COPY_LANE, "work:7:3");
+        assertThatThrownBy(() -> sender.send(owner)).isSameAs(unavailable);
     }
 
     @Test
