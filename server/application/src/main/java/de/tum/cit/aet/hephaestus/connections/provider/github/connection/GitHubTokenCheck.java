@@ -124,7 +124,8 @@ class GitHubTokenCheck implements TokenCheck {
 
     /**
      * The ID, because GitHub follows the old name of a moved repository until another repository takes that name. A limit
-     * or a refused token ends the check, also the reads that are on their way. Every other failure leaves only this repository without an answer.
+     * or a refused token ends the check, also the reads that are on their way. Every other failure leaves only this
+     * repository without an answer.
      */
     private Mono<Reading> read(String token, long id) {
         return get("/repositories/{id}", token, id)
@@ -152,7 +153,7 @@ class GitHubTokenCheck implements TokenCheck {
                 : ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
     }
 
-    /** Only the read of the account comes here: a refused repository is a reading of its own. */
+    /** For the read of the account, and for a limit or a refused token at a repository. */
     private static Answer withoutAccount(RuntimeException failure, String forbidden, @Nullable String notFound) {
         return switch (replyTo(failure)) {
             case ProviderReply.AuthLost _ ->

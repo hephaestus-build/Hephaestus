@@ -19307,7 +19307,7 @@ export type CreateWorkspaceErrors = {
 	 */
 	502: ProblemDetail;
 	/**
-	 * GitLab limits requests; Retry-After says when to try again. Nothing was created.
+	 * The provider limits requests; Retry-After says when to try again. Nothing was created.
 	 */
 	503: ProblemDetail;
 	/**
@@ -21114,6 +21114,10 @@ export type CreateConnectionErrors = {
 	 */
 	502: ProblemDetail;
 	/**
+	 * The provider limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -21613,6 +21617,10 @@ export type ReplaceConnectionTokenErrors = {
 	 * The provider gave no answer that confirms or refuses the token
 	 */
 	502: ProblemDetail;
+	/**
+	 * The provider limits requests; Retry-After says when to try again
+	 */
+	503: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
