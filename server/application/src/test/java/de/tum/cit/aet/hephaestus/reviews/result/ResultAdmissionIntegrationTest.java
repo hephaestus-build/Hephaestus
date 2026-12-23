@@ -2669,8 +2669,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
         var followUps = followUps(version);
         assertThat(followUps).hasSize(expectedFollowUps);
-        var carried =
-                memberRows.lastWithheldPracticeIds(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED);
+        var carried = memberRows.lastWithheld(workspace, scenario.item().getId(), ReviewWithholdings.CARRIED).stream()
+                .map(ReviewItemRepository.OwedPractice::getPracticeId)
+                .toList();
         if (expectedFollowUps == 0) {
             assertThat(carried).doesNotContain(practice);
             return;
@@ -2752,8 +2753,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         endWith(failed, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
 
         assertThat(followUps(version)).isEmpty();
-        assertThat(memberRows.lastWithheldPracticeIds(
+        assertThat(memberRows.lastWithheld(
                         scenario.workspace().getId(), scenario.item().getId(), ReviewWithholdings.CARRIED))
+                .extracting(ReviewItemRepository.OwedPractice::getPracticeId)
                 .doesNotContain(scenario.practice().getId());
     }
 

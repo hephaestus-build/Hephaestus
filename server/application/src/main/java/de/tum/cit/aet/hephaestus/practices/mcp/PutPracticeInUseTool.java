@@ -63,11 +63,10 @@ class PutPracticeInUseTool implements McpTool {
                                 + " use, and the answer has a warning. The practice starts in feedback mode Off: nobody receives"
                                 + " feedback from it until you choose a mode with set_practice_feedback_mode. Reviews"
                                 + " still run it, and each run counts against the workspace's AI budget. A practice in"
-                                + " use cannot become a draft again. To stop it, set_practice_feedback_mode OFF stops"
-                                + " its feedback, and update_practice to reviewed by nobody stops its reviews and"
-                                + " their AI use; it stays in use. Only a draft practice is accepted:"
+                                + " use cannot become a draft again. set_practice_state STOPPED stops its reviews, their"
+                                + " AI use and its feedback, and ACTIVE resumes it. Only a draft practice is accepted:"
                                 + " list_practice_drafts lists them. A practice that you tried has review history, so"
-                                + " remove_practice refuses it: stop it as above instead. A practice for a team board reviews a team's boards only when that"
+                                + " remove_practice refuses it: stop it instead. A practice for a team board reviews a team's boards only when that"
                                 + " team's review setup offers it."),
                 INPUT_SCHEMA,
                 OUTPUT_SCHEMA,

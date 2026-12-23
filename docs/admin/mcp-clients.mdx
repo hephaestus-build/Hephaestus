@@ -9,7 +9,7 @@ It uses the workspace MCP endpoint, which speaks the [Model Context Protocol](ht
 The client signs in with OAuth through Hephaestus, and the admin approves it once for one workspace.
 
 The client reads practice settings, review settings, the members' provider logins, and review status and timing.
-With the scope to change, it also adds, changes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
+With the scope to change, it also adds, changes, stops, resumes and removes practices, sets feedback modes, chooses the repositories and people that Hephaestus reviews, and pauses feedback.
 It can also export a practice as [practice files](/user/practice-files), check a practice folder, read the practice repository with its last sync report, and sync practices from it.
 A new practice starts as a draft.
 Try the draft with `try_practice` before the client puts it in use.
@@ -40,7 +40,8 @@ A review request of the team checks only the practices of the setup that Hephaes
 A practice that you stop stays in the setup. If Hephaestus reviews none of them, the request is refused.
 A practice that you put in use starts with feedback mode **Off**, so nobody receives feedback until you choose a mode.
 Reviews still run it, and each run uses your AI budget.
-To stop it, set it to reviewed by nobody. It stays in use.
+To stop it, use `set_practice_state` with `STOPPED`. The practice keeps its version, results, feedback mode and group.
+The same tool with `ACTIVE` resumes it. A review that was queued before the stop leaves the practice out, and feedback that waited stays unsent.
 A practice in use cannot become a draft again.
 A finished trial counts as review history, so `remove_practice` refuses a practice that you tried: stop it instead.
 The client never reads observations, feedback, conversations or secrets.
@@ -126,7 +127,7 @@ The policy refuses each of its calls, and the client must be approved again.
 | Scope | The client may |
 |---|---|
 | `practices:read` | Read the practice configuration, the team projects with their review setups, review status, review health, the review queue, and review timing. |
-| `practices:write` | Also change it: practices, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. Also set and remove a team's review setup. |
+| `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. Also set and remove a team's review setup. |
 
 The client asks for its scopes, and the consent page lists each one.
 A client that you allowed only to read asks again when it first tries a change.
@@ -168,7 +169,8 @@ The output schema of `try_practice` and `get_practice_trial` describes each valu
 To try a practice on a team's board, give the board's item id. The board's `submittedVersionId` is optional. Without it, the trial reads the newest submitted version that can still be read.
 `practiceVersionId` still names the practice version to try, such as a draft or a proposal. Without it, the trial runs the current version.
 Hephaestus refuses a trial of a version that it does not review, or that it cannot review on that work. The refusal says why and what to change.
-For example, a stopped practice is reviewed by nobody, so a draft copied from it must be reviewed by Hephaestus before you can try it.
+For example, a draft copied from a practice that nobody reviews must be reviewed by Hephaestus before you can try it.
+You can try a stopped practice without a resume.
 
 ### When consent is refused
 

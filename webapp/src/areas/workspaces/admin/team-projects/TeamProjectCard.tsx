@@ -31,7 +31,7 @@ export interface TeamProjectCardProps {
 	onRemoveMember: (team: TeamProjectRow, member: TeamProjectPerson) => void;
 	/** Asks before the team is removed; see `RemoveTeamProjectDialog`. */
 	onRemoveTeam: (team: TeamProjectRow) => void;
-	/** Every active practice, to name the practices of the team's review setup. */
+	/** Every practice in use, to name the practices of the team's review setup. */
 	practices: readonly TeamReviewPractice[];
 	/** Opens the offer of a review setup; see `OfferReviewSetupDialog`. */
 	onOfferSetup: (team: TeamProjectRow) => void;

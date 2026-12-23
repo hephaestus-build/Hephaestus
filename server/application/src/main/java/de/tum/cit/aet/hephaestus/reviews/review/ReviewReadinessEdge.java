@@ -41,6 +41,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReviewReadinessEdge {
     private final ReviewItemRepository memberships;
+    private final OwedPractices owed;
     private final OffPracticeMilestones offMilestones;
     private final Clock clock;
     private final ItemEventService itemEvents;
@@ -89,8 +90,8 @@ class ReviewReadinessEdge {
         var waiting = new HashSet<Long>();
         if (offMilestones.continuing(kind, occasions)) {
             waiting.addAll(offMilestones.waitingForAMilestone(workspaceId, kind, gated));
-            waiting.removeAll(memberships.owedAtVersion(
-                    workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
+            waiting.removeAll(
+                    owed.atVersion(workspaceId, itemId, pinned.version().value(), ReviewWithholdings.CARRIED));
         }
         var selected = gated.stream().filter(p -> !waiting.contains(p.id())).toList();
         var selectedIds = selected.stream().map(PracticeFacts::id).collect(Collectors.toSet());

@@ -1387,6 +1387,7 @@ export const zFeedbackStopReason = z.enum([
 	"RESTORE_HELD",
 	"LINEAGE_CLOSED",
 	"WRITTEN_BY_ANOTHER_ACCOUNT",
+	"PRACTICE_STOPPED",
 ]);
 
 export const zFeedbackCheck = z.object({
@@ -3449,7 +3450,7 @@ export const zPracticeReviewScopePreview = z.object({
 	widens: z.boolean(),
 });
 
-export const zPracticeState = z.enum(["ACTIVE", "DRAFT"]);
+export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
 /**
  * The state to move a draft practice to. Only <code>ACTIVE</code> is a change a draft can make.
@@ -6051,6 +6052,7 @@ export const zPractice = z.object({
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	slug: z.string(),
+	state: zPracticeState,
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
 });
 
@@ -6298,6 +6300,13 @@ export const zSetPracticeRepositoryRequest = z.object({
 		.regex(/^(?!\/)(?!.*(^|\/)(\.\.?|\.git)(\/|$))[A-Za-z0-9._-]+(\/[A-Za-z0-9._-]+)*$/)
 		.optional(),
 	repositoryItemId: z.string().regex(/^[1-9][0-9]*$/),
+});
+
+/**
+ * Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
+ */
+export const zSetPracticeStateRequest = z.object({
+	state: zPracticeState,
 });
 
 export const zSetReviewScheduleEnabledRequest = z.object({

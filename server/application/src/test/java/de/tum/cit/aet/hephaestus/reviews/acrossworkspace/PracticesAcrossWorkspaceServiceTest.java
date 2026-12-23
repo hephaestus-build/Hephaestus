@@ -402,6 +402,6 @@ class PracticesAcrossWorkspaceServiceTest {
                         definition.lineNotes(),
                         definition.guidance(),
                         null));
-        return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current());
+        return new PracticeFacts(1, id, slug, practice.kind(), position, group, practice.current(), false, null);
     }
 }

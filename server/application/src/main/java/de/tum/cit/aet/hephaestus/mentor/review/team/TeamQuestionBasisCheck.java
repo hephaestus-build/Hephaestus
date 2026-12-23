@@ -109,17 +109,21 @@ class TeamQuestionBasisCheck implements TeamQuestionBasis {
         var practices = new HashSet<>(requested);
         practices.addAll(unasked);
         if (practices.isEmpty()) return true;
-        Map<Long, FeedbackMode> modes = feedbackModes.effectiveModes(workspace, practices);
-        return requested.stream().allMatch(practice -> onRequest(modes.getOrDefault(practice, FeedbackMode.OFF)))
-                && unasked.stream().allMatch(practice -> unasked(modes.getOrDefault(practice, FeedbackMode.OFF)));
+        Map<Long, FeedbackPlaces> places = feedbackModes.effectivePlaces(workspace, practices);
+        var none = FeedbackPlaces.of(FeedbackMode.OFF);
+        return requested.stream().allMatch(practice -> onRequest(places.getOrDefault(practice, none)))
+                && unasked.stream().allMatch(practice -> unasked(places.getOrDefault(practice, none)));
     }
 
-    /** A practice whose feedback a member may ask for in the team's discussion: any mode but {@code OFF}. */
-    private static boolean onRequest(FeedbackMode mode) {
-        return FeedbackPlaces.of(mode).destinations().contains(FeedbackDestination.CONVERSATION);
+    /**
+     * A practice whose feedback a member may ask for in the team's discussion: any mode but {@code OFF}, unless it is
+     * stopped.
+     */
+    private static boolean onRequest(FeedbackPlaces places) {
+        return places.destinations().contains(FeedbackDestination.CONVERSATION);
     }
 
-    private static boolean unasked(FeedbackMode mode) {
-        return FeedbackPlaces.of(mode).allowsUnasked(FeedbackDestination.CONVERSATION);
+    private static boolean unasked(FeedbackPlaces places) {
+        return places.allowsUnasked(FeedbackDestination.CONVERSATION);
     }
 }

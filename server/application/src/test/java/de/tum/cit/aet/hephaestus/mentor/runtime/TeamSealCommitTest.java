@@ -28,10 +28,12 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHolds;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.PreviousTeamReview;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads.SealedTeamResult;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
 import de.tum.cit.aet.hephaestus.workspaces.redaction.TeamRedactionLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -60,11 +62,12 @@ class TeamSealCommitTest {
     private final TeamDecisionReads decisions = mock(TeamDecisionReads.class);
     private final TeamGuidanceReads guidance = mock(TeamGuidanceReads.class);
     private final FeedbackModeQuery feedbackModes = mock(FeedbackModeQuery.class);
+    private final StoppedPractices stoppedPractices = mock(StoppedPractices.class);
     private final ResultHolds holds = mock(ResultHolds.class);
     private final TeamGuidanceWrites writer = mock(TeamGuidanceWrites.class);
     private final TeamRedactionLock redaction = mock(TeamRedactionLock.class);
-    private final TeamSealCommit commit =
-            new TeamSealCommit(reads, decisions, guidance, feedbackModes, feedback, posts, holds, writer, redaction);
+    private final TeamSealCommit commit = new TeamSealCommit(
+            reads, decisions, guidance, feedbackModes, stoppedPractices, feedback, posts, holds, writer, redaction);
 
     private final UUID team = UUID.randomUUID();
     private final UUID review = UUID.randomUUID();
@@ -76,10 +79,11 @@ class TeamSealCommitTest {
     private final MentorAttempt attempt = mock(MentorAttempt.class);
 
     TeamSealCommitTest() {
-        when(feedbackModes.effectiveModes(anyLong(), any())).thenAnswer(call -> {
+        when(feedbackModes.effectivePlaces(anyLong(), any())).thenAnswer(call -> {
             Collection<Long> practices = call.getArgument(1);
             return practices.stream()
-                    .collect(Collectors.toMap(practice -> practice, practice -> FeedbackMode.AUTOMATIC));
+                    .collect(Collectors.toMap(
+                            practice -> practice, practice -> FeedbackPlaces.of(FeedbackMode.AUTOMATIC)));
         });
         when(request.getId()).thenReturn(requestId);
         when(request.getReviewId()).thenReturn(review);
@@ -365,13 +369,30 @@ class TeamSealCommitTest {
                 .as("still shown")
                 .isTrue();
 
-        doReturn(Map.of(PRACTICE, FeedbackMode.ON_REQUEST)).when(feedbackModes).effectiveModes(anyLong(), any());
+        when(stoppedPractices.ofReview(WORKSPACE, review)).thenReturn(Set.of(PRACTICE));
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId)))
+                .as("stopped and resumed since the review was asked for")
+                .isFalse();
+        when(stoppedPractices.ofReview(WORKSPACE, review)).thenReturn(Set.of());
+
+        doReturn(Map.of(PRACTICE, FeedbackPlaces.of(FeedbackMode.ON_REQUEST)))
+                .when(feedbackModes)
+                .effectivePlaces(anyLong(), any());
         assertThat(commit.basisCurrent(attempt, reviewed(requestId)))
                 .as("on request")
                 .isFalse();
 
-        doReturn(Map.of(PRACTICE, FeedbackMode.OFF)).when(feedbackModes).effectiveModes(anyLong(), any());
+        doReturn(Map.of(PRACTICE, FeedbackPlaces.of(FeedbackMode.OFF)))
+                .when(feedbackModes)
+                .effectivePlaces(anyLong(), any());
         assertThat(commit.basisCurrent(attempt, reviewed(requestId))).as("off").isFalse();
+
+        doReturn(Map.of(PRACTICE, FeedbackPlaces.stopped(FeedbackMode.AUTOMATIC)))
+                .when(feedbackModes)
+                .effectivePlaces(anyLong(), any());
+        assertThat(commit.basisCurrent(attempt, reviewed(requestId)))
+                .as("stopped")
+                .isFalse();
     }
 
     /**
@@ -402,26 +423,26 @@ class TeamSealCommitTest {
 
         doReturn(Map.of(
                         PRACTICE,
-                        FeedbackMode.AUTOMATIC,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
                         decided,
-                        FeedbackMode.ON_REQUEST,
+                        FeedbackPlaces.of(FeedbackMode.ON_REQUEST),
                         advised,
-                        FeedbackMode.AUTOMATIC))
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC)))
                 .when(feedbackModes)
-                .effectiveModes(anyLong(), any());
+                .effectivePlaces(anyLong(), any());
         assertThat(commit.basisCurrent(attempt, reviewed))
                 .as("the decision's practice on request")
                 .isFalse();
 
         doReturn(Map.of(
                         PRACTICE,
-                        FeedbackMode.AUTOMATIC,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
                         decided,
-                        FeedbackMode.AUTOMATIC,
+                        FeedbackPlaces.of(FeedbackMode.AUTOMATIC),
                         advised,
-                        FeedbackMode.ON_REQUEST))
+                        FeedbackPlaces.of(FeedbackMode.ON_REQUEST)))
                 .when(feedbackModes)
-                .effectiveModes(anyLong(), any());
+                .effectivePlaces(anyLong(), any());
         assertThat(commit.basisCurrent(attempt, reviewed))
                 .as("the guidance's practice on request")
                 .isFalse();

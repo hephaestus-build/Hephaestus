@@ -45,9 +45,10 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$SlugId(p.slug, p.id)
-        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.state = :state AND p.slug IN :slugs
+        FROM Practice p WHERE p.workspace.id = :workspaceId AND p.slug IN :slugs
+          AND p.state <> de.tum.cit.aet.hephaestus.practices.model.PracticeState.DRAFT
         """)
-    List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs, PracticeState state);
+    List<SlugId> idsBySlug(long workspaceId, Collection<String> slugs);
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     List<Practice> findByWorkspaceIdAndGroupIdOrderByPositionAsc(Long workspaceId, Long groupId);

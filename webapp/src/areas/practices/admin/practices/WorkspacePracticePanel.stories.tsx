@@ -76,6 +76,9 @@ const meta = preview.meta({
 		onResetToCatalog: fn(),
 		editInHephaestus,
 		moveToRepository,
+		onStop: fn(),
+		onResume: fn(),
+		statePending: false,
 	},
 	argTypes: {
 		state: { control: false },
@@ -293,6 +296,48 @@ export const EditedInRepositoryNeverMoves = meta.story({
 		await expectSettledVisible(await screen.findByText("Edited in acme/practices"));
 		await expect(screen.queryByRole("button", { name: "Move to repository" })).toBeNull();
 		await expect(screen.queryByRole("alertdialog")).toBeNull();
+	},
+});
+
+/** A practice in use offers Stop, whether it is edited here or in the practice repository. */
+export const OffersStop = meta.story({
+	args: { state: inRepository },
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args }) => {
+		const stop = await screen.findByRole("button", { name: "Stop practice" });
+		await expectSettledVisible(stop);
+		await userEvent.click(stop);
+		await expect(args.onStop).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: practice.slug }),
+		);
+	},
+});
+
+/** A stopped practice says what Stopped means, keeps its settings in view, and offers the resume. */
+export const Stopped = meta.story({
+	args: { state: ready({ practice: { ...practice, state: "STOPPED" } }) },
+	play: async ({ args }) => {
+		await expectSettledVisible(await screen.findByText("Stopped"));
+		await expect(screen.getByText(/starts no new review of this practice/u)).toBeVisible();
+		await expect(screen.getByRole("link", { name: "Edit practice" })).toBeVisible();
+		await expect(screen.queryByRole("button", { name: "Stop practice" })).toBeNull();
+		await userEvent.click(screen.getByRole("button", { name: "Resume practice" }));
+		await expect(args.onResume).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: practice.slug }),
+		);
+	},
+});
+
+export const Resuming = meta.story({
+	args: { state: ready({ practice: { ...practice, state: "STOPPED" } }), statePending: true },
+	parameters: { chromatic: { disableSnapshot: true } },
+	play: async ({ args }) => {
+		const resume = await screen.findByRole("button", { name: "Resume practice" });
+		await expectSettledVisible(resume);
+		await expect(resume).toHaveAttribute("aria-disabled", "true");
+		resume.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(args.onResume).not.toHaveBeenCalled();
 	},
 });
 

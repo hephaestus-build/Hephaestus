@@ -131,7 +131,7 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
             JOIN practice_version live ON live.workspace_id = p.workspace_id AND live.id = p.current_version_id
             WHERE p.workspace_id = :workspaceId AND p.edited_in = 'HEPHAESTUS'
               AND ((p.state = 'DRAFT' AND v.id = p.current_version_id)
-                OR (p.state = 'ACTIVE' AND v.tried AND v.dismissed_at IS NULL
+                OR (p.state <> 'DRAFT' AND v.tried AND v.dismissed_at IS NULL
                     AND v.definition <> live.definition))
             ORDER BY p.slug, v.number DESC
             """, nativeQuery = true)

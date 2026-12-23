@@ -74,7 +74,7 @@ class TeamReviewRequestServiceTest {
         when(setups.findStandingOfTeam(WORKSPACE, team)).thenReturn(List.of(offered));
         when(requests.practicesOf(WORKSPACE, setup))
                 .thenReturn(new SetupReviewRequests.SetupPractices(
-                        List.of(new SetupReviewRequests.SetupPractice(1, 10)), List.of()));
+                        List.of(new SetupReviewRequests.SetupPractice(1, 10)), List.of(), List.of()));
     }
 
     @Test

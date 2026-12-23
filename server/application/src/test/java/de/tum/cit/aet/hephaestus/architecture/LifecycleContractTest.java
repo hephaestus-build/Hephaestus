@@ -119,10 +119,7 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
                         ReviewPracticeStatus.class,
                         Set.of(ReviewPracticeStatus.QUEUED),
                         Set.of(ReviewPracticeStatus.DONE, ReviewPracticeStatus.WITHHELD, ReviewPracticeStatus.FAILED)),
-                new Contract<>(
-                        PracticeState.class,
-                        Set.of(PracticeState.DRAFT, PracticeState.ACTIVE),
-                        Set.of(PracticeState.ACTIVE)),
+                new Contract<>(PracticeState.class, Set.of(PracticeState.DRAFT, PracticeState.ACTIVE), Set.of()),
                 new Contract<>(
                         FeedbackThreadResolutionState.class, Set.of(FeedbackThreadResolutionState.PENDING), Set.of()),
                 new Contract<>(AdviceState.class, Set.of(AdviceState.CURRENT), Set.of()),

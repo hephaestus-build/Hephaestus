@@ -80,6 +80,7 @@ import {
 	type WorkspacePracticeState,
 } from "@/areas/practices/admin/practices/WorkspacePracticePanel";
 import { WorkspaceResetToCatalogDialog } from "@/areas/practices/admin/practices/WorkspaceResetToCatalogDialog";
+import { WorkspaceStopPracticeDialog } from "@/areas/practices/admin/practices/WorkspaceStopPracticeDialog";
 import { practiceCatalogStructureScope } from "@/areas/practices/hooks/practice-catalog-cache";
 import { refreshPracticeGuidance } from "@/areas/practices/hooks/practice-guidance-cache";
 import { useEditInHephaestus } from "@/areas/practices/hooks/use-edit-in-hephaestus";
@@ -110,7 +111,7 @@ import { DrawerBody } from "@/components/ui/drawer";
 import { Skeleton } from "@/components/ui/skeleton";
 import { isRecord } from "@/lib/is-record";
 import { workspaceAdminHead } from "@/lib/page-title";
-import { problemStatusOf } from "@/lib/problem-detail";
+import { problemDetailOf, problemStatusOf } from "@/lib/problem-detail";
 import { queryOperationId } from "@/lib/query-operation-id";
 import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
@@ -229,6 +230,7 @@ function PracticeCatalogRoute() {
 
 	const [deletingGroup, setDeletingGroup] = useState<PracticeGroup | null>(null);
 	const [deletingPractice, setDeletingPractice] = useState<Practice | null>(null);
+	const [stoppingPractice, setStoppingPractice] = useState<Practice | null>(null);
 	const downloadPractice = useMutation({
 		mutationFn: async (practiceSlug: string) => {
 			const { data } = await downloadPracticeFiles({
@@ -251,6 +253,16 @@ function PracticeCatalogRoute() {
 	);
 	const [editorGeneration, setEditorGeneration] = useState(0);
 	const catalog = usePracticeCatalogMutations(workspaceSlug);
+	const stopPractice = (practice: Practice) => {
+		// The dialog shows the last attempt's refusal, which is not about this one.
+		catalog.setPracticeState.reset();
+		setStoppingPractice(practice);
+	};
+	const resumePractice = ({ slug: practiceSlug }: Practice) =>
+		catalog.setPracticeState.mutate({
+			path: { workspaceSlug, practiceSlug },
+			body: { state: "ACTIVE" },
+		});
 	const editor = usePracticeEditor(workspaceSlug);
 	const queryClient = useQueryClient();
 
@@ -541,6 +553,8 @@ function PracticeCatalogRoute() {
 						void updateGroup(groupSlug, patch).catch(() => undefined);
 					}}
 					onDeletePractice={setDeletingPractice}
+					onStopPractice={stopPractice}
+					onResumePractice={resumePractice}
 					onDownloadPractice={(practice) => {
 						if (!downloadPractice.isPending) {
 							downloadPractice.mutate(practice.slug);
@@ -843,6 +857,9 @@ function PracticeCatalogRoute() {
 					onResetToCatalog={() => catalogReset.open({ kind: "practice", slug: entry.id })}
 					editInHephaestus={practiceRepository.control(detailStackKey(entry), entry.id)}
 					moveToRepository={moveToRepository.move(detailStackKey(entry), entry.id)}
+					onStop={stopPractice}
+					onResume={resumePractice}
+					statePending={catalog.pendingPracticeSlugs.has(entry.id)}
 				/>
 			);
 		}
@@ -960,6 +977,27 @@ function PracticeCatalogRoute() {
 					catalog.deletePractice.mutate(
 						{ path: { workspaceSlug, practiceSlug: practice.slug } },
 						{ onSuccess: () => setDeletingPractice(null) },
+					);
+				}}
+			/>
+
+			<WorkspaceStopPracticeDialog
+				practice={stoppingPractice}
+				pending={catalog.setPracticeState.isPending}
+				error={
+					catalog.setPracticeState.isError
+						? problemDetailOf(catalog.setPracticeState.error)
+						: undefined
+				}
+				onOpenChange={(open) => {
+					if (!open) {
+						setStoppingPractice(null);
+					}
+				}}
+				onConfirm={(practice) => {
+					catalog.setPracticeState.mutate(
+						{ path: { workspaceSlug, practiceSlug: practice.slug }, body: { state: "STOPPED" } },
+						{ onSuccess: () => setStoppingPractice(null) },
 					);
 				}}
 			/>

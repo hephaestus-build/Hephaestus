@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.practices.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
@@ -19,13 +20,19 @@ public record PracticeDTO(
         String groupSlug,
 
         int position,
+
+        @Schema(
+                requiredMode = Schema.RequiredMode.REQUIRED,
+                description = "A stopped practice starts no review and sends no feedback until an admin resumes it")
+        PracticeState state,
+
         FeedbackModeAssignmentDTO feedbackMode,
         CatalogOriginDTO catalogOrigin,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
                 description = "Where the practice is edited. A practice edited in the practice repository is read-only"
-                        + " here, except for its feedback mode and position")
+                        + " here, except for its state, feedback mode and position")
         PracticeEditedIn editedIn,
 
         @Schema(

@@ -325,6 +325,25 @@ class ReviewGateTest {
     }
 
     @Test
+    void shouldNotSelectAStoppedPracticeForARequestOrABackfill() {
+        var active = practice(1, DefinitionTestFixtures.definition());
+        var stopped = ReviewTestData.stopped(practice(2, DefinitionTestFixtures.definition()));
+        when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(active, stopped));
+        for (var origin : List.of(ReviewOrigin.REQUEST, ReviewOrigin.BACKFILL))
+            assertThat(gate.evaluate(
+                            WorkspacePortFixtures.reviewWorkspace(workspace),
+                            snapshot(Map.of()),
+                            origin,
+                            Set.of(),
+                            Set.of(),
+                            List.of()))
+                    .as(origin.name())
+                    .isInstanceOfSatisfying(
+                            GateDecision.Run.class,
+                            run -> assertThat(run.matchedPractices()).containsExactly(active));
+    }
+
+    @Test
     void shouldSelectPracticesBeforeRecipientSpecificModelBinding() {
         var practice = practice(1, DefinitionTestFixtures.definition());
         when(practices.inUseForKind(1L, new ItemKind("scm.pull_request"))).thenReturn(List.of(practice));

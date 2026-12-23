@@ -112,7 +112,7 @@ public class TeamQuestionRead {
         List<TeamDecisionReads.Head> current =
                 decisions.current(workspace, teamId, results.getFirst().teamItemId());
         var read = new TeamSealRead.Postable(results, previous, current, guidance.currentForTeam(workspace, teamId));
-        var chosen = askable(read, feedbackModes.effectiveModes(workspace, read.practiceIds()));
+        var chosen = askable(read, feedbackModes.effectivePlaces(workspace, read.practiceIds()));
         // Condition (a): of this review's results, only those that every current member already reads.
         var shown = questions.readableByTheTeam(
                 workspace,
@@ -152,16 +152,16 @@ public class TeamQuestionRead {
 
     /**
      * What a question may read. A member asks, so this review's results from an {@code ON_REQUEST} practice may answer
-     * it, as those of a practice that Hephaestus shows unasked; an {@code OFF} practice shows nothing. The earlier
-     * review's results, the decisions and the guidance stay as the seal post reads them: only what Hephaestus shows
-     * unasked. A practice without a mode is off.
+     * it, as those of a practice that Hephaestus shows unasked; an {@code OFF} or stopped practice shows nothing. The
+     * earlier review's results, the decisions and the guidance stay as the seal post reads them: only what Hephaestus
+     * shows unasked. A practice without places is off.
      */
-    static TeamSealRead.Postable askable(TeamSealRead.Postable read, Map<Long, FeedbackMode> modes) {
-        var unasked = TeamSealRead.postable(read, modes);
+    static TeamSealRead.Postable askable(TeamSealRead.Postable read, Map<Long, FeedbackPlaces> places) {
+        var unasked = TeamSealRead.postable(read, places, Set.of());
         return new TeamSealRead.Postable(
                 read.results().stream()
-                        .filter(row -> FeedbackPlaces.of(modes.getOrDefault(
-                                        row.result().candidate().practiceId(), FeedbackMode.OFF))
+                        .filter(row -> places.getOrDefault(
+                                        row.result().candidate().practiceId(), FeedbackPlaces.of(FeedbackMode.OFF))
                                 .destinations()
                                 .contains(FeedbackDestination.CONVERSATION))
                         .toList(),

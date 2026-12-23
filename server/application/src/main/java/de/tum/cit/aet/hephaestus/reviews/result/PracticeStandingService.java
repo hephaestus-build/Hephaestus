@@ -443,6 +443,7 @@ public class PracticeStandingService {
 
     private Eligibility eligibility(Long workspaceId) {
         List<PracticeFacts> eligiblePractices = practiceQueries.inUse(workspaceId).stream()
+                .filter(practice -> !practice.stopped())
                 .filter(practice -> definition(practice).reviewedBy().by() == ReviewedByKind.HEPHAESTUS)
                 .toList();
         Map<String, List<String>> eligiblePracticesByGroup = new LinkedHashMap<>();

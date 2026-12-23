@@ -12,7 +12,7 @@ export interface TeamReviewSetupProps {
 	teamName: string;
 	/** Absent while the team has none. */
 	setup?: TeamReviewSetupRow;
-	/** Every active practice, to name the setup's practices and show who reviews each. */
+	/** Every practice in use, to name the setup's practices and show who reviews each. */
 	practices: readonly TeamReviewPractice[];
 	/** Opens the offer. A new offer replaces the setup. */
 	onOffer: () => void;
@@ -24,7 +24,7 @@ export interface TeamReviewSetupProps {
 
 /**
  * The review setup a team project is offered: the practices that review its work, each by name with who reviews it.
- * A practice that People or Nobody review stays in the setup, and says it gets no review from Hephaestus.
+ * A practice that is stopped, or that People or Nobody review, stays in the setup, and says it gets no review from Hephaestus.
  */
 export function TeamReviewSetup({
 	teamName,
@@ -61,7 +61,9 @@ export function TeamReviewSetup({
 									<span className="min-w-0 truncate font-medium">{practice?.name ?? slug}</span>
 									{practice !== undefined && (
 										<Badge variant={isReviewedByHephaestus(practice) ? "outline" : "warning"}>
-											Reviewed by {REVIEWED_BY_LABELS[practice.reviewedBy]}
+											{practice.stopped
+												? "Stopped"
+												: `Reviewed by ${REVIEWED_BY_LABELS[practice.reviewedBy]}`}
 										</Badge>
 									)}
 								</div>

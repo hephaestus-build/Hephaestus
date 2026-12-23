@@ -174,7 +174,7 @@ ReviewItemRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndJobIdOrderByIte
 ReviewItemRepository#findByWorkspaceIdAndReviewIdIn CHECKED_IN_JAVA callers pass the reviews of results they already hold: ResultCaptureTimes for result history after its shown check, source authorization for a writer check; pair facts, no text
 ReviewItemRepository#findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc ONE_REVIEW the pairs of one review that the caller writes or already let the reader read: closure, recorder, termination, trials (never TEAM), reused results, the agent's attempt
 ReviewItemRepository#findByWorkspaceIdAndReviewedItems ALL_ROWS AGGREGATE_NO_TEXT ReviewAssignmentQueryService.recorded returns a review's status, stop reason and the developer's own assignment counts by process state (judged, reused, withheld, pending), no text and no outcome; retained reads only runs that TeamAudience.shown admits
-ReviewItemRepository#lastWithheldPracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices were withheld last; ids only
+ReviewItemRepository#lastWithheld ALL_ROWS NEVER_SERVED the planner reads which practices were withheld last; ids only
 ReviewItemRepository#listedPractices ALL_ROWS NEVER_SERVED the readiness edge reads which practices a review listed; ids only
 ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair before they change it
 ReviewItemRepository#owedAtVersion ALL_ROWS NEVER_SERVED closure and readiness read which pairs a version still owes; ids only

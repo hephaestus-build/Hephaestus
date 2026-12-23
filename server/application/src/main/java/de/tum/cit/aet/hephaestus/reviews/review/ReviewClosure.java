@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
@@ -36,6 +35,7 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class ReviewClosure {
     private final ReviewItemRepository memberships;
+    private final OwedPractices owed;
     private final ReviewPracticeRepository assignments;
     private final ScanReportService reports;
     private final ReviewOutcomeMeters outcomes;
@@ -43,7 +43,6 @@ class ReviewClosure {
     private final ProductItemQuery items;
     private final ItemEventService itemEvents;
     private final ReviewRepository reviews;
-    private final ReviewPracticeQueries practices;
     private final OffPracticeMilestones offMilestones;
     private final ItemIndexService itemLocks;
     private final Clock clock;
@@ -88,13 +87,7 @@ class ReviewClosure {
             var waiting = offMilestones.waitingForAMilestone(
                     workspace,
                     kind,
-                    practices
-                            .inUseById(
-                                    workspace,
-                                    listed.stream()
-                                            .map(member -> member.getPracticeId())
-                                            .collect(Collectors.toSet()))
-                            .values());
+                    listed.stream().map(member -> member.getPracticeId()).collect(Collectors.toSet()));
             for (var member : listed)
                 if (waiting.contains(member.getPracticeId()))
                     member.withhold(
@@ -134,8 +127,7 @@ class ReviewClosure {
         // A review still open, or an occasion still waiting, at this version ends later and decides then.
         if (reviews.existsOtherOpenReviewAtVersion(workspace, itemId, version, review.getId())
                 || itemEvents.open(workspace, itemId).stream().anyMatch(open -> version.equals(open.itemVersion()))
-                || memberships
-                        .owedAtVersion(workspace, itemId, version, ReviewWithholdings.FOLLOW_UP)
+                || owed.atVersion(workspace, itemId, version, ReviewWithholdings.FOLLOW_UP)
                         .isEmpty()) return;
         var occasion =
                 reviews.newestEventOccasionAtVersion(workspace, itemId, version).orElse(null);

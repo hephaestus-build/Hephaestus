@@ -5883,6 +5883,7 @@ export const FeedbackStopReasonSchema = {
 		"RESTORE_HELD",
 		"LINEAGE_CLOSED",
 		"WRITTEN_BY_ANOTHER_ACCOUNT",
+		"PRACTICE_STOPPED",
 	],
 } as const;
 
@@ -10640,7 +10641,7 @@ export const PracticeSchema = {
 		editedIn: {
 			$ref: "#/components/schemas/PracticeEditedIn",
 			description:
-				"Where the practice is edited. A practice edited in the practice repository is read-only here, except for its feedback mode and position",
+				"Where the practice is edited. A practice edited in the practice repository is read-only here, except for its state, feedback mode and position",
 		},
 		feedbackMode: {
 			$ref: "#/components/schemas/FeedbackModeAssignment",
@@ -10681,6 +10682,11 @@ export const PracticeSchema = {
 		slug: {
 			type: "string",
 		},
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+			description:
+				"A stopped practice starts no review and sends no feedback until an admin resumes it",
+		},
 		updatedAt: {
 			type: ["string", "null"],
 			format: "date-time",
@@ -10699,6 +10705,7 @@ export const PracticeSchema = {
 		"portable",
 		"position",
 		"slug",
+		"state",
 		"updatedAt",
 	],
 } as const;
@@ -12323,7 +12330,7 @@ export const PracticeStandingResultSchema = {
 
 export const PracticeStateSchema = {
 	type: "string",
-	enum: ["ACTIVE", "DRAFT"],
+	enum: ["ACTIVE", "STOPPED", "DRAFT"],
 } as const;
 
 export const PracticeSyncResultSchema = {
@@ -20029,6 +20036,18 @@ export const SetPracticeRepositoryRequestSchema = {
 		},
 	},
 	required: ["repositoryItemId"],
+} as const;
+
+export const SetPracticeStateRequestSchema = {
+	type: "object",
+	description:
+		"Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).",
+	properties: {
+		state: {
+			$ref: "#/components/schemas/PracticeState",
+		},
+	},
+	required: ["state"],
 } as const;
 
 export const SetReviewScheduleEnabledRequestSchema = {
