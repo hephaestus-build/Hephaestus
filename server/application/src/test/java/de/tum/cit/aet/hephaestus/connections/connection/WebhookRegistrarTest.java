@@ -73,14 +73,14 @@ class WebhookRegistrarTest extends BaseUnitTest {
     /** One webhook serves every project, so a part of the projects cannot replace it. */
     @Test
     void shouldKeepTheAccountWebhookAndRemoveTheNewOnesWhenTheThirdProjectIsRefused() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = projectsPlan(UUID.randomUUID(), 1L, 2L, 3L);
         tool.answer =
                 webhook -> Objects.equals(webhook.projectId(), 3L) ? new Creation.NotCreated(true) : created(webhook);
 
         assertThat(connection.check(tool)).isEqualTo(Outcome.PARTLY_REFUSED);
 
-        assertThat(connection.held).isEqualTo(WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK));
+        assertThat(connection.held).isEqualTo(ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK));
         assertThat(connection.released).extracting(Resource::resourceId).containsExactly("webhook-1", "webhook-2");
         assertThat(connection.hasOpenRegistration()).isFalse();
         assertThat(connection.problems).containsExactly(ConnectionProblemType.WEBHOOK_UNAVAILABLE);
@@ -91,7 +91,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldReplaceTheAccountWebhookOnlyWhenEveryProjectHasItsOwn() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         UUID registration = UUID.randomUUID();
         tool.plan = projectsPlan(registration, 1L, 2L, 3L);
         tool.answer = webhook -> {
@@ -111,7 +111,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
     /** A fault of Hephaestus after the request leaves the same question as a missing answer: does the webhook exist? */
     @Test
     void shouldLeaveTheRecordOpenWhenTheToolFailsInAnUnexpectedWay() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
         tool.answer = webhook -> {
             throw new IllegalStateException("a fault");
@@ -127,7 +127,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
     /** The webhook was confirmed before, so one missing answer says little. The second one shows a problem. */
     @Test
     void shouldShowAConfirmedWebhookAsAProblemOnlyAfterTheSecondMissingAnswer() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = null;
 
         assertThat(connection.readBack(tool)).isEqualTo(Outcome.NO_ANSWER);
@@ -146,7 +146,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
     /** In a rolling update, the server before the update can ask about a webhook that the new one just created. */
     @Test
     void shouldShowAWebhookOfANewerKeyAsAProblemOnlyAtTheSecondTry() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.current = false;
         tool.plan = new Plan.Keep(WebhookSetup.Reason.NEWER_KEY);
 
@@ -194,7 +194,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldAskAtOnceWithANewCredentialWhenTheReceiverNoLongerAcceptsTheStoredWebhook() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         assertThat(connection.isDueAgain(tool)).isFalse();
 
         tool.current = false;
@@ -227,7 +227,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldAskAtTheToolWhetherAStoredWebhookExistsWhileItIsNotConfirmed() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = null;
         connection.check(tool);
         assertThat(tool.readBack).isFalse();
@@ -262,7 +262,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldAnnounceTheEndOfAGapWhenAnUnconfirmedWebhookIsConfirmedAgain() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = null;
         connection.check(tool);
         connection.check(tool);
@@ -306,7 +306,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldRemoveTheNewWebhookWhenTheConnectionChangedDuringTheCreation() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
         tool.answer = webhook -> {
             connection.credentialsGeneration++;
@@ -322,10 +322,11 @@ class WebhookRegistrarTest extends BaseUnitTest {
     /** What changed the connection asks nothing about its webhooks, and the stored one looks complete. */
     @Test
     void shouldAskAgainWhenAnotherChangeStoppedTheCheck() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
         tool.answer = webhook -> {
-            connection.held = WebhookSet.group(REGISTRATION, new Hook(UUID.randomUUID(), null, "account-2", "hash"));
+            connection.held = ConnectionWebhookFixtures.group(
+                    REGISTRATION, new Hook(UUID.randomUUID(), null, "account-2", "hash"));
             return created(webhook);
         };
 
@@ -340,7 +341,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
     @Test
     void shouldRecordTheOwnershipInTheCheckThatEndsTheProblemOfAnotherAddress() {
         var unknown = new Hook(UUID.randomUUID(), null, "account-1", null);
-        connection.held = WebhookSet.group(REGISTRATION, unknown);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, unknown);
         connection.problems.add(ConnectionProblemType.WEBHOOK_AT_OTHER_ADDRESS);
         tool.plan = new Plan.Change(
                 REGISTRATION, Target.GROUP, List.of(), Set.of(unknown.id()), Set.of(), Map.of(unknown.id(), "hash"));
@@ -353,7 +354,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldShowAWebhookAtAnotherAddressUntilTheComparisonNoLongerFindsIt() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         tool.plan = new Plan.Keep(WebhookSetup.Reason.OTHER_PUBLIC_ADDRESS);
 
         assertThat(connection.check(tool)).isEqualTo(Outcome.LEFT_ALONE);
@@ -367,7 +368,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
 
     @Test
     void shouldMissAWebhookThatNoLongerPostsToItsPresentAddress() {
-        connection.held = WebhookSet.group(REGISTRATION, ACCOUNT_WEBHOOK);
+        connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);
         assertThat(connection.isDue(tool)).isFalse();
 
         tool.current = false;
@@ -415,7 +416,7 @@ class WebhookRegistrarTest extends BaseUnitTest {
     }
 
     private static WebhookSet projects(UUID registration, Long... projectIds) {
-        return WebhookSet.projects(
+        return ConnectionWebhookFixtures.projects(
                 registration,
                 Stream.of(projectIds)
                         .map(id -> new Hook(UUID.randomUUID(), id, "stored-" + id, "hash"))

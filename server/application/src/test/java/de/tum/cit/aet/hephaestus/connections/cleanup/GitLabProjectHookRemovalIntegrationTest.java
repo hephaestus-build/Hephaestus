@@ -200,7 +200,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
             gitlab.computeIfAbsent(hook.getKey(), ignored -> new ConcurrentHashMap<>())
                     .put(hook.getValue(), URL);
         }
-        store(owner, WebhookSet.projects(registration, stored));
+        store(owner, ConnectionWebhookFixtures.projects(registration, stored));
         return reload(owner);
     }
 
@@ -326,7 +326,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 Map.of(
                         intents.get(0), projectHook(7L, 50L, NEXT_HASH),
                         intents.get(1), projectHook(8L, 51L, NEXT_HASH)),
-                ignored -> WebhookSet.projects(
+                ignored -> ConnectionWebhookFixtures.projects(
                         UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH), hook(8L, 51L, NEXT_HASH))));
     }
 
@@ -384,7 +384,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String hash = ProviderResourceAdapter.fingerprint(live);
         Connection owner = connect("project-hooks-");
         List<Hook> stored = List.of(hook(7L, 40L, hash), hook(8L, 41L, hash));
-        store(owner, WebhookSet.projects(UUID.randomUUID(), stored));
+        store(owner, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
         gitlab.put(7L, new ConcurrentHashMap<>(Map.of(40L, live)));
         gitlab.put(8L, new ConcurrentHashMap<>(Map.of(41L, live)));
 
@@ -425,7 +425,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         String elsewhere = "https://other-gitlab.example.test";
         Connection owner = owner(Map.of(7L, 40L, 8L, 40L));
         Connection neighbour = connect("project-hooks-", elsewhere);
-        store(neighbour, WebhookSet.projects(UUID.randomUUID(), List.of(hook(7L, 40L, HASH))));
+        store(neighbour, ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(7L, 40L, HASH))));
         transactions.executeWithoutResult(status -> {
             Connection stored = reload(owner);
             registrations.requestRemoval(stored);
@@ -516,7 +516,9 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         store(owner, read.withProjectHook(Objects.requireNonNull(read.registration()), hook(8L, 41L, HASH)));
         Connection sameHookInANewRegistration = owner(Map.of(9L, 42L));
         WebhookSet readFirst = hooksOf(sameHookInANewRegistration);
-        store(sameHookInANewRegistration, WebhookSet.projects(UUID.randomUUID(), List.of(hook(9L, 42L, HASH))));
+        store(
+                sameHookInANewRegistration,
+                ConnectionWebhookFixtures.projects(UUID.randomUUID(), List.of(hook(9L, 42L, HASH))));
 
         assertThatThrownBy(() -> begin(owner, read, registration(10L, HASH)))
                 .isInstanceOf(ObjectOptimisticLockingFailureException.class);
@@ -579,7 +581,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                         owner.getId(),
                         intent,
                         late,
-                        ignored -> WebhookSet.projects(UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH)))))
+                        ignored -> ConnectionWebhookFixtures.projects(
+                                UUID.randomUUID(), List.of(hook(7L, 50L, NEXT_HASH)))))
                 .isFalse();
 
         assertThat(operationsOf(owner)).extracting(Captured::resource).containsExactly(late);

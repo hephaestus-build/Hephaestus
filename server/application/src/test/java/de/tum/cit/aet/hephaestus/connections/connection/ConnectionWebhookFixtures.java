@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import java.util.List;
 import java.util.UUID;
 import java.util.stream.LongStream;
@@ -12,14 +13,25 @@ import org.springframework.transaction.support.TransactionTemplate;
 public final class ConnectionWebhookFixtures {
     private ConnectionWebhookFixtures() {}
 
+    public static WebhookSet group(UUID registration, Hook hook) {
+        return new WebhookSet(registration, Target.GROUP, null, List.of(hook));
+    }
+
+    public static WebhookSet projects(UUID registration, List<Hook> hooks) {
+        return new WebhookSet(registration, Target.PROJECT, null, hooks);
+    }
+
+    public static WebhookSet subscription(UUID registration, Hook hook, String route) {
+        return new WebhookSet(registration, Target.SUBSCRIPTION, route, List.of(hook));
+    }
+
     public static WebhookSet groupHook(long nativeId, @Nullable String ownershipHash) {
-        return WebhookSet.group(
-                UUID.randomUUID(), new Hook(UUID.randomUUID(), null, Long.toString(nativeId), ownershipHash));
+        return group(UUID.randomUUID(), new Hook(UUID.randomUUID(), null, Long.toString(nativeId), ownershipHash));
     }
 
     /** One webhook on each project, with the native id {@code hookIds[i]} on {@code projects[i]}. */
     public static WebhookSet projectHooks(String ownershipHash, long[] projects, long[] hookIds) {
-        return WebhookSet.projects(
+        return projects(
                 UUID.randomUUID(),
                 LongStream.range(0, projects.length)
                         .mapToObj(i -> new Hook(
@@ -31,7 +43,7 @@ public final class ConnectionWebhookFixtures {
     }
 
     public static WebhookSet subscription(String nativeId, String route) {
-        return WebhookSet.subscription(UUID.randomUUID(), new Hook(UUID.randomUUID(), null, nativeId, null), route);
+        return subscription(UUID.randomUUID(), new Hook(UUID.randomUUID(), null, nativeId, null), route);
     }
 
     /** Replaces what the connection holds, in the transaction that binds its workspace. */

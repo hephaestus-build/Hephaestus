@@ -253,7 +253,8 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
             ConnectionFixtures.reachState(connection, state);
             if (state == ConnectionState.DISCONNECTED) connection.requestProviderResourceCleanup(Instant.now());
             connection = connections.saveAndFlush(connection);
-            webhooks.replace(connection, WebhookSet.NONE, WebhookSet.projects(UUID.randomUUID(), stored));
+            webhooks.replace(
+                    connection, WebhookSet.NONE, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
             return connection;
         }));
     }

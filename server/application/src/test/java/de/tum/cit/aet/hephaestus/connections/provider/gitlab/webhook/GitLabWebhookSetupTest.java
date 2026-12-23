@@ -200,7 +200,8 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
     }
 
     private static WebhookSet groupHook(long webhookId, @Nullable String ownershipHash) {
-        return WebhookSet.group(REGISTRATION, new WebhookSet.Hook(HOOK, null, Long.toString(webhookId), ownershipHash));
+        return ConnectionWebhookFixtures.group(
+                REGISTRATION, new WebhookSet.Hook(HOOK, null, Long.toString(webhookId), ownershipHash));
     }
 
     private @Nullable Long groupHookId() {
@@ -411,6 +412,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                     installation,
                     installation);
             installation.becomeUndecided();
+                    connections,
             storeHookWithoutOwnership(8944L, releaseCandidateUrl(KEY, ROUTE));
             doThrow(answer(HttpStatus.UNAUTHORIZED)).when(webhookClient).getGroupWebhook(1L, 42L, 8944L);
             upkeep.checkAll();
@@ -1789,7 +1791,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             String hash = ProviderResourceAdapter.fingerprint(url);
             projectHooks.put(7L, new ArrayList<>(List.of(new WebhookInfo(41L, url, "executable"))));
             projectHooks.put(8L, new ArrayList<>(List.of(new WebhookInfo(42L, url, "executable"))));
-            connection.held = WebhookSet.projects(
+            connection.held = ConnectionWebhookFixtures.projects(
                     REGISTRATION,
                     List.of(
                             new WebhookSet.Hook(UUID.randomUUID(), 7L, "41", hash),
@@ -1854,7 +1856,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                         Long.toString(project + 30),
                         ProviderResourceAdapter.fingerprint(url)));
             }
-            connection.held = WebhookSet.projects(REGISTRATION, stored);
+            connection.held = ConnectionWebhookFixtures.projects(REGISTRATION, stored);
             WebhookSet before = connection.held;
             // Project 9 has no webhook yet, and one of the stored webhooks belongs to a project that is not
             // connection.monitored.
@@ -1892,7 +1894,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
                         Long.toString(project + 30),
                         ProviderResourceAdapter.fingerprint(url)));
             }
-            connection.held = WebhookSet.projects(REGISTRATION, stored);
+            connection.held = ConnectionWebhookFixtures.projects(REGISTRATION, stored);
             monitor(7L, 8L);
             installation.confirmMove();
 
@@ -1924,7 +1926,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
         @Test
         void shouldShowTheRefusalOrTheOtherAddressAndNeverTheOneThatEnded() {
             String foreign = "https://original.example.com/webhooks/gitlab";
-            connection.held = WebhookSet.projects(
+            connection.held = ConnectionWebhookFixtures.projects(
                     REGISTRATION,
                     List.of(new WebhookSet.Hook(
                             UUID.randomUUID(), 7L, "37", ProviderResourceAdapter.fingerprint(foreign))));
