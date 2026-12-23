@@ -104,6 +104,21 @@ class ProviderLimitsTest extends BaseUnitTest {
         });
     }
 
+    /** A wrong clock names a wrong reset in every answer. The count must rise again in the next window. */
+    @Test
+    void shouldTakeTheNewestCountWhileNoAnswerNamesAUsableReset() {
+        Instant wrong = NOW.plus(Duration.ofDays(2));
+        limits.observed("a", count(7, wrong));
+        limits.observed("a", new RateLimitSnapshot(5000, 4999, wrong, NOW.plusSeconds(60), null));
+        assertThat(remaining()).isEqualTo(4999);
+
+        limits.observed("a", new RateLimitSnapshot(5000, 3, wrong, NOW.plusSeconds(30), null));
+        limits.observed("a", new RateLimitSnapshot(null, null, null, NOW.plusSeconds(90), NOW.plusSeconds(95)));
+        assertThat(remaining())
+                .as("neither an older answer nor one without a count")
+                .isEqualTo(4999);
+    }
+
     @Test
     void shouldShowTheLongestWaitBeforeANewerShortOne() {
         limits.observed("server export", wait(NOW.plusSeconds(600)));

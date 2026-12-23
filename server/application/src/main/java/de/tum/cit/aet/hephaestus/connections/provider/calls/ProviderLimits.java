@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
 /**
  * What the providers said about their limits. The adapter names the limit that a call falls under, because only it knows
  * what its provider counts by. This class stores, for each name, the lowest remaining count of the current window and the
- * latest time until which the provider asked us to wait.
+ * latest time until which the provider asked us to wait. If the provider names no end of the window, it stores the newest
+ * count.
  *
  * <p>It reserves no estimated cost: a call beyond the limit gets a refusal, and then we wait. Each server learns a limit
  * on its own, and a restart forgets it.
@@ -118,20 +119,28 @@ public class ProviderLimits {
         return named != null && named.isAfter(latest);
     }
 
-    /** Answers arrive out of order, so an older window or a higher count never replaces what is known. */
+    /**
+     * Answers arrive out of order, so an older window or a higher count never replaces what is known. Without the end of
+     * a window nothing tells two windows apart, so the newer count is the one that holds.
+     */
     private static RateLimitSnapshot join(RateLimitSnapshot known, RateLimitSnapshot answer) {
         Instant reset = later(known.resetAt(), answer.resetAt());
         return new RateLimitSnapshot(
                 answer.limit() == null ? known.limit() : answer.limit(),
-                lower(remainingIn(reset, known), remainingIn(reset, answer)),
+                reset == null ? newer(known, answer) : lower(remainingIn(reset, known), remainingIn(reset, answer)),
                 reset,
                 known.observedAt().isAfter(answer.observedAt()) ? known.observedAt() : answer.observedAt(),
                 later(known.throttledUntil(), answer.throttledUntil()));
     }
 
     /** The count of {@code answer}, or null if it belongs to another window than the one that ends at {@code reset}. */
-    private static @Nullable Integer remainingIn(@Nullable Instant reset, RateLimitSnapshot answer) {
-        return reset == null || reset.equals(answer.resetAt()) ? answer.remaining() : null;
+    private static @Nullable Integer remainingIn(Instant reset, RateLimitSnapshot answer) {
+        return reset.equals(answer.resetAt()) ? answer.remaining() : null;
+    }
+
+    private static @Nullable Integer newer(RateLimitSnapshot known, RateLimitSnapshot answer) {
+        boolean keep = answer.remaining() == null || known.observedAt().isAfter(answer.observedAt());
+        return keep && known.remaining() != null ? known.remaining() : answer.remaining();
     }
 
     private static @Nullable Integer lower(@Nullable Integer one, @Nullable Integer other) {
