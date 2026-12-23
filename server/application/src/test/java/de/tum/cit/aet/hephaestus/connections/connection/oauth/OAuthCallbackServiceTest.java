@@ -15,13 +15,13 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;

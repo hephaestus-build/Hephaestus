@@ -27,7 +27,6 @@ import com.tngtech.archunit.lang.SimpleConditionEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProvisioning;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FirstSource;
 import java.util.List;
@@ -151,9 +150,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
                         .and(not(belongToAnyOf(
                                 ConnectionLookup.class,
                                 // A handler says with it that its connection ended.
-                                ConnectionEndedException.class,
-                                // Registers gauges and reads no connection.
-                                StoredGauges.class))))
+                                ConnectionEndedException.class))))
                 .because("the lock, the state and the settings of a connection are read in one place.");
         rule.check(classes);
     }

@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
@@ -13,7 +14,6 @@ import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import java.util.List;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
-import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.stereotype.Component;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
@@ -22,12 +22,17 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class OutlineResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<OutlineWebhookClient> clients;
+    private final ConnectionResources resources;
     private final PublicApiUrls urls;
     private final InstanceWebhooks webhooks;
 
     public OutlineResourceAdapter(
-            ObjectProvider<OutlineWebhookClient> clients, PublicApiUrls urls, InstanceWebhooks webhooks) {
+            ObjectProvider<OutlineWebhookClient> clients,
+            ConnectionResources resources,
+            PublicApiUrls urls,
+            InstanceWebhooks webhooks) {
         this.clients = clients;
+        this.resources = resources;
         this.urls = urls;
         this.webhooks = webhooks;
     }
@@ -38,9 +43,11 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+    public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         OutlineWebhookClient client = clients.getIfAvailable();
-        if (client == null || !(credential instanceof BearerToken bearer)) return Removal.NEEDS_AUTHORIZATION;
+        if (client == null
+                || !(resources.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
+            return Removal.NEEDS_AUTHORIZATION;
         try {
             return remove(client, resource, bearer, beforeDispatch);
         } catch (OutlineApiException failure) {
@@ -79,9 +86,11 @@ public class OutlineResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
-    public Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
+    public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
         OutlineWebhookClient client = clients.getIfAvailable();
-        if (client == null || !(credential instanceof BearerToken bearer)) return new Discovery.NotAuthorized();
+        if (client == null
+                || !(resources.removalCredential(registration, owners).orElse(null) instanceof BearerToken bearer))
+            return new Discovery.NotAuthorized();
         try {
             return new Discovery.Found(created(client, registration, bearer));
         } catch (OutlineApiException failure) {

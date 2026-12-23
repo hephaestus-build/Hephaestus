@@ -6,10 +6,10 @@ import static org.assertj.core.api.Assertions.within;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.Claimed;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;

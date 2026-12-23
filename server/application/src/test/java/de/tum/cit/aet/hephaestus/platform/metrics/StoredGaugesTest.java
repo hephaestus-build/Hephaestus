@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.platform.metrics;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -13,8 +13,8 @@ import org.springframework.dao.DataAccessResourceFailureException;
 
 class StoredGaugesTest extends BaseUnitTest {
 
-    private static final String WAITING = ConnectionMetricNames.CONNECTION_PROBLEMS;
-    private static final String OPEN = ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN;
+    private static final String WAITING = CoreMetrics.ACTION_BACKLOG;
+    private static final String OPEN = CoreMetrics.PERSON_DATA_ERASURE_WAITING;
 
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final MutableClock clock = MutableClock.atFixedInstant();
@@ -30,18 +30,18 @@ class StoredGaugesTest extends BaseUnitTest {
         gauges.sample();
         assertThat(value(WAITING)).isZero();
 
-        // A credential is refused now, but no read can show it.
+        // One row waits now, but no read can show it.
         stored = 1;
         unavailable = true;
         clock.advance(Duration.ofMinutes(20));
         gauges.sample();
         assertThat(value(WAITING)).isZero();
-        assertThat(readAt("integration_connection_problems")).isEqualTo(start);
+        assertThat(readAt("action_backlog")).isEqualTo(start);
 
         unavailable = false;
         gauges.sample();
         assertThat(value(WAITING)).isEqualTo(1);
-        assertThat(readAt("integration_connection_problems"))
+        assertThat(readAt("action_backlog"))
                 .isEqualTo(start + Duration.ofMinutes(20).toSeconds());
     }
 
@@ -54,7 +54,7 @@ class StoredGaugesTest extends BaseUnitTest {
         gauges.sample();
 
         assertThat(value(WAITING)).isNaN();
-        assertThat(readAt("integration_connection_problems")).isEqualTo(start);
+        assertThat(readAt("action_backlog")).isEqualTo(start);
     }
 
     @Test
@@ -67,8 +67,8 @@ class StoredGaugesTest extends BaseUnitTest {
         gauges.sample();
 
         assertThat(value(OPEN)).isEqualTo(3);
-        assertThat(readAt("integration_provider_resource_cleanup_open")).isEqualTo(start + 30);
-        assertThat(readAt("integration_connection_problems")).isEqualTo(start);
+        assertThat(readAt("person_data_erasure_waiting")).isEqualTo(start + 30);
+        assertThat(readAt("action_backlog")).isEqualTo(start);
     }
 
     private int read() {
@@ -85,7 +85,7 @@ class StoredGaugesTest extends BaseUnitTest {
     }
 
     private long readAt(String gauge) {
-        return (long) meters.get(ConnectionMetricNames.INTEGRATION_GAUGE_READ_TIMESTAMP)
+        return (long) meters.get(CoreMetrics.INTEGRATION_GAUGE_READ_TIMESTAMP)
                 .tag("gauge", gauge)
                 .gauge()
                 .value();

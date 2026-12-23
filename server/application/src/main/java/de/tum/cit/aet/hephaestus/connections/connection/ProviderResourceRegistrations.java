@@ -1,81 +1,48 @@
-package de.tum.cit.aet.hephaestus.connections.cleanup;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwner;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
-import java.time.Clock;
 import java.util.ArrayList;
 import java.util.Collection;
-import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.function.UnaryOperator;
-import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * Records the provider resources that a connection leaves to remove: removals captured when a connection disconnects
- * or completes new credentials, and the registration, ownership and release of its webhooks. Identity locks
- * and adoption checks come from {@link ProviderResourceOperations}.
+ * The webhooks of a connection at its provider: their registration, ownership and release, and the removal of what a
+ * disconnect or new credentials leave. {@link ProviderResourceAdoption} says what a connection may hold.
  */
 @Service
+@RequiredArgsConstructor
 public class ProviderResourceRegistrations {
-    private final ProviderResourceOperationRepository operations;
-    private final ProviderResourceOperationOwnerRepository references;
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
     private final ConnectionResources resources;
-    private final ProviderResourceOperations coordination;
-    private final ProviderResourceCleanups cleanups;
+    private final ProviderResourceAdoption adoption;
+    private final ProviderResourceOperations operations;
+    private final ConnectionCleanupRequests cleanups;
     private final ProviderChangesQuery providerChanges;
-    private final ApplicationEventPublisher events;
-    private final Clock clock;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
-
-    public ProviderResourceRegistrations(
-            ProviderResourceOperationRepository operations,
-            ProviderResourceOperationOwnerRepository references,
-            ConnectionRepository connections,
-            ConnectionWebhooks webhooks,
-            ConnectionResources resources,
-            ProviderResourceOperations coordination,
-            ProviderResourceCleanups cleanups,
-            ProviderChangesQuery providerChanges,
-            ApplicationEventPublisher events,
-            Clock clock) {
-        this.operations = operations;
-        this.references = references;
-        this.connections = connections;
-        this.webhooks = webhooks;
-        this.resources = resources;
-        this.coordination = coordination;
-        this.cleanups = cleanups;
-        this.providerChanges = providerChanges;
-        this.events = events;
-        this.clock = clock;
-    }
 
     /** The webhooks that the connection holds now. */
     public WebhookSet hooks(long workspaceId, long connectionId) {
@@ -90,7 +57,7 @@ public class ProviderResourceRegistrations {
         Connection current = connections
                 .findByIdAndWorkspaceId(expected.getId(), expected.getWorkspaceId())
                 .orElseThrow();
-        coordination.requireAdoptableChange(current, config, credential);
+        adoption.requireAdoptableChange(current, config, credential);
         connections.acquireLifecycleLock(current.getId(), current.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(current);
         if (current.getLifecycleGeneration() != expectedGeneration
@@ -100,7 +67,7 @@ public class ProviderResourceRegistrations {
         boolean pendingRemoval = current.getState() == ConnectionState.DISCONNECTED
                 && current.getProviderResourceCleanupRequestedAt() != null;
         if (pendingRemoval && !current.providerOperationWasCaptured()) {
-            cleanups.capture(current);
+            cleanups.request(current);
         }
         return current;
     }
@@ -108,17 +75,13 @@ public class ProviderResourceRegistrations {
     /** Called before state/config/credentials are cleared, in the transaction that disconnects. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requestRemoval(Connection connection) {
-        cleanups.capture(connection);
+        cleanups.request(connection);
     }
 
     /** Refuses a call to a provider while a database migration runs or waits. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void requireNoMigration() {
-        refuseDuringMigration();
-    }
-
-    private void refuseDuringMigration() {
-        if (!operations.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
+        operations.requireNoMigration();
     }
 
     /**
@@ -136,20 +99,13 @@ public class ProviderResourceRegistrations {
             long credentialsGeneration,
             WebhookSet read,
             Resource registration) {
-        if (registration.type() != ProviderResourceAdapter.ResourceType.REGISTRATION) {
-            throw new IllegalArgumentException("A registration requires an ownership marker");
-        }
         // A registration writes to the provider across transactions, so none starts during a migration.
-        refuseDuringMigration();
+        operations.requireNoMigration();
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
         lockAsRead(owner, lifecycleGeneration, credentialsGeneration, read, List.of(registration));
         requireProviderChanges();
-        ProviderResourceOperation operation =
-                operations.save(new ProviderResourceOperation(registration, clock.instant()));
-        references.save(new ProviderResourceOperationOwner(owner, operation));
-        events.publishEvent(new ProviderResourceCleanupRequested(operation.getId()));
-        return operation.getId();
+        return operations.register(ConnectionCleanupRequests.requesting(owner), registration);
     }
 
     /**
@@ -165,7 +121,7 @@ public class ProviderResourceRegistrations {
         long connectionId = Objects.requireNonNull(owner.getId());
         var locks = new ArrayList<>(resources.hookResources(owner.getKind(), owner.getConfig(), read));
         locks.addAll(additional);
-        coordination.lockIdentities(locks);
+        operations.coordinate(locks);
         connections.acquireLifecycleLock(connectionId, owner.getWorkspaceId());
         Objects.requireNonNull(entityManager).refresh(owner);
         if (owner.getState() != ConnectionState.ACTIVE
@@ -211,19 +167,19 @@ public class ProviderResourceRegistrations {
             Map<UUID, Resource> created,
             @Nullable UnaryOperator<WebhookSet> update) {
         var locks = new ArrayList<>(created.values());
-        operations.findAllById(created.keySet()).forEach(registration -> locks.add(registration.resource()));
+        locks.addAll(operations.resourcesOf(created.keySet()));
         connections
                 .findByIdAndWorkspaceId(connectionId, workspaceId)
                 .ifPresent(connection -> locks.addAll(resources.held(connection)));
-        coordination.lockIdentities(locks);
+        operations.coordinate(locks);
         connections.findAndLockLifecycleConnection(connectionId, workspaceId);
         // Discovery, a disconnect or an erasure can have changed any of these before the locks were taken.
         Objects.requireNonNull(entityManager).clear();
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElse(null);
         List<ProviderResourceOperationOwner> requested = new ArrayList<>();
-        created.forEach((operationId, hook) -> references
-                .findByWorkspaceIdAndConnection_IdAndOperation_Id(workspaceId, connectionId, operationId)
+        created.forEach((operationId, hook) -> operations
+                .registration(workspaceId, connectionId, operationId)
                 .ifPresent(reference -> {
                     requireCreatedBy(reference.getOperation().resource(), hook);
                     requested.add(reference);
@@ -236,10 +192,9 @@ public class ProviderResourceRegistrations {
             adopt(owner, created.values(), update);
             adopted = true;
         } else {
-            created.values().forEach(late -> cleanups.capture(owner, late));
+            created.values().forEach(late -> cleanups.request(owner, late));
         }
-        references.deleteAll(requested);
-        operations.deleteAll(operations.findAllById(created.keySet()));
+        operations.close(created.keySet());
         return adopted;
     }
 
@@ -249,20 +204,19 @@ public class ProviderResourceRegistrations {
         if (!resources.hookResources(owner.getKind(), owner.getConfig(), next).containsAll(created)) {
             throw new IllegalArgumentException("An adoption must store every webhook that its registrations created");
         }
-        coordination.requireAdoptableHooks(created);
+        adoption.requireAdoptableHooks(created);
         webhooks.replace(owner, held, next);
         if (!Objects.equals(held.registration(), next.registration())) owner.endDeliveryProblems();
-        cleanups.captureDisplaced(owner, held, next);
+        cleanups.requestDisplaced(owner, held, next);
     }
 
     private static boolean stillRequestedBy(Connection owner, List<ProviderResourceOperationOwner> requested) {
         return owner.getState() == ConnectionState.ACTIVE
                 && requested.stream()
-                        .allMatch(reference ->
-                                reference.getOperation().getState() == ProviderResourceOperation.State.REGISTERING
-                                        && Objects.equals(owner.getVersion(), reference.getConnectionVersion())
-                                        && owner.getLifecycleGeneration() == reference.getLifecycleGeneration()
-                                        && owner.getCredentialsGeneration() == reference.getCredentialsGeneration());
+                        .allMatch(reference -> reference.getOperation().getState() == State.REGISTERING
+                                && Objects.equals(owner.getVersion(), reference.getConnectionVersion())
+                                && owner.getLifecycleGeneration() == reference.getLifecycleGeneration()
+                                && owner.getCredentialsGeneration() == reference.getCredentialsGeneration());
     }
 
     /** A created webhook keeps the origin, parent and ownership of its registration, whatever the connection is now. */
@@ -279,20 +233,8 @@ public class ProviderResourceRegistrations {
      * Closes a registration that created nothing, because its request was never sent or the provider refused it. It
      * changes no other resource. An unknown outcome must stay open instead, so that discovery can find a late webhook.
      */
-    @Transactional
     public void cancelRegistration(long workspaceId, long connectionId, UUID operationId) {
-        ProviderResourceOperationOwner reference = references
-                .findByWorkspaceIdAndConnection_IdAndOperation_Id(workspaceId, connectionId, operationId)
-                .orElse(null);
-        if (reference == null) return;
-        coordination.lockIdentities(List.of(reference.getOperation().resource()));
-        Objects.requireNonNull(entityManager).clear();
-        references
-                .findByWorkspaceIdAndConnection_IdAndOperation_Id(workspaceId, connectionId, operationId)
-                .ifPresent(current -> {
-                    references.delete(current);
-                    operations.delete(current.getOperation());
-                });
+        operations.cancelRegistration(workspaceId, connectionId, operationId);
     }
 
     /**
@@ -307,7 +249,7 @@ public class ProviderResourceRegistrations {
             long workspaceId, long connectionId, @Nullable Long version, UUID hook, String ownershipHash) {
         Connection owner =
                 connections.findByIdAndWorkspaceId(connectionId, workspaceId).orElseThrow();
-        coordination.lockIdentities(owner);
+        adoption.coordinate(owner);
         connections.acquireLifecycleLock(connectionId, workspaceId);
         Objects.requireNonNull(entityManager).refresh(owner);
         if (owner.getState() != ConnectionState.ACTIVE || !Objects.equals(owner.getVersion(), version)) return false;
@@ -316,25 +258,6 @@ public class ProviderResourceRegistrations {
         if (next.equals(held)) return false;
         webhooks.replace(owner, held, next);
         return true;
-    }
-
-    @Transactional
-    public void recordDiscovered(UUID registrationId, List<Resource> discovered) {
-        ProviderResourceOperation registration =
-                operations.findById(registrationId).orElse(null);
-        if (registration == null) return;
-        var locks = new ArrayList<>(discovered);
-        locks.add(registration.resource());
-        coordination.lockIdentities(locks);
-        Objects.requireNonNull(entityManager).clear();
-        registration = operations.findById(registrationId).orElse(null);
-        if (registration == null) return;
-        for (ProviderResourceOperationOwner reference : references.findByOperation_Id(registrationId)) {
-            connections.acquireLifecycleLock(reference.getConnection().getId(), reference.getWorkspaceId());
-            for (Resource resource : discovered) cleanups.capture(reference.getConnection(), resource);
-        }
-        // An empty listing does not exclude a timed-out creation completing later.
-        registration.transition(ProviderResourceOperation.State.AWAITING_CONFIRMATION, clock.instant());
     }
 
     /**
@@ -358,7 +281,7 @@ public class ProviderResourceRegistrations {
         requireProviderChanges();
         WebhookSet next = read.without(released);
         store(owner, read, next);
-        cleanups.captureDisplaced(owner, read, next);
+        cleanups.requestDisplaced(owner, read, next);
     }
 
     /** Stores fewer webhooks. A connection without webhooks no longer records how its deliveries failed. */
@@ -368,36 +291,12 @@ public class ProviderResourceRegistrations {
     }
 
     /**
-     * Deletes the stored webhooks of a connection that disconnects without waiting for their removal, or that starts to
-     * work again and registers new ones. The caller holds the lifecycle lock and has captured their removal.
+     * Deletes the stored webhooks of a connection that disconnects, or that starts to work again and registers new ones.
+     * The caller holds the lifecycle lock and has requested their removal, which needs no stored webhook.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void forgetHooks(Connection owner) {
         store(owner, webhooks.of(owner), WebhookSet.NONE);
-    }
-
-    /**
-     * Deletes the stored webhook whose removal is complete, so that a disconnected connection keeps only the webhooks that
-     * still wait for theirs.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void clearCompletedHook(UUID operationId, Resource resource) {
-        Set<Long> holders =
-                resources.hookOwners(resource).stream().map(Connection::getId).collect(Collectors.toSet());
-        for (var reference : references.findByOperation_Id(operationId).stream()
-                .sorted(Comparator.comparing(ref -> ref.getConnection().getId()))
-                .toList()) {
-            Connection owner = reference.getConnection();
-            connections.acquireLifecycleLock(owner.getId(), reference.getWorkspaceId());
-            Objects.requireNonNull(entityManager).refresh(owner);
-            if (owner.getState() == ConnectionState.ACTIVE || !holders.contains(owner.getId())) continue;
-            WebhookSet held = webhooks.of(owner);
-            WebhookSet next = held.without(hook -> resources
-                    .hookResource(owner.getKind(), owner.getConfig(), held, hook)
-                    .identity()
-                    .equals(resource.identity()));
-            store(owner, held, next);
-        }
     }
 
     /** Asked after the wait for the locks, so a hold that commits meanwhile stops the change. */

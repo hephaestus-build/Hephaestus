@@ -1,0 +1,80 @@
+package de.tum.cit.aet.hephaestus.connections.connection;
+
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
+import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Set;
+import java.util.stream.Collectors;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+
+/**
+ * Requests the removal of what a connection leaves at its provider, in the transaction of the caller. What another
+ * active connection still holds stays. The caller holds the identity locks, except for {@link #request(Connection)},
+ * which takes them.
+ */
+@Service
+@RequiredArgsConstructor
+class ConnectionCleanupRequests {
+    private final ConnectionRepository connections;
+    private final ConnectionResources resources;
+    private final ProviderResourceOperations operations;
+    private final ProviderResourceCleanups cleanups;
+
+    static RequestingConnection requesting(Connection connection) {
+        return new RequestingConnection(
+                connection.getWorkspaceId(),
+                Objects.requireNonNull(connection.getId()),
+                connection.getLifecycleGeneration(),
+                connection.getCredentialsGeneration(),
+                Objects.requireNonNull(connection.getVersion()));
+    }
+
+    void request(Connection connection) {
+        List<Resource> targets = resources.held(connection);
+        operations.coordinate(targets);
+        boolean earlierCallUntracked = !connection.providerOperationWasCaptured()
+                && connection.getState() == ConnectionState.DISCONNECTED
+                && connection.getProviderResourceCleanupRequestedAt() != null;
+        for (Resource target : targets) {
+            if (heldByLiveConnection(connection.getId(), target)) continue;
+            if (earlierCallUntracked) cleanups.requestUntracked(requesting(connection), target);
+            else cleanups.request(requesting(connection), target);
+        }
+    }
+
+    void requestDisplaced(Connection owner, WebhookSet held, WebhookSet next) {
+        Set<String> kept = resources.hookResources(owner.getKind(), owner.getConfig(), next).stream()
+                .map(Resource::identity)
+                .collect(Collectors.toSet());
+        resources.hookResources(owner.getKind(), owner.getConfig(), held).stream()
+                .filter(resource -> !kept.contains(resource.identity()))
+                .forEach(displaced -> request(owner, displaced));
+    }
+
+    /**
+     * Skips a resource that an active connection holds, {@code owner} included. There is no {@code owner} when its
+     * workspace was removed.
+     */
+    void request(@Nullable Connection owner, Resource resource) {
+        if (heldByLiveConnection(null, resource)) return;
+        cleanups.request(owner == null ? null : requesting(owner), resource);
+    }
+
+    private boolean heldByLiveConnection(@Nullable Long removingId, Resource target) {
+        if (target.type().hookTarget().isPresent()) {
+            return resources.hookOwners(target).stream()
+                    .filter(owner -> owner.getState() == ConnectionState.ACTIVE)
+                    .anyMatch(owner -> !Objects.equals(owner.getId(), removingId));
+        }
+        return connections.findAllByKindAndState(target.kind(), ConnectionState.ACTIVE).stream()
+                .filter(owner -> !Objects.equals(owner.getId(), removingId))
+                .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
+                .anyMatch(owned -> resources.overlaps(owned, target));
+    }
+}

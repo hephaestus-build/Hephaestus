@@ -2,8 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SummaryRow;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
@@ -69,7 +67,7 @@ public class ConnectionAdminService {
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
-    private final ProviderResourceOperations operations;
+    private final ProviderResourceAdoption adoption;
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceSummaryQuery workspaces;
     private final WorkspaceAdmins admins;
@@ -87,7 +85,7 @@ public class ConnectionAdminService {
             WorkspaceAdmins admins,
             IntegrationCatalog tools,
             StoreCredential storedCredentials,
-            ProviderResourceOperations operations,
+            ProviderResourceAdoption adoption,
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
             ConnectableKinds connectable,
@@ -97,7 +95,7 @@ public class ConnectionAdminService {
         this.erasures = erasures;
         this.dataSweeper = dataSweeper;
         this.sourceNamespaces = sourceNamespaces;
-        this.operations = operations;
+        this.adoption = adoption;
         this.registrations = registrations;
         this.connectionRepository = connectionRepository;
         this.connectionLifecycle = connectionLifecycle;
@@ -261,7 +259,7 @@ public class ConnectionAdminService {
             case CheckedConnect.ReconnectSource reconnect ->
                 reconnectSource(workspaceId, workspace.active(), kind, reconnect);
         };
-        operations.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
+        adoption.requireAdoptable(new ConnectionTarget(kind, workspaceId, null), config, credentials);
         // A workspace has one row for each account, so a disconnected one is connected again with the fresh config and
         // credentials. The check that made `inline` allows the lifecycle to do so.
         var previous = switch (inline) {
@@ -275,7 +273,7 @@ public class ConnectionAdminService {
                     Connection locked = registrations.prepareCredentialCompletion(existing, config, credentials);
                     // The same account at another address is the same row, so no index can refuse it.
                     if (!locked.admitsServerOf(config)) throw alreadyConnected(kind, null);
-                    if (operations.firstAttemptPendingElsewhere(locked, config)) {
+                    if (adoption.firstAttemptPendingElsewhere(locked, config)) {
                         // Time does not end this wait: no removal is sent until an instance admin acts.
                         registrations.requireProviderChanges();
                         throw new ResponseStatusException(
@@ -342,7 +340,7 @@ public class ConnectionAdminService {
         long previousId = previous.getId();
         ConnectionConfig planned = previous.getConfig().reconnected();
         Long expectedVersion = previous.getVersion();
-        operations.requireAdoptableChange(previous, planned, reconnect.credentials());
+        adoption.requireAdoptableChange(previous, planned, reconnect.credentials());
         connectionRepository.acquireLifecycleLock(previousId, workspaceId);
         Objects.requireNonNull(entityManager).refresh(previous);
         if (!Objects.equals(expectedVersion, previous.getVersion())) {

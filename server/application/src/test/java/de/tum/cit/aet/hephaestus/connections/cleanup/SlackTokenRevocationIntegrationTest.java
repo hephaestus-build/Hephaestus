@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
@@ -97,11 +98,15 @@ class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTe
                             fingerprint,
                             null),
                     clock.instant().minusSeconds(1)));
-            references.saveAndFlush(new ProviderResourceOperationOwner(removedOwner(team), row));
-            references.saveAndFlush(new ProviderResourceOperationOwner(removedOwner(team), row));
+            references.saveAndFlush(new ProviderResourceOperationOwner(
+                    ProviderResourceCleanupServices.requesting(removedOwner(team)), row));
+            references.saveAndFlush(new ProviderResourceOperationOwner(
+                    ProviderResourceCleanupServices.requesting(removedOwner(team)), row));
             var ordered = references.findByOperation_Id(row.getId());
             for (int index = 0; index < ordered.size(); index++) {
-                Connection connection = ordered.get(index).getConnection();
+                Connection connection = connections
+                        .findById(ordered.get(index).getConnectionId())
+                        .orElseThrow();
                 String value = index == 0 ? token + "-rotated" : token;
                 connection.setConfig(
                         new SlackConfig(team, "U-BOT", SlackHeldResources.tokenFingerprint(value), "Team", null));

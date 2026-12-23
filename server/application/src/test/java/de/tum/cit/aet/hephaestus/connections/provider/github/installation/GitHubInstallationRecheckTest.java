@@ -10,7 +10,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceAdoption;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
@@ -69,7 +69,7 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
                 mock(ConnectionLifecycle.class),
                 mock(ConnectionSettings.class),
                 mock(SourceProviderNamespaces.class),
-                mock(ProviderResourceOperations.class));
+                mock(ProviderResourceAdoption.class));
         recheck = new GitHubInstallationRecheck(appTokens, connector, binding, work, transactions);
     }
 

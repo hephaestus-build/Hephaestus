@@ -21,12 +21,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
@@ -51,7 +50,6 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.SourceAccount;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -74,15 +72,12 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -116,9 +111,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Autowired
-    private CredentialReader credentials;
-
-    @Autowired
     private PlatformTransactionManager manager;
 
     @Autowired
@@ -142,6 +134,9 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ActiveGitLabStops stops;
 
+    @Autowired
+    private ApplicationContext beans;
+
     @PersistenceContext
     private @Nullable EntityManager entities;
 
@@ -151,6 +146,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private final List<UUID> created = new ArrayList<>();
     private GitLabWebhookClient client;
     private ProviderResourceRegistrations registrations;
+    private ProviderResourceCleanups cleanups;
     private ProviderResourceCleanupDispatcher dispatcher;
     private TransactionTemplate transactions;
     private long groupId;
@@ -170,58 +166,20 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 });
         var clients = new StaticListableBeanFactory();
         clients.addBean("client", client);
-        var adapters = new StaticListableBeanFactory();
-        adapters.addBean(
-                "gitlab",
-                new GitLabResourceAdapter(
+        var services = new ProviderResourceCleanupServices(
+                beans,
+                Objects.requireNonNull(entities),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                resources -> new GitLabResourceAdapter(
                         clients.getBeanProvider(GitLabWebhookClient.class),
+                        resources,
                         new InstanceWebhooksFixture(new PublicApiUrls(
-                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))));
-
-        var resources = HeldResourcesFixture.resources(connections, webhooks, credentials);
-        ProviderResourceOperations coordination = new ProviderResourceOperations(
-                rows,
-                references,
-                connections,
-                resources,
-                adapters.getBeanProvider(ProviderResourceAdapter.class),
-                mock(WorkspaceSummaryQuery.class),
-                Clock.systemUTC());
-        ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
-        var transactionsAdvice = new TransactionInterceptor();
-        transactionsAdvice.setTransactionManager(manager);
-        transactionsAdvice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
-        var proxy = new ProxyFactory(coordination);
-        proxy.addAdvice(transactionsAdvice);
-        ProviderResourceOperations operations = (ProviderResourceOperations) proxy.getProxy();
-        var removals = new ProviderResourceCleanups(
-                rows, references, connections, resources, operations, event -> {}, Clock.systemUTC());
-        ProviderResourceRegistrations target = new ProviderResourceRegistrations(
-                rows,
-                references,
-                connections,
-                webhooks,
-                resources,
-                operations,
-                removals,
+                                AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
                 () -> true,
-                event -> {},
                 Clock.systemUTC());
-        ReflectionTestUtils.setField(target, "entityManager", Objects.requireNonNull(entities));
-        var registrationProxy = new ProxyFactory(target);
-        registrationProxy.addAdvice(transactionsAdvice);
-        registrations = (ProviderResourceRegistrations) registrationProxy.getProxy();
-        dispatcher = new ProviderResourceCleanupDispatcher(
-                rows,
-                references,
-                resources,
-                operations,
-                registrations,
-                () -> true,
-                manager,
-                Clock.systemUTC(),
-                metrics(rows));
-        ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
+        registrations = services.registrations;
+        cleanups = services.cleanups;
+        dispatcher = services.dispatcher(() -> true, new SimpleMeterRegistry());
         transactions = new TransactionTemplate(manager);
     }
 
@@ -296,7 +254,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     private List<Captured> operationsOf(Connection owner) {
         var found = Objects.requireNonNull(transactions.execute(
-                status -> references.findByWorkspaceIdAndConnection_Id(owner.getWorkspaceId(), owner.getId()).stream()
+                status -> references.findByWorkspaceIdAndConnectionId(owner.getWorkspaceId(), owner.getId()).stream()
                         .map(ProviderResourceOperationOwner::getOperation)
                         .map(operation -> new Captured(operation.getId(), operation.resource()))
                         .toList()));
@@ -473,6 +431,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status -> {
             Connection stored = reload(owner);
             registrations.requestRemoval(stored);
+            registrations.forgetHooks(stored);
             ConnectionFixtures.reachState(stored, ConnectionState.DISCONNECTED);
             connections.saveAndFlush(stored);
         });
@@ -495,9 +454,10 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 .filter(operation -> operation.resource().equals(projectHook(7L, 40L)))
                 .forEach(operation -> dispatcher.dispatch(operation.id()));
 
-        assertThat(projectHooksOf(owner))
-                .as("the other project of the same group")
-                .containsExactly("8:40");
+        assertThat(gitlab.get(7L)).doesNotContainKey(40L);
+        assertThat(gitlab.get(8L)).as("the other project of the same group").containsKey(40L);
+        assertThat(operationsOf(owner)).extracting(Captured::resource).containsExactly(projectHook(8L, 40L));
+        assertThat(projectHooksOf(owner)).isEmpty();
         assertThat(projectHooksOf(neighbour)).as("the other instance").containsExactly("7:40", "8:40");
 
         // The neighbour's own disconnect captures its webhooks, not those of the first instance.
@@ -574,7 +534,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     void shouldNotAdoptASetWhenDiscoveryAlreadyReadOneOfItsRegistrations(boolean removed) {
         Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
         List<UUID> intents = List.of(createNext(owner, 7L, 50L), createNext(owner, 8L, 51L));
-        registrations.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, NEXT_HASH)));
+        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, NEXT_HASH)));
         if (removed) {
             operationsOf(owner).stream()
                     .filter(operation -> operation.resource().type() == ResourceType.PROJECT_HOOK)
@@ -808,16 +768,17 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldNotRemoveAHookThatTheConnectionHoldsWhenDiscoveryFindsIt() {
-        Connection owner = owner(Map.of(7L, 40L));
-        UUID intent = begin(owner, registration(7L, HASH));
+    void shouldRemoveNoHookOfAnAdoptedSetWhenDiscoveryRecordsItAfterwards() {
+        Connection owner = owner(Map.of(7L, 40L, 8L, 41L));
+        List<UUID> intents = List.of(createNext(owner, 7L, 50L), createNext(owner, 8L, 51L));
+        assertThat(adoptNext(owner, intents)).isTrue();
 
-        registrations.recordDiscovered(intent, List.of(projectHook(7L, 40L), projectHook(7L, 52L)));
+        cleanups.recordDiscovered(intents.getFirst(), List.of(projectHook(7L, 50L, NEXT_HASH)));
 
+        assertThat(projectHooksOf(owner)).containsExactly("7:50", "8:51");
         assertThat(operationsOf(owner))
-                .filteredOn(operation -> !operation.id().equals(intent))
                 .extracting(Captured::resource)
-                .containsExactly(projectHook(7L, 52L));
+                .containsExactlyInAnyOrder(projectHook(7L, 40L), projectHook(8L, 41L));
     }
 
     @Test
@@ -863,10 +824,5 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private boolean recordOwnership(Connection read, UUID hook, String ownershipHash) {
         return registrations.recordOwnership(
                 read.toRef().workspaceId(), read.getId(), read.getVersion(), hook, ownershipHash);
-    }
-
-    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
-        var meters = new SimpleMeterRegistry();
-        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

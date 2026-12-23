@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceAdoption;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -29,7 +29,7 @@ public class InstallationConnector {
     private final ConnectionLifecycle connectionLifecycle;
     private final ConnectionSettings connectionSettings;
     private final SourceProviderNamespaces sourceNamespaces;
-    private final ProviderResourceOperations resourceOperations;
+    private final ProviderResourceAdoption adoption;
 
     /**
      * Connects the workspace to {@code installationId} of the GitHub App and ends any other GitHub connection of it.
@@ -46,7 +46,7 @@ public class InstallationConnector {
         String providerAccountId = Long.toString(installationId);
         // It may retire one connection and then activate this one, which registers its namespace.
         sourceNamespaces.holdBeforeConnection();
-        resourceOperations.requireAdoptable(
+        adoption.requireAdoptable(
                 new ConnectionTarget(IntegrationKind.GITHUB, workspaceId, null),
                 new GitHubAppConfig(installationId, appId, null),
                 null);

@@ -1,19 +1,15 @@
-package de.tum.cit.aet.hephaestus.connections.cleanup;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
@@ -23,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
@@ -31,11 +28,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.connection.SlackHeldResources;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
-import jakarta.persistence.EntityManager;
 import java.time.Clock;
-import java.time.Instant;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.LinkedHashMap;
@@ -43,23 +36,19 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
-import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
-import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.context.ApplicationEventPublisher;
 
 /**
  * Which provider resources count as the same thing, which of them an adoption locks, and which credential may remove
  * one. A wrong answer removes what a live connection uses, so the tables name every pair and not only one of each kind.
  */
 class ProviderResourcePairsTest extends BaseUnitTest {
-    private static final Instant NOW = Instant.parse("2026-12-22T00:00:00Z");
     private static final String TOKEN = "xoxb-stored";
     private static final String PRINT = SlackHeldResources.tokenFingerprint(TOKEN);
     private static final String OTHER_PRINT = SlackHeldResources.tokenFingerprint("xoxb-other");
@@ -97,34 +86,10 @@ class ProviderResourcePairsTest extends BaseUnitTest {
             Map.entry("slack token T1/U1 b", Set.of("slack token T/U1 b")));
 
     private final ProviderResourceOperationRepository rows = mock(ProviderResourceOperationRepository.class);
-    private final ProviderResourceOperationOwnerRepository references =
-            mock(ProviderResourceOperationOwnerRepository.class);
+    private final ConnectionRepository connections = mock(ConnectionRepository.class);
     private final CredentialReader credentials = mock(CredentialReader.class);
-    private final List<@Nullable CredentialBundle> offered = new ArrayList<>();
-    private ConnectionResources resources;
-    private ProviderResourceOperations coordination;
-
-    @BeforeEach
-    void setUp() {
-        resources = HeldResourcesFixture.resources(
-                mock(ConnectionRepository.class), mock(ConnectionWebhooks.class), credentials);
-        coordination = coordination(IntegrationKind.GITHUB);
-    }
-
-    private ProviderResourceOperations coordination(IntegrationKind connected) {
-        var adapters = new StaticListableBeanFactory();
-        adapters.addBean("adapter", new RecordingAdapter(connected, offered));
-        var created = new ProviderResourceOperations(
-                rows,
-                references,
-                mock(ConnectionRepository.class),
-                resources,
-                adapters.getBeanProvider(ProviderResourceAdapter.class),
-                mock(WorkspaceSummaryQuery.class),
-                Clock.fixed(NOW, ZoneOffset.UTC));
-        ReflectionTestUtils.setField(created, "entityManager", mock(EntityManager.class));
-        return created;
-    }
+    private final ConnectionResources resources =
+            HeldResourcesFixture.resources(connections, mock(ConnectionWebhooks.class), credentials);
 
     @Test
     void shouldTellTheSameProviderResourceFromAnother() {
@@ -148,7 +113,17 @@ class ProviderResourcePairsTest extends BaseUnitTest {
         var taken = new ArrayList<String>();
         when(rows.lockIdentity(anyString())).thenAnswer(call -> taken.add(call.getArgument(0)));
 
-        coordination.requireAdoptable(new ConnectionTarget(kind, 7L, null), config, credential);
+        new ProviderResourceAdoption(
+                        connections,
+                        resources,
+                        new ProviderResourceOperations(
+                                rows,
+                                mock(ProviderResourceOperationOwnerRepository.class),
+                                new StaticListableBeanFactory().getBeanProvider(ProviderResourceAdapter.class),
+                                mock(ApplicationEventPublisher.class),
+                                Clock.systemUTC()),
+                        mock(WorkspaceSummaryQuery.class))
+                .requireAdoptable(new ConnectionTarget(kind, 7L, null), config, credential);
 
         assertThat(taken)
                 .containsExactlyInAnyOrderElementsOf(
@@ -234,30 +209,14 @@ class ProviderResourcePairsTest extends BaseUnitTest {
     void shouldOfferACredentialOnlyForAResourceOfItsConnection(
             String target, ConnectionConfig config, String token, boolean permitted) {
         Resource resource = resource(target);
-        var row = new ProviderResourceOperation(resource, NOW);
-        when(rows.maintenanceBarrierLifted()).thenReturn(true);
-        when(rows.findById(any())).thenReturn(Optional.of(row));
         var owner = new Connection(7L, resource.kind(), config);
-        var reference = mock(ProviderResourceOperationOwner.class);
-        lenient().when(reference.getConnection()).thenReturn(owner);
-        when(references.findByOperation_Id(any())).thenReturn(List.of(reference));
+        when(connections.findByIdAndWorkspaceId(5L, 7L)).thenReturn(Optional.of(owner));
         var credential = new BearerToken(token, null);
         lenient().when(credentials.retainedForRemoval(owner)).thenReturn(Optional.of(credential));
-        var dispatcher = new ProviderResourceCleanupDispatcher(
-                rows,
-                references,
-                resources,
-                coordination(resource.kind()),
-                mock(ProviderResourceRegistrations.class),
-                () -> true,
-                mock(PlatformTransactionManager.class),
-                Clock.fixed(NOW, ZoneOffset.UTC),
-                metrics(rows));
-        ReflectionTestUtils.setField(dispatcher, "entityManager", mock(EntityManager.class));
 
-        dispatcher.dispatch(row.getId());
-
-        assertThat(offered).isEqualTo(Arrays.asList(permitted ? credential : null));
+        assertThat(resources.removalCredential(
+                        resource, List.of(new WorkspaceConnectionRef(resource.kind(), 7L, null, 5L))))
+                .isEqualTo(permitted ? Optional.of(credential) : Optional.empty());
     }
 
     static List<Arguments> removals() {
@@ -350,20 +309,5 @@ class ProviderResourcePairsTest extends BaseUnitTest {
 
     private static Resource outline(String origin, String id) {
         return new Resource(IntegrationKind.OUTLINE, origin, ResourceType.SUBSCRIPTION, "", id, null);
-    }
-
-    private record RecordingAdapter(IntegrationKind kind, List<@Nullable CredentialBundle> offered)
-            implements ProviderResourceAdapter {
-        @Override
-        public Removal remove(
-                Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
-            offered.add(credential);
-            return Removal.CANCELLED;
-        }
-    }
-
-    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
-        var meters = new SimpleMeterRegistry();
-        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

@@ -24,11 +24,14 @@ public interface ProviderResourceAdapter {
      * Reads ownership before removal. A successful DELETE alone is not terminal proof. A webhook that posts to another
      * public address stays, and a person decides: this can be a restored copy that holds the webhook of a live instance.
      * After an instance admin confirmed a move to this address, such a webhook with a matching ownership hash is removed.
+     *
+     * @param owners the connections whose credential may remove it, in the order to ask them. Each can have ended, and
+     *     there is none when their workspaces were removed. The adapter reads the credential itself
      */
-    Removal remove(Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch);
+    Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch);
 
     /** A complete listing discovers only the immutable ownership marker of this creation attempt. */
-    default Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
+    default Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
         throw new IllegalArgumentException("This provider registers no webhooks");
     }
 

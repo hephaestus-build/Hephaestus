@@ -14,7 +14,6 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
-import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -32,6 +31,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
@@ -78,7 +78,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     private CredentialBundleConverter converter;
 
     @Autowired
-    private ProviderResourceCleanupDispatcher dispatcher;
+    private ConnectionProviderResourceCleanup removals;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -133,7 +133,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheStoredHookWhileGitLabRefusesTheTokenAndForgetItAfterTheRemoval() {
+    void shouldForgetTheHookAtOnceAndRemoveItWhenGitLabAcceptsTheTokenAgain() {
         long group = id();
         Connection connection = connected(group, 31L, converter);
         doThrow(WebClientResponseException.create(401, "Unauthorized", HttpHeaders.EMPTY, new byte[0], null))
@@ -143,16 +143,18 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         disconnect(connection);
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
-        assertThat(stored(connection)).containsExactly("31");
+        assertThat(stored(connection))
+                .as("the removal has the identity of the webhook")
+                .isEmpty();
         assertThat(gitlab.get(group)).containsKey(31L);
 
         fakeGitLab();
-        dispatcher.on(new ConnectionCredentialsReplacedEvent(
+        removals.on(new ConnectionCredentialsReplacedEvent(
                 connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
 
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(operationStates(connection)).isEmpty());
         assertThat(gitlab.get(group)).isEmpty();
-        assertThat(operationStates(connection)).isEmpty();
-        assertThat(stored(connection)).isEmpty();
     }
 
     @Test
@@ -167,13 +169,17 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(current(connection).getState()).isEqualTo(ConnectionState.DISCONNECTED);
         await().atMost(PATIENCE)
                 .untilAsserted(() -> assertThat(operationStates(connection)).containsExactly("NEEDS_AUTHORIZATION"));
+        long attempts = attempts(connection);
 
-        dispatcher.on(new ConnectionCredentialsReplacedEvent(
+        removals.on(new ConnectionCredentialsReplacedEvent(
                 connection.getId(), connection.getWorkspaceId(), IntegrationKind.GITLAB));
 
-        assertThat(operationStates(connection))
-                .as("a token that is still unreadable authorizes nothing")
-                .containsExactly("NEEDS_AUTHORIZATION");
+        await().atMost(PATIENCE).untilAsserted(() -> {
+            assertThat(attempts(connection)).isGreaterThan(attempts);
+            assertThat(operationStates(connection))
+                    .as("a token that is still unreadable authorizes nothing")
+                    .containsExactly("NEEDS_AUTHORIZATION");
+        });
         assertThat(gitlab.get(group)).containsKey(21L);
         verify(provider, never()).deregisterGroupWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong());
         assertThat(output).doesNotContain(TOKEN);
@@ -251,6 +257,15 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         return connections
                 .findByIdAndWorkspaceId(connection.getId(), connection.getWorkspaceId())
                 .orElseThrow();
+    }
+
+    private long attempts(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT sum(r.attempt_epoch) FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
+                        + " WHERE c.workspace_id = ? AND c.connection_id = ?",
+                Long.class,
+                connection.getWorkspaceId(),
+                connection.getId()));
     }
 
     private List<@Nullable String> operationStates(Connection connection) {

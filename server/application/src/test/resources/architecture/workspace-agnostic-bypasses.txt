@@ -318,11 +318,10 @@ de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJob.rotat
 de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService
 de.tum.cit.aet.hephaestus.connections.connection.ConnectionProviderResourceCleanup
-de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.listInstance(int, int)
+de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupList.ofInstance(int, int)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupAdminService.releaseOrphan(java.util.UUID, de.tum.cit.aet.hephaestus.connections.cleanup.ReleaseProviderResourceCleanupRequestDTO)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.findByOperation_Id(java.util.UUID)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readOwners(java.util.Collection)
-de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository.readReplacementCandidates(java.util.Collection)
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher
 de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository
 de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService.replayInstallation(java.lang.Long, java.lang.Long)
@@ -366,7 +365,7 @@ de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.renew(long, int, 
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.replay(java.lang.Long, long, long)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.retry(long, int, java.time.Duration, de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore$RetryKind)
 de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore.store(java.util.List)
-de.tum.cit.aet.hephaestus.connections.connection.StoredGauges.sample()
+de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges.sample()
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsHoldingSources(java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.item.ItemRepository.findWorkspaceIdsWithSources(java.util.Collection, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository.claimDue(java.time.Instant, int)

@@ -39,10 +39,10 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
     void aSlackAndOutlineWorkspaceHasNoSourceKindButKeepsItsLinkHosts() {
         when(connections.findActiveWorkspaceConfigs(List.of(1L, 2L)))
                 .thenReturn(List.of(
-                        new WorkspaceConfigRow(1L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null)),
+                        new WorkspaceConfigRow(11L, 1L, IntegrationKind.SLACK, new SlackConfig("T1", "Team", null)),
                         new WorkspaceConfigRow(
-                                1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", null)),
-                        new WorkspaceConfigRow(2L, IntegrationKind.FIGMA, new TestTool.Settings(null))));
+                                11L, 1L, IntegrationKind.OUTLINE, new OutlineConfig("https://docs.example.org", null)),
+                        new WorkspaceConfigRow(11L, 2L, IntegrationKind.FIGMA, new TestTool.Settings(null))));
 
         assertThat(adapter.listings(List.of(1L, 2L)))
                 .containsExactlyInAnyOrderEntriesOf(Map.of(
@@ -87,11 +87,12 @@ class WorkspaceConnectionSummariesAdapterTest extends BaseUnitTest {
     }
 
     private static WorkspaceConfigRow gitHub(long workspaceId) {
-        return new WorkspaceConfigRow(workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com"));
+        return new WorkspaceConfigRow(
+                11L, workspaceId, IntegrationKind.GITHUB, new GitHubPatConfig("https://github.com"));
     }
 
     private static WorkspaceConfigRow gitLab(long workspaceId) {
         return new WorkspaceConfigRow(
-                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.org", 2L, null));
+                11L, workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.org", 2L, null));
     }
 }

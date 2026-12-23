@@ -39,7 +39,7 @@ abstract class ConnectedManifestContractTest extends IntegrationManifestContract
         var kind = manifest().kind();
         var rows = mock(ConnectionRepository.class);
         var query = new ConnectionQuery(rows);
-        var row = new ConnectionRepository.WorkspaceConfigRow(WORKSPACE, kind, config());
+        var row = new ConnectionRepository.WorkspaceConfigRow(11L, WORKSPACE, kind, config());
         when(rows.findActiveWorkspaceConfigs(List.of(WORKSPACE))).thenReturn(List.of(row));
 
         assertThat(query.hasActiveSourceInstance(WORKSPACE, kind, origin())).isTrue();

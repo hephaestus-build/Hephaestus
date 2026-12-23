@@ -1,45 +1,33 @@
 package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
-import java.util.ArrayList;
 import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.TransientDataAccessResourceException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.server.ResponseStatusException;
 
 /** Identity coordination precedes connection locks, including when no fence row exists yet. */
 @Service
 public class ProviderResourceOperations {
     private final ProviderResourceOperationRepository operations;
     private final ProviderResourceOperationOwnerRepository references;
-    private final ConnectionRepository connections;
-    private final ConnectionResources resources;
     private final ObjectProvider<ProviderResourceAdapter> adapters;
-    private final WorkspaceSummaryQuery workspaces;
+    private final ApplicationEventPublisher events;
     private final Clock clock;
 
     @PersistenceContext
@@ -48,43 +36,18 @@ public class ProviderResourceOperations {
     public ProviderResourceOperations(
             ProviderResourceOperationRepository operations,
             ProviderResourceOperationOwnerRepository references,
-            ConnectionRepository connections,
-            ConnectionResources resources,
             ObjectProvider<ProviderResourceAdapter> adapters,
-            WorkspaceSummaryQuery workspaces,
+            ApplicationEventPublisher events,
             Clock clock) {
         this.operations = operations;
         this.references = references;
-        this.connections = connections;
-        this.resources = resources;
         this.adapters = adapters;
-        this.workspaces = workspaces;
+        this.events = events;
         this.clock = clock;
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinate(Connection connection) {
-        lockIdentities(connection);
-    }
-
-    void lockIdentities(Connection connection) {
-        lockIdentities(resources.held(connection));
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
     public void coordinate(List<Resource> resources) {
-        lockIdentities(resources);
-    }
-
-    /**
-     * As {@link #coordinate(List)}, for the end of a connection. The erasure of GitHub or GitLab data can lock the
-     * workspace row, and a sync start locks that row before the connection. So every ending locks it first.
-     */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void coordinateEnding(long workspaceId, List<Resource> resources) {
-        if (workspaces.findStateForUpdate(workspaceId).isEmpty()) {
-            throw new EntityNotFoundException("Workspace", workspaceId);
-        }
         lockIdentities(resources);
     }
 
@@ -96,69 +59,88 @@ public class ProviderResourceOperations {
         }
     }
 
+    /** Whether a removal or a registration of one of these is not finished. The caller holds their identity locks. */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireAdoptable(
-            ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        checkAdoption(target, config, credential);
+    public boolean isPending(Collection<Resource> resources) {
+        return resources.stream()
+                .anyMatch(resource ->
+                        operations.findByIdentityHash(resource.identity()).isPresent());
     }
 
-    void checkAdoption(ConnectionTarget target, ConnectionConfig config, @Nullable CredentialBundle credential) {
-        List<Resource> targets = resources.withLessExact(resources.namedBy(target.kind(), config, credential));
-        lockIdentities(targets);
-        // A removal that its connection requested before its resources were captured has no removal row yet.
-        boolean uncapturedRemoval =
-                connections
-                        .findByStateAndProviderResourceCleanupRequestedAtNotNull(ConnectionState.DISCONNECTED)
-                        .stream()
-                        .filter(owner -> !owner.providerOperationWasCaptured())
-                        .flatMap(owner -> resources.namedBy(owner.toRef(), owner.getConfig(), null).stream())
-                        .anyMatch(old -> targets.stream().anyMatch(candidate -> resources.overlaps(candidate, old)));
-        if (uncapturedRemoval
-                || targets.stream()
-                        .anyMatch(resource -> operations
-                                .findByIdentityHash(resource.identity())
-                                .isPresent())) {
-            throw pendingRemoval();
-        }
-    }
-
-    private static ResponseStatusException pendingRemoval() {
-        return new ResponseStatusException(
-                HttpStatus.CONFLICT,
-                "This provider resource is still pending removal. Use a fresh resource or ask an instance admin to review the removal.");
+    /** Refuses a call to a provider while a database migration runs or waits. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireNoMigration() {
+        if (!operations.maintenanceBarrierLifted()) throw new MaintenanceInProgressException();
     }
 
     /**
-     * Refuses webhooks that a removal still waits for, or that a disconnected connection holds whose removal is not
-     * captured yet. The caller holds their identity locks.
+     * Records the intent to create a webhook. The caller holds the identity lock of {@code registration} and must finish
+     * this transaction before it sends the creation request.
      */
-    void requireAdoptableHooks(Collection<Resource> created) {
-        for (Resource hook : created) {
-            boolean uncapturedRemoval = resources.hookOwners(hook).stream()
-                    .filter(owner -> owner.getState() == ConnectionState.DISCONNECTED
-                            && owner.getProviderResourceCleanupRequestedAt() != null)
-                    .anyMatch(owner -> !owner.providerOperationWasCaptured());
-            if (uncapturedRemoval
-                    || operations.findByIdentityHash(hook.identity()).isPresent()) throw pendingRemoval();
-        }
-    }
-
     @Transactional(propagation = Propagation.MANDATORY)
-    public void requireCoordinated(List<Resource> acquired, List<Resource> current) {
-        var coordinated = acquired.stream().map(Resource::identity).collect(Collectors.toSet());
-        if (current.stream().anyMatch(resource -> !coordinated.contains(resource.identity())))
-            throw new TransientDataAccessResourceException(
-                    "The connection's provider identity changed during its update");
+    public UUID register(RequestingConnection connection, Resource registration) {
+        if (registration.type() != ProviderResourceAdapter.ResourceType.REGISTRATION) {
+            throw new IllegalArgumentException("A registration requires an ownership marker");
+        }
+        ProviderResourceOperation operation =
+                operations.save(new ProviderResourceOperation(registration, clock.instant()));
+        references.save(new ProviderResourceOperationOwner(connection, operation));
+        events.publishEvent(new ProviderResourceCleanupRequested(operation.getId()));
+        return operation.getId();
     }
 
+    /** What the registrations name, whichever connection requested them. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public List<Resource> resourcesOf(Collection<UUID> registrations) {
+        return operations.findAllById(registrations).stream()
+                .map(ProviderResourceOperation::resource)
+                .toList();
+    }
+
+    /** The registration as this connection requested it, or empty when it did not or when it was closed. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProviderResourceOperationOwner> registration(long workspaceId, long connectionId, UUID id) {
+        return requestedBy(workspaceId, connectionId, id);
+    }
+
+    private Optional<ProviderResourceOperationOwner> requestedBy(long workspaceId, long connectionId, UUID id) {
+        return references.findByWorkspaceIdAndConnectionIdAndOperation_Id(workspaceId, connectionId, id);
+    }
+
+    /** Closes registrations whose result is known. The caller holds their identity locks. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void close(Collection<UUID> registrations) {
+        delete(registrations);
+    }
+
+    private void delete(Collection<UUID> registrations) {
+        for (UUID id : registrations) references.deleteAll(references.findByOperation_Id(id));
+        operations.deleteAll(operations.findAllById(registrations));
+    }
+
+    /**
+     * Closes a registration that created nothing, because its request was never sent or the provider refused it. It
+     * changes no other resource. An unknown outcome must stay open instead, so that discovery can find a late webhook.
+     */
     @Transactional
-    public List<UUID> retryWithRestoredAuthorization(long workspaceId, long connectionId) {
-        var targets = references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
+    public void cancelRegistration(long workspaceId, long connectionId, UUID id) {
+        ProviderResourceOperationOwner reference =
+                requestedBy(workspaceId, connectionId, id).orElse(null);
+        if (reference == null) return;
+        lockIdentities(List.of(reference.getOperation().resource()));
+        Objects.requireNonNull(entityManager).clear();
+        if (requestedBy(workspaceId, connectionId, id).isPresent()) delete(List.of(id));
+    }
+
+    /** Starts the removals and registrations of a connection that wait for a credential, now that it has another one. */
+    @Transactional
+    public void retryWithRestoredAuthorization(long workspaceId, long connectionId) {
+        var targets = references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                 .map(reference -> reference.getOperation().resource())
                 .toList();
         lockIdentities(targets);
         Objects.requireNonNull(entityManager).clear();
-        var pending = references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
+        var pending = references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                 .map(ProviderResourceOperationOwner::getOperation)
                 .toList();
         if (pending.stream()
@@ -167,18 +149,9 @@ public class ProviderResourceOperations {
             // Keep the credential publication unfinished until the previous provider outcome is recorded.
             throw new TransientDataAccessResourceException("The provider operation is still in progress");
         }
-        return pending.stream()
+        pending.stream()
                 .filter(operation -> operation.authorizationAvailable(clock.instant()))
-                .map(ProviderResourceOperation::getId)
-                .toList();
-    }
-
-    @Transactional(propagation = Propagation.MANDATORY)
-    public void requireAdoptableChange(Connection owner, ConnectionConfig next, @Nullable CredentialBundle credential) {
-        var targets = new ArrayList<>(resources.held(owner));
-        targets.addAll(resources.namedBy(owner.toRef(), next, credential));
-        lockIdentities(resources.withLessExact(targets));
-        checkAdoption(ConnectionTarget.of(owner.toRef()), next, credential);
+                .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
     }
 
     public Optional<ProviderResourceAdapter> adapter(IntegrationKind kind) {
@@ -186,16 +159,12 @@ public class ProviderResourceOperations {
     }
 
     /**
-     * Whether a resource of this connection at another address than {@code next} still waits for the end of its first
-     * attempt, or an attempt runs now. Until then the connection must keep its old address and key: only they can remove
-     * that resource, and a registration that is still running is recorded at the address that the connection has when it
-     * returns. The caller holds the lifecycle lock of a disconnected connection, so no new registration can start.
+     * Whether a resource of this connection at another address than {@code address} still waits for the end of its first
+     * attempt, or an attempt runs now.
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public boolean firstAttemptPendingElsewhere(Connection connection, ConnectionConfig next) {
-        var address = next.sourceOrigin(connection.getKind());
-        return references.findByWorkspaceIdAndConnection_Id(connection.getWorkspaceId(), connection.getId()).stream()
-                .map(ProviderResourceOperationOwner::getOperation)
+    public boolean firstAttemptPendingElsewhere(long workspaceId, long connectionId, Optional<String> address) {
+        return ofConnection(workspaceId, connectionId).stream()
                 .filter(operation ->
                         !ScmOrigin.of(operation.resource().origin()).equals(address))
                 .anyMatch(operation -> !operation.firstAttemptEnded());
@@ -203,7 +172,11 @@ public class ProviderResourceOperations {
 
     @Transactional(readOnly = true)
     public List<ProviderResourceOperation> forConnection(long workspaceId, long connectionId) {
-        return references.findByWorkspaceIdAndConnection_Id(workspaceId, connectionId).stream()
+        return ofConnection(workspaceId, connectionId);
+    }
+
+    private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {
+        return references.findByWorkspaceIdAndConnectionId(workspaceId, connectionId).stream()
                 .map(ProviderResourceOperationOwner::getOperation)
                 .toList();
     }

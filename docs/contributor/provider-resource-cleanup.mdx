@@ -12,11 +12,16 @@ This operation removes upstream resources. It does not replace that admission ch
 
 `ConnectionLifecycle` captures immutable provider targets before it clears credentials or changes state.
 `provider_resource_operation` keeps the pseudonymous identity without a workspace or person pointer.
-`provider_resource_operation_owner` holds each workspace's authorization reference and cascades on workspace deletion.
+`provider_resource_operation_owner` holds the ID of each connection that requested the removal, and cascades on workspace deletion.
+The same transaction deletes the webhook rows of a connection that ends, because the removal has their identity.
 The [personal-data map](/admin/dsms/personal-data-map#security-retention) owns retention and its legal basis.
 
 Every adoption and removal takes the same identity advisory locks, sorted by identity hash, before the connection row lock.
 The removal does not start while another ACTIVE connection holds the resource.
+The code of Connections decides this when it requests the removal (`ConnectionCleanupRequests`).
+It stays true, because no connection adopts a resource before its removal ends (`ProviderResourceAdoption`).
+A removal thus knows only the resource and connection IDs. It reads no connection and no credential.
+
 Slack ownership includes the bot user, because revocation can affect a replacement token for that user.
 A reconnect uses a fresh resource when the old identity remains fenced.
 
@@ -39,7 +44,8 @@ Another status, such as `408`, `409` or `5xx`, does not prove that no webhook ex
 An unknown creation remains visible while discovery looks for its marker.
 Discovery starts 30 minutes after the registration, so that a large set of project webhooks can be complete by then.
 A registration that discovery has read is not adopted, because discovery can have removed its webhook.
-Discovery does not remove a webhook that an ACTIVE connection holds.
+An adoption closes its registration in the same transaction, and discovery reads the registration again under the same lock.
+Thus, no connection holds a webhook that discovery finds.
 
 `connection_webhook_registration` and `connection_webhook` hold the webhooks of each GitLab and Outline connection.
 A registration and its webhooks have their own IDs. A GitLab registration has its ID before its first webhook exists.
@@ -84,6 +90,9 @@ stateDiagram-v2
 ```
 
 The dispatcher calls the provider outside a database transaction.
+It gives the adapter the resource and the connection IDs.
+The adapter asks for the credential that can remove the resource (`ConnectionResources#removalCredential`), also for a connection that ended.
+
 Uncertain, unauthorized and failed attempts back off from one minute to one hour.
 A GitHub App-scoped not-found result resolves an undispatched removal. After a possible dispatch, it requires admin confirmation and stops automatic polling.
 Replacing a connection credential wakes its NEEDS_AUTHORIZATION removals without waiting for the backoff. This includes registrations.
@@ -164,8 +173,7 @@ Only an instance admin with a recent sign-in confirms another address or ends a 
 
 The Modulith publication wakes the dispatcher. Persisted intent is authoritative.
 The scheduled dispatcher revisits due targets and discovers late registrations.
-A successful terminal deletion deletes the matching webhook row of a connection that is not ACTIVE.
-It leaves an ACTIVE replacement unchanged.
+A successful terminal deletion deletes only the removal. It changes no connection.
 
 Credentials expire independently of the fence.
 The capture receipt prevents an old removal wake from recreating an already resolved or manually released fence.

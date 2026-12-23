@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.base.DescribedPredicate.alwaysTrue;
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.resideInAPackage;
+import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
 import static com.tngtech.archunit.library.dependencies.SlicesRuleDefinition.slices;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static org.assertj.core.api.Assertions.assertThat;
@@ -223,6 +224,25 @@ class ConnectionFoldersArchTest extends HephaestusArchitectureTest {
                 "connection-folder-cycles",
                 found,
                 "Two folders of Connections use each other. Pass a value, or let the lower folder publish an interface");
+    }
+
+    /**
+     * A removal outlives its connection and can belong to two, so it gets the resource and the IDs. A credential, a
+     * setting or a stored webhook that it read itself would be a second reader of what Connection may change.
+     */
+    @Test
+    void shouldLetTheCleanupKnowNothingOfAConnection() {
+        assertThat(connections().stream()
+                        .filter(type -> folder(type).equals("cleanup"))
+                        .toList())
+                .isNotEmpty();
+        noClasses()
+                .that()
+                .resideInAPackage(CONNECTIONS + ".cleanup..")
+                .should()
+                .dependOnClassesThat()
+                .resideInAPackage(CONNECTIONS + ".connection..")
+                .check(classes);
     }
 
     /** The exact package: {@code provider.slack.connection} is not {@code connection}. */

@@ -1,13 +1,18 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionResources;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -17,6 +22,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -31,6 +37,8 @@ import tools.jackson.databind.json.JsonMapper;
 
 class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private static final String OWN = "https://app.example/webhooks/gitlab/connections/7/";
+    private static final List<WorkspaceConnectionRef> OWNERS =
+            List.of(new WorkspaceConnectionRef(IntegrationKind.GITLAB, 1L, null, 7L));
     private final Map<Long, String> hooks = new LinkedHashMap<>();
     private final List<Long> deleted = new ArrayList<>();
     private boolean denyReads;
@@ -73,8 +81,12 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
     private GitLabResourceAdapter adapter() {
         var beans = new StaticListableBeanFactory();
         beans.addBean("client", client());
+        var resources = mock(ConnectionResources.class);
+        when(resources.removalCredential(any(), eq(OWNERS)))
+                .thenReturn(Optional.of(new BearerToken("test-token", null)));
         return new GitLabResourceAdapter(
                 beans.getBeanProvider(GitLabWebhookClient.class),
+                resources,
                 new InstanceWebhooksFixture(
                         new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://app.example")))));
     }
@@ -95,7 +107,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(2L, "https://app.example/webhooks/gitlab/connections/70/key/route");
         hooks.put(3L, OWN + "key/route");
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(target(), OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.TERMINAL_SUCCESS);
 
         assertThat(hooks.keySet()).containsExactly(1L, 2L);
@@ -108,7 +120,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         var unowned = new ProviderResourceAdapter.Resource(
                 target().kind(), target().origin(), target().type(), target().parentId(), target().resourceId(), null);
 
-        assertThat(adapter().remove(unowned, new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(unowned, OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.NEEDS_AUTHORIZATION);
 
         assertThat(hooks).containsKey(3L);
@@ -120,7 +132,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         losePermissionDuringDelete = true;
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(target(), OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
     }
@@ -131,7 +143,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         nextPage = header;
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(target(), OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(deleted).isEmpty();
     }
@@ -141,7 +153,7 @@ class GitLabWebhookCleanupClientTest extends BaseUnitTest {
         hooks.put(3L, OWN + "key/route");
         misleadingDelete404 = true;
 
-        assertThat(adapter().remove(target(), new BearerToken("test-token", null), () -> true))
+        assertThat(adapter().remove(target(), OWNERS, () -> true))
                 .isEqualTo(ProviderResourceAdapter.Removal.AWAITING_CONFIRMATION);
         assertThat(hooks).containsKey(3L);
     }

@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection;
+package de.tum.cit.aet.hephaestus.platform.metrics;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -18,9 +18,9 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 /**
- * The gauges of Connections that show stored rows. Every server runs each query every 30 seconds. A failed read keeps
- * the last values, because it must not end an alert or restart its wait. The time of the last good read then shows that
- * they are old. Before the first good read a gauge is NaN, because 0 says that nothing waits.
+ * Gauges that show stored rows. Every server runs each query every 30 seconds. A failed read keeps the last values,
+ * because it must not end an alert or restart its wait. The time of the last good read then shows that they are old.
+ * Before the first good read a gauge is NaN, because 0 says that nothing waits.
  */
 @Component
 @ConditionalOnServerRole
@@ -62,7 +62,7 @@ public class StoredGauges {
         private Read(String gauge, Supplier<T> query) {
             this.gauge = gauge;
             this.query = query;
-            Gauge.builder(ConnectionMetricNames.INTEGRATION_GAUGE_READ_TIMESTAMP, () -> readAt)
+            Gauge.builder(CoreMetrics.INTEGRATION_GAUGE_READ_TIMESTAMP, () -> readAt)
                     .description("Unix time when this server last read the stored rows behind the gauge")
                     .tag("gauge", gauge)
                     .baseUnit("seconds")

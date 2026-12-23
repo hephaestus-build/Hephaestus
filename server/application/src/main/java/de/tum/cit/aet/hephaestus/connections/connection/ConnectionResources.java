@@ -1,11 +1,7 @@
-package de.tum.cit.aet.hephaestus.connections.cleanup;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.WorkspaceConfigRow;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionSettingsType;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
@@ -20,6 +16,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
@@ -131,13 +128,13 @@ public class ConnectionResources {
     }
 
     /** What the connection of {@code owner} holds now, except what only its credential names. */
-    @Transactional(readOnly = true)
-    public List<Resource> current(IntegrationKind kind, ProviderResourceOperationOwnerRepository.OwnerRow owner) {
+    List<Resource> current(WorkspaceConfigRow owner) {
         var set = owner.config().holdsHooks()
                 ? webhooks.find(owner.workspaceId(), owner.connectionId())
                 : WebhookSet.NONE;
         return Stream.concat(
-                        namedBy(kind, owner.config(), null).stream(), hookResources(kind, owner.config(), set).stream())
+                        namedBy(owner.kind(), owner.config(), null).stream(),
+                        hookResources(owner.kind(), owner.config(), set).stream())
                 .toList();
     }
 
@@ -155,6 +152,22 @@ public class ConnectionResources {
                                 && (old.type() != ProviderResourceAdapter.ResourceType.PROJECT_HOOK
                                         || resource.parentId().equals(old.parentId())))
                 && current.stream().noneMatch(resource -> overlaps(resource, old));
+    }
+
+    /**
+     * The credential that may remove {@code target}, from the first of {@code owners} that has one. An owner can have
+     * ended, and it keeps its credential for this for a limited time. The settings and the credential come from one
+     * read, so a credential never goes to an address that it does not belong to.
+     */
+    public Optional<CredentialBundle> removalCredential(Resource target, List<WorkspaceConnectionRef> owners) {
+        return owners.stream()
+                .flatMap(
+                        owner -> connections.findByIdAndWorkspaceId(owner.connectionId(), owner.workspaceId()).stream())
+                .flatMap(owner -> held(target.kind())
+                        .removalCredential(
+                                target, owner.getConfig(), () -> Optional.ofNullable(retainedCredential(owner)))
+                        .stream())
+                .findFirst();
     }
 
     public @Nullable CredentialBundle retainedCredential(Connection connection) {

@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -11,24 +11,23 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.connection.CredentialReader;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
-import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
-import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceCleanupServices;
+import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Resource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.ConfirmPublicAddressRequestDTO;
 import de.tum.cit.aet.hephaestus.operations.settings.PublicAddressAdminController.PublicAddressDTO;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
+import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -41,16 +40,12 @@ import java.util.function.BooleanSupplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.AnnotationTransactionAttributeSource;
-import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -79,9 +74,6 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private CredentialReader credentials;
-
-    @Autowired
     private ProviderChangesQuery providerChanges;
 
     @Autowired
@@ -93,47 +85,29 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private Clock clock;
 
+    @Autowired
+    private ApplicationContext beans;
+
     @PersistenceContext
     private @Nullable EntityManager entities;
 
     private final FakeProvider provider = new FakeProvider();
     private TransactionTemplate transactions;
-    private ConnectionResources resources;
-    private ProviderResourceOperations providerResourceOperations;
+    private ProviderResourceCleanupServices services;
     private ProviderResourceRegistrations registrations;
     private String admin;
 
     @BeforeEach
     void theDatabaseOfAnotherServer() {
         transactions = new TransactionTemplate(manager);
-        var beans = new StaticListableBeanFactory();
-        beans.addBean("provider", provider);
-        resources = HeldResourcesFixture.resources(connections, webhooks, credentials);
-        var coordination = new ProviderResourceOperations(
-                rows,
-                references,
-                connections,
-                resources,
-                beans.getBeanProvider(ProviderResourceAdapter.class),
-                mock(WorkspaceSummaryQuery.class),
-                clock);
-        ReflectionTestUtils.setField(coordination, "entityManager", Objects.requireNonNull(entities));
-        providerResourceOperations = transactional(coordination);
-        var removals = new ProviderResourceCleanups(
-                rows, references, connections, resources, providerResourceOperations, event -> {}, clock);
-        var target = new ProviderResourceRegistrations(
-                rows,
-                references,
-                connections,
-                webhooks,
-                resources,
-                providerResourceOperations,
-                removals,
+        services = new ProviderResourceCleanupServices(
+                beans,
+                Objects.requireNonNull(entities),
+                new PublicApiUrls(AuthPropertiesFixture.defaults()),
+                ignored -> provider,
                 providerChanges,
-                event -> {},
                 clock);
-        ReflectionTestUtils.setField(target, "entityManager", Objects.requireNonNull(entities));
-        registrations = transactional(target);
+        registrations = services.registrations;
         admin = "mock-jwt-admin-"
                 + persistInstanceAdmin("Address admin " + UUID.randomUUID()).getId();
         // Silent mode is off, so nothing but the address stops these changes.
@@ -276,30 +250,8 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
                 hook -> true);
     }
 
-    /** The test builds the services itself, so it also opens the transactions that their methods declare. */
-    @SuppressWarnings("unchecked")
-    private <T> T transactional(T target) {
-        var advice = new TransactionInterceptor();
-        advice.setTransactionManager(manager);
-        advice.setTransactionAttributeSource(new AnnotationTransactionAttributeSource());
-        var proxy = new ProxyFactory(target);
-        proxy.addAdvice(advice);
-        return (T) proxy.getProxy();
-    }
-
     private ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery query) {
-        var dispatcher = new ProviderResourceCleanupDispatcher(
-                rows,
-                references,
-                resources,
-                providerResourceOperations,
-                registrations,
-                query,
-                manager,
-                clock,
-                metrics(rows));
-        ReflectionTestUtils.setField(dispatcher, "entityManager", Objects.requireNonNull(entities));
-        return dispatcher;
+        return services.dispatcher(query, new SimpleMeterRegistry());
     }
 
     private Connection outline(WebhookSet held) {
@@ -327,10 +279,11 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /** Whether the team that owns the removal must wait before it connects at another address. */
     private boolean holdsTheOldAddress(UUID id) {
-        return Boolean.TRUE.equals(
-                transactions.execute(status -> providerResourceOperations.firstAttemptPendingElsewhere(
-                        references.findByOperation_Id(id).getFirst().getConnection(),
-                        new OutlineConfig("https://moved.example.test", null))));
+        return Boolean.TRUE.equals(transactions.execute(status -> services.adoption.firstAttemptPendingElsewhere(
+                connections
+                        .findById(references.findByOperation_Id(id).getFirst().getConnectionId())
+                        .orElseThrow(),
+                new OutlineConfig("https://moved.example.test", null))));
     }
 
     private List<UUID> operationsOf(Connection owner) {
@@ -414,13 +367,12 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
         }
 
         @Override
-        public Discovery discoverRegistration(Resource registration, @Nullable CredentialBundle credential) {
+        public Discovery discoverRegistration(Resource registration, List<WorkspaceConnectionRef> owners) {
             return new Discovery.Found(found);
         }
 
         @Override
-        public Removal remove(
-                Resource resource, @Nullable CredentialBundle credential, BooleanSupplier beforeDispatch) {
+        public Removal remove(Resource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
             asked++;
             Runnable step = beforeRequest;
             beforeRequest = () -> {};
@@ -429,10 +381,5 @@ class ProviderChangesStopIntegrationTest extends AbstractWorkspaceIntegrationTes
             removals.add(resource.resourceId());
             return Removal.AWAITING_CONFIRMATION;
         }
-    }
-
-    private static ProviderResourceCleanupMetrics metrics(ProviderResourceOperationRepository rows) {
-        var meters = new SimpleMeterRegistry();
-        return new ProviderResourceCleanupMetrics(rows, new StoredGauges(meters, Clock.systemUTC()), meters);
     }
 }

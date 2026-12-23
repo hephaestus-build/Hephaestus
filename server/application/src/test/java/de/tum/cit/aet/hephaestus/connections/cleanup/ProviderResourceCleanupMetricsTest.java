@@ -6,9 +6,8 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperation.State;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository.OpenCount;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
-import de.tum.cit.aet.hephaestus.connections.connection.StoredGauges;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
+import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -77,7 +76,7 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
     }
 
     private double open(String kind, String state) {
-        return meters.get(ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_OPEN)
+        return meters.get(ProviderResourceCleanupMetricNames.OPEN)
                 .tags("kind", kind, "state", state)
                 .gauge()
                 .value();
@@ -85,7 +84,7 @@ class ProviderResourceCleanupMetricsTest extends BaseUnitTest {
 
     /** Fails if the counter does not exist. */
     private double attempts(IntegrationKind kind, String outcome) {
-        return meters.get(ConnectionMetricNames.INTEGRATION_PROVIDER_RESOURCE_CLEANUP_ATTEMPTS)
+        return meters.get(ProviderResourceCleanupMetricNames.ATTEMPTS)
                 .tags("kind", kind.path(), "outcome", outcome)
                 .counter()
                 .count();

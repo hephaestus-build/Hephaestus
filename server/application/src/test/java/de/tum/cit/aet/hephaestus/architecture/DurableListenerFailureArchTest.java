@@ -102,32 +102,6 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     + " failure is an outage or a busy mirror that the next attempt survives, and no"
                                     + " occasion is involved")),
             Map.entry(
-                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.connection.ConnectionCredentialsReplacedEvent)",
-                    new Escape(
-                            Set.of(
-                                    "connections.connection.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "platform.errors.InvalidInputException"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceOperations.retainedCredential, which settles an unreadable"
-                                    + " credential as a repair without a token, and the adapter stops it as"
-                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
-                                    + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it.")),
-            Map.entry(
-                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
-                    new Escape(
-                            Set.of(
-                                    "connections.connection.CredentialUnreadableException",
-                                    "platform.security.EncryptionException",
-                                    "platform.errors.InvalidInputException"),
-                            "#5196: kept on purpose. The walk sees only catches in this class. The credential read is"
-                                    + " ProviderResourceOperations.retainedCredential, which settles an unreadable"
-                                    + " credential as a repair without a token, and the adapter stops it as"
-                                    + " NEEDS_AUTHORIZATION. InvalidInputException comes only from the GitLabConfig"
-                                    + " constructor, when withoutWebhooks copies a configuration that"
-                                    + " already passed it.")),
-            Map.entry(
                     "connections.connection.ConnectionProviderResourceCleanup.on(connections.connection.ConnectionProviderResourceCleanupRequested)",
                     new Escape(
                             Set.of(
