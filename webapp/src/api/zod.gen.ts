@@ -694,6 +694,7 @@ export const zConnectionProblemType = z.string();
  */
 export const zConnectionProblem = z.object({
 	action: zConnectionProblemAction,
+	projects: z.array(z.string()).optional(),
 	since: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	type: zConnectionProblemType,
 });

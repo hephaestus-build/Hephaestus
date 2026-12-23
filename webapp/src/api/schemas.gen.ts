@@ -2413,6 +2413,14 @@ export const ConnectionProblemSchema = {
 		action: {
 			$ref: "#/components/schemas/ConnectionProblemAction",
 		},
+		projects: {
+			type: "array",
+			description:
+				"Names of the projects that have the problem, in order; absent when the whole connection has it. A project that the workspace no longer monitors has no name here, so the list can be empty",
+			items: {
+				type: "string",
+			},
+		},
 		since: {
 			type: "string",
 			format: "date-time",
