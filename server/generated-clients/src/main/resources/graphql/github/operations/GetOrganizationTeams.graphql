@@ -1,5 +1,7 @@
 # GraphQL query for fetching organization teams
 # Used by GraphQL-based sync services
+#
+# `databaseId` is the organization that answered: GitHub gives a free login to another organization.
 
 query GetOrganizationTeams($login: String!, $first: Int!, $after: String) {
     rateLimit {
@@ -9,6 +11,7 @@ query GetOrganizationTeams($login: String!, $first: Int!, $after: String) {
         resetAt
     }
     organization(login: $login) {
+        databaseId
         teams(first: $first, after: $after) {
             pageInfo {
                 hasNextPage

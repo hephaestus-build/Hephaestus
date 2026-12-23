@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueType;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeColor;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueTypeConnection;
@@ -215,6 +216,15 @@ public class GitHubIssueTypeSyncService {
                     }
                 }
 
+                if (!GitHubListedPage.belongsTo(
+                        graphQlResponse, "organization.databaseId", organization.getNativeId())) {
+                    log.warn(
+                            "Stopped issue type listing: reason=organizationIdNotConfirmed, scopeId={}, page={}",
+                            logScopeId,
+                            pageCount);
+                    break;
+                }
+
                 GHIssueTypeConnection response =
                         graphQlResponse.field("organization.issueTypes").toEntity(GHIssueTypeConnection.class);
 
@@ -229,8 +239,12 @@ public class GitHubIssueTypeSyncService {
                 fetched.addAll(response.getNodes());
 
                 var pageInfo = response.getPageInfo();
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "organization.issueTypes")) {
+                    // The page does not say that it is the last one, so the list is not known to be whole.
+                    break;
+                }
+                hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo.getEndCursor();
                 retryAttempt = 0;
             }
 

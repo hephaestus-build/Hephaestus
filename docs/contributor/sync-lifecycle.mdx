@@ -39,6 +39,7 @@ No integration hand-rolls a vendor DTO.
 ### GitHub App repository discovery
 
 Startup reconciliation can remove a monitor when a complete, nonempty GitHub installation list omits its repository.
+The list decides by repository ID. The filters `hephaestus.sync.filters.*` stop the synchronization of a repository and remove no monitor.
 Hephaestus reads every page and checks that the count of distinct repository IDs matches the total on each page.
 If the list is incomplete or empty, the sync job warns and keeps the existing monitors and mirrors.
 
@@ -136,6 +137,12 @@ A repository that switched its issues or its pull requests off is not a doubt.
 Its listing deletes nothing, as in any skip, but the job has no warning for it.
 The sweep's summary counts these repositories, because a nightly warning for a setting that the owner chose teaches the admin to ignore warnings. Outline's equivalent: a truncated enumeration throws rather than returning a short
 list, and a budget-exhausted pass tombstones nothing.
+
+The GitHub syncs of labels, milestones, teams, organization members and issue types also remove what a list omits.
+They check on every page the ID of the repository, organization or team that holds the list (`GitHubListedPage`).
+The first page of the members is different: it also names the organization that they belong to.
+A page with another ID, or without `pageInfo.hasNextPage`, ends the list as incomplete.
+An incomplete list removes nothing.
 
 GitLab checks the project ID on every page of the issue and merge request listings.
 Another project can take the same path after a rename.

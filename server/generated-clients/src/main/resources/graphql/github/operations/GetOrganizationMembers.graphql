@@ -1,5 +1,7 @@
 # GraphQL query for fetching organization members with pagination
 # Used for paginating through large organizations with >100 members
+#
+# `databaseId` is the organization that answered: GitHub gives a free login to another organization.
 
 query GetOrganizationMembers($login: String!, $first: Int!, $after: String) {
     rateLimit {
@@ -9,6 +11,7 @@ query GetOrganizationMembers($login: String!, $first: Int!, $after: String) {
         resetAt
     }
     organization(login: $login) {
+        databaseId
         membersWithRole(first: $first, after: $after) {
             totalCount
             pageInfo {

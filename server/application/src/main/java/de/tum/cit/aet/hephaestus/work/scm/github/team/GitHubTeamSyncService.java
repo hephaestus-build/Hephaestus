@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordin
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator.GraphQlClassificationContext;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeam;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHTeamConnection;
@@ -143,11 +144,13 @@ public class GitHubTeamSyncService {
         }
         String logScopeId = scopeId.toString();
 
-        Long organizationId = teamProcessor.findOrganizationId(organizationLogin);
-        if (organizationId == null) {
+        Organization organization = teamProcessor.findOrganization(organizationLogin);
+        if (organization == null) {
             log.warn("Skipped team sync: reason=organizationNotFound, scopeId={}", logScopeId);
             return 0;
         }
+        Long organizationId = organization.getId();
+        Long organizationNativeId = organization.getNativeId();
 
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
         HttpGraphQlClient client = graphQlClientProvider.forScope(scopeId);
@@ -233,6 +236,14 @@ public class GitHubTeamSyncService {
                     }
                 }
 
+                if (!GitHubListedPage.belongsTo(graphQlResponse, "organization.databaseId", organizationNativeId)) {
+                    log.warn(
+                            "Stopped team listing: reason=organizationIdNotConfirmed, scopeId={}, page={}",
+                            logScopeId,
+                            pageCount);
+                    break;
+                }
+
                 GHTeamConnection response =
                         graphQlResponse.field("organization.teams").toEntity(GHTeamConnection.class);
 
@@ -245,13 +256,25 @@ public class GitHubTeamSyncService {
                 }
                 teamsReceived += response.getNodes().size();
 
-                for (var graphQlTeam : response.getNodes()) {
-                    var members = memberEdges(client, graphQlTeam, organizationLogin, scopeId);
+                for (int i = 0; i < response.getNodes().size(); i++) {
+                    GHTeam graphQlTeam = response.getNodes().get(i);
+                    String teamPath = "organization.teams.nodes[" + i + "]";
+                    var members = memberEdges(
+                            client,
+                            graphQlTeam,
+                            GitHubListedPage.statesItsEnd(graphQlResponse, teamPath + ".members"),
+                            organizationLogin,
+                            scopeId);
                     if (members != null && members.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=memberPageTeamChanged, scopeId={}", logScopeId);
                         return 0;
                     }
-                    var repositories = repositoryEdges(client, graphQlTeam, organizationLogin, scopeId);
+                    var repositories = repositoryEdges(
+                            client,
+                            graphQlTeam,
+                            GitHubListedPage.statesItsEnd(graphQlResponse, teamPath + ".repositories"),
+                            organizationLogin,
+                            scopeId);
                     if (repositories != null && repositories.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=repositoryPageTeamChanged, scopeId={}", logScopeId);
                         return 0;
@@ -260,8 +283,12 @@ public class GitHubTeamSyncService {
                 }
 
                 var pageInfo = response.getPageInfo();
-                hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-                cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+                if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "organization.teams")) {
+                    // The page does not say that it is the last one, so the list is not known to be whole.
+                    break;
+                }
+                hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+                cursor = pageInfo.getEndCursor();
                 retryAttempt = 0;
             }
 
@@ -374,8 +401,8 @@ public class GitHubTeamSyncService {
         // Parents resolve after every team is persisted, so a child listed before its parent still finds it.
         resolveParentReferences(syncedTeamsByNativeId, parentNativeIdByChildNativeId, logScopeId);
 
-        // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit) would
-        // delete teams that still exist.
+        // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit,
+        // another organization on the login) would delete teams that still exist.
         if (complete) {
             removeDeletedTeams(organizationLogin, syncedTeamIds, context);
         }
@@ -643,14 +670,17 @@ public class GitHubTeamSyncService {
 
     /** The member edges of a team, paginating past the first page; null if GitHub sent no members connection. */
     private @Nullable Edges<GHTeamMemberEdge> memberEdges(
-            HttpGraphQlClient client, GHTeam graphQlTeam, String organizationLogin, Long scopeId) {
+            HttpGraphQlClient client, GHTeam graphQlTeam, boolean endStated, String organizationLogin, Long scopeId) {
         var membersConnection = graphQlTeam.getMembers();
         if (membersConnection == null || membersConnection.getEdges() == null) {
             return null;
         }
         List<GHTeamMemberEdge> allMemberEdges = new ArrayList<>(membersConnection.getEdges());
         var membersPageInfo = membersConnection.getPageInfo();
-        if (membersPageInfo == null || !Boolean.TRUE.equals(membersPageInfo.getHasNextPage())) {
+        if (membersPageInfo == null || !endStated) {
+            return new Edges<>(allMemberEdges, Listing.PARTIAL);
+        }
+        if (!Boolean.TRUE.equals(membersPageInfo.getHasNextPage())) {
             return new Edges<>(allMemberEdges, Listing.COMPLETE);
         }
         log.debug(
@@ -665,7 +695,7 @@ public class GitHubTeamSyncService {
 
     /** The repository edges of a team, paginating past the first page; null if GitHub sent no repositories connection. */
     private @Nullable Edges<GHTeamRepositoryEdge> repositoryEdges(
-            HttpGraphQlClient client, GHTeam graphQlTeam, String organizationLogin, Long scopeId) {
+            HttpGraphQlClient client, GHTeam graphQlTeam, boolean endStated, String organizationLogin, Long scopeId) {
         var reposConnection = graphQlTeam.getRepositories();
         if (reposConnection == null || reposConnection.getEdges() == null) {
             log.debug(
@@ -676,7 +706,10 @@ public class GitHubTeamSyncService {
         }
         List<GHTeamRepositoryEdge> allRepoEdges = new ArrayList<>(reposConnection.getEdges());
         var reposPageInfo = reposConnection.getPageInfo();
-        if (reposPageInfo == null || !Boolean.TRUE.equals(reposPageInfo.getHasNextPage())) {
+        if (reposPageInfo == null || !endStated) {
+            return new Edges<>(allRepoEdges, Listing.PARTIAL);
+        }
+        if (!Boolean.TRUE.equals(reposPageInfo.getHasNextPage())) {
             return new Edges<>(allRepoEdges, Listing.COMPLETE);
         }
         log.debug(
@@ -799,8 +832,12 @@ public class GitHubTeamSyncService {
             allMemberEdges.addAll(response.getEdges());
 
             var pageInfo = response.getPageInfo();
-            hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-            cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+            if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "organization.team.members")) {
+                // The page does not say that it is the last one, so the list is not known to be whole.
+                break;
+            }
+            hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+            cursor = pageInfo.getEndCursor();
             retryAttempt = 0;
         }
 
@@ -924,8 +961,12 @@ public class GitHubTeamSyncService {
             allEdges.addAll(response.getEdges());
 
             var pageInfo = response.getPageInfo();
-            hasNextPage = pageInfo != null && Boolean.TRUE.equals(pageInfo.getHasNextPage());
-            cursor = pageInfo != null ? pageInfo.getEndCursor() : null;
+            if (pageInfo == null || !GitHubListedPage.statesItsEnd(graphQlResponse, "organization.team.repositories")) {
+                // The page does not say that it is the last one, so the list is not known to be whole.
+                break;
+            }
+            hasNextPage = Boolean.TRUE.equals(pageInfo.getHasNextPage());
+            cursor = pageInfo.getEndCursor();
             retryAttempt = 0;
         }
 

@@ -71,9 +71,9 @@ class GraphQlPaginationHelperTest {
     static class TestConnection {
 
         private final List<String> nodes;
-        private final GHPageInfo pageInfo;
+        private final @Nullable GHPageInfo pageInfo;
 
-        TestConnection(List<String> nodes, GHPageInfo pageInfo) {
+        TestConnection(List<String> nodes, @Nullable GHPageInfo pageInfo) {
             this.nodes = nodes;
             this.pageInfo = pageInfo;
         }
@@ -82,7 +82,7 @@ class GraphQlPaginationHelperTest {
             return nodes;
         }
 
-        public GHPageInfo getPageInfo() {
+        public @Nullable GHPageInfo getPageInfo() {
             return pageInfo;
         }
     }
@@ -138,6 +138,63 @@ class GraphQlPaginationHelperTest {
             assertThat(result.pagesProcessed()).isEqualTo(3);
             assertThat(result.terminationReason()).isEqualTo(TerminationReason.COMPLETED);
             assertThat(allItems).containsExactly("item1", "item2", "item3");
+        }
+
+        @Test
+        void shouldNotCompleteAListWhosePageDoesNotSayThatItIsTheLast() {
+            mockClientExecution(mockValidResponse(new TestConnection(List.of("item1"), null)));
+
+            PaginationResult result = helper.paginate(createRequest(conn -> true));
+
+            assertThat(result.isComplete()).isFalse();
+        }
+
+        /** The generated model reads the missing flag as false. */
+        @Test
+        void shouldNotCompleteAListWhosePageInfoCarriesNoNextPageFlag() {
+            ClientGraphQlResponse response =
+                    mockValidResponse(new TestConnection(List.of("item1"), pageInfo("cursor1", false)));
+            mockPageEnd(response, null);
+            mockClientExecution(response);
+
+            PaginationResult result = helper.paginate(createRequest(conn -> true));
+
+            assertThat(result.isComplete()).isFalse();
+        }
+
+        @Test
+        void shouldStopBeforeAPageOfAnotherOwner() {
+            ClientGraphQlResponse first =
+                    mockValidResponse(new TestConnection(List.of("item1"), pageInfo("cursor1", true)));
+            ClientGraphQlResponse second =
+                    mockValidResponse(new TestConnection(List.of("item2"), pageInfo("cursor2", false)));
+            mockOwner(first, 7L);
+            mockOwner(second, 8L);
+            mockClientExecutionSequence(first, second);
+            List<String> items = new ArrayList<>();
+
+            PaginationResult result = helper.paginate(PaginationRequest.<TestConnection>builder()
+                    .client(client)
+                    .scopeId(SCOPE_ID)
+                    .documentName(DOCUMENT_NAME)
+                    .variables(Map.of())
+                    .timeout(TIMEOUT)
+                    .connectionFieldPath(FIELD_PATH)
+                    .connectionType(TestConnection.class)
+                    .pageInfoExtractor(TestConnection::getPageInfo)
+                    .pageProcessor(conn -> items.addAll(conn.getNodes()))
+                    .listedOwner("repository.databaseId", 7L)
+                    .build());
+
+            assertThat(result.terminationReason()).isEqualTo(TerminationReason.OWNER_NOT_CONFIRMED);
+            assertThat(result.isComplete()).isFalse();
+            assertThat(items).containsExactly("item1");
+        }
+
+        private void mockOwner(ClientGraphQlResponse response, long nativeId) {
+            ClientResponseField id = mock(ClientResponseField.class);
+            when(id.getValue()).thenReturn(nativeId);
+            when(response.field("repository.databaseId")).thenReturn(id);
         }
 
         @Test
@@ -410,7 +467,15 @@ class GraphQlPaginationHelperTest {
         lenient().when(response.isValid()).thenReturn(true);
         lenient().when(response.field(FIELD_PATH)).thenReturn(field);
         lenient().when(field.toEntity(TestConnection.class)).thenReturn(connection);
+        GHPageInfo pageInfo = connection.getPageInfo();
+        mockPageEnd(response, pageInfo == null ? null : pageInfo.getHasNextPage());
         return response;
+    }
+
+    private void mockPageEnd(ClientGraphQlResponse response, @Nullable Boolean hasNextPage) {
+        ClientResponseField end = mock(ClientResponseField.class);
+        lenient().when(end.getValue()).thenReturn(hasNextPage);
+        lenient().when(response.field(FIELD_PATH + ".pageInfo.hasNextPage")).thenReturn(end);
     }
 
     private void mockClientExecution(ClientGraphQlResponse response) {
