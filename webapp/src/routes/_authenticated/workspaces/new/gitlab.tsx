@@ -220,7 +220,7 @@ function GitLabWizardPage() {
 			</div>
 		);
 	}
-	const serverUrl = providers?.gitlab?.defaultServerUrl;
+	const serverUrl = providers?.available.find((provider) => provider.kind === "GITLAB")?.setupUrl;
 	if (!hasText(serverUrl)) {
 		return <Navigate to="/workspaces/new" />;
 	}

@@ -25,7 +25,7 @@ function GitHubSetupPage() {
 		staleTime: 5 * 60 * 1000,
 	});
 
-	const appUrl = providers?.github?.appInstallationUrl;
+	const appUrl = providers?.available.find((provider) => provider.kind === "GITHUB")?.setupUrl;
 	// Under the default policy, an instance admin adopts each installation before it has a workspace.
 	const adoptionNeeded = providers?.creationPolicy !== "SELF_SERVICE";
 
