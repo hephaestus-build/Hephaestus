@@ -40,8 +40,6 @@ de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionService.resealW
 de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.findAllEnabledWithEnabledConnection()
 de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.findAllForCallPools()
 de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.findUntestedEnabled()
-de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.joinCallPool(java.lang.Long, java.util.Collection)
-de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository.leaveCallPool(java.lang.Long)
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiController
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalModelAssignmentRepository
 de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository.existsByInstanceModelId(java.lang.Long)

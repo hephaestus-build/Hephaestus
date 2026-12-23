@@ -1,9 +1,5 @@
 [
 	{
-		"operation": "DELETE /admin/llm/call-pools/{id}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /admin/llm/connections/{id}",
 		"access": "internal"
 	},
@@ -1433,10 +1429,6 @@
 		]
 	},
 	{
-		"operation": "POST /admin/llm/call-pools",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /admin/llm/connections",
 		"access": "internal"
 	},
@@ -1910,14 +1902,6 @@
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/reviews",
 		"access": "internal"
-	},
-	{
-		"operation": "PUT /admin/llm/call-pools/{id}",
-		"access": "reserved"
-	},
-	{
-		"operation": "PUT /admin/llm/call-pools/{id}/models",
-		"access": "reserved"
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/capabilities",

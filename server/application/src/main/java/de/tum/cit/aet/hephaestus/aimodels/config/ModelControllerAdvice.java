@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.aimodels.config;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.AgentProblems;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsController;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolAdminController;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolInUseException;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolSlugConflictException;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionAdminController;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionInUseException;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionSlugConflictException;
@@ -96,17 +94,6 @@ public class ModelControllerAdvice {
     ProblemDetail handleModelSlugConflict(LlmModelSlugConflictException exception) {
         return AgentProblems.conflict(
                 ProblemType.LLM_MODEL_SLUG_CONFLICT, "LLM model slug conflict", exception.getMessage());
-    }
-
-    @ExceptionHandler(LlmCallPoolInUseException.class)
-    ProblemDetail handleCallPoolInUse(LlmCallPoolInUseException exception) {
-        return AgentProblems.conflict(ProblemType.LLM_CALL_POOL_IN_USE, "Call pool is in use", exception.getMessage());
-    }
-
-    @ExceptionHandler(LlmCallPoolSlugConflictException.class)
-    ProblemDetail handleCallPoolSlugConflict(LlmCallPoolSlugConflictException exception) {
-        return AgentProblems.conflict(
-                ProblemType.LLM_CALL_POOL_SLUG_CONFLICT, "LLM call pool slug conflict", exception.getMessage());
     }
 
     @ExceptionHandler(LlmModelUpstreamIdConflictException.class)

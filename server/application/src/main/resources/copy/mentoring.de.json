@@ -86,8 +86,6 @@
   "problem.grant-invalid": "Die Anmeldung dieses Editors ist nicht mehr gültig.",
   "problem.invalid-input": "Prüfe die Abgabe und versuche es noch einmal.",
   "problem.journal-pending": "Wir haben die Änderung angenommen und speichern noch den Eintrag für die Wiederherstellung. Versuche es gleich noch einmal.",
-  "problem.llm-call-pool-in-use": "Ein Modell nutzt diesen Pool noch.",
-  "problem.llm-call-pool-slug-conflict": "Ein anderer Pool nutzt diese Adresse. Wähle eine andere Adresse.",
   "problem.llm-connection-in-use": "Ein Modell oder eine Zuweisung nutzt diese Verbindung noch.",
   "problem.llm-connection-slug-conflict": "Eine andere Verbindung nutzt diese Adresse. Wähle eine andere Adresse.",
   "problem.llm-model-in-use": "Eine Zuweisung nutzt dieses Modell noch.",
