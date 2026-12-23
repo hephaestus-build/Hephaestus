@@ -323,14 +323,17 @@ export async function findVersionSource(
 	const env = environmentWithoutGitRepository();
 	const git = async (args: string[]) => output("git", args, { cwd, env });
 	const versionAt = async (revision: string): Promise<string | undefined> => {
-		let manifest: string;
-		try {
-			manifest = await git(["show", `${revision}:package.json`]);
-		} catch {
+		// Only a commit without the file has no version. A read that fails, such as the fetch of an old file in a
+		// clone without them, must not look like one.
+		const listing = await git(["ls-tree", "--name-only", revision, "--", "package.json"]);
+		if (listing.trim() === "") {
 			return undefined;
 		}
 		return asString(
-			asRecord(parseJson(manifest), `${revision}:package.json`).version,
+			asRecord(
+				parseJson(await git(["show", `${revision}:package.json`])),
+				`${revision}:package.json`,
+			).version,
 			`${revision}:package.json version`,
 		);
 	};

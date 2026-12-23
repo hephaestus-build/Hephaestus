@@ -188,9 +188,11 @@ jobs:
       should_skip: ${{ steps.rename_only.outputs.rename-only == 'true' && steps.opt_in.outputs.light == 'false' && steps.opt_in.outputs.full == 'false' && steps.opt_in.outputs.images == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
     timeout-minutes: 15
     steps:
+      # The steps below compare paths over the whole history and read few old files, which Git then fetches.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       # GitHub sets a merge group's base_sha to its parent commit. Behind another group, that parent
@@ -294,7 +296,8 @@ jobs:
           current=$(jq -r .version package.json)
           changed=true
           if [ -n "$PUSH_BEFORE" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
-            previous=$(git show "$PUSH_BEFORE:package.json" | jq -r .version)
+            manifest=$(git show "$PUSH_BEFORE:package.json")
+            previous=$(jq -er .version <<< "$manifest")
             [ "$current" != "$previous" ] || changed=false
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
@@ -1578,7 +1581,8 @@ jobs:
           test -d application/build/classes/java/test
           mapfile -t jars < <(find application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
           mapfile -t clients < <(find generated-clients/build/libs -maxdepth 1 -name 'hephaestus-generated-clients-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
-          (( ${#jars[@]} == 1 )) && (( ${#clients[@]} == 1 ))
+          (( ${#jars[@]} == 1 ))
+          (( ${#clients[@]} == 1 ))
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep '^Main-Class: org.springframework.boot.loader' >/dev/null
           unzip -l "${jars[0]}" | grep -q ' BOOT-INF/classes/web-app/index\.html$'
       - name: Upload the packaged server
