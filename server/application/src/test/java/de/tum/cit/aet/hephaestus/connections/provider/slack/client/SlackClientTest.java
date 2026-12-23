@@ -9,7 +9,6 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.methods.SlackApiException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Call;
@@ -132,7 +131,7 @@ class SlackClientTest extends BaseUnitTest {
         assertLimited(() -> calls.read(GRANT, PAGE), 60);
         assertLimited(() -> calls.read(GRANT, PAGE), 60);
 
-        assertThat(meters.get(ConnectionMetricNames.SLACK_LIMITED)
+        assertThat(meters.get(SlackConnectionMetricNames.LIMITED)
                         .tag("method", "conversations.history")
                         .counter()
                         .count())

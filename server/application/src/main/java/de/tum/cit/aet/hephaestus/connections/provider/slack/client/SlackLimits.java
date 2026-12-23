@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.client;
 
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionMetricNames;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderLimits;
@@ -42,7 +41,7 @@ class SlackLimits {
     /** @throws ThrottleException if this answer is the refusal of a limit */
     void answered(@Nullable String team, String method, int status, @Nullable String retryAfter) {
         if (status != LIMITED) return;
-        meters.counter(ConnectionMetricNames.SLACK_LIMITED, "method", method).increment();
+        meters.counter(SlackConnectionMetricNames.LIMITED, "method", method).increment();
         Instant now = clock.instant();
         Instant until = now.plusSeconds(seconds(retryAfter));
         limits.observed(nameOf(team, method), RateLimitSnapshot.observed(null, null, null, now, until));

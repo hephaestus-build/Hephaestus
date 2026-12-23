@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTranspor
 import de.tum.cit.aet.hephaestus.connections.provider.slack.client.SlackTransport.Use;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackTokenAnswers;
-import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
 import jakarta.annotation.PreDestroy;
@@ -113,51 +112,42 @@ public class SlackClient implements SlackCalls, AutoCloseable {
         T within(Duration left) throws SlackApiException, IOException;
     }
 
+    /** What Slack answered: the value, or the refusal that no repeat changes. */
+    @FunctionalInterface
+    private interface Answer<T> {
+        T get() throws SlackApiException;
+    }
+
     /** All attempts together end within the time of one call. Each one asks again for the token of its connection. */
     private <T> T repeated(Attempt<T> attempt) throws SlackApiException, IOException {
+        Answer<T> answer;
         try {
-            return reads.read(longest, () -> {}, left -> {
-                try {
-                    return attempt.within(left);
-                } catch (IOException broken) {
-                    throw new UncheckedIOException(broken);
-                } catch (SlackApiException refused) {
-                    throw refused.getResponse().code() >= 500 ? new Outage(refused) : new Refused(refused);
-                }
-            });
-        } catch (UncheckedIOException broken) {
-            throw carriedBy(broken);
-        } catch (Refused refused) {
-            throw carriedBy(refused);
+            answer = reads.read(longest, () -> {}, left -> answerOf(attempt, left));
+        } catch (UncheckedIOException last) {
+            throw original(last);
         }
+        return answer.get();
     }
 
-    /** The repeats throw no checked exception, so a wrapper carries it through them. The caller gets the original. */
-    private static IOException carriedBy(UncheckedIOException wrapper) {
-        return Objects.requireNonNull(wrapper.getCause());
+    /** The caller gets the failure of the last attempt, not the wrapper that the repeats need. */
+    private static IOException original(UncheckedIOException last) throws SlackApiException {
+        IOException broken = Objects.requireNonNull(last.getCause());
+        if (broken.getCause() instanceof SlackApiException outage) throw outage;
+        return broken;
     }
 
-    private static SlackApiException carriedBy(Refused wrapper) {
-        return wrapper.answer;
-    }
-
-    /** Carries an answer of Slack through the repeats. */
-    private static class Refused extends RuntimeException {
-        private static final long serialVersionUID = 1L;
-
-        private final SlackApiException answer;
-
-        Refused(SlackApiException answer) {
-            super(answer);
-            this.answer = answer;
-        }
-    }
-
-    private static final class Outage extends Refused implements TransientFailure {
-        private static final long serialVersionUID = 1L;
-
-        Outage(SlackApiException answer) {
-            super(answer);
+    /** The repeats take no checked exception, and an outage repeats like a broken connection. */
+    private static <T> Answer<T> answerOf(Attempt<T> attempt, Duration left) {
+        try {
+            T value = attempt.within(left);
+            return () -> value;
+        } catch (SlackApiException refused) {
+            if (refused.getResponse().code() >= 500) throw new UncheckedIOException(new IOException(refused));
+            return () -> {
+                throw refused;
+            };
+        } catch (IOException broken) {
+            throw new UncheckedIOException(broken);
         }
     }
 
