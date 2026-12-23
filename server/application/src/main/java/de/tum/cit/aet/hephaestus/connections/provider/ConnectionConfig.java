@@ -37,6 +37,11 @@ public interface ConnectionConfig {
         return null;
     }
 
+    /** The account that a new token for this connection must reach, or null when the settings name none. */
+    default @Nullable String tokenAccountId() {
+        return providerAccountId();
+    }
+
     /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
     default @Nullable Long connectedGroupId() {
         return null;
@@ -143,8 +148,12 @@ public interface ConnectionConfig {
         return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
     }
 
-    /** The same source and scope with a new credential. */
-    default ConnectionConfig reconnected() {
+    /**
+     * The same source and scope with a new credential.
+     *
+     * @param confirmed what the check of that credential read
+     */
+    default ConnectionConfig reconnected(ConnectionConfig confirmed) {
         return this;
     }
 

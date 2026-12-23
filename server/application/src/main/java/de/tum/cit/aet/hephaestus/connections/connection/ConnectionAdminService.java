@@ -231,7 +231,7 @@ public class ConnectionAdminService {
                 .orElseThrow(() ->
                         new InvalidInputException("This workspace has no " + provider + " connection to reconnect."));
         long previousId = previous.getId();
-        ConnectionConfig planned = previous.getConfig().reconnected();
+        ConnectionConfig planned = previous.getConfig().reconnected(reconnect.confirmed());
         Long expectedVersion = previous.getVersion();
         adoption.requireAdoptableChange(previous, planned, reconnect.credentials());
         connectionRepository.acquireLifecycleLock(previousId, workspaceId);
@@ -243,6 +243,6 @@ public class ConnectionAdminService {
         if (previous.getState() != ConnectionState.DISCONNECTED) {
             throw new InvalidInputException("This " + provider + " connection changed. Reload before reconnecting.");
         }
-        return previous.getConfig().reconnected();
+        return previous.getConfig().reconnected(reconnect.confirmed());
     }
 }

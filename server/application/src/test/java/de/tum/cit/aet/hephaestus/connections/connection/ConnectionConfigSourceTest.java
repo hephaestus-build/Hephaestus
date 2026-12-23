@@ -56,7 +56,7 @@ class ConnectionConfigSourceTest {
         var config = new GitLabConfig(origin, 42L, new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
 
         var expected = new GitLabConfig(origin, 42L, null);
-        assertThat(config.reconnected()).isEqualTo(expected);
+        assertThat(config.reconnected(new GitLabConfig(origin, 42L, null))).isEqualTo(expected);
     }
 
     @Test

@@ -247,7 +247,8 @@ class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationT
                 .createInlineConnection(
                         owner.getWorkspaceId(),
                         IntegrationKind.GITLAB,
-                        new CheckedConnect.ReconnectSource(new BearerToken(newToken, null), owner.getId(), "group"),
+                        new CheckedConnect.ReconnectSource(
+                                new BearerToken(newToken, null), owner.getId(), "group", owner.getConfig()),
                         admin())
                 .connection();
     }

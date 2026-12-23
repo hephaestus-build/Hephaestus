@@ -1500,8 +1500,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         // A sync whose erasure check ran before the erasure committed reaches the database's refusal.
         var organizations = organizationSync(mock(ErasedScmPeople.class));
         serve(organizationListing(organizationLogin, erasedNativeId, memberNativeId));
-        Organization organization =
-                Objects.requireNonNull(organizations.syncOrganization(workspaceId, organizationLogin));
+        Organization organization = Objects.requireNonNull(
+                        organizations.syncOrganization(workspaceId, organizationLogin))
+                .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
         long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
                 "SELECT id FROM \"user\" WHERE native_id=? AND provider_id=?", Long.class, erasedNativeId, providerId));
@@ -1697,7 +1698,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long unreached = 9_700_000L + gitHubId;
         var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
         serve(organizationListing(login, listed, unreached));
-        Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
+        Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login))
+                .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
         assertThat(memberships(organizationId)).hasSize(2);
         serve(organizationListing(login, true, listed));
@@ -1709,6 +1711,31 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         assertThat(memberships(organizationId)).hasSize(2);
     }
 
+    /** GitHub shows only the public members, with no role, to a token whose owner is not in the organization. */
+    @Test
+    void shouldKeepTheMembersOfAnOrganizationWhenGitHubShowsOnlyThePublicOnes() {
+        String login = "public-org-" + repositoryId;
+        long shown = 9_600_000L + gitHubId;
+        var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
+        serve(organizationListing(login, shown, 9_700_000L + gitHubId));
+        var complete = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
+        assertThat(complete.rosterComplete()).isTrue();
+        long organizationId = Objects.requireNonNull(complete.organization().getId());
+        jdbc.update("UPDATE organization_membership SET role='ADMIN' WHERE organization_id=?", organizationId);
+        long firstShown = 9_750_000L + gitHubId;
+        serve(organizationListing(login, shown, firstShown).replace("\"role\":\"MEMBER\"", "\"role\":null"));
+
+        var partial = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
+
+        assertThat(partial.rosterComplete()).isFalse();
+        assertThat(jdbc.queryForList(
+                        "SELECT role FROM organization_membership WHERE organization_id=?",
+                        String.class,
+                        organizationId))
+                .as("the stored roles stay, and a member without a named role is only a member")
+                .containsExactlyInAnyOrder("ADMIN", "ADMIN", "MEMBER");
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"o1\"},", "\"hasNextPage\":false,"})
     void shouldKeepTheMembersOfAnOrganizationWhenItsFirstPageDoesNotSayThatItIsTheLast(String missing) {
@@ -1716,7 +1743,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long listed = 9_800_000L + gitHubId;
         var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
         serve(organizationListing(login, listed, 9_900_000L + gitHubId));
-        Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
+        Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login))
+                .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
         String page = organizationListing(login, listed);
         assertThat(page).contains(missing);

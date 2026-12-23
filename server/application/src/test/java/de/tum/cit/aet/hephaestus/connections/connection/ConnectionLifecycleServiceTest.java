@@ -183,7 +183,8 @@ class ConnectionLifecycleServiceTest extends BaseUnitTest {
 
         Connection result = connectionLifecycle.connect(
                 connection,
-                new CheckedConnect.ReconnectSource(new BearerToken("new", null), connection.getId(), "group"),
+                new CheckedConnect.ReconnectSource(
+                        new BearerToken("new", null), connection.getId(), "group", connection.getConfig()),
                 42L);
 
         assertThat(result.getState()).isEqualTo(ConnectionState.ACTIVE);

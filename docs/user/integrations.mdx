@@ -147,9 +147,11 @@ A result about other work that quotes a document stays.
 
 A workspace holds one Outline connection at a time.
 To use another Outline server or team, disconnect the current one first.
-The disconnect erases its mirrored documents and the feedback that came from them.
-If your Outline moved to a new address, you can connect there after Hephaestus has tried to remove its webhook from the old address.
-This can take up to an hour.
+The disconnect erases its mirrored documents, the practice results and feedback that came from them, and the answers from Hephaestus that used them.
+
+If your Outline has a new address, ask your instance operator to approve it and to keep the old one approved.
+Then disconnect Outline.
+You can connect there after Hephaestus has tried to remove its webhook from the old address. This can take up to an hour.
 
 Your instance operator approves each Outline address.
 If Hephaestus does not accept your address, ask your instance operator to approve it.
@@ -203,7 +205,7 @@ Until then, you cannot connect the integration again, and its page says that Hep
 
 | Integration | Hephaestus erases | Hephaestus removes at the provider | You still do |
 | --- | --- | --- | --- |
-| GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams and memberships from GitHub. The activity history of the workspace. | The GitHub App installation. This happens when GitHub is disconnected through the API, or when an owner deletes the workspace. | For a token-managed workspace, revoke the token in GitHub. |
+| GitHub | The issues, pull requests, comments and commits. The followed repositories and who can read them. Teams and memberships from GitHub. The activity history of the workspace. | The GitHub App installation, if the workspace uses the app | For a token-managed workspace, revoke the token in GitHub. |
 | GitLab | The issues, merge requests, comments and commits. The followed projects and who can read them. Teams and memberships from GitLab. The activity history of the workspace. | The group webhook, or the webhook of each project | Revoke the access token in GitLab. |
 | Slack | Stored messages and threads. The list of monitored channels. Every question from Slack and its answer. Each person's permission to use their personal context in Slack. | The bot token, if no other Hephaestus workspace uses the same Slack workspace | Remove the Hephaestus app in Slack if no other workspace uses it. |
 | Outline | Mirrored documents and the list of collections | The webhook subscription | Revoke the API key in Outline. |
@@ -222,20 +224,27 @@ This stays:
 
 After you connect again, set up what the disconnect erased:
 
+- **GitHub**: if the workspace uses a token, add each repository again.
 - **GitLab**: if you used selected projects, select them again.
 - **Slack**: add and activate each channel again. Each person allows the use of their personal context again.
 - **Outline**: add each collection again.
 
-To disconnect GitLab, Slack or Outline:
+To disconnect GitHub, GitLab, Slack or Outline:
 
-1. Under **Administration → Integrations**, open **GitLab**, **Slack** or **Outline**.
-2. Select **Disconnect GitLab…**, **Disconnect Slack…** or **Disconnect Outline…**.
-3. Read what is erased, what stays and what you still do. Then select **Disconnect GitLab**, **Disconnect Slack** or **Disconnect Outline**.
+1. Under **Administration → Integrations**, open the integration.
+2. Select its disconnect button, for example **Disconnect GitHub…**.
+3. Read what is erased, what stays and what you still do. Then confirm, for example with **Disconnect GitHub**.
 
 The dialog closes, and the button shows that the disconnect runs. If it fails, a message says why, and you can try again.
 
 Disconnect shows only while the connection is active.
-To use GitLab again, [reconnect it with a new token](./workspace#replace-a-refused-token).
+
+To use GitHub or GitLab again, open its page under **Administration → Integrations**:
+
+- **GitHub with the app**: select **Reconnect GitHub** and install the app again on the same organization or account. You must own it.
+- **GitHub or GitLab with a token**: enter a new token of the same organization, account or group. Then select **Reconnect GitHub** or **Reconnect GitLab**. The page names the organization, account or group.
+
+If the GitHub organization or account gets a new name, a workspace that uses a token keeps the old name until you reconnect GitHub. Then Hephaestus finds the account by its ID and takes the new name. Hephaestus stores this ID when a workspace is created or reconnected with a GitHub token. Earlier versions did not store it. Without the ID, Hephaestus looks only for the old name.
 
 While the workspace is suspended, you cannot disconnect an integration. You have these ways:
 
@@ -272,9 +281,9 @@ If the workspace is suspended, resume it before you do any of this.
 
 If your instance operator turned the integration off, you cannot disconnect it until it is on again.
 
-**Administration → Integrations** has no disconnect for GitHub.
+To stop using GitHub but keep the workspace open, disconnect it in Hephaestus. Do not uninstall the app on GitHub.
 If you uninstall the Hephaestus GitHub App that the workspace uses on GitHub, Hephaestus closes the workspace.
-If GitHub was disconnected before, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
+If you disconnected GitHub first, or the workspace uses another GitHub installation or GitLab now, the uninstall changes nothing.
 
 A closed workspace syncs nothing, and its members cannot open it. Its data stays.
 If the workspace belongs to a GitHub organization, install the app again on that organization to reopen it.
@@ -323,8 +332,9 @@ If the page says "We could not check for failed events", select **Retry**.
 
 Hephaestus could not confirm the webhook that sends new work from GitLab. GitLab refused it, or did not answer.
 Hephaestus still syncs your GitLab work, but changes show only after the scheduled sync or **Sync now**.
-If the page says "New work in some projects shows only after a sync", only the webhooks of some projects are affected.
-Then changes in these projects may show only after a sync.
+For some projects, the title is "New work in some projects shows only after a sync".
+For one project, it is "New work in 1 project shows only after a sync".
+In both cases, only the webhooks of these projects are affected, and changes there may show only after a sync.
 
 1. In GitLab, give the account of the workspace token the Owner role on the group.
    GitLab Community Edition and the Free tier have no group webhooks.

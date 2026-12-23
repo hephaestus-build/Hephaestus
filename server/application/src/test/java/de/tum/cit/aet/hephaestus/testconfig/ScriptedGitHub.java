@@ -52,6 +52,10 @@ public final class ScriptedGitHub {
     private final Set<Long> readableRepositories = ConcurrentHashMap.newKeySet();
     private final Set<String> people = ConcurrentHashMap.newKeySet();
     private final Set<String> unknownAccounts = ConcurrentHashMap.newKeySet();
+    private final Map<Long, String> accounts = new ConcurrentHashMap<>();
+    private final Map<String, Project> projects = new ConcurrentHashMap<>();
+
+    private record Project(long id, String issueTitle) {}
 
     private record PendingReview(String parent, String id, String body, String commit, AtomicBoolean submitted) {
         PendingReview withBody(String edited) {
@@ -136,8 +140,23 @@ public final class ScriptedGitHub {
         unknownAccounts.add(login);
     }
 
+    /** GitHub knows this account by this login from now on, and by no earlier one. */
+    public void account(long id, String login) {
+        accounts.put(id, login);
+    }
+
+    /** GitHub no longer has an account with this ID. */
+    public void deleteAccount(long id) {
+        accounts.remove(id);
+    }
+
+    /** Every accepted token reads this repository with its one open issue. */
+    public void repository(String nameWithOwner, long id, String issueTitle) {
+        projects.put(nameWithOwner, new Project(id, issueTitle));
+    }
+
     /**
-     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a new workspace, and
+     * Answers the GraphQL endpoint, and the REST reads that check a token: its account, the account of a workspace, and
      * a monitored repository. Every other request passes on.
      */
     public ExchangeFilterFunction answers() {
@@ -148,14 +167,26 @@ public final class ScriptedGitHub {
             if (path.equals("/graphql")) return exchange(request);
             String authorization = request.headers().getFirst(HttpHeaders.AUTHORIZATION);
             boolean checksToken =
-                    path.equals("/user") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
+                    path.matches("/user(/\\d+)?") || path.startsWith("/users/") || path.matches("/repositories/\\d+");
             if (!checksToken || authorization == null) return next.exchange(request);
             if (refusedTokens.contains(authorization)) return empty(HttpStatus.UNAUTHORIZED);
             if (path.equals("/user")) return ok(Map.of("id", 1, "type", "User"));
+            if (path.startsWith("/user/")) {
+                long id = Long.parseLong(path.substring("/user/".length()));
+                String login = accounts.get(id);
+                return login == null
+                        ? empty(HttpStatus.NOT_FOUND)
+                        : ok(Map.of("id", id, "login", login, "type", "Organization"));
+            }
             if (path.startsWith("/users/")) {
                 String login = path.substring("/users/".length());
                 if (unknownAccounts.contains(login)) return empty(HttpStatus.NOT_FOUND);
-                return ok(Map.of("id", 9_000, "type", people.contains(login) ? "User" : "Organization"));
+                long id = accounts.entrySet().stream()
+                        .filter(account -> account.getValue().equals(login))
+                        .map(Map.Entry::getKey)
+                        .findFirst()
+                        .orElse(9_000L);
+                return ok(Map.of("id", id, "type", people.contains(login) ? "User" : "Organization"));
             }
             long repositoryId = Long.parseLong(path.substring("/repositories/".length()));
             return readableRepositories.contains(repositoryId)
@@ -206,6 +237,7 @@ public final class ScriptedGitHub {
     private Object answer(String operation, JsonNode variables) {
         return switch (operation) {
             case "WorkDeliveryMarkerPage" -> restorePage(variables);
+            case "GetRepository", "GetRepositoryIssueCount", "GetRepositoryIssues" -> project(path(variables));
             case "GetPullRequestNodeId" ->
                 data(Map.of(
                         "repository",
@@ -308,6 +340,54 @@ public final class ScriptedGitHub {
             }
             default -> Map.of("errors", List.of(Map.of("message", "Unscripted GitHub document " + operation)));
         };
+    }
+
+    private Object project(String path) {
+        Project project = projects.get(path);
+        if (project == null) return Map.of("errors", List.of(Map.of("message", "Unscripted GitHub repository")));
+        String url = "https://github.com/" + path;
+        var issue = Map.of(
+                "__typename",
+                "Issue",
+                "id",
+                "I_" + project.id(),
+                "fullDatabaseId",
+                Long.toString(project.id() + 1),
+                "number",
+                1,
+                "title",
+                project.issueTitle(),
+                "state",
+                "OPEN",
+                "url",
+                url + "/issues/1",
+                "createdAt",
+                "2026-01-01T00:00:00Z",
+                "updatedAt",
+                "2026-01-01T00:00:00Z");
+        return data(Map.of(
+                "repository",
+                Map.of(
+                        "id",
+                        "R_" + project.id(),
+                        "databaseId",
+                        project.id(),
+                        "name",
+                        path.substring(path.indexOf('/') + 1),
+                        "nameWithOwner",
+                        path,
+                        "url",
+                        url,
+                        "visibility",
+                        "PRIVATE",
+                        "isPrivate",
+                        true,
+                        "isArchived",
+                        false,
+                        "isDisabled",
+                        false,
+                        "issues",
+                        Map.of("totalCount", 1, "nodes", List.of(issue), "pageInfo", Map.of("hasNextPage", false)))));
     }
 
     private Object restorePage(JsonNode variables) {

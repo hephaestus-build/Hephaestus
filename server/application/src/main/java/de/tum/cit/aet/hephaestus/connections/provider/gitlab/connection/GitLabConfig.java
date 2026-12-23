@@ -72,7 +72,7 @@ public record GitLabConfig(
 
     /** The new token has no health history and must not take over a webhook pending removal. */
     @Override
-    public GitLabConfig reconnected() {
+    public GitLabConfig reconnected(ConnectionConfig confirmed) {
         return withTokenMetadata(null);
     }
 

@@ -178,7 +178,7 @@ After the upgrade, an admin must resume a workspace that was already suspended b
 
 The web app creates a GitHub workspace only from a GitHub App installation.
 No supported interface creates a GitHub workspace that syncs with a personal access token.
-For an existing token workspace, the web app can replace the token and add repositories.
+For an existing token workspace, the web app can replace the token, add repositories, and connect GitHub again after a disconnect.
 Its token needs the scopes of [Fine-grained token permissions](./github-app-permissions#fine-grained-token-permissions), or the `repo` and `read:org` scopes of a classic token.
 Feedback that Hephaestus posts then shows the person who owns the token.
 For webhooks, add an organization webhook with the URL and secret of [Register the GitHub App](./github-integration.mdx#github-app-mode), and with the events that GitHub offers for it.

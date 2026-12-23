@@ -166,6 +166,12 @@ A workspace always keeps at least one owner.
 A member who leaves loses access, and their history stays recorded.
 Members can [leave a workspace](./user-settings#workspaces) in **User settings**.
 Members also leave when GitHub or GitLab no longer lists them, and they return when it lists them again.
+
+If the workspace uses a GitHub token of someone who is not in the organization, GitHub does not list all members.
+Then nobody leaves the workspace through a sync, admins included.
+Such a sync also changes no role and brings nobody back.
+Use the token of a member of the organization, or remove people who left by hand.
+
 A member who left in **User settings** stays out at every sync, until an admin selects **Add back to workspace** in their row under **Members**.
 
 To remove a member:
@@ -272,8 +278,8 @@ If a project was deleted in GitLab and stands in the way, [stop monitoring it](#
 The same happens if another workspace already uses the GitLab token.
 
 Your repositories and synced work stay.
-If the GitLab connection was disconnected, the button reads **Reconnect GitLab**.
-Then Hephaestus syncs the work again, and you select your projects again.
+If GitHub or GitLab was disconnected, the button reads **Reconnect GitHub** or **Reconnect GitLab**.
+Then Hephaestus syncs the work again, and you add your repositories or select your projects again.
 
 Owners and admins get an email when a token needs replacement.
 Its link opens the page where you replace the token.

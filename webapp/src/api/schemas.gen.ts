@@ -2267,11 +2267,19 @@ export const ConfirmPublicAddressRequestSchema = {
 export const ConnectGitHubRequestSchema = {
 	type: "object",
 	description:
-		"Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.",
+		"Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.",
 	example: {
 		kind: "GITHUB",
 	},
 	properties: {
+		accessToken: {
+			type: "string",
+			description:
+				"A GitHub personal access token, for a workspace that was connected with one before",
+			maxLength: 512,
+			minLength: 0,
+			pattern: "[\\s\\S]*\\S[\\s\\S]*",
+		},
 		kind: {
 			type: "string",
 			enum: ["GITHUB"],

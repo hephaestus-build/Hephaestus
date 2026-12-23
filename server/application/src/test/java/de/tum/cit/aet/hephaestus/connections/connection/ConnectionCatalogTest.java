@@ -398,25 +398,25 @@ class ConnectionCatalogTest extends BaseUnitTest {
     }
 
     @Test
-    void catalogOffersToReconnectOnlyASourceThatConnectsToTheSamePlaceAgain() {
+    void catalogOffersToReconnectASourceThatNoNewWorkspaceCanUse() {
         when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITHUB, IntegrationKind.GITLAB));
         when(connectionRepository.findSummaryRows(eq(1L), anyCollection()))
                 .thenReturn(List.of(
                         row(IntegrationKind.GITHUB, ConnectionState.DISCONNECTED),
                         row(IntegrationKind.GITLAB, ConnectionState.DISCONNECTED)));
+        when(connectable.reconnects(IntegrationKind.GITHUB, false)).thenReturn(true);
 
-        offer(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
         assertThat(catalog.catalog(1L))
                 .extracting(
                         IntegrationCatalogEntryDTO::kind,
                         IntegrationCatalogEntryDTO::nextAction,
                         IntegrationCatalogEntryDTO::noActionReason)
                 .containsExactly(
+                        tuple(IntegrationKind.GITHUB, IntegrationNextAction.RECONNECT, null),
                         tuple(
-                                IntegrationKind.GITHUB,
+                                IntegrationKind.GITLAB,
                                 IntegrationNextAction.NONE,
-                                IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE),
-                        tuple(IntegrationKind.GITLAB, IntegrationNextAction.RECONNECT, null));
+                                IntegrationNoActionReason.NOT_ENABLED));
     }
 
     @ParameterizedTest
@@ -492,7 +492,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
         lenient().when(connectable.all()).thenReturn(Set.of(kinds));
         for (var kind : kinds) {
             run(kind);
-            lenient().when(connectable.reconnects(kind)).thenReturn(new FakeStrategy(kind).reconnectsSource());
+            lenient()
+                    .when(connectable.reconnects(eq(kind), anyBoolean()))
+                    .thenAnswer(call -> new FakeStrategy(kind).reconnectsSource(call.<Boolean>getArgument(1)));
         }
     }
 

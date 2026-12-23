@@ -232,7 +232,7 @@ class ConnectionAdminServiceTest extends BaseUnitTest {
                 .when(entityManager)
                 .refresh(previous);
         var token = new BearerToken("fresh", null);
-        var reconnect = new CheckedConnect.ReconnectSource(token, 99L, "group");
+        var reconnect = new CheckedConnect.ReconnectSource(token, 99L, "group", config);
 
         assertThatThrownBy(() -> service.createInlineConnection(17L, IntegrationKind.GITLAB, reconnect, 42L))
                 .isInstanceOf(TransientDataAccessResourceException.class);

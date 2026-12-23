@@ -641,9 +641,15 @@ export const zConfirmPublicAddressRequest = z.object({
 });
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export const zConnectGitHubRequest = z.object({
+	accessToken: z
+		.string()
+		.min(0)
+		.max(512)
+		.regex(/[\s\S]*\S[\s\S]*/)
+		.optional(),
 	kind: z.enum(["GITHUB"]),
 });
 

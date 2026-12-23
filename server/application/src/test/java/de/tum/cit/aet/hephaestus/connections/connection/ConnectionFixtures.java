@@ -92,7 +92,8 @@ public final class ConnectionFixtures {
     public static Connection connect(ConnectionLifecycle lifecycle, Connection connection) {
         String providerAccountId = connection.getProviderAccountId();
         if (providerAccountId == null) {
-            var checked = new ReconnectSource(new BearerToken("checked", null), connection.getId(), "group");
+            var checked = new ReconnectSource(
+                    new BearerToken("checked", null), connection.getId(), "group", connection.getConfig());
             return lifecycle.connect(connection, checked, null);
         }
         return lifecycle.connect(connection, new ConnectFinalization.Completed(providerAccountId, null, null), null);

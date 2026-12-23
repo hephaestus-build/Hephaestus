@@ -1074,9 +1074,13 @@ export type ConfirmPublicAddressRequest = {
 };
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export type ConnectGitHubRequest = {
+	/**
+	 * A GitHub personal access token, for a workspace that was connected with one before
+	 */
+	accessToken?: string;
 	kind: "GITHUB";
 };
 

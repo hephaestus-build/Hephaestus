@@ -49,12 +49,4 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
      * the provider does not know, because {@code verified} has only defaults for it.
      */
     ConnectionConfig reauthorized(ConnectionConfig current, ConnectionConfig verified);
-
-    /**
-     * Whether the outcome of a callback opens in the workspace that started it. The page of the integration must then
-     * show the outcome. Otherwise a page without a workspace shows it.
-     */
-    default boolean returnsToWorkspace() {
-        return false;
-    }
 }

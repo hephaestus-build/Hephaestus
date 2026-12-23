@@ -393,6 +393,27 @@ export const DisconnectedGitLab = meta.story({
 	},
 });
 
+export const GitHubDisconnected = meta.story({
+	args: {
+		entry: {
+			kind: "GITHUB",
+			displayName: "GitHub",
+			nextAction: "RECONNECT",
+			managedAtProvider: true,
+			credentialsStored: false,
+			connectionId: 9,
+			connectionState: "DISCONNECTED",
+		},
+		status: undefined,
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("link", { name: "Reconnect GitHub" })).toHaveAttribute(
+			"href",
+			"/w/demo/admin/integrations/scm",
+		);
+	},
+});
+
 export const ScmNotConnected = meta.story({
 	args: {
 		entry: {

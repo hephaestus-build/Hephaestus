@@ -234,7 +234,10 @@ export const RegisteringSequentially = meta.story({
 		const dialog = await screen.findByRole("dialog");
 		await userEvent.click(await within(dialog).findByRole("option", { name: /product/iu }));
 		await userEvent.click(within(dialog).getByRole("option", { name: /design system/iu }));
-		await userEvent.click(within(dialog).getByRole("button", { name: /add 2 collections/iu }));
+		await userEvent.type(
+			within(dialog).getByRole("searchbox", { name: "Search Outline collections" }),
+			"{Enter}",
+		);
 
 		await expectSettledVisible(await within(dialog).findByText(/adding 1 of 2…/iu));
 		await expect(args.onRegister).toHaveBeenCalledOnce();

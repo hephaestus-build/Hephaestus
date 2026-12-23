@@ -175,12 +175,6 @@ public class SlackConnectionStrategy implements RedirectConnectionStrategy {
                 fresh.teamId(), fresh.botUserId(), fresh.botTokenFingerprint(), fresh.teamName(), held.retentionDays());
     }
 
-    /** The Slack page of the workspace shows the outcome. */
-    @Override
-    public boolean returnsToWorkspace() {
-        return true;
-    }
-
     /** {@link SlackResourceAdapter} revokes the token, but it does not remove the app from the Slack workspace. */
     @Override
     public Set<ProviderStep> stepsAfterDisconnect(boolean appInstallation) {
