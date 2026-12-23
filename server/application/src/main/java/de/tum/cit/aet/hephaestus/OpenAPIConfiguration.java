@@ -4,7 +4,6 @@ import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter
 import static de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter.OPEN_ENUM_NOTE;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.openapi.NamedEnumModelConverter;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
@@ -393,7 +392,8 @@ public class OpenAPIConfiguration {
     /**
      * The extension members that a problem type can carry (RFC 9457 §3.2). Each is optional, and a client ignores a
      * member that it does not know. They are listed rather than left to {@code additionalProperties: true}, which
-     * OpenAPI Generator's Kotlin client cannot compile.
+     * OpenAPI Generator's Kotlin client cannot compile. A module that owns the codes of a member adds it with its own
+     * {@link OpenApiCustomizer}.
      */
     private static void declareProblemExtensions(Schema<?> problem) {
         Map<String, Schema<?>> members = new LinkedHashMap<>();
@@ -428,12 +428,6 @@ public class OpenAPIConfiguration {
         members.put(
                 "refusal",
                 new StringSchema().description("Why the indexer refused the submitted document, such as TOO_LARGE"));
-        var callbackError = new StringSchema();
-        callbackError.setDescription("Why a connection did not finish.");
-        NamedEnumModelConverter.openWireSchema(
-                callbackError,
-                Stream.of(ConnectFailure.values()).map(ConnectFailure::code).toList());
-        members.put("callbackError", callbackError);
         for (String text : List.of(
                 "by",
                 "field",
