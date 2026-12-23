@@ -1,7 +1,6 @@
-package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
+package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread;
 
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import java.util.Collection;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -9,7 +8,7 @@ import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 
-public interface ScmFeedbackThreadStateRepository extends Repository<PullRequestReviewThread, Long> {
+interface ReviewThreadStateRepository extends Repository<PullRequestReviewThread, Long> {
     interface ThreadRow {
         long getWorkspaceId();
 

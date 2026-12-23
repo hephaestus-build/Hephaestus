@@ -1,10 +1,8 @@
-package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
+package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.MirroredThreadStateQuery;
 import java.util.Collection;
-import java.util.HashMap;
-import java.util.HashSet;
 import java.util.Map;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -18,20 +16,14 @@ import org.springframework.transaction.annotation.Transactional;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ScmMirroredThreadStateQuery implements MirroredThreadStateQuery {
-    private final ScmFeedbackThreadStateRepository rows;
+    private final ReviewThreadStateRepository rows;
 
     @Override
     @Transactional(readOnly = true)
     public Map<String, Boolean> resolved(long workspaceId, Collection<Long> itemIds, Collection<String> threadRefs) {
         if (itemIds.isEmpty() || threadRefs.isEmpty()) return Map.of();
-        var states = new HashMap<String, Boolean>();
-        var disputed = new HashSet<String>();
-        // Two mirrored rows with one thread ref that disagree say nothing about the thread: it stays unknown.
-        for (var row : rows.states(workspaceId, itemIds, threadRefs)) {
-            Boolean seen = states.putIfAbsent(row.getThreadRef(), row.isResolved());
-            if (seen != null && seen != row.isResolved()) disputed.add(row.getThreadRef());
-        }
-        disputed.forEach(states::remove);
-        return Map.copyOf(states);
+        return ReviewThreadStates.resolved(rows.states(workspaceId, itemIds, threadRefs).stream()
+                .map(row -> new ReviewThreadStates.Stored(row.getThreadRef(), row.isResolved()))
+                .toList());
     }
 }

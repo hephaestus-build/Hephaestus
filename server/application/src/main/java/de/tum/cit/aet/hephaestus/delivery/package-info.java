@@ -31,7 +31,6 @@
             "work::github-common",
             "work::gitlab-common",
             "work::items",
-            "work::scm-events",
             "work::scm-spi",
             "work::spi",
             "workspaces::spi",

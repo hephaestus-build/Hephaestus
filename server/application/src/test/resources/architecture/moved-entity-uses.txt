@@ -102,9 +102,6 @@ de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.
 # Work owns work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment x1
 
-# Work owns work.scm.domain.pullrequestreviewthread.PullRequestReviewThread. Pass its id or a value instead of the row.
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository -> de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread x1
-
 # Work owns work.scm.domain.repository.Repository. Pass its id or a value instead of the row.
 de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackTargetResolver -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x6
 de.tum.cit.aet.hephaestus.mentor.scm.github.issuecomment.GitHubIssueCommentEventHandler -> de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository x2
