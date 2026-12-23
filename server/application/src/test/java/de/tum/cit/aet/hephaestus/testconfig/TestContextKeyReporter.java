@@ -38,7 +38,8 @@ import org.springframework.util.ReflectionUtils;
  * <p>Spring's context cache shares a context between two classes when their {@link MergedContextConfiguration}s are
  * equal. Their hash codes use {@link Class#hashCode()}, which differs between JVMs. So the key is the smallest name of
  * all test classes on the class path whose merged configuration equals this class's: Spring's own equality decides the
- * group, and the name is the same in every JVM of one commit.
+ * group, and the name is the same in every JVM of one commit. An {@code @ApplicationModuleTest} class takes no part in
+ * the groups, and its key is its own name.
  *
  * <p>{@code boot} says whether the cache lacked the context before the class ran, {@code dirties} whether the class
  * closes its context, and {@code order} counts the classes of this JVM.
@@ -98,8 +99,8 @@ public class TestContextKeyReporter implements TestExecutionListener {
         scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*Test(\\$.*)?")));
         ClassLoader loader = TestContextKeyReporter.class.getClassLoader();
         Map<MergedContextConfiguration, String> found = new HashMap<>();
-        // One thread: each merge looks for default context files in every JAR, and several threads would wait for each
-        // other at the locks of the JARs.
+        // One thread: each merge looks for default context files in the JARs of the class path, and a JAR serves one
+        // lookup at a time.
         scanner.findCandidateComponents(ROOT_PACKAGE).stream()
                 .map(BeanDefinition::getBeanClassName)
                 .filter(Objects::nonNull)
@@ -110,8 +111,8 @@ public class TestContextKeyReporter implements TestExecutionListener {
     private static void group(String name, ClassLoader loader, Map<MergedContextConfiguration, String> found) {
         try {
             Class<?> type = ClassUtils.resolveClassName(name, loader);
-            // The hash of such a configuration reads every class of the application. The class keeps its own name as
-            // key.
+            // The first hash of such a configuration builds the module model, which reads every class of the
+            // application.
             if (AnnotatedElementUtils.hasAnnotation(type, ApplicationModuleTest.class)) return;
             if (CONFIGURATION.stream()
                     .anyMatch(annotation ->
