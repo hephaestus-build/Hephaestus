@@ -8417,7 +8417,7 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 /**
  * Leave the workspace
  *
- * Ends your own membership. Sync with GitHub or GitLab does not bring it back; a workspace admin can, by giving you a role again. The last owner cannot leave.
+ * Ends your own membership. Sync with GitHub or GitLab does not bring it back; a workspace admin can, by giving you a role again. The last owner whose account is active cannot leave.
  */
 export const leaveWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<LeaveWorkspaceData, ThrowOnError>,
@@ -8455,7 +8455,7 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 /**
  * Appoint the owner of a workspace that has none
  *
- * For an instance admin. Makes a current member with an active account the workspace's owner, where an erasure or an account deletion removed the last owner.
+ * For an instance admin. Makes a current member with an active account the workspace's owner, where no owner has an active account. A closed workspace can get one too.
  */
 export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
 	options: Options<AppointWorkspaceOwnerData, ThrowOnError>,

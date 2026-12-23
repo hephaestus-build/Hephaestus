@@ -19,5 +19,8 @@ public final class WorkspaceMetrics {
     /** Closed workspaces without an erasure date that no owner can be told about. */
     public static final String WORKSPACE_CLOSED_OWNERS_UNREACHABLE = "workspace.closed.owners.unreachable";
 
+    /** Team workspaces, closed ones left out, that no active account owns. */
+    public static final String WORKSPACE_OWNERLESS = "workspace.ownerless";
+
     private WorkspaceMetrics() {}
 }

@@ -900,6 +900,9 @@ export const readSupportShareResponseTransformer = async (
 };
 
 const adminWorkspaceViewSchemaResponseTransformer = (data: any) => {
+	if (data.closingAt) {
+		data.closingAt = new Date(data.closingAt);
+	}
 	data.createdAt = new Date(data.createdAt);
 	return data;
 };

@@ -8,6 +8,7 @@ import {
 	adminListWorkspacesOptions,
 	appointWorkspaceOwnerMutation,
 	listMembershipsOptions,
+	listWorkspacesQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
@@ -185,6 +186,8 @@ function useAppointOwner(onAppointed: () => void) {
 				"The member";
 			toast.success(`${name} is now the owner of ${target?.displayName ?? "the workspace"}.`);
 			close();
+			// The admin may have appointed themselves, which their own workspace list shows.
+			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 			await queryClient.invalidateQueries({ queryKey: membersOptions.queryKey });
 			onAppointed();
 		},

@@ -306,10 +306,14 @@ export type AdminWorkspaceLlmUsage = {
  */
 export type AdminWorkspaceView = {
 	accountLogin: string;
+	/**
+	 * When the workspace closed because its GitHub App was uninstalled. Absent otherwise
+	 */
+	closingAt?: Date;
 	createdAt: Date;
 	displayName: string;
 	/**
-	 * Whether the workspace has a current owner. An instance admin appoints one where it has none
+	 * Whether the workspace has a current owner whose account is active. An instance admin appoints one where it has none
 	 */
 	hasOwner: boolean;
 	id: number;
@@ -11392,6 +11396,10 @@ export type WorkspaceListItem = {
 	 * Hosts that a link in model-written text may point to in this workspace: Hephaestus and the workspace's providers. A host that starts with a dot also allows its subdomains. Any other link shows as text.
 	 */
 	linkHosts: Array<string>;
+	/**
+	 * Whether you are the workspace's only owner whose account is active, so it has no such owner after you delete your account
+	 */
+	onlyOwner: boolean;
 	/**
 	 * Whether practice reviews are on
 	 */
@@ -23297,7 +23305,7 @@ export type LeaveWorkspaceData = {
 
 export type LeaveWorkspaceErrors = {
 	/**
-	 * You are the workspace's last owner
+	 * You are the workspace's last owner whose account is active
 	 */
 	409: ProblemDetail;
 	/**
@@ -23377,7 +23385,7 @@ export type AppointWorkspaceOwnerErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace has an owner
+	 * The workspace has an owner whose account is active
 	 */
 	409: ProblemDetail;
 	/**

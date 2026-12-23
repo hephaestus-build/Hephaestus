@@ -669,6 +669,7 @@ de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.absorbAccount(long, lo
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.deleteByAccountId(long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.findById_AccountId(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.lockByAccountIds(java.util.Collection)
+de.tum.cit.aet.hephaestus.workspaces.OwnerlessWorkspaceMeter
 de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeter
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countByReadersProof()
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.countForRepository(java.lang.Long)

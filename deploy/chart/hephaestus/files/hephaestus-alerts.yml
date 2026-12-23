@@ -166,6 +166,17 @@ groups:
         annotations:
           summary: A closed workspace has no owner that Hephaestus can email
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # An instance admin appoints an owner by hand, and an hour covers a handover that is under way. A new process has no
+      # number until its first pass, so the rule keeps the last number of all servers for ten minutes, and waits for the hour
+      # and those ten. A zero is a number, so it ends the wait at once.
+      - alert: HephaestusWorkspaceWithoutOwner
+        expr: last_over_time((max(workspace_ownerless{job="hephaestus"}) >= 0)[10m:1m]) > 0
+        for: 70m
+        labels:
+          severity: warning
+        annotations:
+          summary: For an hour, one workspace or more had no owner with an active account
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a dead letter from just before
       # an outage visible after it.

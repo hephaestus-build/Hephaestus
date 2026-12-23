@@ -12,6 +12,7 @@ import {
 	getOwnMembershipQueryKey,
 	getUsersWithTeamsQueryKey,
 	listMembershipsQueryKey,
+	listWorkspacesQueryKey,
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
@@ -196,6 +197,8 @@ function AdminMembersContainer() {
 			void queryClient.invalidateQueries({
 				queryKey: getOwnMembershipQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
 			});
+			// The list says whether the reader is a workspace's only owner.
+			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -219,6 +222,8 @@ function AdminMembersContainer() {
 			void queryClient.invalidateQueries({
 				queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
 			});
+			// The list says whether the reader is a workspace's only owner.
+			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 		onError: (error, _variables, context) => {
 			const stepUp = stepUpChallengeOf(error);

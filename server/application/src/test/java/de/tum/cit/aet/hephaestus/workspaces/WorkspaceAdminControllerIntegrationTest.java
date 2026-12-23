@@ -36,6 +36,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         User owner = persistUser("acme-owner");
         Workspace ws = createWorkspace("acme-space", "Acme", "acme", AccountType.ORG, owner);
         ensureMembership(ws, owner, WorkspaceRole.OWNER);
+        jdbcTemplate.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(owner));
         for (int member = 1; member < 5; member++) {
             ensureMembership(ws, persistUser("acme-member-" + member), WorkspaceRole.MEMBER);
         }

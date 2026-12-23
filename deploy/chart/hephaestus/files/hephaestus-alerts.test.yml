@@ -6221,6 +6221,55 @@ tests:
         alertname: HephaestusClosedWorkspaceOwnersUnreachable
         exp_alerts: []
 
+  - name: a workspace without an owner fires after an hour, also over a restart, and clears once one is appointed
+    interval: 1m
+    input_series:
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
+        values: "0x10 1x40 NaN NaN NaN NaN NaN 1x34 0x20"
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-b:9090"}'
+        values: "0x10 1x40 NaN NaN NaN NaN NaN 1x34 0x20"
+    alert_rule_test:
+      - eval_time: 10m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 75m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 85m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+            exp_annotations:
+              summary: For an hour, one workspace or more had no owner with an active account
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      - eval_time: 105m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+
+  - name: a workspace that gets an owner within the hour stays quiet
+    interval: 1m
+    input_series:
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
+        values: "0x10 1x58 0x30"
+    alert_rule_test:
+      - eval_time: 78m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+      - eval_time: 81m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+
+  - name: two short times without an owner do not count as one hour
+    interval: 1m
+    input_series:
+      - series: 'workspace_ownerless{job="hephaestus",instance="server-a:9090"}'
+        values: "0x10 1x34 0x4 1x40 0x20"
+    alert_rule_test:
+      - eval_time: 85m
+        alertname: HephaestusWorkspaceWithoutOwner
+        exp_alerts: []
+
   - name: a repository proof that keeps waiting past a missed daily sync fires, and clears once proven
     interval: 1m
     input_series:
