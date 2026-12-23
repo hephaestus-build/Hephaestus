@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-While GitLab limits a token, Hephaestus does not run the daily check of the token, does not renew the token and does not change webhooks with it. If a limit stops the renewal of a token, the change log of the connection does not say that the result is uncertain.
+While GitLab limits a token, Hephaestus does not run its daily check and does not renew it. It also does not change webhooks with this token. If a limit stops the renewal of a token, the change log of the connection does not say that the result is uncertain.
