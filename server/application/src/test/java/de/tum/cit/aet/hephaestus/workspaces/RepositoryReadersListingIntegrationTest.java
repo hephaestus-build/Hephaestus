@@ -802,10 +802,14 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         CompletableFuture<Integer> suspension;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            suspension = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
-                            + " ?",
-                    workspace));
+            suspension = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
+                jdbc.execute("SET LOCAL enable_indexscan = off");
+                jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                return jdbc.update(
+                        "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
+                                + " ?",
+                        workspace);
+            })));
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
             release.countDown();
