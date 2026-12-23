@@ -44,6 +44,15 @@ public class SlackOAuthClient {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(10);
 
+    /** Errors of {@code auth.test} that Slack documents as its own failure, a limit or a migration that ends. */
+    private static final Set<String> SHORT_FAILURES = Set.of(
+            "fatal_error",
+            "internal_error",
+            "ratelimited",
+            "request_timeout",
+            "service_unavailable",
+            "team_added_to_org");
+
     private final RestClient restClient;
     private final String clientId;
     private final String clientSecret;
@@ -169,14 +178,7 @@ public class SlackOAuthClient {
 
     /** The bot identity is required before an OAuth result can be adopted. */
     public BotIdentity botIdentity(String token) {
-        BotIdentity identity = restClient
-                .post()
-                .uri("/api/auth.test")
-                .header("Authorization", "Bearer " + token)
-                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
-                .retrieve()
-                .body(BotIdentity.class);
-        if (identity == null) throw new SlackOAuthException("bot_identity_unavailable");
+        BotIdentity identity = authTest(token);
         if (!identity.ok()) {
             String code = switch (identity.error()) {
                 case "token_revoked" -> "token_revoked";
@@ -191,25 +193,46 @@ public class SlackOAuthClient {
         return identity;
     }
 
+    private BotIdentity authTest(String token) {
+        BotIdentity identity = restClient
+                .post()
+                .uri("/api/auth.test")
+                .header("Authorization", "Bearer " + token)
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .retrieve()
+                .body(BotIdentity.class);
+        if (identity == null) throw new SlackOAuthException("bot_identity_unavailable");
+        return identity;
+    }
+
     /**
-     * What Slack says about this token of {@code teamId}. An answer that says nothing about the token, one that accepts
-     * it for another team, or no answer, is an exception.
+     * What Slack says about this token of {@code teamId}. No answer, a failure that passes, and an answer that accepts
+     * the token for another team are exceptions: a later try can say more.
      *
      * <p>Only {@link SlackTokenAnswer#ENDED} proves a removal. Slack also sends {@code invalid_auth} for an app that is
-     * still installed, when the app does not allow the address of this server (Slack's "Restrict IP addresses").
+     * still installed, when the app does not allow the address of this server (Slack's "Restrict IP addresses"). Every
+     * other error of Slack, also one that it adds later, is {@link SlackTokenAnswer#REFUSED}: no try changes it, so an
+     * admin has to see it.
      */
-    public SlackTokenAnswer check(String teamId, BearerToken token) {
-        BotIdentity identity;
-        try {
-            identity = botIdentity(token.token());
-        } catch (SlackOAuthException refused) {
-            var answer = SlackTokenAnswer.of(refused.error());
-            if (answer == SlackTokenAnswer.OTHER) throw refused;
-            return answer;
+    public TokenCheck check(String teamId, BearerToken token) {
+        BotIdentity identity = authTest(token.token());
+        if (identity.ok()) {
+            if (!teamId.equals(identity.teamId())) throw new SlackOAuthException("token_of_another_team");
+            return new TokenCheck(SlackTokenAnswer.ACCEPTED, null);
         }
-        if (!teamId.equals(identity.teamId())) throw new SlackOAuthException("token_of_another_team");
-        return SlackTokenAnswer.ACCEPTED;
+        String error = identity.error();
+        if (error == null || SHORT_FAILURES.contains(error))
+            throw new SlackOAuthException(error == null ? "unknown" : error);
+        var answer = SlackTokenAnswer.of(error);
+        return new TokenCheck(answer == SlackTokenAnswer.OTHER ? SlackTokenAnswer.REFUSED : answer, error);
     }
+
+    /**
+     * @param answer never {@link SlackTokenAnswer#OTHER}
+     * @param error Slack's own word for an answer that does not accept the token
+     */
+    public record TokenCheck(
+            SlackTokenAnswer answer, @Nullable String error) {}
 
     @JsonIgnoreProperties(ignoreUnknown = true)
     public record BotIdentity(

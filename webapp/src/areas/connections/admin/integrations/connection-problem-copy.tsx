@@ -18,6 +18,8 @@ interface ToolWords {
 	credential: string;
 	/** Where the tool's page takes a new credential. */
 	replace: string;
+	/** What a refused credential means, for a tool whose answer can be unknown. */
+	refused?: ProblemCopy;
 }
 
 interface NamedTool extends ToolWords {
@@ -40,7 +42,16 @@ const TOKEN: ToolWords = { credential: "token", replace: "Enter a new token on t
 export const TOOL_WORDS = {
 	GITHUB: { credential: "token", replace: "Enter a new token under Personal access token." },
 	GITLAB: { credential: "token", replace: "Enter a new token under Access token." },
-	SLACK: TOKEN,
+	SLACK: {
+		...TOKEN,
+		refused: {
+			title: "Slack did not confirm this token",
+			happened:
+				"Until Slack accepts a token, Hephaestus does not use the Slack data of this workspace.",
+			repair:
+				"If someone removed the app in Slack, disconnect Slack. If not, allow the IP address of the Hephaestus server in the settings of the Slack app, or reconnect Slack.",
+		},
+	},
 	OUTLINE: { credential: "API key", replace: "Enter a new key under Replace API key." },
 	FIGMA: TOKEN,
 } as const satisfies Record<Tool, ToolWords>;
@@ -72,10 +83,11 @@ export const PROBLEM_COPY = {
 		title: `The app is suspended in ${name}`,
 		happened: `Nothing syncs from ${name} while the app is suspended.`,
 	}),
-	CREDENTIAL_REFUSED: ({ name, credential }) => ({
-		title: `${name} no longer accepts this ${credential}`,
-		happened: `Nothing syncs from ${name} while it refuses the ${credential}. Your synced work stays.`,
-	}),
+	CREDENTIAL_REFUSED: ({ name, credential, refused }) =>
+		refused ?? {
+			title: `${name} no longer accepts this ${credential}`,
+			happened: `Nothing syncs from ${name} while it refuses the ${credential}. Your synced work stays.`,
+		},
 	CREDENTIAL_SHARED: ({ name, credential, replace }) => ({
 		title: `Another workspace uses the same ${credential}`,
 		happened: `Hephaestus does not renew a shared ${credential}, because that would end it for the other workspace. Syncing continues until the ${credential} expires.`,

@@ -344,7 +344,7 @@ export const SlackTokenRefused = meta.story({
 		status: { ...status, kind: "SLACK", health: "DEGRADED" },
 	},
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack no longer accepts this token")).toBeVisible();
+		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Reconnect Slack" })).toBeVisible();
 	},
 });
@@ -480,7 +480,7 @@ export const TokenRefusedWhileNotEnabled = meta.story({
 	},
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
-		await expect(canvas.getByText("Slack no longer accepts this token")).toBeVisible();
+		await expect(canvas.getByText("Slack did not confirm this token")).toBeVisible();
 		await expect(
 			canvas.getByText(/the connection can be repaired after slack is enabled/iu),
 		).toBeVisible();

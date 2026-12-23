@@ -45,8 +45,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * is the time of dispatch, in whole seconds, and Slack does not guarantee its order. So it only starts a check. Slack's
  * answer about the stored token decides, outside a transaction, and the removal rechecks that token under the row lock.
  *
- * <p>Only the answer that the token has ended removes the connection. A token that Slack refuses without that answer
- * becomes a problem of the connection: the admins get a warning, nothing uses the data ({@link SlackConnections}), and
+ * <p>Only the answer that the token has ended removes the connection. If Slack does not accept the token and does not say
+ * so, the connection gets a problem: the admins get a warning, nothing uses the data ({@link SlackConnections}), and
  * nothing dates its erasure. {@link #checkRefusedTokens} asks until Slack accepts the token or says that it has ended. An
  * admin can end the wait with a reconnect or a disconnect.
  *
@@ -127,7 +127,8 @@ public class SlackBotTokenRevocationService {
         live.ifPresent(connection -> {
             BearerToken token = storedToken(connection)
                     .orElseThrow(() -> new IllegalStateException("No stored bot token to check with Slack"));
-            switch (tokens.check(teamId, token)) {
+            var check = tokens.check(teamId, token);
+            switch (check.answer()) {
                 case ENDED ->
                     remove(
                             connection,
@@ -139,7 +140,7 @@ public class SlackBotTokenRevocationService {
                                     teamId,
                                     uninstallCorrelationId(teamId, eventType, eventId),
                                     "Slack " + eventType + " received"));
-                case REFUSED -> warn(connection, token, eventType);
+                case REFUSED -> warn(connection, token, eventType, check.error());
                 case ACCEPTED -> keep(connection, eventType);
                 case OTHER -> throw new IllegalStateException("Slack said nothing about the bot token");
             }
@@ -200,7 +201,7 @@ public class SlackBotTokenRevocationService {
             String teamId = connection.getProviderAccountId();
             if (token == null || teamId == null) return;
             if (refused != null && !token.token().equals(refused.token())) return;
-            var answer = tokens.check(teamId, token);
+            var answer = tokens.check(teamId, token).answer();
             if (answer == SlackTokenAnswer.ACCEPTED)
                 recorder.observeCredential(IntegrationKind.SLACK, workspaceId, token.token(), false);
             if (answer != SlackTokenAnswer.ENDED || mayPredateARestore(connection)) return;
@@ -248,14 +249,16 @@ public class SlackBotTokenRevocationService {
     }
 
     /** Slack can refuse the token of an app that is still installed, so this ends nothing and dates no erasure. */
-    private void warn(Connection connection, BearerToken token, String eventType) {
+    private void warn(Connection connection, BearerToken token, String eventType, @Nullable String error) {
+        log.warn("Slack {} did not end connection {}: Slack answers {}", eventType, connection.getId(), error);
         transactions.executeWithoutResult(status -> {
             if (!DeliveryInbox.current().claim(STEP)) return;
             connectionChangeLogWriter.recordSystemEvent(
                     connection.getWorkspaceId(),
                     connection.getId(),
                     "REMOVAL_NOT_CONFIRMED",
-                    "Slack refuses the bot token after " + eventType + ", but does not say that it has ended");
+                    "Slack does not accept the bot token after " + eventType + ", but does not say that it has ended: "
+                            + error);
             recorder.observeCredential(IntegrationKind.SLACK, connection.getWorkspaceId(), token.token(), true);
         });
     }

@@ -691,7 +691,7 @@ The server records a refused credential from the answers to its own calls:
 | `kind` | An answer that counts as a refusal |
 | --- | --- |
 | `github`, `gitlab` | Status `401` for a stored token. The tokens of a GitHub App renew automatically and do not count |
-| `slack` | The error `invalid_auth`, `token_expired`, `token_revoked` or `account_inactive` |
+| `slack` | The error `invalid_auth`, `token_expired`, `token_revoked` or `account_inactive`. After a notice that the app was removed, also each other error of the token check that does not pass by itself |
 | `outline` | Status `401`, or status `403` with the error `user_suspended` |
 
 The Slack errors `token_revoked` and `account_inactive` mean that the token has ended.

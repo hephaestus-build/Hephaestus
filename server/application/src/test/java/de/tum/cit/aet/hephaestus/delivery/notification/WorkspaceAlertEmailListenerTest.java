@@ -167,8 +167,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         "GITLAB,CREDENTIAL_REFUSED,true,/admin/integrations/scm,Alert closed: GitLab no longer accepts the connection to Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,false,/admin/integrations/scm,Hephaestus could not confirm live changes from GitLab for Owned",
         "GITLAB,WEBHOOK_UNAVAILABLE,true,/admin/integrations/scm,Alert closed: Hephaestus could not confirm live changes from GitLab for Owned",
-        "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations/slack,Slack no longer accepts the connection to Owned",
-        "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations/slack,Alert closed: Slack no longer accepts the connection to Owned"
+        "SLACK,CREDENTIAL_REFUSED,false,/admin/integrations/slack,Slack did not confirm the token for Owned",
+        "SLACK,CREDENTIAL_REFUSED,true,/admin/integrations/slack,Alert closed: Slack did not confirm the token for Owned"
     })
     void shouldNameTheProblemAndOpenThePageThatFixesIt(
             IntegrationKind kind, ConnectionProblemType problem, boolean recovered, String path, String subject) {
@@ -233,8 +233,10 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         slackConnection(ConnectionState.DISCONNECTED);
         when(connections.findErasureDate(7L, 3L)).thenReturn(Optional.of(NOW.plusSeconds(1)));
 
-        assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
-                        .text())
+        EmailMessage message = alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+
+        assertThat(message.subject()).isEqualTo("Slack no longer accepts the connection to Owned");
+        assertThat(message.text())
                 .contains(
                         "It deletes them, and the practice results and feedback that came from them, on the date that Administration → Integrations → Slack shows. To keep them, connect the same Slack workspace before that date.");
     }
@@ -258,8 +260,8 @@ class WorkspaceAlertEmailListenerTest extends BaseUnitTest {
         assertThat(alert(IntegrationKind.SLACK, ConnectionProblemType.CREDENTIAL_REFUSED, false)
                         .text())
                 .contains(
-                        "Slack refuses the token",
-                        "The refusal alone erases nothing. Messages are still deleted when their retention period ends.",
+                        "Slack did not confirm the token",
+                        "This alone erases nothing. Messages are still deleted when their retention period ends.",
                         "connect Slack again")
                 .doesNotContain("had already deleted", "It deletes them", "add each channel", "before that date");
     }

@@ -185,6 +185,7 @@ If someone suspends the GitHub App, Hephaestus suspends the workspace instead: [
 | The stored token or API key cannot be read | Replace the token or key, or reconnect Slack. If the server key was changed by mistake, ask your instance operator to restore it. |
 | GitHub, GitLab or Outline no longer accepts the token or key | [Replace the token](./workspace#replace-a-refused-token), or [replace the Outline API key](#replace-the-outline-api-key). |
 | Another workspace uses the same GitLab token | Create a separate token for this workspace in GitLab, then [replace the token](./workspace#replace-a-refused-token). |
+| Slack did not confirm this token | If someone removed the app in Slack, select **Disconnect Slack**. If not, [reconnect Slack](#reconnect-slack), or ask your instance operator to check [the allowed addresses of the Slack app](/admin/connect-slack#undo). |
 | The GitLab token is about to expire | [Replace the token](./workspace#replace-a-refused-token) before it expires. |
 | New work shows only after a sync | [Give the GitLab token more access](#gitlab-shows-new-work-shows-only-after-a-sync). |
 | New work shows only after a sync, because the webhook uses another address | Ask your instance operator which address is right. |
@@ -243,9 +244,10 @@ It erases the same Slack data as a disconnect 7 days after Slack told it about t
 It emails the workspace admins who receive integration alerts, and the **Slack** page shows the date.
 Hephaestus does this also while the workspace is suspended.
 
-If Slack only refuses the token, Hephaestus cannot know if the app was removed.
-It then stops using the Slack data and emails the same admins.
-The refusal alone erases nothing.
+If Slack does not accept the token and does not say that it has ended, Hephaestus cannot know if the app was removed.
+The **Slack** page then shows **Token not confirmed**.
+Hephaestus stops using the Slack data and emails the same admins.
+This alone erases nothing.
 Messages are still deleted when their retention period ends.
 
 Hephaestus asks Slack again every 10 minutes and uses the data again when Slack accepts the token.

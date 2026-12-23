@@ -219,7 +219,7 @@ export const CredentialRefusedWhileNotEnabled = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	play: async ({ canvas }) => {
 		const notice = canvas.getByRole("status");
-		await expect(notice).toHaveTextContent("Slack no longer accepts this token");
+		await expect(notice).toHaveTextContent("Slack did not confirm this token");
 		await expect(notice).toHaveTextContent(
 			"The connection can be repaired after Slack is enabled on this instance.",
 		);

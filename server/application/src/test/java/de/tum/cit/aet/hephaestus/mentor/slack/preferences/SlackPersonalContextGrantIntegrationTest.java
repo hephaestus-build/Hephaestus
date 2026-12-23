@@ -471,7 +471,8 @@ class SlackPersonalContextGrantIntegrationTest extends AbstractWorkspaceIntegrat
         var connected = connections.findById(connection).orElseThrow();
         connected.setCredentials(new BearerToken("xoxb-stored", null), credentialConverter);
         connections.saveAndFlush(connected);
-        when(slackOAuthClient.check(any(), any())).thenReturn(SlackTokenAnswer.ENDED);
+        when(slackOAuthClient.check(any(), any()))
+                .thenReturn(new SlackOAuthClient.TokenCheck(SlackTokenAnswer.ENDED, "account_inactive"));
 
         new IntegrationDispatchScope(workspace.getId()).call(() -> {
             botTokenRevocation.onUninstall(team, "app_uninstalled", "EvGrant" + connection);

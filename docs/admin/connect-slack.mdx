@@ -129,9 +129,10 @@ The page **Slack** of the workspace shows the date.
 Hephaestus also erases the data while the workspace is suspended, or while Slack is off for the instance.
 If the erasure fails, the alert `HephaestusPrivacyJobFailing` fires.
 
-Slack can also refuse the token without saying that it has ended.
+Slack can also answer that it does not accept the token, without saying that it has ended.
 It does so for an installed app that does not [allow the IP address](https://docs.slack.dev/concepts/security) of the server.
-It can also do so for a removed app.
+It can also do so for a removed app, or for a reason that Hephaestus does not know.
+The server log and the audit record of the connection then name the error of Slack.
 Hephaestus then keeps the connection and its token, and it sets no erasure date.
 
 Until Slack accepts a token again, Hephaestus reads no Slack data of the workspace for an answer, a review or a sync.
@@ -151,7 +152,7 @@ While the workspace is suspended, or while Slack is off for the instance, Hephae
 - If someone removed the app, a workspace admin selects **Disconnect Slack**, which erases the data at once. Do not wait: Slack counts its 14 business days from the removal.
 - If the app is still installed, allow the IP address of the server in the settings of the Slack app. If that does not help, a workspace admin selects **Reconnect Slack**.
 
-If Slack does not answer, or its answer says nothing about the token, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
+If Slack does not answer, or answers with a failure that passes, such as `internal_error` or `ratelimited`, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
 The row `HephaestusInboxDeadLetter` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
 
 ## What the app can read
