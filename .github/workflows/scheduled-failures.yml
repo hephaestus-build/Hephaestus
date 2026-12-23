@@ -59,7 +59,7 @@ jobs:
                 ...context.repo, run_id: run.id, attempt_number: run.run_attempt, per_page: 100,
               });
               if (mainPush && !jobs.some(job =>
-                job.name === 'Seeded upgrade from the last release / Migrate a seeded database' && failed(job))) return;
+                job.name.startsWith('Seeded upgrade from the last release / ') && failed(job))) return;
               // scripts/scheduled-failures.test.ts keeps this list equal to their failure() steps.
               const reporters = ['Report a failed rescan', 'Notify vulnerability response tracking',
                 'Report a failed deployed rescan', 'Notify maintainers when the rescan is unavailable'];
