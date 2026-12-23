@@ -310,8 +310,9 @@ class ProviderEventContentionIntegrationTest extends BaseIntegrationTest {
         target.suspend();
         workspaces.save(target);
         var copying = copyingHandler(target, unique);
+        var key = copying.key();
         var handler = mock(ProviderEventHandler.class);
-        when(handler.key()).thenReturn(copying.key());
+        when(handler.key()).thenReturn(key);
         doAnswer(invocation -> {
                     if (workspaces.findById(target.getId()).orElseThrow().getStatus()
                             == Workspace.WorkspaceStatus.ACTIVE) copying.onMessage(invocation.getArgument(0));
