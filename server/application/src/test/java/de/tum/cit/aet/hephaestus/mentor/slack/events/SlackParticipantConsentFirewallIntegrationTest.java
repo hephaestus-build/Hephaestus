@@ -193,6 +193,7 @@ class SlackParticipantConsentFirewallIntegrationTest extends BaseIntegrationTest
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         eventStore,
                         threadRepository,
                         monitoredChannelRepository,

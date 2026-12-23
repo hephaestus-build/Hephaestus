@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelReposi
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackThreadRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackParticipantConsentGate;
 import de.tum.cit.aet.hephaestus.mentor.slack.identity.SlackRosterIdentityResolver;
@@ -98,6 +99,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(ProviderEventStore.class),
                         threadRepository,
                         monitoredChannelRepository,
@@ -126,6 +128,7 @@ class SlackChannelMessageHandlerTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(ProviderEventStore.class),
                         threadRepository,
                         monitoredChannelRepository,

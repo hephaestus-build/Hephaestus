@@ -58,6 +58,7 @@ public class WorkspaceLifecycleService {
     private final List<WorkspaceProviderResourceCleanup> providerResourceCleanups;
 
     private final TransactionTemplate transactions;
+    private final WorkspacePurgeTransaction purgeTransaction;
 
     private final PrivacyJournal journal;
     private final WorkspacePurgeAdmission sweepAdmission;
@@ -87,6 +88,7 @@ public class WorkspaceLifecycleService {
         this.resumeGuards = resumeGuards;
         this.providerResourceCleanups = providerResourceCleanups;
         this.transactions = new TransactionTemplate(transactionManager);
+        this.purgeTransaction = new WorkspacePurgeTransaction(transactions);
     }
 
     /**
@@ -299,7 +301,7 @@ public class WorkspaceLifecycleService {
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
         removeAtProvidersBeforePurge(found.getId(), () -> true);
-        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
+        return purgeTransaction.execute(found.getId(), status -> purgeWorkspaceInTransaction(slug));
     }
 
     /**
@@ -316,13 +318,13 @@ public class WorkspaceLifecycleService {
         if (!due.getAsBoolean()) return false;
         // A reinstall or the owner's cancellation can come while the providers answer: each removal asks again.
         removeAtProvidersBeforePurge(workspaceId, due);
-        return Boolean.TRUE.equals(transactions.execute(status -> {
+        return purgeTransaction.execute(workspaceId, status -> {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !workspace.dueForErasure(now)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
             purge(workspace);
             return true;
-        }));
+        });
     }
 
     /**

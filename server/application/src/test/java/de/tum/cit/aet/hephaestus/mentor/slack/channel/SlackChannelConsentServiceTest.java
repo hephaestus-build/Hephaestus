@@ -23,11 +23,13 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
+import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelLocks;
 import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackIngestService;
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
@@ -86,6 +88,9 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     private ConnectionLocks locks;
 
     @Mock
+    private WorkspaceLocks workspaceLocks;
+
+    @Mock
     private SlackChannelJoinActions joins;
 
     @Mock
@@ -113,6 +118,7 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
                 slackMessageService,
                 slackConnections,
                 locks,
+                new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                 inlineTransactionTemplate(),
                 eventPublisher,
                 joins,

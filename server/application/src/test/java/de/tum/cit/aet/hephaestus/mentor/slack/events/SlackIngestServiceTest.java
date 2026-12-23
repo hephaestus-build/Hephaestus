@@ -102,6 +102,7 @@ class SlackIngestServiceTest extends BaseUnitTest {
                 threadRepository,
                 identityResolver,
                 new SlackChannelErasure(
+                        new SlackChannelLocks(workspaceLocks, monitoredChannelRepository),
                         mock(ProviderEventStore.class),
                         threadRepository,
                         monitoredChannelRepository,

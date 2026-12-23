@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
@@ -15,17 +16,28 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeGuard;
+import java.sql.SQLException;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.transaction.PlatformTransactionManager;
 
-/** What a workspace purge leaves: one privacy fact, and a pause that stays until the purge is complete. */
+/**
+ * What a workspace purge leaves: one privacy fact, and a pause that stays until the purge is complete. A purge that
+ * PostgreSQL rolls back to end a deadlock runs again.
+ */
 class WorkspaceLifecycleServiceTest extends BaseUnitTest {
 
     private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
@@ -110,15 +122,75 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(suspendedAfterReopening).containsExactly(false);
     }
 
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void shouldPurgeAgainWhenPostgresRollsThePurgeBackToEndADeadlock(CapturedOutput output) {
+        var attempts = new AtomicInteger();
+        var service = service(List.of(), List.of(failingOnce(attempts, "40P01")), List.of());
+
+        service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+        assertThat(attempts).hasValue(2);
+        // SlackChannelRemovalLockOrderIntegrationTest checks that this line is absent.
+        assertThat(output.getAll()).containsOnlyOnce("Workspace purge repeats");
+    }
+
+    @Test
+    void shouldEraseAClosedWorkspaceAgainWhenPostgresRollsItsPurgeBackToEndADeadlock() {
+        var attempts = new AtomicInteger();
+        var confirmed = Instant.parse("2026-12-23T00:00:00Z");
+        workspace.close();
+        workspace.scheduleErasure(confirmed);
+        var service = service(List.of(), List.of(failingOnce(attempts, "40P01")), List.of());
+
+        assertThat(service.eraseClosedWorkspace(7L, confirmed.plus(Workspace.ERASURE_GRACE)))
+                .isTrue();
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+        assertThat(attempts).hasValue(2);
+    }
+
+    @Test
+    void shouldNotPurgeAgainAfterALockTimeout() {
+        var attempts = new AtomicInteger();
+        var service = service(List.of(), List.of(failingOnce(attempts, "55P03")), List.of());
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(CannotAcquireLockException.class);
+
+        assertThat(attempts).hasValue(1);
+    }
+
+    /** A cleanup owner whose first deletion fails with this SQLState. */
+    private static WorkspacePurgeContributor failingOnce(AtomicInteger attempts, String sqlState) {
+        var contributor = mock(WorkspacePurgeContributor.class);
+        doAnswer(call -> {
+                    if (attempts.incrementAndGet() == 1)
+                        throw new CannotAcquireLockException("lock", new SQLException("refused", sqlState));
+                    return null;
+                })
+                .when(contributor)
+                .deleteWorkspaceData(7L);
+        return contributor;
+    }
+
     private WorkspaceLifecycleService service(
             List<WorkspacePurgeGuard> purgeGuards, List<WorkspaceProviderResourceCleanup> removals) {
+        return service(purgeGuards, List.of(), removals);
+    }
+
+    private WorkspaceLifecycleService service(
+            List<WorkspacePurgeGuard> purgeGuards,
+            List<WorkspacePurgeContributor> contributors,
+            List<WorkspaceProviderResourceCleanup> removals) {
         return new WorkspaceLifecycleService(
                 workspaces,
                 memberships,
                 mock(WorkspaceStoppedRepositories.class),
                 mock(WorkspaceSlugService.class),
                 purgeGuards,
-                List.of(),
+                contributors,
                 List.of(),
                 removals,
                 mock(PlatformTransactionManager.class),

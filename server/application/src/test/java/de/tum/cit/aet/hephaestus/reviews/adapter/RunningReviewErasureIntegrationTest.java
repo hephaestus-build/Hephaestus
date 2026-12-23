@@ -70,6 +70,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
@@ -352,6 +353,50 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
                     }
                     refused.set(null);
                 });
+    }
+
+    /** A Slack channel removal shares the workspace row before it takes the fence, so the request waits at the row. */
+    @Test
+    void shouldRequestTheReviewAgainWhenItsWaitForTheWorkspaceTimesOut() throws Exception {
+        var request = request();
+        answerPins(request, new AtomicBoolean(), new AtomicReference<>(() -> {}), new AtomicReference<>(() -> {}));
+        var holder = new AtomicInteger();
+        var held = new CountDownLatch(1);
+        var release = new CountDownLatch(1);
+        try (var threads = Executors.newFixedThreadPool(2)) {
+            var removal = threads.submit(() -> transactions.executeWithoutResult(status -> {
+                holder.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                jdbc.queryForList("SELECT id FROM workspace WHERE id=? FOR SHARE", request.workspaceId());
+                held.countDown();
+                await(release);
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            var requested = threads.submit(() -> requests.request(request));
+            awaitWaiters(holder.get(), true);
+            // The first wait ends with a lock timeout while the removal still holds the row.
+            awaitWaiters(holder.get(), false);
+            assertThat(requested).isNotDone();
+            release.countDown();
+
+            removal.get(30, TimeUnit.SECONDS);
+            assertThat(requested.get(30, TimeUnit.SECONDS)).isNotNull();
+        } finally {
+            release.countDown();
+        }
+        assertThat(reviewsOf(request)).hasSize(1);
+    }
+
+    private void awaitWaiters(int holder, boolean waiting) throws InterruptedException {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
+        while (System.nanoTime() < deadline) {
+            if (Boolean.valueOf(waiting)
+                    .equals(jdbc.queryForObject(
+                            "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            holder))) return;
+            Thread.sleep(20); // NOPMD - poll interval of a bounded wait
+        }
+        throw new AssertionError("a transaction waits for the workspace: expected " + waiting);
     }
 
     @Test

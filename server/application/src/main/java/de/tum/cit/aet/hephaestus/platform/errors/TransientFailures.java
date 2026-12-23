@@ -72,6 +72,15 @@ public final class TransientFailures {
         return false;
     }
 
+    /** Whether PostgreSQL rolled the transaction back whole to end a deadlock, so the same work can run again. */
+    public static boolean isDeadlock(Throwable failure) {
+        Set<Throwable> seen = new HashSet<>();
+        for (Throwable cause = failure; cause != null && seen.add(cause); cause = cause.getCause()) {
+            if (cause instanceof SQLException sql && "40P01".equals(sql.getSQLState())) return true;
+        }
+        return false;
+    }
+
     private static boolean isTransientSqlState(@Nullable String state) {
         return state != null && (state.startsWith("08") || TRANSIENT_SQL_STATES.contains(state));
     }

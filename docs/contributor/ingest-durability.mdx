@@ -205,6 +205,8 @@ So a turn there cannot store a tool result that read erased data
 A named write step holds copy admission, the workspace and the event until commit, in this order.
 The two row locks are key-share locks. Lease renewal and an update of the workspace remain possible.
 A purge of a team workspace does not wait at the workspace row. It waits at the event, because it deletes the inbox first.
+Channel events, new messages and deletions of a Slack channel are an exception: they share the workspace row before their step, so the purge waits there ([Concurrent writers](./transactions.mdx#6-concurrent-writers)).
+An edit of a stored message follows the general rule.
 The step also reads the status of the workspace under its lock. The claim only filters, because it commits before the handler starts.
 If the workspace was suspended after the claim, the step writes nothing. The event returns to the queue without a spent attempt and waits for the resume.
 The inbox applies the same rule at the end of an event. A handler can look for the connection first, find none because of the suspension, and return without a step.
