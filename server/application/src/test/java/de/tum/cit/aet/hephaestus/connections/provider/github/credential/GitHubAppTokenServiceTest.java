@@ -11,9 +11,11 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProper
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import de.tum.cit.aet.hephaestus.testconfig.PinnedParks;
 import java.io.UncheckedIOException;
 import java.security.KeyPairGenerator;
+import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -59,6 +61,10 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     }
 
     private static GitHubAppTokenService service(WebClient.Builder github) throws Exception {
+        return service(github, Clock.systemUTC());
+    }
+
+    private static GitHubAppTokenService service(WebClient.Builder github, Clock clock) throws Exception {
         var generator = KeyPairGenerator.getInstance("RSA");
         generator.initialize(2048);
         String pem = "-----BEGIN PRIVATE KEY-----\n"
@@ -66,7 +72,9 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
                         .encodeToString(generator.generateKeyPair().getPrivate().getEncoded())
                 + "\n-----END PRIVATE KEY-----\n";
         return new GitHubAppTokenService(
-                new GitHubProperties(new GitHubProperties.App(7, null, pem, null, null, null)), github);
+                new GitHubProperties(new GitHubProperties.App(7, null, pem, null, null, null)),
+                github,
+                GitHubCallsFixture.limits(clock));
     }
 
     /** Callers on virtual threads mint a token; no park while it is minted may pin one to its carrier. */
@@ -137,11 +145,14 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
     @Test
     void shouldCallAnInstallationSuspendedOnlyWhenTheRefusalIsNoLimit() throws Exception {
         var limited = new AtomicBoolean(true);
-        var tokens = service(WebClient.builder().exchangeFunction(_ -> {
-            var refusal = ClientResponse.create(HttpStatus.FORBIDDEN);
-            if (limited.get()) refusal.header(HttpHeaders.RETRY_AFTER, "60");
-            return Mono.just(refusal.build());
-        }));
+        var clock = MutableClock.atFixedInstant();
+        var tokens = service(
+                WebClient.builder().exchangeFunction(_ -> {
+                    var refusal = ClientResponse.create(HttpStatus.FORBIDDEN);
+                    if (limited.get()) refusal.header(HttpHeaders.RETRY_AFTER, "60");
+                    return Mono.just(refusal.build());
+                }),
+                clock);
 
         assertThatThrownBy(() -> tokens.installationToken(11))
                 .isNotInstanceOf(InstallationSuspendedException.class)
@@ -149,6 +160,7 @@ class GitHubAppTokenServiceTest extends BaseUnitTest {
         assertThat(tokens.isInstallationMarkedSuspended(11)).isFalse();
 
         limited.set(false);
+        clock.advance(Duration.ofSeconds(60));
         assertThatThrownBy(() -> tokens.installationToken(11)).isInstanceOf(InstallationSuspendedException.class);
         assertThat(tokens.isInstallationMarkedSuspended(11)).isTrue();
     }

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationT
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubRestApi;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubLimits;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.platform.cache.CacheLoads;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
@@ -40,6 +41,7 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.springframework.core.io.Resource;
 import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.client.reactive.ReactorClientHttpConnector;
 import org.springframework.stereotype.Service;
 import org.springframework.web.reactive.function.client.WebClient;
@@ -72,6 +74,7 @@ public class GitHubAppTokenService
     private final PrivateKey privateKey;
     private final boolean credentialsConfigured;
     private final WebClient webClient;
+    private final GitHubLimits limits;
 
     // Cache installation tokens to avoid re-minting on every call. A mint calls GitHub, so it runs outside the cache's
     // lock (CacheLoads).
@@ -85,7 +88,8 @@ public class GitHubAppTokenService
     // This is an in-memory set that all threads see immediately, bypassing DB transaction isolation.
     private final Set<Long> suspendedInstallations = ConcurrentHashMap.newKeySet();
 
-    public GitHubAppTokenService(GitHubProperties gitHubProperties, WebClient.Builder webClients) {
+    public GitHubAppTokenService(GitHubProperties gitHubProperties, WebClient.Builder webClients, GitHubLimits limits) {
+        this.limits = limits;
         long appId = gitHubProperties.app().id();
         Resource privateKeyRes = gitHubProperties.app().privateKeyLocation();
         String privateKeyPem = gitHubProperties.app().privateKey();
@@ -155,45 +159,52 @@ public class GitHubAppTokenService
             throw new InstallationSuspendedException(installationId);
         }
 
+        String app = GitHubLimits.app(appId);
+        limits.checkRest(app);
+        Instant askedAt = limits.now();
         try {
             String appJwt = generateAppJWT();
 
-            InstallationTokenResponse response = webClient
+            var answer = webClient
                     .post()
                     .uri("/app/installations/{installationId}/access_tokens", installationId)
                     .header(HttpHeaders.AUTHORIZATION, "Bearer " + appJwt)
                     .retrieve()
-                    .bodyToMono(InstallationTokenResponse.class)
+                    .toEntity(InstallationTokenResponse.class)
                     .block();
+            if (answer != null) limits.answered(app, askedAt, answer.getHeaders());
+            var response = answer == null ? null : answer.getBody();
 
             if (response == null || response.token() == null) {
                 throw new IllegalStateException("Empty token response from GitHub for installation " + installationId);
             }
 
             return new CachedToken(response.token(), response.expiresAt());
-        } catch (WebClientResponseException.NotFound e) {
-            // Installation was deleted or is inaccessible. A failed mint is not cached, and resolveToken() evicts the
-            // installation's token once this exception reaches it.
-            throw new InstallationNotFoundException(installationId, e);
-        } catch (WebClientResponseException.Forbidden e) {
+        } catch (WebClientResponseException e) {
             // GitHub also limits an App with a 403. A limit says nothing about the installation.
-            if (ProviderReply.classify(ProviderReply.signalOf(e), Instant.now())
-                    instanceof ProviderReply.Throttled throttled) {
-                var throttle = new ProviderReply.ThrottleException(throttled.until());
-                throttle.initCause(e);
-                throw throttle;
+            var limited = limits.limited(app, askedAt, e);
+            if (limited != null) throw limited;
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.NOT_FOUND)) {
+                // The installation was deleted or is inaccessible. A failed mint is not cached, and resolveToken()
+                // evicts
+                // the installation's token once this exception reaches it.
+                throw new InstallationNotFoundException(installationId, e);
             }
-            // Any other 403 means suspended - mark it and fail fast
-            suspendedInstallations.add(installationId);
-            installTokenCache.invalidate(installationId);
-            throw new InstallationSuspendedException(installationId, e);
-        } catch (InstallationNotFoundException e) {
-            // Re-throw without wrapping
-            throw e;
-        } catch (Exception e) {
-            throw new UncheckedIOException(
-                    new IOException("GitHub error minting installation token for " + installationId, e));
+            if (e.getStatusCode().isSameCodeAs(HttpStatus.FORBIDDEN)) {
+                // Any other 403 means suspended - mark it and fail fast
+                suspendedInstallations.add(installationId);
+                installTokenCache.invalidate(installationId);
+                throw new InstallationSuspendedException(installationId, e);
+            }
+            throw mintFailure(installationId, e);
+        } catch (RuntimeException e) {
+            throw mintFailure(installationId, e);
         }
+    }
+
+    private static UncheckedIOException mintFailure(long installationId, RuntimeException cause) {
+        return new UncheckedIOException(
+                new IOException("GitHub error minting installation token for " + installationId, cause));
     }
 
     /**
@@ -219,6 +230,13 @@ public class GitHubAppTokenService
     @Override
     public boolean isInstallationMarkedSuspended(long installationId) {
         return suspendedInstallations.contains(installationId);
+    }
+
+    /** GitHub refused {@code token}. The next call mints one, unless another call did so already. */
+    void dropToken(long installationId, String token) {
+        installTokenCache
+                .asMap()
+                .computeIfPresent(installationId, (id, stored) -> stored.token().equals(token) ? null : stored);
     }
 
     private CachedToken resolveToken(long installationId) {
