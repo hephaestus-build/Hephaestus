@@ -188,8 +188,16 @@ export type SessionBehaviour =
 	| "budget"
 	| "crash"
 	| "unreachable"
+	/** The provider client ends each call as aborted, with no word from the model and no error. */
+	| "aborted"
 	/** One model call through the real provider client to the gateway at `LLM_PROXY_URL`. */
 	| "gateway";
+
+/** The last message of each session in which no model answers. */
+const UNANSWERED = new Map<unknown, object>([
+	["unreachable", { stopReason: "error", errorMessage: "Provider unavailable" }],
+	["aborted", { stopReason: "aborted" }],
+]);
 
 export interface StagedPractice {
 	itemKind?: string | undefined;
@@ -1263,15 +1271,11 @@ process.stdout.write(JSON.stringify(validateToolArguments(tool, { name: tool.nam
 							await response.result();
 							return;
 						}
-						if (behaviour === "unreachable") {
+						const unanswered = UNANSWERED.get(behaviour);
+						if (unanswered !== undefined) {
 							emit({
 								type: "message_end",
-								message: {
-									role: "assistant",
-									stopReason: "error",
-									content: [],
-									errorMessage: "Provider unavailable",
-								},
+								message: { role: "assistant", content: [], ...unanswered },
 							});
 							return;
 						}

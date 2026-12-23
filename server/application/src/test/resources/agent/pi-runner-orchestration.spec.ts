@@ -3887,7 +3887,7 @@ export default definePracticeScript({
 							break;
 						}
 						case "scope-native-schema-cap": {
-							assert.equal(child.status, 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							for (const session of [1, 2]) {
 								assert.equal(
 									events.filter((event) => event.startsWith(`native-request:${session}:`)).length,
@@ -3900,7 +3900,7 @@ export default definePracticeScript({
 						case "scope-native-evidence-correction":
 						case "scope-native-evidence-cap": {
 							const corrected = stage === "scope-native-evidence-correction";
-							assert.equal(child.status, corrected ? 0 : 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							for (const [session, slug] of [
 								[1, "test-practice"],
 								[2, "second-practice"],
@@ -4221,7 +4221,7 @@ export default definePracticeScript({
 							break;
 						}
 						case "cut-off": {
-							assert.equal(child.status, 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							assert.match(child.stderr, /\[pi-runner\] turn\.output_limit /u);
 							assert.match(child.stderr, /turn\.stopped .*stopped_by=loop/u);
 							const order = events.filter((event) => ["steer", "abort"].includes(event));
@@ -4799,7 +4799,7 @@ for (const item of nullableCases) {
 							break;
 						}
 						case "repeat": {
-							assert.equal(child.status, 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							assert.match(
 								child.stderr,
 								/turn\.repeated_call phase=review turn=1 (?:practice=0 )?tool=bash repeats=3/u,
@@ -4828,7 +4828,7 @@ for (const item of nullableCases) {
 							break;
 						}
 						case "refusal-cap": {
-							assert.equal(child.status, 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							const refusals = events.filter((event) => event.startsWith("refusal-"));
 							assert.equal(refusals.length, 9);
 							// An identical resend is answered at once with the reason it already had.
@@ -4884,14 +4884,14 @@ for (const item of nullableCases) {
 							break;
 						}
 						case "natural-stop-twice": {
-							assert.equal(child.status, 1, child.stderr);
+							assert.equal(child.status, 0, child.stderr);
 							assert.deepEqual(
 								events.filter((event) => event.startsWith("natural-prompt:")),
 								["natural-prompt:1:session-1", "natural-prompt:2:session-1"],
 							);
 							assert.equal(events.filter((event) => event.startsWith("create:session")).length, 1);
 							assert.deepEqual(readResults(nodePath.join(cwd, "out/review-state.json")), []);
-							assert.equal(existsSync(nodePath.join(cwd, "out/result.json")), false);
+							assert.deepEqual(readResults(nodePath.join(cwd, "out/result.json")), []);
 							reached({ "test-practice": "NOT_REACHED" });
 							ran({ "test-practice": "failed (off-format)" });
 							break;

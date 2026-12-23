@@ -81,7 +81,7 @@ for (const gap of [false, true]) {
 			],
 		};
 		const exit = await runRunner(cwd, {}, { PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate) });
-		assert.equal(exit.status, gap ? 1 : 0, exit.stderr);
+		assert.equal(exit.status, 0, exit.stderr);
 		if (gap) {
 			assert.match(toldTheModel(cwd), /unseen\.json/u);
 		} else {
@@ -199,7 +199,7 @@ for (const [command, complete, sameBytes, hostFails] of [
 					: {}),
 			},
 		);
-		assert.equal(exit.status, complete ? 0 : 1, exit.stderr);
+		assert.equal(exit.status, hostFails ? 1 : 0, exit.stderr);
 		if (hostFails) {
 			// The host's failure is no refusal of the result: the model hears that the check did not finish.
 			assert.deepEqual(
@@ -352,7 +352,7 @@ for (const mode of ["supplied", "omitted", "not-in-brief"] as const) {
 		};
 		const exit = await runRunner(cwd, {}, { PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate) });
 		const complete = mode === "supplied";
-		assert.equal(exit.status, complete ? 0 : 1, exit.stderr);
+		assert.equal(exit.status, 0, exit.stderr);
 		const [entry] = executionReportSchema.parse(
 			readJsonFile(cwd, "out/practice-scripts.json"),
 		).practices;
@@ -383,7 +383,7 @@ void test("a session that cites a source its practice does not declare is refuse
 		{},
 		{ PI_HOST_SESSION_CANDIDATE: JSON.stringify(SESSION_CANDIDATE) },
 	);
-	assert.equal(exit.status, 1, exit.stderr);
+	assert.equal(exit.status, 0, exit.stderr);
 	assert.match(
 		toldTheModel(cwd),
 		/cites or consulted `scm\.pull-request\.core`, which test-practice does not declare\. Cite only: scm\.pull-request\.diff, scm\.repository\.tree\./u,

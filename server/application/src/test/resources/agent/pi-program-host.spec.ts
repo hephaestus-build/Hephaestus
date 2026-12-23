@@ -242,6 +242,50 @@ void test("a partial run retains diagnostics and staged results without sealing 
 	});
 });
 
+const TOO_LARGE_PROGRAM = `import { definePracticeScript, UnratedError } from "@hephaestus/practice-scripts";
+export default definePracticeScript({
+	meta: {},
+	async run() {
+		throw new UnratedError("too-large", "the record does not fit");
+	},
+});
+`;
+
+for (const { stop, reason, program, session } of [
+	{ stop: "too-large", reason: "EVIDENCE_TOO_LARGE", program: TOO_LARGE_PROGRAM },
+	{ stop: "invalid-program", reason: "EXECUTION_FAILED", program: INVALID_META_PROGRAM },
+	{ stop: "off-format", reason: "EXECUTION_FAILED", program: REVIEWING_PROGRAM, session: "silent" },
+] satisfies { stop: string; reason: string; program: string; session?: SessionBehaviour }[]) {
+	void test(`a run whose only practice ends for good as ${stop} is complete`, async () => {
+		const ended = await run(
+			[{ slug: "a-only", program }],
+			session === undefined ? {} : { "a-only": session },
+		);
+		assert.equal(ended.status, 0, ended.stderr);
+		assert.equal(
+			entryOf(executionReport(ended.cwd).practices, "a-only").stopReason,
+			stop,
+			ended.stderr,
+		);
+		assert.equal(capturedLines(ended.cwd, "admission").length, 1);
+		assert.partialDeepStrictEqual(readJsonFile(ended.cwd, "out/result.json"), {
+			results: [],
+			nonResults: [{ practiceSlug: "a-only", reason }],
+		});
+	});
+}
+
+void test("a run that no model answered is retried, also when its session ended without an error", async () => {
+	const ended = await run([{ slug: "a-only" }], { "a-only": "aborted" });
+	assert.equal(
+		entryOf(executionReport(ended.cwd).practices, "a-only").stopReason,
+		"off-format",
+		ended.stderr,
+	);
+	assert.equal(ended.status, 76, ended.stderr);
+	assert.deepEqual(capturedLines(ended.cwd, "admission"), []);
+});
+
 void test("a practice that the run's safety line stops before it starts is reported not reached", async () => {
 	// Leave the program return buffer outside the safety deadline so the first review can finish.
 	const stopped = await run(

@@ -1092,6 +1092,9 @@ async function runReview(): Promise<void> {
 	const reviewState = new Map<string, Candidate>();
 	const executions = new Map<string, ProgramOutcome>();
 	let unreachedReason: "deadline" | "budget" | "error" | "unavailable" = "deadline";
+	let providerFailures = 0;
+	let programStalls = 0;
+	const measurementReply = { asked: false, received: false };
 
 	const assignedInputs = new Map<string, PracticeInputs>();
 	const assignmentReceipts = new Map<string, readonly ReadReceipt[]>();
@@ -1241,19 +1244,30 @@ async function runReview(): Promise<void> {
 		writeFileSync(REVIEW_STATE_PATH, JSON.stringify(admissionRequest(), null, 2));
 	}
 
-	// The server can seal a run with only deliberate withholdings, even when no practice returned a result.
-	function everyPracticeWithheld(): boolean {
+	/** The run asked for work, but no model answered and no program finished it: another attempt can. */
+	function unanswered(): boolean {
+		return (
+			(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
+			!measurementReply.received
+		);
+	}
+
+	// The server can seal a run in which every practice ended for good, even when none returned a result. A session
+	// that no model answered can end as one that sent no result, and that says nothing about the practice.
+	function everyPracticeEnded(): boolean {
 		return (
 			practiceIndex.length > 0 &&
 			practiceIndex.every(
 				({ slug }) =>
-					skippedPractices.has(slug) || executions.get(slug)?.stopReason === "too-large",
+					skippedPractices.has(slug) ||
+					executions.get(slug)?.stopReason === "too-large" ||
+					(stagedPractices.has(slug) && !unanswered()),
 			)
 		);
 	}
 
 	function maybeWriteResultFile(): boolean {
-		if (reviewState.size === 0 && !everyPracticeWithheld()) {
+		if (reviewState.size === 0 && !everyPracticeEnded()) {
 			return false;
 		}
 		writeFileSync(RESULT_PATH, JSON.stringify(admissionRequest(), null, 2));
@@ -3236,9 +3250,6 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 		}
 
 		const streamUsage = newUsageLedger();
-		let providerFailures = 0;
-		let programStalls = 0;
-		const measurementReply = { asked: false, received: false };
 		const subscribeSession = (trackedSession: AgentSession) => {
 			const scope = sessionState();
 			return trackedSession.subscribe((event: AgentSessionEvent) =>
@@ -3961,10 +3972,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 			throw stagingFailure.error;
 		}
 		if (!maybeWriteResultFile()) {
-			if (
-				(programStalls > 0 || providerFailures > 0 || measurementReply.asked) &&
-				!measurementReply.received
-			) {
+			if (unanswered()) {
 				ended("review.unreachable", {
 					unanswered_calls: providerFailures,
 					reason: programStalls > 0 ? "stalled" : undefined,

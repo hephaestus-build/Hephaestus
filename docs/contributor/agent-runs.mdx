@@ -724,8 +724,8 @@ Examples are a cut download, a signal, and a report that does not arrive.
 
 | Exit | The runner | `ReviewAttemptResults` |
 | --- | --- | --- |
-| 0 | Admitted its results | Ends the attempt, or hands an admitted review on to its composition |
-| 1 | Measured no practice, although its calls were answered, or ran out of time before the review started | Ends the job failed |
+| 0 | Admitted its results. Every practice has a result or ended for good without one. | Ends the attempt, or hands an admitted review on to its composition |
+| 1 | Has no result and left a practice open, although its calls were answered, or ran out of time before the review started | Ends the job failed |
 | 2 | Stopped on an error that it has no class for, also before the review started | Ends the job failed |
 | 42 | Could not use `task.json` | Ends the job failed |
 | 43 | The upload was not acknowledged before its deadline | The run hands on |

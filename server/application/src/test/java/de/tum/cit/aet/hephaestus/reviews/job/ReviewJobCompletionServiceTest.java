@@ -429,6 +429,7 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({
         "BUDGET,false,EXECUTION_INCOMPLETE",
+        "EXECUTION_FAILED,false,EXECUTION_INCOMPLETE",
         "EVIDENCE_TOO_LARGE,false,EVIDENCE_TOO_LARGE",
         "EVIDENCE_TOO_LARGE,true,EXECUTION_INCOMPLETE"
     })

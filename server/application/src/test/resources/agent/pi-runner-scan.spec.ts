@@ -20,6 +20,7 @@ import {
 	capturedLines,
 	field,
 	runRunner,
+	stagedRequest,
 	stagePractices,
 	toldTheModel,
 } from "./program-host-runner.ts";
@@ -183,13 +184,13 @@ for (const [basis, explicitCommit, incremental = false] of [
 				details: { status: "FOUND", truncated: false },
 			});
 			if (basis === "introduced") {
-				assert.equal(exit.status, 1, exit.stderr);
+				assert.equal(exit.status, 0, exit.stderr);
 				// The submission's validation, or in an incremental scan the draft's, refuses the basis.
 				assert.match(
 					toldTheModel(cwd),
 					/basis_not_allowed: problems\.0\.basis: a scan needs state basis/u,
 				);
-				assert.deepEqual(capturedLines(cwd, "admission"), []);
+				assert.deepEqual(stagedRequest(cwd).results, []);
 				return;
 			}
 			assert.equal(exit.status, 0, exit.stderr);
@@ -276,7 +277,7 @@ for (const [readContext, collision] of [
 				PI_HOST_SESSION_CANDIDATE: JSON.stringify(candidate),
 			},
 		);
-		assert.equal(exit.status, readContext ? 0 : 1, exit.stderr);
+		assert.equal(exit.status, 0, exit.stderr);
 		if (readContext) {
 			const [request] = capturedLines(cwd, "staging");
 			const results = field(field(request, "body"), "results");
@@ -291,7 +292,7 @@ for (const [readContext, collision] of [
 				toldTheModel(cwd),
 				/"path":"Context\.ts","offset"|physical lines|Bash output/u,
 			);
-			assert.deepEqual(capturedLines(cwd, "admission"), []);
+			assert.deepEqual(stagedRequest(cwd).results, []);
 		}
 	});
 }
