@@ -34,18 +34,27 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
     }
 
     private final Clock clock;
+    private final Runnable limitReceived;
     private final ConcurrentMap<Credential, Instant> deadlines = new ConcurrentHashMap<>();
 
-    public ProviderGraphQlThrottle(Clock clock) {
+    /**
+     * @param limitReceived runs once for each limit that the provider sends, also when the caller brings its own {@link
+     *     ProviderReply.Exchange}. A read that this class holds back sends nothing, so it is no such limit
+     */
+    public ProviderGraphQlThrottle(Clock clock, Runnable limitReceived) {
         this.clock = clock;
+        this.limitReceived = limitReceived;
     }
 
     public ExchangeFilterFunction capture(String callerExchangeAttribute) {
         return (request, next) -> Mono.defer(() -> {
-            if (request.attribute(callerExchangeAttribute).isPresent()
-                    || !(request.attributes().get(ATTRIBUTE) instanceof Read read)) {
-                return next.exchange(request);
-            }
+            if (!(request.attributes().get(ATTRIBUTE) instanceof Read read)) return next.exchange(request);
+            var answer = next.exchange(request)
+                    .doOnNext(response -> read.exchange.record(
+                            response.statusCode().value(),
+                            ProviderReply.headersOf(response.headers().asHttpHeaders())));
+            // A caller with its own exchange decides about the limit itself, so nothing holds its reads back.
+            if (request.attribute(callerExchangeAttribute).isPresent()) return answer;
             String identity = request.attribute(INSTALLATION_ATTRIBUTE)
                     .map(id -> "installation:" + id)
                     .orElseGet(() -> digest(request.headers().getFirst(HttpHeaders.AUTHORIZATION)));
@@ -54,11 +63,7 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
             Instant now = clock.instant();
             Instant until =
                     deadlines.computeIfPresent(credential, (key, deadline) -> deadline.isAfter(now) ? deadline : null);
-            if (until != null) return Mono.error(new ThrottleException(until));
-            return next.exchange(request)
-                    .doOnNext(response -> read.exchange.record(
-                            response.statusCode().value(),
-                            ProviderReply.headersOf(response.headers().asHttpHeaders())));
+            return until != null ? Mono.error(new ThrottleException(until)) : answer;
         });
     }
 
@@ -69,28 +74,24 @@ public final class ProviderGraphQlThrottle implements GraphQlClientInterceptor {
         return chain.next(request)
                 .onErrorMap(failure -> {
                     var refusal = ProviderReply.refusalOf(failure);
-                    var credential = read.credential;
-                    if (refusal == null || credential == null) return failure;
-                    var throttle = pause(credential, ProviderReply.signalOf(refusal));
+                    if (refusal == null) return failure;
+                    var throttle = limit(read, ProviderReply.signalOf(refusal));
                     return throttle != null ? throttle : failure;
                 })
                 .<ClientGraphQlResponse>handle((response, sink) -> {
-                    var credential = read.credential;
-                    if (credential != null) {
-                        var failure =
-                                pause(credential, ProviderReply.graphQlSignal(response, read.exchange, error -> false));
-                        if (failure != null) {
-                            sink.error(failure);
-                            return;
-                        }
-                    }
-                    sink.next(response);
+                    var throttle = limit(read, ProviderReply.graphQlSignal(response, read.exchange, error -> false));
+                    if (throttle != null) sink.error(throttle);
+                    else sink.next(response);
                 });
     }
 
-    private @Nullable ThrottleException pause(Credential credential, ProviderReply.Signal signal) {
+    /** The wait that the answer asks for, or null for another answer and for a caller that decides itself. */
+    private @Nullable ThrottleException limit(Read read, ProviderReply.Signal signal) {
         Instant now = clock.instant();
         if (!(ProviderReply.classify(signal, now) instanceof ProviderReply.Throttled throttle)) return null;
+        limitReceived.run();
+        var credential = read.credential;
+        if (credential == null) return null;
         deadlines.values().removeIf(deadline -> !deadline.isAfter(now));
         Instant until = deadlines.merge(
                 credential, throttle.until(), (previous, next) -> previous.isAfter(next) ? previous : next);

@@ -94,7 +94,7 @@ public class GitHubGraphQlConfig {
     private final AtomicInteger rateLimitUsed = new AtomicInteger(0);
 
     public GitHubGraphQlConfig(MeterRegistry meterRegistry, Clock clock) {
-        this.throttle = new ProviderGraphQlThrottle(clock);
+        this.throttle = new ProviderGraphQlThrottle(clock, () -> {});
         Gauge.builder(GitHubMetrics.GITHUB_GRAPHQL_RATELIMIT_REMAINING, rateLimitRemaining, AtomicInteger::get)
                 .description("GitHub GraphQL API rate limit points remaining")
                 .register(meterRegistry);

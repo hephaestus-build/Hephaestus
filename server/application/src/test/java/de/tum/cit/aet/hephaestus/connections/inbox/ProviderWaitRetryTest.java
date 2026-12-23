@@ -171,7 +171,7 @@ class ProviderWaitRetryTest extends BaseUnitTest {
     }
 
     private static Throwable longRateLimit() {
-        var throttle = new ProviderGraphQlThrottle(Clock.systemUTC());
+        var throttle = new ProviderGraphQlThrottle(Clock.systemUTC(), () -> {});
         var client = HttpGraphQlClient.builder(WebClient.builder()
                         .baseUrl("https://gitlab.example.com/api/graphql")
                         .filter(throttle.capture("caller"))

@@ -78,7 +78,7 @@ public class GitLabGraphQlConfig {
 
     public GitLabGraphQlConfig(
             @Lazy GitLabRateLimitTracker rateLimitTracker, ScmServerEndpointPolicy endpoints, Clock clock) {
-        this.throttle = new ProviderGraphQlThrottle(clock);
+        this.throttle = new ProviderGraphQlThrottle(clock, () -> {});
         this.rateLimitTracker = rateLimitTracker;
         this.endpoints = endpoints;
     }
