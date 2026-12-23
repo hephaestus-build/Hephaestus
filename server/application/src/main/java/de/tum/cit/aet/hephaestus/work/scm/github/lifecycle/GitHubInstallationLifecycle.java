@@ -100,7 +100,11 @@ public class GitHubInstallationLifecycle {
     @EventListener
     @Transactional(propagation = Propagation.MANDATORY)
     public void onDeactivated(ConnectionLifecycleEvent.Deactivated event) {
-        if (event.kind() == IntegrationKind.GITHUB) workspaces.resume(event.workspaceId());
+        if (event.kind() != IntegrationKind.GITHUB || !workspaces.resume(event.workspaceId())) return;
+        log.info(
+                "Resumed workspace because the connection that GitHub suspended ended: workspaceId={}, connectionId={}",
+                event.workspaceId(),
+                event.connectionId());
     }
 
     /** The active workspace whose active connection is this installation, locked. */

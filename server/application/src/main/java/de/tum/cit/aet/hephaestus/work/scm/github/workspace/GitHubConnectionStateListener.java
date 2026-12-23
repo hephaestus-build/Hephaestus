@@ -64,8 +64,17 @@ public class GitHubConnectionStateListener {
     public void onSuspensionReported(ConnectionLifecycleEvent.SuspensionReported event) {
         if (event.kind() != IntegrationKind.GITHUB) return;
         if (event.suspended()) {
-            workspaceRoots.suspend(event.workspaceId());
+            if (workspaceRoots.suspend(event.workspaceId())) {
+                log.info(
+                        "Suspended workspace while GitHub suspends its installation: workspaceId={}, connectionId={}",
+                        event.workspaceId(),
+                        event.connectionId());
+            }
         } else if (workspaceRoots.resume(event.workspaceId())) {
+            log.info(
+                    "Resumed workspace after GitHub ended the suspension: workspaceId={}, connectionId={}",
+                    event.workspaceId(),
+                    event.connectionId());
             TransactionCallbacks.afterCommit(() -> startSync(event.workspaceId(), event.connectionId()));
         }
     }
