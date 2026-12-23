@@ -224,7 +224,11 @@ export function ReviewLevel({
 							description="How each practice script ran in this review."
 							foldKey={levelFoldKey("review", "practice-scripts")}
 						>
-							<ReviewPracticeScriptTable workspaceSlug={workspaceSlug} practices={scripted} />
+							<ReviewPracticeScriptTable
+								workspaceSlug={workspaceSlug}
+								practices={scripted}
+								personal={review.audience.kind === "PERSONAL"}
+							/>
 							<p className="text-xs text-muted-foreground">
 								Spend is on{" "}
 								<InlineLink

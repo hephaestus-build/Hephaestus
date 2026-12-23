@@ -314,7 +314,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @ValueSource(strings = {TRY, GET})
     void shouldReturnTheFindingWhenTheGrantScopeAndRoleStillHold(String tool) {
         var result = answer(trialCall(tool, () -> {})).at("/result/structuredContent");
+        assertThat(result.at("/summary").asString()).isEqualTo("Summary");
+        assertThat(result.at("/explanation").asString()).isEqualTo("Explanation");
         assertThat(result.at("/problems/0/claim").asString()).isEqualTo(CLAIM);
+        assertThat(result.at("/problems/0/explanation").asString()).isEqualTo("Explanation");
         assertThat(result.at("/citations/0/path").asString()).isEqualTo(PATH);
         assertThat(result.at("/citations/0/untrustedWorkText").asString()).isEqualTo(QUOTE);
     }
@@ -346,13 +349,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         : Map.of("trialId", trial.toString()));
     }
 
-    /** Substitute a local trial for the provider call. Both tools still read its report and apply the AI choice. */
+    /** Substitute a local trial for the provider call. Both tools still read its report. */
     private WebTestClient.ResponseSpec trialCall(String tool, Runnable change) {
         var draft =
                 structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())));
         boolean running = TRY.equals(tool);
         UUID trial = insertTrial(draft.path("versionId").asString(), running);
-        jdbc.update("UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?", accountId);
         if (!running) storeFinding(trial);
         MethodInterceptor duringRead = invocation -> {
             if (invocation.getMethod().getName().equals("start")

@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -33,9 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -60,7 +57,6 @@ public class PracticeTrialService {
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
-    private final MemberAiPreferences preferences;
     private final PersonProcessingSuppression suppression;
     private final JsonMapper json;
 
@@ -229,48 +225,33 @@ public class PracticeTrialService {
     }
 
     /**
-     * Whether the admin may read what the trial found through an MCP client, which sends what it reads to the admin's
-     * own model (ADR 0110, update of 2026-11-16): the admin started the trial, and every person whose work it read
-     * chose Cloud and is not suppressed. On one person's work, only that person reads it (ADR 0110, update of
-     * 2026-12-15). For a team's submitted work, the requester must still belong to the team and the team AI
-     * rule must permit it (ADR 0118, amendment of 2026-12-09). The people are those the review attributes the item to, as model routing
-     * reads them. Work attributed to nobody, or to an account that is gone, has no one who chose Cloud. It runs with no
-     * transaction: a preference read that finds no account must not mark a surrounding one rollback-only.
+     * Whether the admin who started the trial may still read what it found through an MCP client. On a person's work,
+     * the admin gets the full result, as on the web (ADR 0110, update of 2026-12-23). Only an erasure keeps it out,
+     * until it clears the report: of a person whose work the trial read, whom the source of that work names, or whose
+     * words the trial copied. For a team's submitted work, the requester must still belong to the team and the team AI
+     * rule must permit it (ADR 0118, amendment of 2026-12-09).
      */
     public boolean mayReadDetail(long workspaceId, UUID trialId, long accountId) {
         var review = trials.find(workspaceId, trialId)
                 .filter(found -> found.origin() == ReviewOrigin.TRIAL)
                 .orElse(null);
         if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
-        var item = items.find(workspaceId, review.itemId()).orElse(null);
+        // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
+        if (suppression.isTrialSuppressed(trialId)) return false;
+        // The report outlives the removal of the work that it read, on the web too.
+        var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
                         && suppression.isSourceSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
-        // A team's submitted work is the team's shared work: the team AI rule governs it, not each member's choice.
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);
-        var people = new HashSet<Long>();
-        for (var member : trials.items(workspaceId, trialId)) {
-            var detail = member.detail();
-            var developer = detail == null ? null : detail.get("developerId");
-            if (developer == null || !developer.isIntegralNumber()) return false;
-            people.add(developer.longValue());
-        }
-        if (people.isEmpty()) return false;
-        // On one person's work, the answer would tell the caller that person's AI choice, which no staff path may
-        // show (ADR 0125 decision 1). Only that person reads it.
-        if (people.size() == 1 && !people.contains(accountId)) return false;
-        return people.stream().allMatch(this::chosenCloud);
-    }
-
-    private boolean chosenCloud(long developerId) {
-        if (suppression.isAccountSuppressed(developerId)) return false;
-        try {
-            return preferences.forDeveloper(developerId).choice() == AiChoice.CLOUD;
-        } catch (EntityNotFoundException gone) {
-            return false;
-        }
+        return trials.items(workspaceId, trialId).stream()
+                .map(TrialReviews.TrialItem::detail)
+                .filter(Objects::nonNull)
+                .map(detail -> detail.path("developerId"))
+                .filter(JsonNode::isIntegralNumber)
+                .noneMatch(developer -> suppression.isAccountSuppressed(developer.longValue()));
     }
 
     private static TrialOutcomeDTO outcome(ResultCandidate candidate) {

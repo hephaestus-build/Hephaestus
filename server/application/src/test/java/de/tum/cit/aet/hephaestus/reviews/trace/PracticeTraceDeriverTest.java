@@ -5,10 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewPractice;
+import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,6 +36,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
+                ReviewAudience.OPERATIONAL,
                 assignment,
                 null,
                 List.of()));
@@ -58,6 +62,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
+                ReviewAudience.OPERATIONAL,
                 assignment,
                 null,
                 List.of()));
@@ -81,6 +86,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
+                ReviewAudience.OPERATIONAL,
                 assignment,
                 "quote_unverified",
                 List.of()));
@@ -94,10 +100,36 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.AUTOMATIC,
                 null,
+                ReviewAudience.OPERATIONAL,
                 assignment,
                 null,
                 List.of()));
         assertThat(erased.withheldReasons()).isEmpty();
+    }
+
+    @Test
+    void shouldSayOnlyThatAResultOfAPersonalReviewWasWithheld() {
+        var assignment = ReviewPractice.builder()
+                .workspaceId(1)
+                .reviewId(UUID.randomUUID())
+                .practiceId(1)
+                .status(ReviewPracticeStatus.WITHHELD)
+                .reason(CandidateRefusal.PROBLEM_UNCONFIRMED.wireValue())
+                .build();
+        var trace = PracticeTraceDeriver.derive(new TraceInputs(
+                "practice",
+                DefinitionTestFixtures.definition().reviewOn(),
+                DefinitionTestFixtures.definition().about(),
+                true,
+                FeedbackMode.AUTOMATIC,
+                null,
+                ReviewAudience.PERSONAL,
+                assignment,
+                null,
+                null));
+        assertThat(trace.withheldReasons())
+                .singleElement()
+                .satisfies(r -> assertThat(r.reason()).isEqualTo(ReviewStopReason.RESULT_WITHHELD.name()));
     }
 
     @Test
@@ -110,6 +142,7 @@ class PracticeTraceDeriverTest {
                 true,
                 FeedbackMode.OFF,
                 null,
+                ReviewAudience.OPERATIONAL,
                 null,
                 null,
                 List.of(result)));
@@ -126,6 +159,7 @@ class PracticeTraceDeriverTest {
                 DefinitionTestFixtures.definition().about(),
                 true,
                 FeedbackMode.AUTOMATIC,
+                null,
                 null,
                 null,
                 null,

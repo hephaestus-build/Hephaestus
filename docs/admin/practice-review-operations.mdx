@@ -97,7 +97,7 @@ The item event records why an event waits or does not start a review:
 | `COALESCED` | A newer event of the same window started the review. |
 | `CONCURRENT_DUPLICATE` | An earlier event of the same kind already recorded this version of the work. |
 | `REVIEW_IN_PROGRESS` | An earlier review of the same work still measures a practice that the event selects. Or an earlier automatic review has not started, and its work has not changed. When a newer event changes that work, the earlier review ends as `REPLACED`. |
-| `CONSENT_WITHHELD` | Hephaestus does not have consent to read the work. For Slack, the channel can be paused or a participant can withhold consent. If consent returns before the event expires, its review can start only if the recorded version still matches. If the resumed Slack channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
+| `NO_ACTIVE_PRACTICE` | No practice could review on the event, or Hephaestus may not read the work. The reason does not say which. For a Slack thread, check in the channel settings whether the channel is paused. After you resume the channel, the event can start its review until it expires, but only if the recorded version still matches. If the channel has a history gap, the event does not start a review. The next sweep can review the current thread. |
 | `CHECKS_PENDING`, `CHECKS_AWAITING_APPROVAL`, `NO_CHECKS_REPORTED` | A practice needs the work's checks, and the checks have not finished. The next event on the work selects the practice again. |
 | `EVIDENCE_TOO_LARGE` | The evidence of the work is larger than a review holds. The event ends at once, and a newer version of the work starts a new event. |
 | `ALREADY_CURRENT` | Each practice that the event selects already has a current observation. |
@@ -199,6 +199,9 @@ The line starts with how the script ended:
 | **… stopped without a candidate observation** | The script stopped, for the reason that the line gives, such as `it raised an error` or `it ran out of time`. | For an error, select **Edit the script**, and [test the script locally](/contributor/practice-script-runner#test-a-script-locally). For time or budget, see below. |
 | **The review ended before … started** | The attempt ran out of time or budget, or was cancelled, before it reached this practice. | See below. |
 | **The review has no record of how … ended** | The review's report is missing, is not valid, or does not say how the script ended. For example, the runner in the sandbox stopped before it wrote the report. The script can still have returned a result. | See below. If it continues, read the sandbox log that the job keeps. |
+
+A personal review does not show the error of a script, because it can say what the review found.
+To read the error of a script, [try the practice](./mcp-clients.mdx#read-a-trial) and open the review with the origin **Trial** in **Practice reviews → Reviews**.
 
 The practices of a review share the timeout of the **Practice reviews** assignment.
 If many practices of one review run out of time, raise that timeout on the **AI models** page.

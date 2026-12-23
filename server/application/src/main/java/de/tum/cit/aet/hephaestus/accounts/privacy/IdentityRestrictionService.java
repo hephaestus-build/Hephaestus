@@ -219,6 +219,12 @@ public class IdentityRestrictionService
     }
 
     @Override
+    @Transactional(propagation = Propagation.REQUIRES_NEW, readOnly = true)
+    public boolean isTrialSuppressed(UUID trialId) {
+        return !frozenRows(List.of("trial"), List.of(trialId)).isEmpty();
+    }
+
+    @Override
     @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
     public Set<UUID> suppressedResultsInSnapshot(Collection<UUID> resultIds) {
         return frozenRows(FROZEN_RESULTS, resultIds);

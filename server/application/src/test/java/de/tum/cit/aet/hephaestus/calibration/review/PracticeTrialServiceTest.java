@@ -11,7 +11,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -44,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -75,7 +73,7 @@ class PracticeTrialServiceTest {
     private final TrialTargets targets = mock(TrialTargets.class);
     private final PracticeVersions versions = mock(PracticeVersions.class);
     private final TrialReviews trials = mock(TrialReviews.class);
-    private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
+    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
     private final PracticeTrialService service = serviceWith(targets);
 
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
@@ -86,8 +84,7 @@ class PracticeTrialServiceTest {
                 trials,
                 mock(WorkspaceAdminAssurance.class),
                 trialTargets,
-                preferences,
-                mock(PersonProcessingSuppression.class),
+                suppression,
                 JsonMapper.builder().build());
     }
 
@@ -129,24 +126,31 @@ class PracticeTrialServiceTest {
     }
 
     @Test
-    void shouldRecheckTheAccountChoiceAndAudienceWhenBuildingTheClientResponse() {
+    void shouldRecheckTheErasureAndAudienceWhenBuildingTheClientResponse() {
         var trial = individualWorkTrial();
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
-        var detail = JsonNodeFactory.instance.objectNode().put("developerId", REQUESTER);
+        long person = REQUESTER + 1;
+        var detail = JsonNodeFactory.instance.objectNode().put("developerId", person);
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, detail)));
-        when(items.find(WORKSPACE, ITEM))
+        when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
                         Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));
-        when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
 
-        when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
+        // An erasure of the person began after the load, and has not cleared the report yet.
+        when(suppression.isAccountSuppressed(person)).thenReturn(true);
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
+
+        // An erasure of a person whom only the report still names.
+        when(suppression.isAccountSuppressed(person)).thenReturn(false);
+        when(suppression.isTrialSuppressed(TRIAL)).thenReturn(true);
+        assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
+                .isFalse();
 
         // The review disappears after the access check and before the audience read.
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial)).thenReturn(Optional.empty());

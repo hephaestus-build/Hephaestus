@@ -112,6 +112,7 @@ public class ItemTraceQueryService {
                             known,
                             modes.getOrDefault(p.id(), FeedbackMode.OFF),
                             review == null ? null : refs.get(review.getId()),
+                            review == null ? null : review.getAudience(),
                             assigned,
                             // The refusal of an observation is a part of what a review found.
                             review == null || review.getAudience() == ReviewAudience.PERSONAL
@@ -158,7 +159,7 @@ public class ItemTraceQueryService {
                         row.getItemVersion(),
                         row.getOccurredAt(),
                         row.getFoundBy(),
-                        row.getState(),
+                        ItemEventDTO.stateShownToStaff(row.getState(), row.getReason()),
                         ItemEventDTO.shownToStaff(row.getReason()),
                         row.getDecidedAt(),
                         row.getReviewId()));
