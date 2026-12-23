@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import java.util.List;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
@@ -23,7 +23,6 @@ import org.springframework.transaction.annotation.Transactional;
 class GitHubMemberHold {
     private final SourceWrites sourceWrites;
     private final ProviderSyncLocks syncLocks;
-    private final WorkspaceLocks workspaces;
     private final ConnectionLocks locks;
 
     /** The connection to read the membership with. Empty when the workspace cannot read GitHub. */
@@ -37,9 +36,11 @@ class GitHubMemberHold {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean hold(SourceGrant grant, PersonIdentity person) {
-        return syncLocks.lock(grant.workspaceId(), List.of(person)).isPresent()
-                // Neither of the two others looks at the status, and a suspended workspace keeps its grant.
-                && workspaces.holdActive(grant.workspaceId())
+        return syncLocks
+                        .lock(grant.workspaceId(), List.of(person))
+                        // Neither lock looks at the status, and a suspended workspace keeps its grant.
+                        .filter(sync -> sync.workspace().getStatus() == WorkspaceStatus.ACTIVE)
+                        .isPresent()
                 && locks.hold(grant.workspaceId(), grant.connection()).isPresent();
     }
 }
