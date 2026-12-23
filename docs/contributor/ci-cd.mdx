@@ -204,14 +204,14 @@ Both it and the tooling leg prove the Git hooks on rejected and accepted commits
 A pull request that changes only server files, documentation, changesets or `AGENTS.md` and `CLAUDE.md` files usually defers the Windows leg.
 This includes the practice catalog and guidance.
 Changes to workflow or tooling files still select Windows through its path filter.
-`ci:full` also selects it, and so does an unreadable label or a missing selection output.
+The queue tier and `ci:full` also select it.
 Other paths select it when the tooling scope runs.
 A draft skips it until it is ready for review ([Draft tier](#draft-tier)).
 
-A layer of a stack that merges from the light tier gets its first Windows run on `main`.
-A merge group runs the Windows leg and the [client generators](#client-generator-round-trip) only for a release.
-No released artifact comes from the Windows leg, and the client generators test the spec, which `Generated API` checks in the queue.
-`quality-nightly.yml` runs both on `main` each night, with the tooling legs. A failure updates the one issue of [Scheduled failures](#scheduled-failures).
+The merge group keeps the complete Windows leg for that scope.
+The `ci:full` label also runs it on the pull request.
+An unreadable label or a missing selection output runs it too.
+A Windows failure first found in the merge group removes the entry from the queue.
 
 ### Story plays in a plain frame
 
@@ -461,9 +461,9 @@ The gate fails when one of these conditions occurs:
   The gate lists a skip in a schema that no public response reaches.
   Such a skip does not fail the gate.
 
-- **Where it runs.** On a pull request, `Quality → Client generators` runs it.
-  A change to the spec, the public operations, the templates, the script or the generator pin selects it.
-  `quality-nightly.yml` runs it on `main`. A merge group runs it only for a release.
+- **Where it runs.** `Quality → Client generators` runs it on a pull request and in a merge group.
+  The `client-generators` filter in `cicd.yml` lists its inputs: the spec, the templates, the script and its tools.
+  A change to one of them selects it. A release also selects it.
   It needs Docker and the JDK of `.java-version`, and it takes minutes, so `check` does not run it.
 - **Add a decode test.** Add the fixture to `scripts/client-generators/fixtures/`.
   Then add a test to each template that decodes it with the `decodeFixture` function.
@@ -910,7 +910,6 @@ The required checks are job names, so a display name does not change them.
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
-| `quality-nightly.yml` | Nightly, manual | Runs the Windows leg, the client generators and the tooling legs on `main`. A merge group runs the first two only for a release |
 | `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart or the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
 | `feedback-eval-decision.yml` | Manual, and adding `eval:decide` to a PR from this repository | Composes all 72 cases of the composition set with main's composer and the PR's, one replicate after another, and lets Ichnaea [decide](./feedback-quality-evals.mdx#decision-on-the-composition-set) the change. A later push starts nothing. Never runs on a path change or a schedule, and never a required check. Inactive without the [CI model connection](#ci-model-connection) |
@@ -1197,7 +1196,7 @@ A fork's run has a verdict only when the run reads the default branch as the pul
 It reads only that conclusion, for the run's latest attempt, and never checks out or runs fork code. No workflow uses `pull_request_target`.
 
 It publishes only while an open pull request from that fork branch into the default branch has that commit as its head. Another pull request can share the commit, and the verdict does not describe that other pull request's diff.
-A fork author who changes the base while the run reads the changed paths can choose the diff that decides the verdict. The merge group still runs the shards, as it does for `CI Status Gate`.
+A fork author who changes the base while the run reads the changed paths can choose the diff that decides the verdict. The merge group still runs every check, as it does for `CI Status Gate`.
 
 Enabling auto-merge does not start a run.
 A fork server pull request runs the numbered shards on each push. The merge group runs them on the merged result.
@@ -1465,7 +1464,7 @@ Its image selection still follows the draft state of its event.
 Thus, it builds no image and runs no cluster leg unless the pull request carries `ci:images`.
 
 If `Changes` passed, **Re-run failed jobs** keeps its result, so it keeps the draft tier.
-The merge group runs the suites and the images that a draft skips, except the Windows leg.
+The merge group runs the suites and the images that a draft skips.
 It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
@@ -1502,7 +1501,7 @@ A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** 
 The merge group never reuses a draft run.
 
 A leg that reads the network or the date can have another result at a later time.
-The ready run does not show that difference. The merge group does. For the client generators, the nightly run does.
+The ready run does not show that difference. The merge group does.
 `scripts/ci-contract-draft-tier.test.ts` checks that each reusable leg runs in a draft, and that its job definition reads neither the tier nor the pull request.
 The test does not read the scripts that a leg runs.
 
