@@ -57,6 +57,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
     private final List<String> asked = new ArrayList<>();
 
     private final Queue<ClientResponse> answers = new ArrayDeque<>();
+    private Duration answerTakes = Duration.ZERO;
 
     private final GitLabCalls calls = GitLabCallsFixture.calls(
             connections,
@@ -65,6 +66,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
             () -> WebClient.builder()
                     .exchangeFunction(request -> Mono.fromSupplier(() -> {
                         asked.add(request.url() + " " + request.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                        clock.advance(answerTakes);
                         return answers.isEmpty() ? answer(HttpStatus.OK, "{}").build() : answers.remove();
                     })));
 
@@ -75,7 +77,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
         assertThat(read(calls.ofWorkspace(1L))).isEqualTo("{}");
 
         assertThat(asked).containsExactly(GITLAB + "/api/v4/projects/7 Bearer stored");
-        verify(problems).observeCredential(IntegrationKind.GITLAB, 1L, "stored", false);
+        verify(problems).observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), false);
     }
 
     @Test
@@ -158,7 +160,7 @@ class GitLabRestCallsTest extends BaseUnitTest {
         assertThat(asked).as("the second workspace sends nothing").hasSize(1);
         assertThat(read(calls.ofWorkspace(3L))).isEqualTo("{}");
         assertThat(read(calls.ofWorkspace(4L))).isEqualTo("{}");
-        verify(problems, never()).observeCredential(any(), anyLong(), any(), eq(true));
+        verify(problems, never()).observeCredential(anyLong(), any(), any(), eq(true));
 
         clock.advance(Duration.ofSeconds(60));
         assertThat(read(calls.ofWorkspace(2L))).isEqualTo("{}");
@@ -273,14 +275,31 @@ class GitLabRestCallsTest extends BaseUnitTest {
         connect(1L, token(10L, 0L, GITLAB, "stored"));
         doThrow(new IllegalStateException("the database is away"))
                 .when(problems)
-                .observeCredential(IntegrationKind.GITLAB, 1L, "stored", true);
+                .observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), true);
         answers.add(answer(HttpStatus.UNAUTHORIZED, "{}").build());
 
         assertThatThrownBy(() -> read(calls.ofWorkspace(1L)))
                 .isInstanceOf(WebClientResponseException.Unauthorized.class);
 
-        verify(problems).observeCredential(IntegrationKind.GITLAB, 1L, "stored", true);
+        verify(problems).observeCredential(1L, grant(10L, 0L, "stored"), clock.instant(), true);
         assertThat(asked).hasSize(1);
+    }
+
+    /** The recorder keeps a refusal that it recorded after this time. */
+    @ParameterizedTest
+    @ValueSource(ints = {200, 401})
+    void shouldReportWhenTheCallBeganAndNotWhenGitLabAnswered(int status) {
+        connect(1L, token(10L, 0L, GITLAB, "stored"));
+        var began = clock.instant();
+        answerTakes = Duration.ofSeconds(4);
+        answers.add(answer(HttpStatus.valueOf(status), "{}").build());
+
+        if (status == 200) read(calls.ofWorkspace(1L));
+        else
+            assertThatThrownBy(() -> read(calls.ofWorkspace(1L)))
+                    .isInstanceOf(WebClientResponseException.Unauthorized.class);
+
+        verify(problems).observeCredential(1L, grant(10L, 0L, "stored"), began, status == 401);
     }
 
     @ParameterizedTest
@@ -331,9 +350,12 @@ class GitLabRestCallsTest extends BaseUnitTest {
         return new SourceAccess(
                 SourceConnectionFixtures.withGrant(
                         SourceConnectionFixtures.gitLab(connectionId, 41L, serverUrl),
-                        new ConnectionFencingToken(
-                                connectionId, IntegrationKind.GITLAB, lifecycleGeneration, token.hashCode())),
+                        grant(connectionId, lifecycleGeneration, token)),
                 new BearerToken(token, null));
+    }
+
+    private static ConnectionFencingToken grant(long connectionId, long lifecycleGeneration, String token) {
+        return new ConnectionFencingToken(connectionId, IntegrationKind.GITLAB, lifecycleGeneration, token.hashCode());
     }
 
     private static ClientResponse.Builder generalLimit(Instant reset) {

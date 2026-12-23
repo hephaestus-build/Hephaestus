@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.client;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
@@ -62,16 +63,18 @@ class GitLabRestCalls implements GitLabCalls {
      * The server and the credential of one attempt, from one read of the connection, so a token goes only to the server
      * that it was stored with.
      *
-     * @param workspaceId set for the stored token of a connection
+     * @param holder the connection that stores the token, or null if none does
      */
     private record Credential(
             String serverUrl,
             @Nullable String token,
-            @Nullable Long workspaceId) {
+            @Nullable Holder holder) {
+        record Holder(long workspaceId, ConnectionFencingToken fencingToken) {}
+
         /** Excludes the token, so that no log can show it. */
         @Override
         public String toString() {
-            return "Credential[serverUrl=" + serverUrl + ", workspaceId=" + workspaceId + "]";
+            return "Credential[serverUrl=" + serverUrl + ", holder=" + holder + "]";
         }
     }
 
@@ -112,7 +115,10 @@ class GitLabRestCalls implements GitLabCalls {
         if (bearer == null || bearer.token().isBlank()) {
             throw new IllegalStateException("The GitLab connection of scope " + workspaceId + " has no stored token.");
         }
-        return new Credential(GitLabWebClients.serverUrlOf(access.source().serverUrl()), bearer.token(), workspaceId);
+        return new Credential(
+                GitLabWebClients.serverUrlOf(access.source().serverUrl()),
+                bearer.token(),
+                new Credential.Holder(workspaceId, access.source().fencingToken()));
     }
 
     private Access access(Supplier<Credential> credentials) {
@@ -175,12 +181,12 @@ class GitLabRestCalls implements GitLabCalls {
                     .toEntity(body)
                     .block(left));
             limits.answered(names, askedAt, answer.getHeaders());
-            if (answer.getStatusCode().is2xxSuccessful()) observe(credential, false);
+            if (answer.getStatusCode().is2xxSuccessful()) observe(credential, askedAt, false);
             return answer;
         } catch (WebClientResponseException refusal) {
             var limited = limits.limited(names, askedAt, refusal);
             if (limited != null) throw limited;
-            if (refusal instanceof WebClientResponseException.Unauthorized) observe(credential, true);
+            if (refusal instanceof WebClientResponseException.Unauthorized) observe(credential, askedAt, true);
             throw refusal;
         }
     }
@@ -193,13 +199,14 @@ class GitLabRestCalls implements GitLabCalls {
         return GitLabLimits.names(credential.serverUrl(), credential.token(), method.name(), uri);
     }
 
-    private void observe(Credential credential, boolean refused) {
-        if (credential.workspaceId() == null || credential.token() == null) return;
+    private void observe(Credential credential, Instant askedAt, boolean refused) {
+        var holder = credential.holder();
+        if (holder == null) return;
         try {
-            problems.observeCredential(IntegrationKind.GITLAB, credential.workspaceId(), credential.token(), refused);
+            problems.observeCredential(holder.workspaceId(), holder.fencingToken(), askedAt, refused);
         } catch (RuntimeException failure) {
             // The caller must see GitLab's answer, not that this server could not write it down.
-            log.warn("Could not record GitLab credential health: workspaceId={}", credential.workspaceId(), failure);
+            log.warn("Could not record GitLab credential health: workspaceId={}", holder.workspaceId(), failure);
         }
     }
 }
