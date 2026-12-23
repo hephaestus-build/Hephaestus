@@ -120,9 +120,6 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     private GitLabTokenRenewal renewal;
 
     @Autowired
-    private ConnectionProblemRecorder problems;
-
-    @Autowired
     private SharedTokens sharedTokens;
 
     @Autowired
