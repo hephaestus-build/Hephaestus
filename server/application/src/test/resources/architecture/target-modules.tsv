@@ -109,9 +109,9 @@ reviews.spi.SealedTeamReviewHandoff	Mentor
 reviews.spi.TeamFeedbackPort	Mentor
 work	Work
 workspaces	Workspaces
+workspaces.MonitoredReadersProof	Work
 workspaces.ProviderSync	Work
 workspaces.ProviderSyncLocks	Work
-workspaces.RepositoryReadersCount	Work
 workspaces.RepositoryReadersMeter	Work
 workspaces.RepositorySelection	Work
 workspaces.RepositoryToMonitor	Work

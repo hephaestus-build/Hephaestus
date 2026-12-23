@@ -7,7 +7,6 @@ Reviews ReviewRepositoryScope x1
 Reviews ReviewScopeMode x4
 Reviews ReviewScopeRepository x2
 Reviews ReviewScopeRepositoryRepository x2
-Reviews TeamReviewSetupController x2
 Reviews TeamReviewSetupDTO x1
 Reviews TeamReviewSetupService x2
 Reviews TeamReviewSetups x1

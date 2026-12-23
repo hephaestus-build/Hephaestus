@@ -10,8 +10,8 @@ Mentor CompositionAttemptEnded x2
 Mentor CompositionStop x2
 Mentor DeterministicGroupGuidanceComposer x1
 Mentor FeedbackErasure x3
-Mentor FeedbackProducer x8
-Mentor FeedbackProducerReason x3
+Mentor FeedbackProducer x9
+Mentor FeedbackProducerReason x4
 Mentor FeedbackProducerSelection x2
 Mentor FeedbackResolution x1
 Mentor FeedbackSourceCountDTO x2
@@ -29,4 +29,4 @@ Mentor ReviewFeedbackCounts x2
 Mentor ReviewFeedbackCountsDTO x6
 Mentor ReviewFeedbackRepairs x2
 Mentor ReviewFeedbackTabCount x2
-Mentor SealedFeedbackMode x1
+Mentor SealedFeedbackMode x2

@@ -22,4 +22,3 @@ Reviews ReviewScopeRepository x1
 Reviews ReviewScopeRepositoryRepository x1
 Reviews ReviewService x1
 Reviews ReviewSnapshot x1
-Reviews ReviewSnapshotQuery x1
