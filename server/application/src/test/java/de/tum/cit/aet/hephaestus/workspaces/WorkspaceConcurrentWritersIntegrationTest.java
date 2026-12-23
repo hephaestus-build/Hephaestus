@@ -164,8 +164,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
         String slug = "race-" + UUID.randomUUID().toString().substring(0, 8);
 
         Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
-                () -> creations.createWorkspace(slug, "First", "first", AccountType.ORG, null),
-                () -> creations.createWorkspace(slug, "Second", "second", AccountType.ORG, null));
+                () -> creations.createForInstallation(slug, "First", "first", AccountType.ORG, null),
+                () -> transactions.executeWithoutResult(
+                        status -> creations.createForInstallation(slug, "Second", "second", AccountType.ORG, null)));
 
         assertThat(second.get(30, SECONDS)).isInstanceOf(WorkspaceSlugConflictException.class);
     }
