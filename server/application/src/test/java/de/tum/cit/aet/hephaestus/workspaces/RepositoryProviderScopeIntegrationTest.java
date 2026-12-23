@@ -771,7 +771,6 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         own.getId(),
                         origin,
                         42L,
-                        Objects.requireNonNull(own.getAccountLogin()),
                         UUID.randomUUID(),
                         UUID.randomUUID(),
                         null)

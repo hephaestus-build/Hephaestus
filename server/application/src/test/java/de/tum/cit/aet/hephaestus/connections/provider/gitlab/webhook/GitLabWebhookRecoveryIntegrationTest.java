@@ -458,11 +458,10 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
                 workspaceId,
                 "https://gitlab.example.test",
                 GROUP,
-                groupPath,
                 UUID.randomUUID(),
                 UUID.randomUUID(),
                 null);
         return urls.originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{connectionId}/", connection.getId())
-                + releaseCandidateRoute(secret, route);
+                + releaseCandidateRoute(secret, route, groupPath);
     }
 }

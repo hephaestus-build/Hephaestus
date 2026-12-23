@@ -123,14 +123,7 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
             UUID registration = UUID.randomUUID();
             UUID hook = UUID.randomUUID();
             var issued = webhookSecretToken.issue(new GitLabWebhookRoute(
-                    connectionId,
-                    workspace,
-                    fixture.server(),
-                    fixture.groupId(),
-                    fixture.groupPath(),
-                    registration,
-                    hook,
-                    null));
+                    connectionId, workspace, fixture.server(), fixture.groupId(), registration, hook, null));
             String target = host + ":" + port;
             fixture.allowLocal(target);
             long nativeHook = fixture.hook(

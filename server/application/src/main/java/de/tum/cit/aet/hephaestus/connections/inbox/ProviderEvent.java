@@ -25,7 +25,6 @@ public record ProviderEvent(String subject, Map<String, String> headers, byte[] 
 
     public static final String ROUTE_ORIGIN = "Hephaestus-Route-Origin";
     public static final String ROUTE_GROUP_ID = "Hephaestus-Route-Group-Id";
-    public static final String ROUTE_GROUP_PATH = "Hephaestus-Route-Group-Path";
     public static final String ROUTE_REGISTRATION = "Hephaestus-Route-Registration";
     public static final String ROUTE_HOOK = "Hephaestus-Route-Hook";
 

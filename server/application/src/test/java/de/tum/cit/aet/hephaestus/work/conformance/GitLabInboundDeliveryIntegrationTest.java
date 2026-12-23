@@ -103,7 +103,6 @@ class GitLabInboundDeliveryIntegrationTest extends InboundDeliveryContract {
                 Objects.requireNonNull(workspace.getId()),
                 gitLab.defaultServerUrl(),
                 GROUP,
-                workspace.getAccountLogin(),
                 Objects.requireNonNull(held.registration()),
                 held.single().orElseThrow().id(),
                 null));

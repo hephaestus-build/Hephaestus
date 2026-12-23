@@ -39,11 +39,7 @@ class GitLabWebhookAddresses {
         CURRENT,
         /** The receiver still accepts it until its replacement is stored. */
         OUTDATED,
-        /**
-         * Nothing shows that the receiver accepts what it delivers. This is also the state of a webhook that names an
-         * earlier path of the group, although the receiver accepts it: its URL holds only a digest of the path. The
-         * stored fingerprint cannot tell it from a webhook of an earlier version, which the receiver refuses.
-         */
+        /** Nothing shows that the receiver accepts what it delivers. GitLab can also hide a webhook that still delivers. */
         BROKEN,
         /** A server with a newer key registered it. */
         UNKNOWN_KEY,
@@ -113,7 +109,8 @@ class GitLabWebhookAddresses {
         var route = target.route(Objects.requireNonNull(set.registration()), hook.id(), null);
         return instanceWebhooks.recognizes(url)
                 && ownRoute(publicApiUrls.atOwnOrigin(url), target.connectionId())
-                        .filter(named -> webhookSecretToken.namesReleaseCandidateHook(named[0], named[1], route))
+                        .filter(named -> webhookSecretToken.namesReleaseCandidateHook(
+                                named[0], named[1], route, target.groupPath()))
                         .isPresent();
     }
 

@@ -545,15 +545,15 @@ class ConnectionColumnsMigrationTest {
                 constraint);
     }
 
-    /** The whole upgrade, so the rules have their final names. They hold beside the rows of the conversion seed. */
+    /** The whole upgrade, so the rules have their final form. They hold beside the rows of the conversion seed. */
     @ParameterizedTest(name = "{0}: {1}")
     @CsvSource(delimiter = '|', quoteCharacter = '`', textBlock = """
             a webhook in another workspace       | sfk_connection_webhook_registration | INSERT INTO connection_webhook (id, registration_id, workspace_id, target, native_id) SELECT gen_random_uuid(), id, 971802, 'GROUP', '6' FROM connection_webhook_registration WHERE connection_id = 971801
             a project webhook beside a group one | sfk_connection_webhook_registration | INSERT INTO connection_webhook (id, registration_id, workspace_id, target, project_id, native_id) SELECT gen_random_uuid(), id, 971801, 'PROJECT', 3, '6' FROM connection_webhook_registration WHERE connection_id = 971801
             an active Slack without its team     | ck_connection_provider_ids          | UPDATE connection SET state = 'ACTIVE', provider_team_id = NULL WHERE id = 971804
             """)
-    void shouldRefuseTheWrongRowAfterTheWholeUpgradeOfThePreviousRelease(
-            String change, String constraint, String statement) throws Exception {
+    void shouldRefuseTheWrongRowAfterTheWholeUpgradeFromTheBaseline(String change, String constraint, String statement)
+            throws Exception {
         var owner = copyOfBaseline();
         PracticeMigrationFixture.execute(owner, seed("connection-columns.seed.sql"));
 

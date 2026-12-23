@@ -290,7 +290,6 @@ class ScmAdapterReplayIntegrationTest extends BaseIntegrationTest {
                                 workspace.getId(),
                                 gitLabInstance.defaultServerUrl(),
                                 42L,
-                                OWNER,
                                 Objects.requireNonNull(held.registration()),
                                 held.single().map(Hook::id).orElseThrow(),
                                 null));

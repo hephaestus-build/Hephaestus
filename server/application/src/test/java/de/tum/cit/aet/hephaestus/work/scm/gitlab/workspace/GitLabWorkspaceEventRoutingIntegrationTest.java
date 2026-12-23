@@ -731,7 +731,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         awaitMonitoringIdle();
         JsonNode payload = fixture("gitlab/issue.open.json");
 
-        // That server names the route of the connection but no registration.
+        // That server names the route of the connection, with the path of the group, but no registration.
         eventStore.store(List.of(new InboxArrivals.Arrival(
                 connected.getId(),
                 IntegrationKind.GITLAB,
@@ -745,7 +745,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         SERVER_URL,
                         ProviderEvent.ROUTE_GROUP_ID,
                         Long.toString(GROUP_ID),
-                        ProviderEvent.ROUTE_GROUP_PATH,
+                        "Hephaestus-Route-Group-Path",
                         GROUP),
                 bytes(payload))));
 
@@ -1168,7 +1168,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
         assertThat(teamRepository.findById(teamBefore.getId()).orElseThrow().getOrganization())
                 .isEqualTo(login);
 
-        // The hook still names the path of its registration.
+        // The hook from before the new path still delivers.
         deliver(connected, onProject(fixture("gitlab/issue.open.json"), renamed, project.getNativeId()), "work");
 
         awaitAcknowledged();
@@ -2121,7 +2121,7 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                         bytes(fixture("gitlab/issue.open.json"))))
                 .isEqualTo(HttpStatus.ACCEPTED);
         GitLabWebhookSecretToken.Issued unknownRoute = webhookSecretToken.issue(new GitLabWebhookRoute(
-                999_999L, connected.getId(), SERVER_URL, GROUP_ID, GROUP, UUID.randomUUID(), UUID.randomUUID(), null));
+                999_999L, connected.getId(), SERVER_URL, GROUP_ID, UUID.randomUUID(), UUID.randomUUID(), null));
         assertThat(ingest(
                         999_999L,
                         routeOf(unknownRoute),
@@ -2378,7 +2378,6 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                 target.getId(),
                 serverUrl,
                 GROUP_ID,
-                GROUP,
                 Objects.requireNonNull(held.registration()),
                 held.single().orElseThrow().id(),
                 null));
