@@ -16,6 +16,8 @@ const HIGH_RISK_EVENTS = new Set([
 	// Pseudonymous personal data left the instance, or an admin attested its removal downstream.
 	"RESEARCH_DATASET_RELEASED",
 	"RESEARCH_REMOVAL_RECORDED",
+	// Days can become available for an export again, or an admin reserved more of them.
+	"RESEARCH_RESERVED_DAYS_CHANGED",
 ]);
 
 export function eventSeverity(eventType: string, result: string): AuditSeverity {
@@ -53,6 +55,7 @@ export const EVENT_TYPE_LABELS: Record<AuthEventType, string> = {
 	RESEARCH_CONSENT_REVOKED: "Research consent revoked",
 	RESEARCH_DATASET_RELEASED: "Research dataset released",
 	RESEARCH_REMOVAL_RECORDED: "Research removal recorded",
+	RESEARCH_RESERVED_DAYS_CHANGED: "Reserved research days changed",
 	WORKSPACE_ELEVATION: "Workspace reached as instance admin",
 	WORKSPACE_OWNER_CHANGE: "Workspace owner change",
 	WORKSPACE_DELETION: "Workspace deletion",

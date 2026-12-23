@@ -307,6 +307,7 @@ export const zAuthEventEventType = z.enum([
 	"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
 	"RESEARCH_DATASET_RELEASED",
 	"RESEARCH_REMOVAL_RECORDED",
+	"RESEARCH_RESERVED_DAYS_CHANGED",
 	"MCP_CLIENT_APPROVED",
 	"MCP_CLIENT_REFUSED",
 	"MCP_CLIENT_REVOKED",
@@ -4591,6 +4592,23 @@ export const zResearchConsent = z.object({
 	researchOrganization: z.string().optional(),
 });
 
+/**
+ * UTC days, the last one included.
+ */
+export const zResearchDays = z.object({
+	firstDay: z.iso.date().pipe(z.coerce.date()).optional(),
+	lastDay: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zNarrowResearchReservedDays = z.object({
+	keep: z.array(zResearchDays).min(0).max(100),
+	reserved: zResearchDays,
+	workspaceId: z
+		.string()
+		.min(1)
+		.regex(/[1-9][0-9]{0,18}/),
+});
+
 export const zResearchDisclosureClosure = z.enum(["DESTROYED", "ANONYMIZED"]);
 
 export const zCloseResearchDisclosure = z.object({
@@ -4622,6 +4640,20 @@ export const zResearchRemovalReceipt = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zResearchReservedDays = z.object({
+	datasetId: z.string().optional(),
+	days: zResearchDays,
+	workspaceId: z.string(),
+});
+
+export const zReserveResearchDays = z.object({
+	days: zResearchDays,
+	workspaceId: z
+		.string()
+		.min(1)
+		.regex(/[1-9][0-9]{0,18}/),
 });
 
 /**

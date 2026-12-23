@@ -167,6 +167,7 @@ import type {
 	ListPracticeVersionsResponse,
 	ListProductFeedbackNeedsActionResponse,
 	ListReceivedSupportSharesResponse,
+	ListResearchReservedDaysResponse,
 	ListResponse,
 	ListResultMarksResponse,
 	ListReviewBatchesResponse,
@@ -783,6 +784,26 @@ export const checkResearchRemovalsResponseTransformer = async (
 	data: any,
 ): Promise<CheckResearchRemovalsResponse> => {
 	data = data.map((item: any) => researchRemovalDisclosureSchemaResponseTransformer(item));
+	return data;
+};
+
+const researchDaysSchemaResponseTransformer = (data: any) => {
+	if (data.firstDay) {
+		data.firstDay = new Date(data.firstDay);
+	}
+	data.lastDay = new Date(data.lastDay);
+	return data;
+};
+
+const researchReservedDaysSchemaResponseTransformer = (data: any) => {
+	data.days = researchDaysSchemaResponseTransformer(data.days);
+	return data;
+};
+
+export const listResearchReservedDaysResponseTransformer = async (
+	data: any,
+): Promise<ListResearchReservedDaysResponse> => {
+	data = data.map((item: any) => researchReservedDaysSchemaResponseTransformer(item));
 	return data;
 };
 
