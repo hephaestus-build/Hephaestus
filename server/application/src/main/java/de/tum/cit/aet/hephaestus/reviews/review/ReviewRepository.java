@@ -16,7 +16,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
@@ -364,24 +363,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     @Query("SELECT r FROM Review r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Review> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /**
-     * Filters on the stored status of a scan, as its row shows it. Newest first by {@link TeamAudience#REVIEW_LISTED_AT}
-     * for a reader of {@code readableTeams}, then by id, which is random: a team scan that the reader may not read
-     * sorts by its UTC day.
-     */
-    @Query(
-            value = "SELECT q.* FROM review q WHERE " + SCANS_WHERE + " ORDER BY " + TeamAudience.REVIEW_LISTED_AT
-                    + " DESC,q.id DESC",
-            countQuery = "SELECT count(*) FROM review q WHERE " + SCANS_WHERE,
-            nativeQuery = true)
-    Page<Review> findScans(
-            @Param("kind") String kind,
-            @Param("workspaceId") long workspaceId,
-            @Param("repositoryItemId") @Nullable Long repositoryItemId,
-            @Param("status") @Nullable String status,
-            @Param("readableTeams") String readableTeams,
-            Pageable pageable);
-
     /** Every review with jobs to run, whoever may read it. Use it for counts and decisions, never for a list. */
     @Query(
             value =
@@ -398,10 +379,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId,
             @Param("readableTeams") String readableTeams,
             @Param("reader") long reader);
-
-    String SCANS_WHERE = "q.workspace_id=:workspaceId AND q.kind=:kind"
-            + " AND (CAST(:repositoryItemId AS bigint) IS NULL OR q.item_id=:repositoryItemId)"
-            + " AND (CAST(:status AS varchar) IS NULL OR q.status=:status)";
 
     Optional<Review> findFirstByWorkspaceIdAndKindAndStatusInOrderByCreatedAtAsc(
             long workspaceId, ReviewKind kind, Collection<ReviewStatus> statuses);

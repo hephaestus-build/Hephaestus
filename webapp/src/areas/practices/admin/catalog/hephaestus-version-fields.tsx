@@ -9,6 +9,7 @@ import {
 	PracticeGuideVersion,
 	PracticeVisualVersion,
 } from "@/areas/practices/admin/practice-editor/practice-guidance-version";
+import { scanLines } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { humanizeToken } from "@/lib/humanize";
 import { itemKindNoun } from "@/lib/item-kinds";
@@ -112,16 +113,8 @@ export function practiceVersionFields(
 		{ label: "Criteria", value: shipped.criteria },
 		{ label: "Script", value: shipped.script ?? "Built-in", mono: shipped.script !== null },
 		{
-			label: "Scan",
-			value:
-				scan === null
-					? "Not included in scans"
-					: [
-							`Include: ${scan.include.join(", ")}`,
-							scan.exclude.length > 0 ? `Exclude: ${scan.exclude.join(", ")}` : undefined,
-						]
-							.filter((line) => line !== undefined)
-							.join("\n"),
+			label: "Repository reviews",
+			value: scanLines(scan, itemKind).join("\n"),
 		},
 		{
 			label: "Line notes",

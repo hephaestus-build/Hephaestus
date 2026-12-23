@@ -107,7 +107,7 @@ The item event records why an event waits or does not start a review:
 
 ### Review batch reports
 
-Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/scans#schedule-scans) in **Review settings**.
+Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/repository-reviews#review-repositories-on-a-schedule) in **Review settings**.
 Use the reason to check the workspace's practices or its review scope.
 
 ### Temporary evidence on the server [#temporary-evidence-and-restarts]
@@ -194,10 +194,10 @@ It is not a claim about the developer's work.
 
 - **Current results and open problems.**
   The server compares up to 4,096 distinct practice versions with the current versions in one selection.
-  This limit also applies to open problems in scan reports and to counts across a page of scans.
+  This limit also applies to the open problems in the report of a repository review.
   If a selection exceeds the limit, the server returns HTTP 422 before it counts or pages the results.
   Check `http_server_requests_seconds_count{status="422"}` by route and confirm the reason in the response.
-  Filter results by practice or date, or request fewer scans per page.
+  Filter results by practice or date.
   A smaller result page does not reduce the number of versions in the selection.
 - **Repository capture.**
   A capture holds every file at the reviewed commit and the Git history that it can reach.
@@ -218,4 +218,4 @@ It is not a claim about the developer's work.
   The prompts ship with the release. No screen changes them.
 
 [Data retention](./data-retention) gives how long jobs, item events, results and usage records stay.
-[Scans](/user/scans) gives the limits of a scan.
+[Repository reviews](/user/repository-reviews) gives the limits of a repository review.

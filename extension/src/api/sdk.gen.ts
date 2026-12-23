@@ -417,9 +417,9 @@ import type {
 	ExchangeMcpTokenData,
 	ExchangeMcpTokenErrors,
 	ExchangeMcpTokenResponses,
-	ExportScanSarifData,
-	ExportScanSarifErrors,
-	ExportScanSarifResponses,
+	ExportReviewSarifData,
+	ExportReviewSarifErrors,
+	ExportReviewSarifResponses,
 	FileAllSavedProductFeedbackData,
 	FileAllSavedProductFeedbackErrors,
 	FileAllSavedProductFeedbackResponses,
@@ -713,6 +713,9 @@ import type {
 	GetReviewQueueData,
 	GetReviewQueueErrors,
 	GetReviewQueueResponses,
+	GetReviewReportData,
+	GetReviewReportErrors,
+	GetReviewReportResponses,
 	GetReviewResponses,
 	GetReviewResultData,
 	GetReviewResultErrors,
@@ -723,12 +726,6 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
-	GetScanData,
-	GetScanErrors,
-	GetScanReportData,
-	GetScanReportErrors,
-	GetScanReportResponses,
-	GetScanResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -942,6 +939,12 @@ import type {
 	ListReviewProblemsData,
 	ListReviewProblemsErrors,
 	ListReviewProblemsResponses,
+	ListReviewReportItemsData,
+	ListReviewReportItemsErrors,
+	ListReviewReportItemsResponses,
+	ListReviewReportProblemsData,
+	ListReviewReportProblemsErrors,
+	ListReviewReportProblemsResponses,
 	ListReviewResultsData,
 	ListReviewResultsErrors,
 	ListReviewResultsResponses,
@@ -951,15 +954,6 @@ import type {
 	ListReviewsData,
 	ListReviewsErrors,
 	ListReviewsResponses,
-	ListScanReportItemsData,
-	ListScanReportItemsErrors,
-	ListScanReportItemsResponses,
-	ListScanReportProblemsData,
-	ListScanReportProblemsErrors,
-	ListScanReportProblemsResponses,
-	ListScansData,
-	ListScansErrors,
-	ListScansResponses,
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
@@ -1182,6 +1176,9 @@ import type {
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
+	ReviewRepositoryData,
+	ReviewRepositoryErrors,
+	ReviewRepositoryResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -1245,9 +1242,6 @@ import type {
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
 	StartPracticeTrialResponses,
-	StartScanData,
-	StartScanErrors,
-	StartScanResponses,
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
@@ -1359,9 +1353,6 @@ import type {
 	UpdateReviewScheduleData,
 	UpdateReviewScheduleErrors,
 	UpdateReviewScheduleResponses,
-	UpdateScanStatusData,
-	UpdateScanStatusErrors,
-	UpdateScanStatusResponses,
 	UpdateSlackChannelConsentData,
 	UpdateSlackChannelConsentErrors,
 	UpdateSlackChannelConsentResponses,
@@ -10346,6 +10337,30 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Review a repository
+ *
+ * Reviews the head of the repository's monitored default branch. The review stops when its cost reaches budgetUsd. One repository review runs in a workspace at a time.
+ */
+export const reviewRepository = <ThrowOnError extends boolean = false>(
+	options: Options<ReviewRepositoryData, ThrowOnError>,
+): RequestResult<ReviewRepositoryResponses, ReviewRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).post<ReviewRepositoryResponses, ReviewRepositoryErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewFeedbackData, ThrowOnError>,
 ): RequestResult<ListReviewFeedbackResponses, ListReviewFeedbackErrors, ThrowOnError> =>
@@ -10850,12 +10865,12 @@ export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List repository scans
+ * Read the report of a repository review
  */
-export const listScans = <ThrowOnError extends boolean = false>(
-	options: Options<ListScansData, ThrowOnError>,
-): RequestResult<ListScansResponses, ListScansErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListScansResponses, ListScansErrors, ThrowOnError>({
+export const getReviewReport = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewReportData, ThrowOnError>,
+): RequestResult<GetReviewReportResponses, GetReviewReportErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewReportResponses, GetReviewReportErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -10863,77 +10878,19 @@ export const listScans = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report",
 		...options,
 	});
 
 /**
- * Start a repository scan
+ * List the items in a review report
  */
-export const startScan = <ThrowOnError extends boolean = false>(
-	options: Options<StartScanData, ThrowOnError>,
-): RequestResult<StartScanResponses, StartScanErrors, ThrowOnError> =>
-	(options.client ?? client).post<StartScanResponses, StartScanErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read a repository scan
- */
-export const getScan = <ThrowOnError extends boolean = false>(
-	options: Options<GetScanData, ThrowOnError>,
-): RequestResult<GetScanResponses, GetScanErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetScanResponses, GetScanErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}",
-		...options,
-	});
-
-/**
- * Read a scan report
- */
-export const getScanReport = <ThrowOnError extends boolean = false>(
-	options: Options<GetScanReportData, ThrowOnError>,
-): RequestResult<GetScanReportResponses, GetScanReportErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetScanReportResponses, GetScanReportErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report",
-		...options,
-	});
-
-/**
- * List the items in a scan report
- */
-export const listScanReportItems = <ThrowOnError extends boolean = false>(
-	options: Options<ListScanReportItemsData, ThrowOnError>,
-): RequestResult<ListScanReportItemsResponses, ListScanReportItemsErrors, ThrowOnError> =>
+export const listReviewReportItems = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewReportItemsData, ThrowOnError>,
+): RequestResult<ListReviewReportItemsResponses, ListReviewReportItemsErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		ListScanReportItemsResponses,
-		ListScanReportItemsErrors,
+		ListReviewReportItemsResponses,
+		ListReviewReportItemsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -10943,19 +10900,19 @@ export const listScanReportItems = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items",
 		...options,
 	});
 
 /**
- * List the problems in a scan report
+ * List the problems in a review report
  */
-export const listScanReportProblems = <ThrowOnError extends boolean = false>(
-	options: Options<ListScanReportProblemsData, ThrowOnError>,
-): RequestResult<ListScanReportProblemsResponses, ListScanReportProblemsErrors, ThrowOnError> =>
+export const listReviewReportProblems = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewReportProblemsData, ThrowOnError>,
+): RequestResult<ListReviewReportProblemsResponses, ListReviewReportProblemsErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		ListScanReportProblemsResponses,
-		ListScanReportProblemsErrors,
+		ListReviewReportProblemsResponses,
+		ListReviewReportProblemsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -10965,35 +10922,17 @@ export const listScanReportProblems = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems",
 		...options,
 	});
 
 /**
- * Export a scan report as SARIF
+ * Export a review report as SARIF
  */
-export const exportScanSarif = <ThrowOnError extends boolean = false>(
-	options: Options<ExportScanSarifData, ThrowOnError>,
-): RequestResult<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError> =>
-	(options.client ?? client).get<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
-		...options,
-	});
-
-/**
- * Cancel a repository scan
- */
-export const updateScanStatus = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateScanStatusData, ThrowOnError>,
-): RequestResult<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError> =>
-	(options.client ?? client).patch<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError>(
+export const exportReviewSarif = <ThrowOnError extends boolean = false>(
+	options: Options<ExportReviewSarifData, ThrowOnError>,
+): RequestResult<ExportReviewSarifResponses, ExportReviewSarifErrors, ThrowOnError> =>
+	(options.client ?? client).get<ExportReviewSarifResponses, ExportReviewSarifErrors, ThrowOnError>(
 		{
 			security: [
 				{
@@ -11002,12 +10941,8 @@ export const updateScanStatus = <ThrowOnError extends boolean = false>(
 					type: "http",
 				},
 			],
-			url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
+			url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
 			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
 		},
 	);
 

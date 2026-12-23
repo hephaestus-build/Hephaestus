@@ -121,11 +121,10 @@ import type {
 	GetReviewOverviewResponse,
 	GetReviewProblemResponse,
 	GetReviewQueueResponse,
+	GetReviewReportResponse,
 	GetReviewResponse,
 	GetReviewResultResponse,
 	GetReviewTimingResponse,
-	GetScanReportResponse,
-	GetScanResponse,
 	GetSlackUserPreferencesResponse,
 	GetTeamDiscussionResponse,
 	GetTeamProjectJoinLinkResponse,
@@ -172,12 +171,11 @@ import type {
 	ListReviewFeedbackResponse,
 	ListReviewItemsResponse,
 	ListReviewProblemsResponse,
+	ListReviewReportItemsResponse,
+	ListReviewReportProblemsResponse,
 	ListReviewResultsResponse,
 	ListReviewSchedulesResponse,
 	ListReviewsResponse,
-	ListScanReportItemsResponse,
-	ListScanReportProblemsResponse,
-	ListScansResponse,
 	ListSessionsResponse,
 	ListSlackChannelConsentEventsResponse,
 	ListSlackChannelsResponse,
@@ -232,7 +230,6 @@ import type {
 	SetTeamWorkRetentionResponse,
 	StagedCard,
 	StartPracticeTrialResponse,
-	StartScanResponse,
 	SubmitConversationTurnResponse,
 	SubmitHostVersionResponse,
 	SubmitInstanceProductFeedbackResponse,
@@ -252,7 +249,6 @@ import type {
 	UpdateProductFeedbackSharingResponse,
 	UpdateReviewBatchStatusResponse,
 	UpdateReviewScheduleResponse,
-	UpdateScanStatusResponse,
 	UpdateSlackChannelConsentResponse,
 	UpdateSlackUserPreferencesResponse,
 	UpdateStatusResponse,
@@ -4258,13 +4254,6 @@ export const getReviewTimingResponseTransformer = async (
 	return data;
 };
 
-const reviewEvidenceSchemaResponseTransformer = (data: any) => {
-	if (data.readAt) {
-		data.readAt = new Date(data.readAt);
-	}
-	return data;
-};
-
 const reviewJobSchemaResponseTransformer = (data: any) => {
 	data.availableAt = new Date(data.availableAt);
 	if (data.completedAt) {
@@ -4286,7 +4275,6 @@ const reviewDetailSchemaResponseTransformer = (data: any) => {
 		data.completedAt = new Date(data.completedAt);
 	}
 	data.createdAt = new Date(data.createdAt);
-	data.evidence = data.evidence.map((item: any) => reviewEvidenceSchemaResponseTransformer(item));
 	data.item = itemRefSchemaResponseTransformer(data.item);
 	data.orderedAt = new Date(data.orderedAt);
 	data.practices = data.practices.map((item: any) => reviewPracticeSchemaResponseTransformer(item));
@@ -4333,50 +4321,6 @@ export const listReviewFeedbackChecksResponseTransformer = async (
 	return data;
 };
 
-const scanSummarySchemaResponseTransformer = (data: any) => {
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	data.createdAt = new Date(data.createdAt);
-	data.repository = itemRefSchemaResponseTransformer(data.repository);
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-const offsetPageDtoScanSummarySchemaResponseTransformer = (data: any) => {
-	data.content = data.content.map((item: any) => scanSummarySchemaResponseTransformer(item));
-	return data;
-};
-
-export const listScansResponseTransformer = async (data: any): Promise<ListScansResponse> => {
-	data = offsetPageDtoScanSummarySchemaResponseTransformer(data);
-	return data;
-};
-
-export const startScanResponseTransformer = async (data: any): Promise<StartScanResponse> => {
-	data = scanSummarySchemaResponseTransformer(data);
-	return data;
-};
-
-const scanDetailSchemaResponseTransformer = (data: any) => {
-	if (data.completedAt) {
-		data.completedAt = new Date(data.completedAt);
-	}
-	data.createdAt = new Date(data.createdAt);
-	data.repository = itemRefSchemaResponseTransformer(data.repository);
-	if (data.startedAt) {
-		data.startedAt = new Date(data.startedAt);
-	}
-	return data;
-};
-
-export const getScanResponseTransformer = async (data: any): Promise<GetScanResponse> => {
-	data = scanDetailSchemaResponseTransformer(data);
-	return data;
-};
-
 const scanAvailabilitySchemaResponseTransformer = (data: any) => {
 	if (data.rawRetentionEndsAt) {
 		data.rawRetentionEndsAt = new Date(data.rawRetentionEndsAt);
@@ -4386,13 +4330,12 @@ const scanAvailabilitySchemaResponseTransformer = (data: any) => {
 
 const scanReportSchemaResponseTransformer = (data: any) => {
 	data.availability = scanAvailabilitySchemaResponseTransformer(data.availability);
-	data.scan = scanSummarySchemaResponseTransformer(data.scan);
 	return data;
 };
 
-export const getScanReportResponseTransformer = async (
+export const getReviewReportResponseTransformer = async (
 	data: any,
-): Promise<GetScanReportResponse> => {
+): Promise<GetReviewReportResponse> => {
 	data = scanReportSchemaResponseTransformer(data);
 	return data;
 };
@@ -4545,9 +4488,9 @@ const cursorPageDtoScanReportItemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-export const listScanReportItemsResponseTransformer = async (
+export const listReviewReportItemsResponseTransformer = async (
 	data: any,
-): Promise<ListScanReportItemsResponse> => {
+): Promise<ListReviewReportItemsResponse> => {
 	data = cursorPageDtoScanReportItemSchemaResponseTransformer(data);
 	return data;
 };
@@ -4562,17 +4505,10 @@ const cursorPageDtoScanReportProblemSchemaResponseTransformer = (data: any) => {
 	return data;
 };
 
-export const listScanReportProblemsResponseTransformer = async (
+export const listReviewReportProblemsResponseTransformer = async (
 	data: any,
-): Promise<ListScanReportProblemsResponse> => {
+): Promise<ListReviewReportProblemsResponse> => {
 	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
-	return data;
-};
-
-export const updateScanStatusResponseTransformer = async (
-	data: any,
-): Promise<UpdateScanStatusResponse> => {
-	data = scanDetailSchemaResponseTransformer(data);
 	return data;
 };
 

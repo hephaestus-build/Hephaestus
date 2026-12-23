@@ -161,7 +161,7 @@ export function keptUnused(draft: PracticeDefinitionDraft): string[] {
 	return [
 		draft.settings.reads.length > 0 && "the read sources",
 		hasText(draft.script.trim()) && "the practice script",
-		draft.scan !== null && "the scan settings",
+		draft.scan !== null && "the repository review settings",
 		draft.questions !== null && "the questions",
 		draft.reviewedBy.limits.length > 0 && "the review limits",
 	].filter((phrase): phrase is string => phrase !== false);

@@ -433,13 +433,7 @@ ScanCountsDTO.reused
 ScanCountsDTO.reviewed
 ScanCountsDTO.withheld
 ScanExcludedFileDTO.sizeBytes
-ScanPracticeRefDTO.number
 ScanPracticeReportDTO.number
-ScanProgressDTO.activeJobs
-ScanProgressDTO.listedPairs
-ScanProgressDTO.queuedJobs
-ScanProgressDTO.terminalPairs
-ScanSummaryDTO.practiceCount
 ScopeEvidenceDTO.selectedRepositories
 Session.calls
 Settled.watermark  # last acknowledged evaluation observation sequence
