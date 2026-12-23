@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
 import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
@@ -24,7 +25,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventIntercepto
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Clock;
 import java.time.OffsetDateTime;
 import java.util.ArrayList;
@@ -82,7 +82,7 @@ public class GitLabCommitMergeRequestLinker {
     private final ErasedScmPeople erased;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabRouteWrites routeWrites;
     private final TransactionTemplate transactions;
@@ -96,7 +96,7 @@ public class GitLabCommitMergeRequestLinker {
             ErasedScmPeople erased,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             ApplicationEventPublisher eventPublisher,
             GitLabRouteWrites routeWrites,
             TransactionTemplate transactions,

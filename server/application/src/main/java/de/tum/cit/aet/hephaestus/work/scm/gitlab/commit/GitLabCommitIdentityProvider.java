@@ -11,11 +11,11 @@ import de.tum.cit.aet.hephaestus.platform.errors.TransientFailures;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.ProviderCredentialPauseRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
@@ -36,7 +36,7 @@ import org.springframework.stereotype.Component;
 public class GitLabCommitIdentityProvider implements CommitIdentityProvider {
 
     private final GitLabGraphQlClientProvider clients;
-    private final GitLabProperties properties;
+    private final GitLabSyncProperties properties;
     private final GitLabUserService users;
     private final PersonProcessingSuppression suppression;
     private final SourceCredentials connections;

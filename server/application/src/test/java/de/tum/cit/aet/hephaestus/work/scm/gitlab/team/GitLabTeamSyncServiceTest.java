@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -35,7 +36,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupRespo
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Optional;
@@ -307,8 +307,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 teamProcessor,
                 users,
                 organizationLinkService,
-                new GitLabProperties(
-                        "https://gitlab.com", Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
+                new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 collaboratorRepository,
                 SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
                 null);

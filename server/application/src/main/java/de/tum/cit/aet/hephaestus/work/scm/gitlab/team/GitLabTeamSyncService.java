@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembership;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.permission.TeamRepositoryPermission;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
@@ -31,7 +32,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupRespo
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamMembershipListener.TeamsSyncedEvent;
 import java.util.ArrayList;
@@ -84,7 +84,7 @@ public class GitLabTeamSyncService {
     private final GitLabTeamProcessor teamProcessor;
     private final GitLabUserService gitLabUserService;
     private final GitLabOrganizationLinkService organizationLinkService;
-    private final GitLabProperties gitLabProperties;
+    private final GitLabSyncProperties gitLabProperties;
     private final RepositoryCollaboratorRepository collaboratorRepository;
     private final SourceWrites sourceWrites;
     private final @Nullable TeamMembershipListener teamMembershipListener;
@@ -98,7 +98,7 @@ public class GitLabTeamSyncService {
             GitLabTeamProcessor teamProcessor,
             GitLabUserService gitLabUserService,
             GitLabOrganizationLinkService organizationLinkService,
-            GitLabProperties gitLabProperties,
+            GitLabSyncProperties gitLabProperties,
             RepositoryCollaboratorRepository collaboratorRepository,
             SourceWrites sourceWrites,
             @Nullable TeamMembershipListener teamMembershipListener) {

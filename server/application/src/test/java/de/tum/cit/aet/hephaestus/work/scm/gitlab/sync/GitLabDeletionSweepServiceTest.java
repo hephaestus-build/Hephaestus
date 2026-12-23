@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
@@ -42,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceActorSelector;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -159,8 +159,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     }
 
     private GitLabDeletionSweepService serviceWithDeadline(Duration extendedGraphqlTimeout) {
-        GitLabProperties properties = new GitLabProperties(
-                "https://gitlab.com", Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
+        GitLabSyncProperties properties =
+                new GitLabSyncProperties(Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
         PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
         lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         return new GitLabDeletionSweepService(

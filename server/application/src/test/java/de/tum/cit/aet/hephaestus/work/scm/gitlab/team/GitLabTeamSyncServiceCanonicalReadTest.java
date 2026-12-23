@@ -7,11 +7,11 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.platform.errors.TransientFailure;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
@@ -37,7 +37,7 @@ class GitLabTeamSyncServiceCanonicalReadTest {
 
     @BeforeEach
     void setUp() {
-        GitLabProperties properties = mock(GitLabProperties.class);
+        GitLabSyncProperties properties = mock(GitLabSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
         service = new GitLabTeamSyncService(
                 mock(), mock(), mock(), clients, handler, mock(), mock(), mock(), properties, mock(), mock(), null);

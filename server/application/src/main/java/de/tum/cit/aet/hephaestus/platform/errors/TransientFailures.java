@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.platform.errors;
 
+import io.netty.handler.timeout.ReadTimeoutException;
 import java.net.SocketException;
 import java.net.SocketTimeoutException;
 import java.net.UnknownHostException;
@@ -17,6 +18,7 @@ import org.springframework.http.HttpStatusCode;
 import org.springframework.web.client.RestClientResponseException;
 import org.springframework.web.reactive.function.client.WebClientRequestException;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
+import reactor.netty.http.client.PrematureCloseException;
 
 /**
  * Whether a failure is an outage that the same work survives when it runs again: a dropped connection, a provider
@@ -46,7 +48,10 @@ public final class TransientFailures {
                     || cause instanceof TransientDataAccessException
                     || cause instanceof DataAccessResourceFailureException
                     || cause instanceof MaintenanceInProgressException
-                    || cause instanceof WebClientRequestException) {
+                    || cause instanceof WebClientRequestException
+                    // WebClient wraps no failure that comes after the headers of an answer.
+                    || cause instanceof PrematureCloseException
+                    || cause instanceof ReadTimeoutException) {
                 return true;
             }
             if (cause instanceof WebClientResponseException response

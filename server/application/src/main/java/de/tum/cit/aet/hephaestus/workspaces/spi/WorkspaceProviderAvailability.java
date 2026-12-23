@@ -6,9 +6,8 @@ import java.util.Optional;
 /**
  * Reports which SCM/messaging integrations are reachable for workspace-creation flows.
  *
- * <p>Replaces direct reads of vendor-specific {@code GitHubProperties} / {@code GitLabProperties}
- * by non-integration code (workspace UI flags, feature-flagged provider lists). The vendor
- * adapter that owns the credential bean implements this port; the workspace registry consumes
+ * <p>No code outside a vendor's adapter reads the vendor's settings for this (workspace UI flags,
+ * feature-flagged provider lists). The adapter implements this port; the workspace registry consumes
  * an aggregated {@code Map<IntegrationKind, WorkspaceProviderAvailability>} so it never has to
  * branch on a specific kind.
  *

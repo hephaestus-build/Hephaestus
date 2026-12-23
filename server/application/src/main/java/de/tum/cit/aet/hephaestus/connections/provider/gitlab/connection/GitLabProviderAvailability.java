@@ -1,7 +1,7 @@
-package de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.workspace;
+package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAvailability;
 import java.util.Optional;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -12,10 +12,10 @@ import org.springframework.stereotype.Component;
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 public class GitLabProviderAvailability implements WorkspaceProviderAvailability {
 
-    private final GitLabProperties gitLabProperties;
+    private final GitLabInstance gitLab;
 
-    public GitLabProviderAvailability(GitLabProperties gitLabProperties) {
-        this.gitLabProperties = gitLabProperties;
+    public GitLabProviderAvailability(GitLabInstance gitLab) {
+        this.gitLab = gitLab;
     }
 
     @Override
@@ -25,6 +25,6 @@ public class GitLabProviderAvailability implements WorkspaceProviderAvailability
 
     @Override
     public Optional<String> hintUrl() {
-        return Optional.of(gitLabProperties.defaultServerUrl());
+        return Optional.of(gitLab.defaultServerUrl());
     }
 }

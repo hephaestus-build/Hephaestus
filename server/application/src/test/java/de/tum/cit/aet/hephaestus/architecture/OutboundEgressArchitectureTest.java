@@ -6,10 +6,13 @@ import static com.tngtech.archunit.core.domain.properties.HasName.Predicates.nam
 import static com.tngtech.archunit.core.domain.properties.HasOwner.Predicates.With.owner;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.classes;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
+import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
 import com.tngtech.archunit.core.domain.JavaClass;
+import com.tngtech.archunit.core.importer.ClassFileImporter;
 import com.tngtech.archunit.lang.ArchRule;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
@@ -51,6 +54,13 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
     /** Package-private, like the notes API. */
     private static final String PRODUCT_FEEDBACK_API =
             "de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback.GitHubProductFeedbackApi";
+
+    /** A client of a provider writes for others. It asks the writer's guard, and the writer is the gateway. */
+    private static final DescribedPredicate<JavaClass> ASKS_THE_WRITER = DescribedPredicate.describe(
+            "ask the writer's guard",
+            candidate -> candidate.getMethodCallsFromSelf().stream()
+                    .anyMatch(call -> call.getTargetOwner().isAssignableTo(ProviderWriteGuard.class)
+                            && call.getName().equals("requireAllowed")));
 
     @Test
     void shouldDeclareEveryScmWriterAsGateway() {
@@ -203,9 +213,11 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                     .areNotAnnotatedWith(OutboundEgressGateway.class)
                     .and()
                     .areNotAnnotatedWith(EgressExempt.class)
+                    .and(DescribedPredicate.not(ASKS_THE_WRITER))
                     .should()
                     .callMethod(WebClient.class, method)
-                    .because("SCM REST writes must use a declared delivery gateway or control-plane exemption")
+                    .because(
+                            "SCM REST writes must use a declared delivery gateway, a control-plane exemption or a client that asks the writer")
                     .check(classes);
         }
 
@@ -216,6 +228,7 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .areNotAnnotatedWith(OutboundEgressGateway.class)
                 .and()
                 .areNotAnnotatedWith(EgressExempt.class)
+                .and(DescribedPredicate.not(ASKS_THE_WRITER))
                 .should()
                 .callMethod(WebClient.class, "method", HttpMethod.class)
                 .because("generic SCM HTTP methods could hide a write outside the reviewed egress surface")
@@ -247,6 +260,23 @@ class OutboundEgressArchitectureTest extends HephaestusArchitectureTest {
                 .because("SCM REST access must not introduce an unreviewed legacy transport")
                 .check(classes);
     }
+
+    @Test
+    void shouldNotTakeAClassForAClientThatAsksBecauseItHoldsAGuard() {
+        var imported = new ClassFileImporter().importClasses(AsksTheGuard.class, OnlyHoldsTheGuard.class);
+
+        assertThat(ASKS_THE_WRITER.test(imported.get(AsksTheGuard.class))).isTrue();
+        assertThat(ASKS_THE_WRITER.test(imported.get(OnlyHoldsTheGuard.class))).isFalse();
+    }
+
+    private record AsksTheGuard(ProviderWriteGuard guard) implements Runnable {
+        @Override
+        public void run() {
+            guard.requireAllowed("operation");
+        }
+    }
+
+    private record OnlyHoldsTheGuard(ProviderWriteGuard guard) {}
 
     @Test
     void shouldBuildGraphQlClientsOnlyWithFailClosedFactory() {

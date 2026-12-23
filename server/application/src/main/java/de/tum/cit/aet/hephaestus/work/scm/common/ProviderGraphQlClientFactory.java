@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.common;
 
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.graphql.support.DocumentSource;

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTreeSnapshots;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.file.Files;
@@ -145,6 +147,25 @@ class ScmCapturedCheckoutsTest {
         permit(KEY.repositoryId(), Optional.empty());
 
         assertUnavailable("SCM connection is unavailable");
+    }
+
+    @Test
+    void shouldCallTheFetchFailedWhenTheProviderGivesNoTokenNow() {
+        var source = mock(ScmTokenSource.class);
+        when(source.accessToken(eq(WORKSPACE), anyString()))
+                .thenThrow(new ScmTokenUnavailableException(new IllegalStateException("502")));
+        permit(KEY.repositoryId(), Optional.of(source));
+        var checkouts = new ScmCapturedCheckouts(git, snapshots, preparer, meters);
+
+        assertThatThrownBy(() -> checkouts.copy(
+                        WORKSPACE,
+                        new CheckoutKey(KEY.repositoryId(), head, tree, null, null),
+                        temporary.resolve("copy"),
+                        copy -> true))
+                .isInstanceOfSatisfying(
+                        CheckoutUnverifiedException.class,
+                        unverified -> assertThat(unverified.reason())
+                                .isEqualTo(CheckoutUnverifiedException.Reason.FETCH_FAILED));
     }
 
     private void permit(long repositoryId, Optional<ScmTokenSource> currentSource) {

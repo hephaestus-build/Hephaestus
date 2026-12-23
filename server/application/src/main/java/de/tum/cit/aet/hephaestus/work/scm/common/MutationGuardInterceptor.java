@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.common;
 
 import com.github.benmanes.caffeine.cache.Cache;
 import com.github.benmanes.caffeine.cache.Caffeine;
-import de.tum.cit.aet.hephaestus.work.scm.spi.ProviderWriteGuard;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import graphql.language.OperationDefinition;
 import graphql.parser.Parser;
 import java.util.List;

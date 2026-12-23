@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCloneUrl;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenSource;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
@@ -182,10 +183,15 @@ public class ReviewRepositoryPreparer {
             throw new IllegalStateException("A reviewed repository fetches only outside a database transaction");
         var range = range(remote.work());
         var key = remote.key();
-        String token = remote.source()
-                .accessToken(key.workspaceId(), remote.cloneUrl())
-                .orElseThrow(() ->
-                        new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"));
+        String token;
+        try {
+            token = remote.source()
+                    .accessToken(key.workspaceId(), remote.cloneUrl())
+                    .orElseThrow(() -> new ItemCaptureException(
+                            ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"));
+        } catch (ScmTokenUnavailableException e) {
+            throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "The SCM gave no access token now", e);
+        }
         git.ensureRepository(key, remote.cloneUrl(), token);
         if (!git.commitExists(key, range.head()))
             remote.source()

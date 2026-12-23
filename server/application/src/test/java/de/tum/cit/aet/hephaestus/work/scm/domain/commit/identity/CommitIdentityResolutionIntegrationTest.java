@@ -58,13 +58,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifie
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.commit.GitLabCommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.scm.gitlab.common.GitLabProperties;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
@@ -359,7 +359,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                             endpoint,
                             GitLabGraphQlClientProvider.EXCHANGE_ATTRIBUTE,
                             call.getArgument(2)));
-            var properties = mock(GitLabProperties.class);
+            var properties = mock(GitLabSyncProperties.class);
             when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
             return new GitLabCommitIdentityProvider(
                     clients, properties, mock(GitLabUserService.class), suppression, sourceCredentials, pauses);
@@ -780,7 +780,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 """, repository.getId(), first, repository.getId(), second);
 
         var clientProvider = mock(GitLabGraphQlClientProvider.class);
-        var gitLabProperties = mock(GitLabProperties.class);
+        var gitLabProperties = mock(GitLabSyncProperties.class);
         when(gitLabProperties.graphqlTimeout()).thenReturn(Duration.ofSeconds(2));
         var calls = new AtomicInteger();
         var revoked = new AtomicInteger();

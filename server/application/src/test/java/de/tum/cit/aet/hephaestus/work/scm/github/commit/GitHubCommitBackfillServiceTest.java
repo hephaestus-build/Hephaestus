@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubInstallationTokens;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -43,10 +44,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryKey;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubGitAccess;
+import de.tum.cit.aet.hephaestus.work.scm.spi.ScmTokenUnavailableException;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncTarget;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.UncheckedIOException;
+import java.net.SocketTimeoutException;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.List;
@@ -450,9 +454,20 @@ class GitHubCommitBackfillServiceTest extends BaseUnitTest {
         void shouldFailWithoutAFetchWhenGitHubGivesNoInstallationToken() {
             stubWalkableRepository(appConnection(42L));
             when(installationTokens.isAppConfigured()).thenReturn(true);
-            when(installationTokens.installationToken(42L)).thenThrow(new RuntimeException("Token error"));
+            when(installationTokens.installationToken(42L)).thenThrow(new InstallationSuspendedException(42L));
 
             assertFailsWithoutAFetch();
+        }
+
+        @Test
+        void shouldNotBlameTheAccessOfTheWorkspaceWhenGitHubGivesNoTokenNow() {
+            stubWalkableRepository(appConnection(42L));
+            when(installationTokens.isAppConfigured()).thenReturn(true);
+            when(installationTokens.installationToken(42L))
+                    .thenThrow(new UncheckedIOException(new SocketTimeoutException()));
+
+            assertThatThrownBy(this::backfill).isInstanceOf(ScmTokenUnavailableException.class);
+            verify(gitRepositoryManager, never()).ensureRepository(any(), any(), any());
         }
 
         private void backfill() {
