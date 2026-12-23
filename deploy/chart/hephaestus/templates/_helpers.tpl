@@ -266,7 +266,7 @@ in `helm template`, the server makes this check itself: it gets the old keys as 
 {{- end -}}
 {{- end -}}
 
-{{/* The old keys, so that the server can refuse a Secret from before the new names. It never uses their values. */}}
+{{/* The old keys, so that the server can refuse a Secret in which one differs from its new name. */}}
 {{- define "hephaestus.env.renamedKeys" -}}
 {{- range $old, $new := include "hephaestus.renamedKeys" . | fromYaml }}
 {{ include "hephaestus.secretEnv" (dict "root" $ "env" $old "optional" true) }}

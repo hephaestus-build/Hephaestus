@@ -15,6 +15,7 @@ import java.util.Set;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.springframework.boot.EnvironmentPostProcessor;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.context.properties.source.ConfigurationPropertySources;
 import org.springframework.boot.env.YamlPropertySourceLoader;
@@ -23,6 +24,7 @@ import org.springframework.core.env.PropertySource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.env.SystemEnvironmentPropertySource;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.core.io.support.SpringFactoriesLoader;
 
 /** What the server does with a setting that still has its old name. */
 class RenamedSettingsEnvironmentPostProcessorTest extends BaseUnitTest {
@@ -80,6 +82,16 @@ class RenamedSettingsEnvironmentPostProcessorTest extends BaseUnitTest {
         assertThatThrownBy(() -> check(Map.of("HEPHAESTUS_WEBHOOK_TOKENROTATION_THRESHOLDDAYS", "3")))
                 .hasMessageContaining("hephaestus.webhook.token-rotation.threshold-days is now"
                         + " hephaestus.integration.gitlab.access-token-rotation.threshold-days");
+    }
+
+    @Test
+    void shouldRunAtEachStart() {
+        // Spring Boot's own processors need arguments that this test does not have.
+        var started = SpringFactoriesLoader.forDefaultResourceLocation(
+                        getClass().getClassLoader())
+                .load(EnvironmentPostProcessor.class, (type, name, failure) -> {});
+
+        assertThat(started).hasAtLeastOneElementOfType(RenamedSettingsEnvironmentPostProcessor.class);
     }
 
     @Test
