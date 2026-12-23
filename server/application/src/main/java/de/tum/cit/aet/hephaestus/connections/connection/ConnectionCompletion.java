@@ -1,18 +1,9 @@
-package de.tum.cit.aet.hephaestus.connections.connection.oauth;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
-import de.tum.cit.aet.hephaestus.connections.connection.StoreCredential;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
@@ -40,22 +31,14 @@ import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * Application-layer facade for the OAuth callback flow. Owns all repository access so
- * the {@link OAuthCallbackController} stays a thin HTTP adapter — required by the
- * {@code ArchitectureTest.controllersDoNotAccessRepositories} rule and the
- * {@code CodeQualityTest.controllersAreThin} 5-param ceiling.
- *
- * <p>This is intentionally a separate type from {@link ConnectionLifecycle}: that one
- * owns the state-machine + audit invariants and has many callers (lifecycle
- * webhooks, purge contributor). This service owns the
- * OAuth-finalization-specific orchestration: find or create the Connection of the verified provider
- * instance, stamp its display_name, store its credential, and activate it.
+ * Stores what a person approved at a provider: finds or creates the connection of the verified instance, stores its
+ * credential and activates it, in one transaction. {@link ConnectionLifecycle} owns the change of the state.
  */
 @Service
 @ConditionalOnServerRole
-public class OAuthCallbackService {
+public class ConnectionCompletion {
 
-    private static final Logger log = LoggerFactory.getLogger(OAuthCallbackService.class);
+    private static final Logger log = LoggerFactory.getLogger(ConnectionCompletion.class);
 
     private final ConnectionRepository connectionRepository;
     private final ConnectionLifecycle connectionLifecycle;
@@ -66,6 +49,7 @@ public class OAuthCallbackService {
     private final WorkspaceAdmins workspaceAdmins;
     private final StoreCredential storedCredentials;
     private final ConnectedElsewhere connectedElsewhere;
+    private final ConnectAttempts attempts;
     private final TransactionTemplate transactionTemplate;
     private final Map<IntegrationKind, RedirectConnectionStrategy> strategies;
 
@@ -76,7 +60,7 @@ public class OAuthCallbackService {
                 .slug();
     }
 
-    public OAuthCallbackService(
+    public ConnectionCompletion(
             ConnectionRepository connectionRepository,
             ConnectionLifecycle connectionLifecycle,
             WorkspaceSummaryQuery workspaces,
@@ -84,6 +68,7 @@ public class OAuthCallbackService {
             WorkspaceAdmins workspaceAdmins,
             StoreCredential storedCredentials,
             ConnectedElsewhere connectedElsewhere,
+            ConnectAttempts attempts,
             PlatformTransactionManager transactionManager,
             ProviderResourceRegistrations registrations,
             SourceProviderNamespaces sourceNamespaces,
@@ -99,6 +84,7 @@ public class OAuthCallbackService {
         this.workspaceAdmins = workspaceAdmins;
         this.storedCredentials = storedCredentials;
         this.connectedElsewhere = connectedElsewhere;
+        this.attempts = attempts;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
     }
 
@@ -107,8 +93,8 @@ public class OAuthCallbackService {
      * again under the same locks.
      */
     @Transactional
-    public void requireAdmin(StateBinding binding) {
-        holdAdmin(binding.workspaceId(), binding.actorAccountId());
+    public void requireAdmin(ConnectAttempt attempt) {
+        holdAdmin(attempt.workspaceId(), attempt.actorAccountId());
     }
 
     /** Locks the workspace, then the account. A removed workspace, which may have no connection to show it, is refused. */
@@ -129,44 +115,16 @@ public class OAuthCallbackService {
      * @throws MaintenanceInProgressException while a database migration runs, before the code of the provider is used
      */
     @Transactional(readOnly = true)
-    public @Nullable Connection findAttemptConnection(StateBinding binding) {
+    public @Nullable Connection findAttemptConnection(ConnectAttempt attempt) {
         registrations.requireNoMigration();
-        if (binding.connectionId() == null) {
-            var sameKind = connectionsOfKind(binding);
-            // Which instance the person chose is not known yet. An active one can be the same.
-            if (sameKind.stream().noneMatch(connection -> connection.getState() == ConnectionState.ACTIVE))
-                requireUnchanged(binding, sameKind);
-            return null;
-        }
-        Connection owner = connectionRepository
-                .findByIdAndWorkspaceId(binding.connectionId(), binding.workspaceId())
-                .orElseThrow(OAuthCallbackService::superseded);
-        if (owner.getKind() != binding.kind() || owner.getLifecycleGeneration() != binding.lifecycleGeneration()) {
-            throw superseded();
-        }
-        return owner;
-    }
-
-    private List<Connection> connectionsOfKind(StateBinding attempt) {
-        return connectionRepository.findByWorkspaceId(attempt.workspaceId()).stream()
-                .filter(connection -> connection.getKind() == attempt.kind())
-                .toList();
-    }
-
-    private static void requireUnchanged(StateBinding attempt, List<Connection> sameKind) {
-        if (sameKind.stream().mapToLong(Connection::getLifecycleGeneration).sum() != attempt.lifecycleGeneration())
-            throw superseded();
-    }
-
-    private static IllegalStateException superseded() {
-        return new IllegalStateException("This connection request was superseded. Start a new connection.");
+        return attempts.reconnected(attempt);
     }
 
     /**
      * Completes a first connection. The row that holds the verified instance is connected again, or else the workspace
      * gets a new one.
      */
-    public Connection completeFirstConnection(StateBinding attempt, ConnectFinalization.Completed completed) {
+    public Connection completeFirstConnection(ConnectAttempt attempt, ConnectFinalization.Completed completed) {
         RedirectConnectionStrategy strategy = strategy(attempt.kind());
         return complete(
                 strategy,
@@ -181,13 +139,14 @@ public class OAuthCallbackService {
      * and no other instance either.
      */
     private Connection firstConnection(
-            RedirectConnectionStrategy strategy, StateBinding attempt, ConnectFinalization.Completed completed) {
-        var sameKind = connectionsOfKind(attempt);
+            RedirectConnectionStrategy strategy, ConnectAttempt attempt, ConnectFinalization.Completed completed) {
+        var sameKind = attempts.ofKind(attempt.workspaceId(), attempt.kind());
         String providerAccountId = completed.providerAccountId();
         Optional<Connection> known = sameKind.stream()
                 .filter(connection -> providerAccountId.equals(connection.getProviderAccountId()))
                 .findFirst();
-        if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE) requireUnchanged(attempt, sameKind);
+        if (known.isEmpty() || known.get().getState() != ConnectionState.ACTIVE)
+            ConnectAttempts.requireUnchanged(attempt, sameKind);
         return known.orElseGet(() -> {
             connectedElsewhere
                     .refusal(strategy, attempt.workspaceId(), providerAccountId)
@@ -295,7 +254,7 @@ public class OAuthCallbackService {
      */
     @Transactional(readOnly = true)
     public void validateKnownCallbackTarget(
-            StateBinding attempt, @Nullable Connection connection, Map<String, String> params) {
+            ConnectAttempt attempt, @Nullable Connection connection, Map<String, String> params) {
         strategy(attempt.kind())
                 .claimedInstance(params)
                 .filter(claimed -> !claimed.isBlank())
@@ -349,8 +308,7 @@ public class OAuthCallbackService {
             connection.setDisplayName(completed.displayName());
         }
         // A null config keeps the config of the row. A row without stored data starts over, because the erasure took
-        // what
-        // its settings governed.
+        // what its settings governed.
         if (completed.config() != null) {
             connection.setConfig(
                     connection.getState() == ConnectionState.ACTIVE || connection.getEraseAfter() != null
@@ -360,11 +318,11 @@ public class OAuthCallbackService {
     }
 
     /** An instance that another workspace holds; the message is safe to show the caller. */
-    static final class InstanceConnectedElsewhereException extends RuntimeException {
+    public static final class InstanceConnectedElsewhereException extends RuntimeException {
 
         private static final long serialVersionUID = 1L;
 
-        InstanceConnectedElsewhereException(String message, @Nullable Throwable cause) {
+        public InstanceConnectedElsewhereException(String message, @Nullable Throwable cause) {
             super(message, cause);
         }
     }

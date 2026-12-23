@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.connections.connection.oauth;
+package de.tum.cit.aet.hephaestus.connections.connection;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
@@ -15,16 +15,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
-import de.tum.cit.aet.hephaestus.connections.connection.ProviderResourceRegistrations;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceProviderNamespaces;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -59,7 +50,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.PlatformTransactionManager;
 
 @Tag("unit")
-class OAuthCallbackServiceTest extends BaseUnitTest {
+class ConnectionCompletionTest extends BaseUnitTest {
 
     @Mock
     private ConnectionRepository connectionRepository;
@@ -95,7 +86,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
     @Mock
     private RedirectConnectionStrategy figma;
 
-    private OAuthCallbackService service;
+    private ConnectionCompletion service;
 
     @BeforeEach
     void setUp() {
@@ -113,7 +104,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(figma.kind()).thenReturn(IntegrationKind.FIGMA);
         lenient().when(figma.complete(anyLong(), any(), any())).thenCallRealMethod();
         lenient().when(figma.instanceNoun()).thenReturn("Figma team");
-        service = new OAuthCallbackService(
+        service = new ConnectionCompletion(
                 connectionRepository,
                 connectionLifecycle,
                 workspaces,
@@ -121,6 +112,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 workspaceAdmins,
                 ConnectionFixtures.storeCredential(connectionRepository, credentialBundleConverter),
                 new ConnectedElsewhere(connectionRepository),
+                new ConnectAttempts(connectionRepository),
                 transactionManager,
                 registrations,
                 namespaces,
@@ -292,7 +284,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(heldBy(43L, ConnectionState.ACTIVE)));
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
-                .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
+                .isInstanceOf(ConnectionCompletion.InstanceConnectedElsewhereException.class)
                 .hasMessage("This Figma team is already connected to another workspace in Hephaestus."
                         + " Disconnect Figma there first, or ask an instance admin.");
         verify(connectionRepository, never()).saveAndFlush(any());
@@ -312,7 +304,7 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
         when(connectionRepository.saveAndFlush(any(Connection.class))).thenThrow(violation);
 
         assertThatThrownBy(() -> service.completeConnection(unconnected, verifiedInstance(), 5L))
-                .isInstanceOf(OAuthCallbackService.InstanceConnectedElsewhereException.class)
+                .isInstanceOf(ConnectionCompletion.InstanceConnectedElsewhereException.class)
                 .hasCause(violation)
                 .hasMessageContaining("another workspace in Hephaestus");
     }
@@ -399,8 +391,8 @@ class OAuthCallbackServiceTest extends BaseUnitTest {
                 .isInstanceOf(ConnectionDataKeptException.class);
     }
 
-    private static StateBinding attempt(IntegrationKind kind) {
-        return new StateBinding(42L, kind, Instant.now(), 42L);
+    private static ConnectAttempt attempt(IntegrationKind kind) {
+        return new ConnectAttempt(42L, kind, Instant.now(), 42L);
     }
 
     @Test

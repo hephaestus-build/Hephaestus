@@ -43,10 +43,10 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceStore;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventIntake;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -2169,7 +2169,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         targetAccount = accounts.saveAndFlush(targetAccount);
         Account otherAccount = accounts.saveAndFlush(new Account("Other"));
         var nonceWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("privacy-nonce"));
-        var targetOAuthBinding = new OAuthStateService.StateBinding(
+        var targetOAuthBinding = new ConnectAttempt(
                 nonceWorkspace.getId(),
                 IntegrationKind.GITHUB,
                 Instant.now().truncatedTo(ChronoUnit.SECONDS),

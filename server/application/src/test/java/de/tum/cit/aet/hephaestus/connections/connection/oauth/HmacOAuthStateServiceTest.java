@@ -7,8 +7,8 @@ import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -153,7 +153,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
         String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
 
-        StateBinding binding = svc.consume(state);
+        ConnectAttempt binding = svc.consume(state);
         assertThat(binding.workspaceId()).isEqualTo(42L);
         assertThat(binding.kind()).isEqualTo(IntegrationKind.GITHUB);
         assertThat(binding.issuedAt()).isEqualTo(NOW.truncatedTo(ChronoUnit.SECONDS));
@@ -206,7 +206,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         HmacOAuthStateService svc = HmacOAuthStateService.withoutNonceStore(SECRET, Duration.ofMinutes(10), CLOCK);
         String state = svc.issue(42L, IntegrationKind.SLACK, 42L).value();
 
-        StateBinding binding = svc.consume(state);
+        ConnectAttempt binding = svc.consume(state);
         assertThat(binding.workspaceId()).isEqualTo(42L);
         assertThat(binding.kind()).isEqualTo(IntegrationKind.SLACK);
         assertThat(binding.actorAccountId()).isEqualTo(42L);
@@ -238,7 +238,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         String state = svc.issue(42L, IntegrationKind.GITHUB, 7L).value();
 
         // First consume: legit.
-        StateBinding binding = svc.consume(state);
+        ConnectAttempt binding = svc.consume(state);
         assertThat(binding.workspaceId()).isEqualTo(42L);
 
         // Second consume of the same state must be rejected — even though HMAC + TTL
@@ -270,7 +270,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         // The nonce row must NOT have been consumed — the legitimate caller should
         // still be able to use the real state.
         assertThat(store.consumedCount()).isEqualTo(0);
-        StateBinding b = svc.consume(state);
+        ConnectAttempt b = svc.consume(state);
         assertThat(b.workspaceId()).isEqualTo(42L);
     }
 
@@ -301,11 +301,11 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         private final Map<String, Boolean> consumed = new ConcurrentHashMap<>();
 
         InMemoryNonceStore() {
-            super(mock(OAuthStateNonceRepository.class), mock(ConnectionRepository.class), mock(WorkspaceRoots.class));
+            super(mock(OAuthStateNonceRepository.class), mock(ConnectAttempts.class), mock(WorkspaceRoots.class));
         }
 
         @Override
-        public OAuthStateService.StateBinding boundAttempt(String nonce, OAuthStateService.StateBinding verified) {
+        public ConnectAttempt boundAttempt(String nonce, ConnectAttempt verified) {
             return verified;
         }
 
@@ -317,7 +317,7 @@ class HmacOAuthStateServiceTest extends BaseUnitTest {
         }
 
         @Override
-        public boolean tryConsume(@Nullable String nonce, StateBinding binding) {
+        public boolean tryConsume(@Nullable String nonce, ConnectAttempt binding) {
             if (nonce == null) return false;
             Boolean prior = consumed.get(nonce);
             if (prior == null || prior) return false;

@@ -13,16 +13,16 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycleEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthCallbackService;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateProperties;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationListener.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
@@ -75,7 +75,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     private OAuthStateProperties stateProperties;
 
     @Autowired
-    private OAuthCallbackService callbacks;
+    private ConnectionCompletion callbacks;
 
     @Autowired
     private GitHubAppTokenService configuredApp;
@@ -152,7 +152,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         reported();
         assertWaits();
         // The callback consumes the state before it reads GitHub and stores the connection.
-        StateBinding attempt = states.consume(state);
+        ConnectAttempt attempt = states.consume(state);
         reported();
         assertWaits();
         connected(attempt);
@@ -174,7 +174,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
     @Test
     void shouldLeaveOnlyThePersonsWorkspaceWhenTheWebhookAndTheirCallbackRunTogether() throws Exception {
         Workspace workspace = workspace(login);
-        StateBinding attempt =
+        ConnectAttempt attempt =
                 states.consume(states.issue(workspace.getId(), IntegrationKind.GITHUB, ownerOf(workspace))
                         .value());
 
@@ -403,7 +403,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         binding.report(data(), RepositorySelection.ALL);
     }
 
-    private void connected(StateBinding attempt) {
+    private void connected(ConnectAttempt attempt) {
         callbacks.completeFirstConnection(
                 attempt, new VerifiedInstallation(data(), RepositorySelection.ALL).completed(configuredApp.appId()));
     }

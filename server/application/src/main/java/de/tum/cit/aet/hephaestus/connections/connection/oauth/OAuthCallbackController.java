@@ -1,10 +1,11 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
-import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateService.StateBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
@@ -116,7 +117,7 @@ public class OAuthCallbackController {
     private static final Logger log = LoggerFactory.getLogger(OAuthCallbackController.class);
 
     private final OAuthStateService oauthStateService;
-    private final OAuthCallbackService callbackService;
+    private final ConnectionCompletion callbackService;
     /** By the last segment of the callback address. Anyone can write that segment, so it is only looked up here. */
     private final Map<String, RedirectConnectionStrategy> strategies;
 
@@ -124,7 +125,7 @@ public class OAuthCallbackController {
 
     public OAuthCallbackController(
             OAuthStateService oauthStateService,
-            OAuthCallbackService callbackService,
+            ConnectionCompletion callbackService,
             List<RedirectConnectionStrategy> strategyBeans,
             OAuthCallbackProperties properties) {
         this.oauthStateService = oauthStateService;
@@ -241,7 +242,7 @@ public class OAuthCallbackController {
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
         }
-        StateBinding binding;
+        ConnectAttempt binding;
         try {
             binding = oauthStateService.consume(state);
         } catch (IllegalArgumentException e) {
@@ -307,7 +308,7 @@ public class OAuthCallbackController {
         try {
             callbackService.validateKnownCallbackTarget(binding, connection, allParams == null ? Map.of() : allParams);
         } catch (IllegalStateException
-                | OAuthCallbackService.InstanceConnectedElsewhereException
+                | ConnectionCompletion.InstanceConnectedElsewhereException
                 | ConnectionDataKeptException refused) {
             return workspaceRedirect(strategy, refusedTarget(kind, refused, wantsJson), binding);
         }
@@ -370,13 +371,13 @@ public class OAuthCallbackController {
     private ResponseEntity<?> handleCompleted(
             @Nullable Connection connection,
             ConnectFinalization.Completed completed,
-            StateBinding binding,
+            ConnectAttempt binding,
             IntegrationKind kind,
             boolean wantsJson) {
         try {
             if (connection == null) callbackService.completeFirstConnection(binding, completed);
             else callbackService.completeConnection(connection, completed, binding.actorAccountId());
-        } catch (OAuthCallbackService.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
+        } catch (ConnectionCompletion.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
             return refusedTarget(kind, e, wantsJson);
         } catch (ResponseStatusException pendingResource) {
             if (pendingResource.getStatusCode().value() != 409) throw pendingResource;
@@ -407,7 +408,7 @@ public class OAuthCallbackController {
     }
 
     /** Names no workspace to return to: its integration page no longer opens for this person. */
-    private ResponseEntity<?> notAllowed(StateBinding binding, boolean wantsJson) {
+    private ResponseEntity<?> notAllowed(ConnectAttempt binding, boolean wantsJson) {
         log.warn(
                 "OAuth callback rejected: reason=notAdmin, workspace={}, kind={}, account={}",
                 binding.workspaceId(),
@@ -424,7 +425,7 @@ public class OAuthCallbackController {
     /** Another change held the workspace, the account or the connection too long, so the completion rolled back. */
     private ResponseEntity<?> busy(
             RedirectConnectionStrategy strategy,
-            StateBinding binding,
+            ConnectAttempt binding,
             ConcurrencyFailureException failure,
             boolean wantsJson) {
         log.warn(
@@ -446,7 +447,7 @@ public class OAuthCallbackController {
     /** Only the two refusals whose message is written for a person send it. */
     private ResponseEntity<?> refusedTarget(IntegrationKind kind, RuntimeException refused, boolean wantsJson) {
         return switch (refused) {
-            case OAuthCallbackService.InstanceConnectedElsewhereException elsewhere ->
+            case ConnectionCompletion.InstanceConnectedElsewhereException elsewhere ->
                 failure(
                         kind.name(),
                         ConnectFailure.CONNECTED_ELSEWHERE,
@@ -471,7 +472,7 @@ public class OAuthCallbackController {
     }
 
     private ResponseEntity<?> handleFailed(
-            IntegrationKind kind, StateBinding binding, ConnectFinalization.Failed failed, boolean wantsJson) {
+            IntegrationKind kind, ConnectAttempt binding, ConnectFinalization.Failed failed, boolean wantsJson) {
         log.warn("OAuth callback failed for kind={} workspace={}: {}", kind, binding.workspaceId(), failed.reason());
         // Each connection strategy writes its failure reasons for the person who connects.
         return failure(kind.name(), failed.failure(), failed.reason(), HttpStatus.BAD_REQUEST, wantsJson);
@@ -507,7 +508,7 @@ public class OAuthCallbackController {
     }
 
     private ResponseEntity<?> workspaceRedirect(
-            RedirectConnectionStrategy strategy, ResponseEntity<?> response, StateBinding binding) {
+            RedirectConnectionStrategy strategy, ResponseEntity<?> response, ConnectAttempt binding) {
         var location = response.getHeaders().getLocation();
         if (location == null || !strategy.returnsToWorkspace()) {
             return response;

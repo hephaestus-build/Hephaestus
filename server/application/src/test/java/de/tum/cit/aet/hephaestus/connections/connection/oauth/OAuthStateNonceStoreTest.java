@@ -8,15 +8,17 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.time.Instant;
 import java.util.List;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentMatchers;
-import org.mockito.InjectMocks;
 import org.mockito.Mock;
 
 /**
@@ -36,8 +38,12 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     @Mock
     private ConnectionRepository connections;
 
-    @InjectMocks
     private OAuthStateNonceStore store;
+
+    @BeforeEach
+    void setUp() {
+        store = new OAuthStateNonceStore(repository, new ConnectAttempts(connections), workspaces);
+    }
 
     @Test
     void issuePersistsRow() {
@@ -71,11 +77,9 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
 
     @Test
     void tryConsumeRejectsBlank() {
-        assertThat(store.tryConsume(
-                        null, new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
+        assertThat(store.tryConsume(null, new ConnectAttempt(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
                 .isFalse();
-        assertThat(store.tryConsume(
-                        "", new OAuthStateService.StateBinding(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
+        assertThat(store.tryConsume("", new ConnectAttempt(1, IntegrationKind.GITHUB, Instant.now(), 5L)))
                 .isFalse();
         verify(repository, never())
                 .markConsumedInWorkspace(any(), any(), ArgumentMatchers.anyLong(), any(), any(), any());

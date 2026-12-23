@@ -1,9 +1,8 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempts;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
@@ -31,13 +30,13 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
 
     private final OAuthStateNonceRepository repository;
 
-    private final ConnectionRepository connections;
+    private final ConnectAttempts attempts;
     private final WorkspaceRoots workspaces;
 
     public OAuthStateNonceStore(
-            OAuthStateNonceRepository repository, ConnectionRepository connections, WorkspaceRoots workspaces) {
+            OAuthStateNonceRepository repository, ConnectAttempts attempts, WorkspaceRoots workspaces) {
         this.repository = repository;
-        this.connections = connections;
+        this.attempts = attempts;
         this.workspaces = workspaces;
     }
 
@@ -56,27 +55,15 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
         }
         // Serialize initiation with a purge, which ends all attempts.
         workspaces.beginConnection(workspaceId);
-        var sameKind = connections.findByWorkspaceId(workspaceId).stream()
-                .filter(connection -> connection.getKind() == kind)
-                .toList();
-        Connection active = sameKind.stream()
-                .filter(connection -> connection.getState() == ConnectionState.ACTIVE)
-                .findFirst()
-                .orElse(null);
-        // A first connection gets its row when the provider has confirmed, so an attempt that nobody finishes leaves
-        // none.
+        ConnectAttempt attempt = attempts.start(workspaceId, kind, issuedAt, actorAccountId);
         repository.save(new OAuthStateNonce(
                 nonce,
                 workspaceId,
                 kind.name(),
                 issuedAt,
                 actorAccountId,
-                active == null ? null : active.getId(),
-                active == null
-                        ? sameKind.stream()
-                                .mapToLong(Connection::getLifecycleGeneration)
-                                .sum()
-                        : active.getLifecycleGeneration()));
+                attempt.connectionId(),
+                attempt.lifecycleGeneration()));
     }
 
     @Override
@@ -85,12 +72,12 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
     }
 
     @Transactional(readOnly = true)
-    public OAuthStateService.StateBinding boundAttempt(String nonce, OAuthStateService.StateBinding verified) {
+    public ConnectAttempt boundAttempt(String nonce, ConnectAttempt verified) {
         OAuthStateNonce stored = repository
                 .findByNonceAndWorkspaceId(nonce, verified.workspaceId())
                 .orElseThrow(() ->
                         new IllegalArgumentException("The connection request expired. Start the connection again."));
-        return new OAuthStateService.StateBinding(
+        return new ConnectAttempt(
                 verified.workspaceId(),
                 verified.kind(),
                 verified.issuedAt(),
@@ -110,7 +97,7 @@ public class OAuthStateNonceStore implements WorkspacePurgeContributor {
      * still fails closed. Callers should treat false as "reject and audit".
      */
     @Transactional
-    public boolean tryConsume(@Nullable String nonce, OAuthStateService.StateBinding binding) {
+    public boolean tryConsume(@Nullable String nonce, ConnectAttempt binding) {
         if (nonce == null || nonce.isEmpty()) {
             return false;
         }

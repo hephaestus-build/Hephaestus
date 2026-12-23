@@ -6,7 +6,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -74,7 +76,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     private WorkspaceRepository workspaces;
 
     @Autowired
-    private OAuthCallbackService callbacks;
+    private ConnectionCompletion callbacks;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -138,12 +140,11 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> callbacks.findAttemptConnection(first)).isInstanceOf(IllegalStateException.class);
     }
 
-    private OAuthStateService.StateBinding attempt(IntegrationKind kind) {
+    private ConnectAttempt attempt(IntegrationKind kind) {
         String nonce = UUID.randomUUID().toString().replace("-", "");
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         store.issue(nonce, fixtureWorkspaceId, kind, issued, accountId);
-        return store.boundAttempt(
-                nonce, new OAuthStateService.StateBinding(fixtureWorkspaceId, kind, issued, accountId));
+        return store.boundAttempt(nonce, new ConnectAttempt(fixtureWorkspaceId, kind, issued, accountId));
     }
 
     private long activeConnection(IntegrationKind kind) {
@@ -179,7 +180,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
     @Test
     void aNonceCanBeConsumedExactlyOnce() {
         String nonce = "seq-" + Long.toHexString(System.nanoTime()); // <= 32 chars (column limit)
-        var binding = new OAuthStateService.StateBinding(
+        var binding = new ConnectAttempt(
                 fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
@@ -195,29 +196,21 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         Instant issued = Instant.now().truncatedTo(ChronoUnit.SECONDS);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId);
         assertThat(store.tryConsume(
-                        nonce,
-                        new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId + 1, IntegrationKind.GITHUB, issued, accountId)))
+                        nonce, new ConnectAttempt(fixtureWorkspaceId + 1, IntegrationKind.GITHUB, issued, accountId)))
+                .isFalse();
+        assertThat(store.tryConsume(
+                        nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.SLACK, issued, accountId)))
                 .isFalse();
         assertThat(store.tryConsume(
                         nonce,
-                        new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId, IntegrationKind.SLACK, issued, accountId)))
-                .isFalse();
-        assertThat(store.tryConsume(
-                        nonce,
-                        new OAuthStateService.StateBinding(
+                        new ConnectAttempt(
                                 fixtureWorkspaceId, IntegrationKind.GITHUB, issued.plusSeconds(1), accountId)))
                 .isFalse();
         assertThat(store.tryConsume(
-                        nonce,
-                        new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId + 1)))
+                        nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId + 1)))
                 .isFalse();
         assertThat(store.tryConsume(
-                        nonce,
-                        new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId)))
+                        nonce, new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, issued, accountId)))
                 .isTrue();
     }
 
@@ -226,15 +219,14 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         // No backing row (e.g. a forged state whose HMAC somehow validated) → reject, never accept.
         assertThat(store.tryConsume(
                         "absent-" + Long.toHexString(System.nanoTime()),
-                        new OAuthStateService.StateBinding(
-                                fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now(), accountId)))
+                        new ConnectAttempt(fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now(), accountId)))
                 .isFalse();
     }
 
     @Test
     void concurrentConsumesOfOneNonceProduceExactlyOneWinner() throws Exception {
         String nonce = "race-" + Long.toHexString(System.nanoTime()); // <= 32 chars (column limit)
-        var binding = new OAuthStateService.StateBinding(
+        var binding = new ConnectAttempt(
                 fixtureWorkspaceId, IntegrationKind.GITHUB, Instant.now().truncatedTo(ChronoUnit.SECONDS), accountId);
         store.issue(nonce, fixtureWorkspaceId, IntegrationKind.GITHUB, binding.issuedAt(), accountId);
 
@@ -260,8 +252,7 @@ class OAuthStateNonceStoreIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private Callable<Boolean> consume(
-            String nonce, OAuthStateService.StateBinding binding, CountDownLatch ready, CountDownLatch go) {
+    private Callable<Boolean> consume(String nonce, ConnectAttempt binding, CountDownLatch ready, CountDownLatch go) {
         return () -> {
             ready.countDown();
             go.await(10, TimeUnit.SECONDS);

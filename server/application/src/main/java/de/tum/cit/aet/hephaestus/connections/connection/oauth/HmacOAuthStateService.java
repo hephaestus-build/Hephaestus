@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.nio.charset.StandardCharsets;
@@ -155,7 +156,7 @@ public class HmacOAuthStateService implements OAuthStateService {
     }
 
     @Override
-    public StateBinding consume(@Nullable String state) {
+    public ConnectAttempt consume(@Nullable String state) {
         if (state == null || state.isBlank()) {
             throw new IllegalArgumentException("The OAuth state is missing.");
         }
@@ -205,7 +206,7 @@ public class HmacOAuthStateService implements OAuthStateService {
             throw new IllegalArgumentException("The workspaceId value of the OAuth state has an incorrect format.", e);
         }
         long actorAccountId = decodeActor(actorSegment);
-        StateBinding binding = new StateBinding(workspaceId, kind, issued, actorAccountId);
+        ConnectAttempt binding = new ConnectAttempt(workspaceId, kind, issued, actorAccountId);
         // Single-use enforcement via atomic UPDATE inside tryConsume. The HMAC + TTL are
         // already verified — any forged or stale token has been rejected.
         if (nonceStore != null && !nonceStore.tryConsume(nonce, binding)) {
