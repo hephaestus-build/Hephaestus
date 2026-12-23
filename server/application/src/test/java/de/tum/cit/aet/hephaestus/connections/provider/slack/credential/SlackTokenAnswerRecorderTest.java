@@ -13,6 +13,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.CredentialObservations;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import org.junit.jupiter.api.Test;
@@ -28,7 +29,8 @@ class SlackTokenAnswerRecorderTest extends BaseUnitTest {
 
     private final ConnectionProblemRecorder recorder = mock(ConnectionProblemRecorder.class);
     private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
-    private final SlackTokenAnswers answers = new SlackTokenAnswerRecorder(recorder, events, Runnable::run);
+    private final SlackTokenAnswers answers =
+            new SlackTokenAnswerRecorder(new CredentialObservations(recorder, Runnable::run), events);
 
     @ParameterizedTest
     @CsvSource({"ACCEPTED,false", "REFUSED,true"})
