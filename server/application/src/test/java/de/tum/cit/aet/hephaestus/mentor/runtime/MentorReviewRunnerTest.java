@@ -516,27 +516,19 @@ class MentorReviewRunnerTest {
 
     /**
      * ADR 0160 item 6: no private signal decides whether the feedback on the work is released. A page call refused for
-     * the budget, its time, the gateway's capacity or the provider still commits the work's checked feedback on the last
-     * claim. The page's outcome and the counter both say why its feedback is missing. The page's call ends before the
+     * the budget, its time or an answer that nothing can be read from still commits the work's checked feedback on the
+     * last claim. The page's outcome and the counter both say why its feedback is missing. The page's call ends before the
      * lease does, so the commit has time.
      */
     @ParameterizedTest
     @CsvSource({
         "BUDGET, true, LIMIT_REACHED",
-        "BUDGET_HELD, false, LIMIT_REACHED",
         "WORK_SPENT, true, LIMIT_REACHED",
         "WORK_TIME, true, TIMED_OUT",
-        "STATUS_408, false, TIMED_OUT",
-        "STATUS_504, false, TIMED_OUT",
-        "CAPACITY, false, NO_CAPACITY",
-        "CALLS_IN_FLIGHT, false, NO_CAPACITY",
-        "CONTEXT_BUSY, false, NO_CAPACITY",
-        "STATUS_429, false, NO_CAPACITY",
         "STATUS_413, true, TOO_LONG",
         "RESPONSE_TOO_LARGE, false, ANSWER_INVALID",
         "RESPONSE_UNREADABLE, false, ANSWER_INVALID",
-        "STATUS_400, true, PROVIDER_REFUSED",
-        "STATUS_502, false, PROVIDER_UNAVAILABLE"
+        "STATUS_400, true, PROVIDER_REFUSED"
     })
     void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, ReviewOutcome page) {
         claimed(MentorAttempt.MAX_CLAIMS);
@@ -565,14 +557,35 @@ class MentorReviewRunnerTest {
      * its spent time counts as passing too.
      */
     @ParameterizedTest
-    @CsvSource({"CAPACITY, false", "BUDGET_HELD, false", "STATUS_429, false", "STATUS_502, false", "WORK_TIME, true"})
-    void shouldLeaveThePageToALaterClaimWhenItsCallCanStillBeMade(String reason, boolean ended) {
+    @CsvSource({
+        "CAPACITY, false, 1",
+        "BUDGET_HELD, false, 1",
+        "STATUS_429, false, 1",
+        "STATUS_502, false, 1",
+        "RESPONSE_UNREADABLE, false, 0",
+        "WORK_TIME, true, 0"
+    })
+    void shouldLeaveThePageToALaterClaimWhenItsCallCanStillBeMade(String reason, boolean ended, int returned) {
         refusedPage(reason, ended);
 
         assertThat(runner.run(ACCOUNT)).isZero();
 
         assertThat(kept().decision().work()).isEqualTo(ReviewOutcome.SUBMITTED);
         verify(attempts, never()).commit(any(), any());
+        verify(attempts, times(returned)).returnClaim(lease);
+    }
+
+    /** The page waits out an outage as the work does: no number of claims without an answer decides it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"CAPACITY", "BUDGET_HELD", "STATUS_429", "STATUS_504"})
+    void shouldNeverDecideThePageForACallWithoutAnAnswer(String reason) {
+        claimed(MentorAttempt.MAX_CLAIMS + 5);
+        refusedPage(reason, false);
+
+        assertThat(runner.run(ACCOUNT)).isZero();
+
+        verify(attempts, never()).commit(any(), any());
+        verify(attempts).returnClaim(lease);
     }
 
     /** A page call that would meet the same refusal again decides the page on the first claim. */
@@ -636,6 +649,49 @@ class MentorReviewRunnerTest {
 
         runner.run(ACCOUNT);
         verify(attempts).commit(lease, new Outcome.Failed(Refusal.LIMITS_CHANGED));
+    }
+
+    /**
+     * A call that the provider or the gateway did not answer gives its claim back, for a person and for a work place. An
+     * answer that cannot be read, or a final refusal, spends the claim. A call that the provider failed is counted at
+     * once, while its request still waits.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "STATUS_503, false, 1, 1",
+        "STATUS_429, false, 1, 1",
+        "STATUS_400, true, 0, 0",
+        "CAPACITY, false, 1, 0",
+        "BUDGET_HELD, false, 1, 0",
+        "RESPONSE_UNREADABLE, false, 0, 0",
+        "RESPONSE_TOO_LARGE, false, 0, 0",
+        "BUDGET, true, 0, 0"
+    })
+    void shouldReturnTheClaimOnlyOfACallWithoutAnAnswer(String reason, boolean ended, int returned, int failed) {
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
+        var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
+        var placeLease = new WorkPlaceAttemptLease(
+                place, UUID.randomUUID(), UUID.randomUUID(), 1, 2L, UUID.randomUUID(), lease.leasedUntil());
+        when(places.claim(place, MentorReviewRunner.LEASE)).thenReturn(Optional.of(placeLease));
+        when(places.prepare(placeLease)).thenReturn(new PrepareResult.Prepared(ROUTE, List.of()));
+        when(places.sealed(placeLease))
+                .thenReturn(Optional.of(new SealedReviewRef(WORKSPACE, REVIEW, JOB, "admission")));
+        when(places.commit(any(), any()))
+                .thenReturn(
+                        new CommitResult.Settled(MentorAttempt.EndReason.LIMIT_REACHED, MentorRequest.State.FAILED));
+
+        runner.run(ACCOUNT);
+        runner.run(place);
+
+        verify(attempts, times(returned)).returnClaim(lease);
+        verify(places, times(returned)).returnClaim(placeLease);
+        for (String owner : List.of("person", "work_place"))
+            assertThat(meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                            .tag("owner", owner)
+                            .counter()
+                            .count())
+                    .as(owner)
+                    .isEqualTo(failed);
     }
 
     /**
@@ -1432,11 +1488,9 @@ class MentorReviewRunnerTest {
                         "review_unavailable",
                         "page_limit_reached",
                         "page_timed_out",
-                        "page_no_capacity",
                         "page_too_long",
                         "page_answer_invalid",
-                        "page_provider_refused",
-                        "page_provider_unavailable");
+                        "page_provider_refused");
     }
 
     /**

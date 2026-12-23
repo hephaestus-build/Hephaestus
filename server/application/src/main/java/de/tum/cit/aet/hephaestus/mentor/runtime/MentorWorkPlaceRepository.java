@@ -317,6 +317,17 @@ interface MentorWorkPlaceRepository extends Repository<MentorRequest, UUID> {
             """, nativeQuery = true)
     int freeze(@Param("l") WorkPlaceAttemptLease lease, @Param("r") FrozenRoute route);
 
+    /** Gives back the claim of a running lease, which stays. The caller holds the work place's lock. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET claims = claims - 1
+            WHERE workspace_id = :#{#l.place().workspaceId()} AND work_place_id = :#{#l.place().workPlaceId()}
+                AND owner_kind = 'WORK_PLACE' AND id = :#{#l.attemptId()}
+                AND lease_epoch = :#{#l.leaseEpoch()} AND lease_token = :#{#l.leaseToken()} AND state = 'LEASED'
+                AND leased_until > CAST(:now AS timestamptz)
+            """, nativeQuery = true)
+    int returnClaim(@Param("l") WorkPlaceAttemptLease lease, @Param("now") Instant now);
+
     /** Ends the attempt that the lease holds; the caller holds the attempt. */
     @Modifying
     @Query(value = """

@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -413,7 +413,7 @@ It also replaces these statements:
    - The feedback controls (Off, On request, Automatic) and the separate permission to post on the work stay as they are.
    - The workspace setting of decision 1 is `MENTOR` for every workspace. Hephaestus stores no such setting, because step 5 removes the only other value.
    - The list of mentor workspaces (`mentor-workspace-ids`) and the gate flag (`allow-mentor-before-advice-erasure`) are removed.
-   - The mentor's review runner is on by default. Its setting `hephaestus.mentor.review.enabled` stays as the operator's pause. A paused runner leaves each reference in the inbox. A handoff that expires during the pause records silence for its fix on the work (decision 3). A reference expires after two hours, so a longer pause also loses the private feedback of that review. The release note and the runbook say so.
+   - The mentor's review runner is on by default. Its setting `hephaestus.mentor.review.enabled` stays as the operator's pause. A paused runner leaves each reference in the inbox. A handoff that expires during the pause records silence for its fix on the work (decision 3). A reference expires after two hours, so a longer pause also loses the private feedback of that review. *Replaced for a person's review by the [amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day).* The release note and the runbook say so.
    - A workspace that wants no feedback uses its feedback controls ([ADR 0137](0137-on-request-is-a-feedback-mode.md)). They apply to the mentor as to every producer.
 6. **The mentor writes the private feedback.**
    - The practice page keeps its private feedback. The person's mentor writes it after the review, as practice feedback for the practice page.
@@ -535,3 +535,24 @@ This amendment replaces the sentences on conversation notes in decision 3, in it
 
 - `PracticePageCompositionsAdapterTest`: which result gives a note, and which gives none.
 - `FeedbackPreparationReceiptIntegrationTest`: a note after the seal is ready for the conversation and replaces the one that waits.
+
+## Amendment of 2026-12-23: the private feedback has a day
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-23).
+**Basis:** People keep what they get today. `REVIEW_COMPOSE` could write a practice-page entry for as long as the inputs of the review were kept.
+Item 5 of the amendment of 2026-12-14 ended the mentor's request two hours after the seal, so a long pause or outage also lost the private feedback.
+
+1. **A person's review stays open for 24 hours after its seal.** This is the time for which Hephaestus keeps the inputs of the review.
+   - A reference that waits in the person's inbox expires after 24 hours, not after two.
+   - The practice-page feedback can be written in all of that time, also after a pause.
+2. **The comment on the work keeps its deadline of two hours** ([ADR 0122](0122-a-copy-on-the-work-that-misses-its-deadline-is-withheld.md)).
+   - After two hours, the mentor gives that comment up. The request records `HANDOFF_EXPIRED` as the outcome for the work, apart from the outcome for the practice page.
+3. **A work place's review and a team's review keep two hours.** They have no private feedback.
+
+**Consequence.** A person's request can stay open through an outage for up to 24 hours. A newer review of the same work still replaces it.
+
+**Confirmation of this amendment:**
+
+- `MentorReviewJourneyIntegrationTest`: a review that the mentor takes up three hours after its seal writes the practice page and no comment on the work.
+- `MentorReviewIntakeIntegrationTest`: a person's request ends 24 hours after the seal, and a later reference is recorded as `EXPIRED`.
+- `MentorReviewCommitIntegrationTest` and `TeamSealCommitIntegrationTest`: a work place's and a team's reference expire after two hours.

@@ -16,7 +16,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FrozenRoute;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorSourceEvidence;
 import de.tum.cit.aet.hephaestus.mentor.spi.ProviderObservation;
-import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
@@ -189,6 +188,18 @@ public class MentorAttempts implements PersonalAttemptLeases {
     }
 
     /**
+     * Gives back the claim of a lease whose call the provider or the gateway did not answer, so an outage ends the
+     * request only at its deadline. The lease stays: the next claim waits until it lapses.
+     */
+    @Transactional
+    public void returnClaim(AttemptLease lease) {
+        long account = lease.accountId();
+        owners.ofJob(account);
+        if (holdWorkspace(lease) == null || !fence.holdForAccountWrite(account)) return;
+        var _ = attempts.returnClaim(account, lease.attemptId(), lease.leaseEpoch(), lease.leaseToken());
+    }
+
+    /**
      * The control pass over one account's live requests of one kind (R2 § 2.2). A request whose deadline passed expires;
      * one whose current attempt ran out of work time, or out of claims after its lease lapsed, fails. Its attempts end
      * first, and the request settles only once none is left. A review request records every outcome as not run. It
@@ -237,8 +248,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
             var settlement = Settlement.of(row, state, reason, null);
             if (!settle(account, row, settlement)) continue;
             settled++;
-            // A review whose work was stored ends answered: the outage ended only its page.
-            exhausted.ended(new ReviewScope.Personal(account), Objects.requireNonNull(settlement.reason()));
             // A review writes nothing for the person here: it only reports that the work gets nothing more.
             if (rules != null && (writable || kind == MentorRequest.Kind.REVIEW)) rules.settled(row, state);
         }

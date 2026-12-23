@@ -199,7 +199,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 context, owner, seeds.workspace(), upstream.url("/").toString());
         route = MentorModelProxy.route(seeds.workspace(), routed);
 
-        exhausted = new ExhaustedClaims(usage, meters);
+        exhausted = new ExhaustedClaims(usage);
         attempts = transactional(new ReviewKindRules(
                 reviewRows,
                 placeRows,
@@ -669,14 +669,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "REVIEWED")
                 .containsEntry("work_outcome", "NOTHING_TO_SAY");
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) outage));
-        assertThat(providerEndings()).isZero();
+        assertThat(providerFailures()).isEqualTo(outage);
     }
 
-    /** An outage that lasts until the request's deadline ends the request, which names the provider and is counted. */
+    /**
+     * An operator hears of an outage while the request still waits for the provider. One that lasts until the request's
+     * deadline ends the request, which names the provider.
+     */
     @Test
     void shouldNameTheProviderWhenItsOutageLastsUntilTheDeadline() {
         upstream.enqueue(failure(503));
         assertThat(runner.run(seeds.account())).isZero();
+        assertThat(request()).containsEntry("state", "RUNNING");
+        assertThat(providerFailures()).isOne();
         var leased = attempt();
         lapse(leased);
         assertThat(control()).isZero();
@@ -694,7 +699,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "PROVIDER_UNAVAILABLE")
                 .containsEntry("work_outcome", "NOT_RUN");
-        assertThat(providerEndings()).isOne();
+        assertThat(providerFailures()).isOne();
     }
 
     /**
@@ -721,7 +726,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) MentorAttempt.MAX_CLAIMS));
-        assertThat(providerEndings()).isZero();
+        assertThat(providerFailures()).isZero();
     }
 
     /** A wait for capacity can leave only seconds for the call. Our deadline alone says nothing about the provider. */
@@ -737,7 +742,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(control()).isOne();
         assertThat(upstream.getRequestCount()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     /**
@@ -761,7 +765,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(control()).isOne();
         assertThat(attempt()).containsEntry("state", "ENDED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     /** The provider failed one claim, and each claim after it made no call: its server was lost. */
@@ -777,7 +780,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
         assertThat(control()).isOne();
         assertThat(upstream.getRequestCount()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     /** An empty answer with status 200 is an answer: the provider was there, so no ending says that it was not. */
@@ -795,7 +797,6 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
         assertThat(control()).isOne();
         assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(providerEndings()).isZero();
     }
 
     private void spendEveryClaimButTheLast() {
@@ -837,8 +838,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 steps().execute(status -> attempts.control(seeds.account(), MentorRequest.Kind.REVIEW, 20)));
     }
 
-    /** The requests of a person that ended because the provider was unavailable. */
-    private double providerEndings() {
+    /** The review calls of a person that the provider failed. The tests that ask without the runner count none. */
+    private double providerFailures() {
         return meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
                 .tag("owner", "person")
                 .counter()
@@ -928,6 +929,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             @Override
             public CommitResult commit(AttemptLease lease, Outcome outcome) {
                 return Objects.requireNonNull(steps.execute(status -> super.commit(lease, outcome)));
+            }
+
+            @Override
+            public void returnClaim(AttemptLease lease) {
+                steps.executeWithoutResult(status -> super.returnClaim(lease));
             }
         };
     }

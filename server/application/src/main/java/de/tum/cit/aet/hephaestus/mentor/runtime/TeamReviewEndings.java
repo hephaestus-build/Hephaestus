@@ -37,11 +37,6 @@ class TeamReviewEndings {
         return exhausted.reason(rule, workspace, attempt, epoch);
     }
 
-    /** {@link ExhaustedClaims#ended}, for a team's review or question. */
-    void ended(ReviewScope.Team team, MentorRequest.EndReason reason) {
-        exhausted.ended(team, reason);
-    }
-
     /**
      * For a path that skips held rows: it waits at most 200 ms at the post. The caller holds the review's key lock and
      * the request. The order is the team, the record, then the thread, which is the last lock.

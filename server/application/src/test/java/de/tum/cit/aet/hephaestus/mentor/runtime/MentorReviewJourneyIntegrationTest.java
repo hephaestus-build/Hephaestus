@@ -1029,6 +1029,57 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The mentor starts three hours after the seal, as after a pause. The comment on the work is given up with its own
+     * reason, and the author still reads the feedback on the practice page.
+     */
+    @Test
+    void shouldWriteTheAuthorsPracticePageCardAfterTheCopyDeadlinePassed() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work makes the pattern that the page admits.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                sealedWithAFinding(review);
+                assertThat(handoffs(review)).isOne();
+                sealedThreeHoursAgo(review);
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW");
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                assertThat(owner.queryForList(
+                                "SELECT 'work=' || work_outcome || ' page=' || advice_outcome FROM mentor_request"
+                                        + " WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("work=HANDOFF_EXPIRED page=SUBMITTED");
+                var card = feedback(review).getFirst();
+                assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("PRACTICE_PAGE");
+                assertThat(ownPracticePage(review)).anyMatch(read -> read.id().equals(card.id()));
+                drain();
+                assertThat(posts(review)).isEmpty();
+            }
+        }
+    }
+
+    /** Moves the seal, its event and its work-place handoff three hours back. */
+    private void sealedThreeHoursAgo(ClaimedReview review) {
+        owner.update("UPDATE review SET sealed_at = sealed_at - interval '3 hours' WHERE id = ?", review.reviewId());
+        owner.update(
+                "UPDATE mentor_event SET occurred_at = occurred_at - interval '3 hours' WHERE review_id = ?",
+                review.reviewId());
+        owner.update(
+                "UPDATE work_place_handoff SET expires_at = expires_at - interval '3 hours' WHERE review_id = ?",
+                review.reviewId());
+    }
+
+    /**
      * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
      * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
      * completes it without execution. The staged finding still reaches its author: the seal writes the work place,

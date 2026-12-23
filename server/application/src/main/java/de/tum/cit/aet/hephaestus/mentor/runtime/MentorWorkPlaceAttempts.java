@@ -164,6 +164,13 @@ public class MentorWorkPlaceAttempts {
         return Optional.empty();
     }
 
+    /** {@link MentorAttempts#returnClaim} for a work place's lease. */
+    @Transactional
+    public void returnClaim(WorkPlaceAttemptLease lease) {
+        if (!held(lease.place())) return;
+        var _ = rows.returnClaim(lease, clock.instant());
+    }
+
     /**
      * The control pass over the work place's live requests (R2 § 2.2): a request whose deadline passed expires; one
      * whose attempt ran out of work time, or out of claims after its lease lapsed, fails. Its work outcome is
@@ -201,7 +208,6 @@ public class MentorWorkPlaceAttempts {
             int ended = rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
             settled += ended;
             if (ended != 1) continue;
-            exhausted.ended(place, reason);
             rules.settled(
                     rows.requestOf(workspace, item, OwnerKind.WORK_PLACE, request)
                             .orElseThrow(),

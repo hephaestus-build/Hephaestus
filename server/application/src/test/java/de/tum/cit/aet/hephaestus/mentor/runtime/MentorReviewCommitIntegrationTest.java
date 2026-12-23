@@ -1486,6 +1486,48 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(sent).hasValue(0);
     }
 
+    /** A work place has no private feedback, so its review still opens nothing two hours after the seal. */
+    @Test
+    void shouldOpenNothingForAWorkPlacesReviewAfterTheCopyDeadline() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        var place = seeds.placeEvent(sealed);
+        owner.update(
+                "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id = ?",
+                sealed.review());
+
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        assertThat(owner.queryForList(
+                        "SELECT disposition || ' ' || reason FROM mentor_event WHERE review_id = ?",
+                        String.class,
+                        sealed.review()))
+                .containsExactly("RECORDED EXPIRED");
+    }
+
+    /** An outage spends no claim of a work place either: each returned claim keeps its lease until it lapses. */
+    @Test
+    void shouldClaimAWorkPlacesReviewAgainAfterMoreOutagesThanItHasClaims() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        for (int outage = 0; outage <= MentorAttempt.MAX_CLAIMS; outage++) {
+            WorkPlaceAttemptLease lease = placeClaim(place);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> places.returnClaim(lease));
+
+            assertThat(attemptRow(lease.attemptId()))
+                    .containsEntry("state", "LEASED")
+                    .containsEntry("claims", 0);
+            assertThat(inTransaction(() -> places.claim(place, LEASE))).isEmpty();
+            lapse(lease.attemptId());
+            assertThat(inTransaction(() -> places.control(place, 20))).isZero();
+        }
+
+        assertThat(attemptRow(placeClaim(place).attemptId())).containsEntry("claims", 1);
+    }
+
     /**
      * However a person's request ends without feedback for the work, the comment that requested the review gets its
      * answer then, and not before. A blocked person's request too: the answer writes nothing of the person.

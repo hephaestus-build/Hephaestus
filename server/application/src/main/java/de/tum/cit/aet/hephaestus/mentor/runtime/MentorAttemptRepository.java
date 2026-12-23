@@ -302,6 +302,19 @@ public interface MentorAttemptRepository extends Repository<MentorAttempt, UUID>
             @Param("token") UUID token,
             @Param("lease") double leaseSeconds);
 
+    /** Gives back the claim of a running lease, which stays. A lapsed lease keeps its claim, so {@link #OVERDUE} holds. */
+    @Modifying
+    @Query(value = """
+            UPDATE mentor_attempt SET claims = claims - 1
+            WHERE account_id = :account AND owner_kind = 'PERSONAL' AND id = :attempt AND lease_epoch = :epoch AND lease_token = :token
+                AND state = 'LEASED' AND leased_until > clock_timestamp()
+            """, nativeQuery = true)
+    int returnClaim(
+            @Param("account") long account,
+            @Param("attempt") UUID attempt,
+            @Param("epoch") long epoch,
+            @Param("token") UUID token);
+
     /**
      * The account's live requests that a precedence rule ends, with the rule's request reason: the request deadline
      * passed, its current attempt's work deadline passed, or that attempt's lease lapsed with no claim left. A request
