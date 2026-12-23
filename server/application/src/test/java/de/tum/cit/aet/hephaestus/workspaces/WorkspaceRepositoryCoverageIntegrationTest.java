@@ -4,6 +4,7 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.workspace.RepositoryProviderNotConnect
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService.RepositoryRemoval;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
+import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
@@ -84,6 +86,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -152,6 +155,9 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     /** GitHub itself is not reachable here; a token workspace's Add asks it with the token its connection stores. */
     @MockitoBean
     private GitHubGraphQlClientProvider gitHubClients;
+
+    @MockitoSpyBean
+    private WorkspaceScopeFilter scopeFilter;
 
     private static final String PAT = "synthetic-pat-token";
 
@@ -615,6 +621,51 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertRenamedInPlace(workspace, monitor, mirror, "HephaestusTest/new-name");
+    }
+
+    @Test
+    void shouldKeepButNotSyncAMonitoredRepositoryWhoseNewNameIsOutsideTheAllowList() {
+        String outside = "RenamedOrganization/moved";
+        String neverMonitored = "RenamedOrganization/never-monitored";
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(79L, "HephaestusTest/moved");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        assertThat(repositorySyncTargets(workspace)).containsExactly(monitor.getId());
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(outside);
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(neverMonitored);
+        repositoryEnumerator.returns(
+                List.of(snapshot(79L, outside, "moved", true), snapshot(80L, neverMonitored, "never-monitored", true)));
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertRenamedInPlace(workspace, monitor, mirror, outside);
+        assertThat(repositorySyncTargets(workspace)).isEmpty();
+        assertThat(repositoryRepository.findByNameWithOwner(neverMonitored)).isEmpty();
+
+        // The operator adds the new name to the list: the same monitor syncs again.
+        doReturn(true).when(scopeFilter).isRepositoryAllowed(outside);
+        assertThat(repositorySyncTargets(workspace)).containsExactly(monitor.getId());
+    }
+
+    private List<Long> repositorySyncTargets(Workspace workspace) {
+        return workspaceSyncTargetProvider.getSyncTargetsForScope(workspace.getId()).stream()
+                .map(SyncTargetProvider.SyncTarget::id)
+                .toList();
+    }
+
+    @Test
+    void shouldRemoveAMonitoredRepositoryOutsideTheAllowListWhenTheInstallationNoLongerListsIt() {
+        Workspace workspace = persistWorkspace(RepositorySelection.ALL);
+        Repository mirror = persistGitHubRepository(79L, "RenamedOrganization/moved");
+        RepositoryToMonitor monitor = monitorWithScope(workspace, mirror.getNameWithOwner(), mirror.getNativeId());
+        doReturn(false).when(scopeFilter).isRepositoryAllowed(mirror.getNameWithOwner());
+        repositoryEnumerator.returns(List.of(snapshot(81L, "HephaestusTest/other", "other", true)));
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertThat(repositoryToMonitorRepository.findById(monitor.getId())).isEmpty();
+        assertThat(repositoryRepository.findById(mirror.getId())).isEmpty();
     }
 
     @Test

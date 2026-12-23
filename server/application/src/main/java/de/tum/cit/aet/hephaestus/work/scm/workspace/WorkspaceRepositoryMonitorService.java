@@ -480,21 +480,11 @@ public class WorkspaceRepositoryMonitorService {
             List<InstallationRepositoryListing.InstallationRepository> snapshots,
             @Nullable Collection<String> protectedRepositories,
             boolean deferSync) {
-        // Filter before processing so excluded repositories do not acquire mirror rows.
-        List<InstallationRepositoryListing.InstallationRepository> allowedSnapshots = snapshots.stream()
-                .filter(s -> workspaceScopeFilter.isGitHubRepositoryAllowed(s.nameWithOwner()))
-                .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
-                .toList();
+        List<RepositoryToMonitor> stored = monitors.monitors(workspace.getId());
+        Set<Long> monitoredIds =
+                stored.stream().map(RepositoryToMonitor::getNativeId).collect(Collectors.toSet());
 
-        if (allowedSnapshots.size() < snapshots.size()) {
-            log.debug(
-                    "Filtered repositories during enumeration: allowed={}, total={}," + " installationId={}",
-                    allowedSnapshots.size(),
-                    snapshots.size(),
-                    installationId);
-        }
-
-        Set<Long> desiredIds = allowedSnapshots.stream()
+        Set<Long> listedIds = snapshots.stream()
                 .map(InstallationRepositoryListing.InstallationRepository::id)
                 .collect(Collectors.toSet());
         Set<Long> excludedIds = snapshots.stream()
@@ -511,12 +501,14 @@ public class WorkspaceRepositoryMonitorService {
 
         // Removal runs first so a path the installation now uses for another repository is free before it is
         // monitored. A monitor with a native id is kept by that id, so a renamed repository keeps its monitor.
-        List<MonitorRemoval> removals = monitors.monitors(workspace.getId()).stream()
+        // The allow-lists decide what is synced, not what the installation covers, so they remove no monitor.
+        List<MonitorRemoval> removals = stored.stream()
                 .filter(monitor -> !StringUtils.isBlank(monitor.getNameWithOwner()))
                 .filter(monitor -> {
                     String name = monitor.getNameWithOwner().toLowerCase(Locale.ENGLISH);
-                    boolean listed = desiredIds.contains(monitor.getNativeId());
-                    return excludedIds.contains(monitor.getNativeId()) || (!listed && !protectedNames.contains(name));
+                    Long id = monitor.getNativeId();
+                    boolean listed = listedIds.contains(id);
+                    return excludedIds.contains(id) || (!listed && !protectedNames.contains(name));
                 })
                 .map(monitor -> removalOf(
                         monitor,
@@ -525,7 +517,22 @@ public class WorkspaceRepositoryMonitorService {
                 .toList();
         removeMonitors(workspace.getId(), removals);
 
-        allowedSnapshots.forEach(snapshot -> {
+        // A repository outside the allow-lists gets no monitor and no mirror row. If it has a monitor, it takes its
+        // current name, and that name keeps it out of the sync.
+        List<InstallationRepositoryListing.InstallationRepository> recorded = snapshots.stream()
+                .filter(snapshot -> workspaceScopeFilter.isGitHubRepositoryAllowed(snapshot.nameWithOwner())
+                        || (monitoredIds.contains(snapshot.id()) && !excludedIds.contains(snapshot.id())))
+                .sorted(Comparator.comparingLong(InstallationRepositoryListing.InstallationRepository::id))
+                .toList();
+        if (recorded.size() < snapshots.size()) {
+            log.debug(
+                    "Filtered repositories during enumeration: recorded={}, total={}, installationId={}",
+                    recorded.size(),
+                    snapshots.size(),
+                    installationId);
+        }
+
+        recorded.forEach(snapshot -> {
             if (ensureRepositoryFromSnapshot(
                     workspace,
                     reads.forRepository(snapshot.id()),

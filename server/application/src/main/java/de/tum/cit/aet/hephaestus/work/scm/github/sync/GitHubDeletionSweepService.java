@@ -232,7 +232,7 @@ public class GitHubDeletionSweepService {
     }
 
     /**
-     * Sweeps every monitored repository of a scope, reporting {@link SyncPhase#SWEEP} progress and
+     * Sweeps every monitored repository of a scope that the sync covers, reporting {@link SyncPhase#SWEEP} progress and
      * honoring cancellation between repositories.
      *
      * <p>One repository's failure never stops the pass: an unsweepable repository is skipped and the
@@ -243,7 +243,13 @@ public class GitHubDeletionSweepService {
      * @param handle  live job handle for progress + cancellation; {@code null} outside a recorded job
      */
     public SweepOutcome sweepScope(Long scopeId, @Nullable SyncExecutionHandle handle) {
-        List<Repository> repositories = repositoryRepository.findAllByWorkspaceMonitors(scopeId);
+        // The operator's lists can keep a monitored repository out of the sync, and then the sweep leaves it alone too.
+        List<SyncTargetProvider.SyncTarget> targets = syncTargetProvider.getSyncTargetsForScope(scopeId);
+        Set<Long> synced =
+                targets.stream().map(SyncTargetProvider.SyncTarget::nativeId).collect(Collectors.toSet());
+        List<Repository> repositories = repositoryRepository.findAllByWorkspaceMonitors(scopeId).stream()
+                .filter(repository -> synced.contains(repository.getNativeId()))
+                .toList();
         if (repositories.isEmpty()) {
             return SweepOutcome.NOTHING;
         }
@@ -256,7 +262,7 @@ public class GitHubDeletionSweepService {
         int total = repositories.size();
 
         // GitHub no longer answers for these, so their stored names prove nothing until a sync finds them again.
-        Set<Long> unavailable = syncTargetProvider.getSyncTargetsForScope(scopeId).stream()
+        Set<Long> unavailable = targets.stream()
                 .filter(target -> syncTargetProvider.isRepositoryUnavailable(scopeId, target.id()))
                 .map(SyncTargetProvider.SyncTarget::nativeId)
                 .collect(Collectors.toSet());
