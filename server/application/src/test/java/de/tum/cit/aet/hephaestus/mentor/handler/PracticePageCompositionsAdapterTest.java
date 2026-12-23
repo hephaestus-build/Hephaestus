@@ -398,7 +398,7 @@ class PracticePageCompositionsAdapterTest {
             assertThat(note.state()).isEqualTo(FeedbackState.READY);
             assertThat(note.developerId()).isEqualTo(ACCOUNT);
             assertThat(note.body())
-                    .isEqualTo(PracticePageCompositionsAdapter.NOTE + "\n\n"
+                    .isEqualTo(PracticePagePieces.NOTE + "\n\n"
                             + rows.getFirst().candidate().summary());
             assertThat(note.basis())
                     .singleElement()

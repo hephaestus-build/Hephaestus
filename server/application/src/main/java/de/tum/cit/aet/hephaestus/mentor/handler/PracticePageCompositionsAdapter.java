@@ -3,19 +3,14 @@ package de.tum.cit.aet.hephaestus.mentor.handler;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackPackage;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationEligibility;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.CopySupport;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.QuietDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.Support;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
@@ -89,9 +84,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
     static final int BODY = 1200;
 
     static final int NEXT_STEP = 600;
-
-    /** The sentence before the result's own words in a note. Hephaestus reads the note and answers in its own words. */
-    static final String NOTE = "A practice review of the developer's own work recorded one observation to talk about.";
 
     /** A card, or a note that Hephaestus raised, keeps the next note about its practice away for as long. */
     static final Duration NOTE_PAUSE = Duration.ofDays(14);
@@ -274,7 +266,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             List<ComposedFeedback> decided,
             FeedbackCompositionService.Read read) {
         var pieces = new ArrayList<>(decided);
-        own.closed().values().forEach(ids -> pieces.add(closed(ids)));
+        own.closed().values().forEach(ids -> pieces.add(PracticePagePieces.closed(ids)));
         return build(job, rows, pieces, read);
     }
 
@@ -318,28 +310,12 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                                 .noneMatch(problem -> own.answered().contains(problem.id())))
                 .flatMap(row -> {
                     try {
-                        return build(job, rows, List.of(note(row)), read).stream();
+                        return build(job, rows, List.of(PracticePagePieces.note(row)), read).stream();
                     } catch (FeedbackTextRefusedException refused) {
                         return Stream.empty();
                     }
                 })
                 .findFirst();
-    }
-
-    private static ComposedFeedback note(AdmittedResultSnapshot row) {
-        var basis = new Support(row.id(), null);
-        return new ComposedFeedback(
-                FeedbackDestination.CONVERSATION,
-                List.of(row.id()),
-                NOTE + "\n\n" + row.candidate().summary(),
-                List.of(),
-                null,
-                new FeedbackCompositionTrace(
-                        List.of(new CopySupport(FeedbackCopyKind.CHAT_TURN, 0, List.of(basis))),
-                        List.of(),
-                        null,
-                        row.id()),
-                null);
     }
 
     private List<FeedbackDraft> build(
@@ -408,7 +384,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             var primary = owned.getFirst().id();
             String action = card.path("action").asString("");
             if (action.equals("WITHHOLD")) {
-                decided.put(slug, withheld(basis.keySet(), primary));
+                decided.put(slug, PracticePagePieces.withheld(basis.keySet(), primary));
                 continue;
             }
             if (!action.equals("NEW")) {
@@ -422,7 +398,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             }
             decided.put(
                     slug,
-                    card(
+                    PracticePagePieces.card(
                             basis.keySet(),
                             primary,
                             new ComposedFeedback.Page(
@@ -523,63 +499,6 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             basis.put(found, Objects.requireNonNull(practice));
         }
         return basis;
-    }
-
-    private static ComposedFeedback card(Set<Support> basis, UUID primary, ComposedFeedback.Page page) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds(basis),
-                null,
-                List.of(),
-                null,
-                new FeedbackCompositionTrace(
-                        List.of(new CopySupport(FeedbackCopyKind.SUMMARY, 0, List.copyOf(basis))),
-                        List.of(),
-                        null,
-                        primary),
-                page);
-    }
-
-    private static ComposedFeedback withheld(Set<Support> basis, UUID primary) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds(basis),
-                null,
-                List.of(),
-                FeedbackStopReason.COMPOSER_WITHHELD,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new QuietDecision(List.copyOf(basis), "BELOW_BAR", List.of())),
-                        null,
-                        primary),
-                null);
-    }
-
-    /** The page has nothing new to say about the practice of these results, as the support read decided. */
-    private static ComposedFeedback closed(List<UUID> resultIds) {
-        return new ComposedFeedback(
-                FeedbackDestination.PRACTICE_PAGE,
-                resultIds,
-                null,
-                List.of(),
-                FeedbackStopReason.NOTHING_NEW,
-                new FeedbackCompositionTrace(
-                        List.of(),
-                        List.of(new QuietDecision(
-                                resultIds.stream()
-                                        .map(id -> new Support(id, null))
-                                        .toList(),
-                                QuietDecision.NOT_COMPOSED,
-                                List.of())),
-                        null,
-                        resultIds.getFirst()),
-                null);
-    }
-
-    private static List<UUID> resultIds(Set<Support> basis) {
-        var ids = new LinkedHashSet<UUID>();
-        basis.forEach(support -> ids.add(support.resultId()));
-        return List.copyOf(ids);
     }
 
     /** The results whose every problem the person answered. */
