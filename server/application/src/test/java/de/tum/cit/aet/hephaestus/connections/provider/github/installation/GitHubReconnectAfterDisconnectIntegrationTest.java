@@ -63,7 +63,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
@@ -267,10 +267,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
     /** The history goes before each report, so a decision that needs it fails here. */
     @ParameterizedTest
-    @EnumSource(FirstReport.class)
-    void shouldEndTheSameWithoutTheHistoryWhicheverReportArrivesFirst(FirstReport first) {
+    @CsvSource({"WEBHOOK, Organization", "WEBHOOK, User", "CALLBACK, Organization", "CALLBACK, User"})
+    void shouldEndTheSameWithoutTheHistoryWhicheverReportArrivesFirst(FirstReport first, String accountType) {
         var admin = admin();
-        var account = account("Organization", admin);
+        var account = account(accountType, admin);
         var workspace = disconnectedWorkspace(admin, account);
         long earlier = Long.parseLong(Objects.requireNonNull(
                 connections.findByWorkspaceId(workspace.getId()).getFirst().getProviderAccountId()));
@@ -288,7 +288,9 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         forgetHistory(workspace);
         binding.end(earlier);
+        forgetHistory(workspace);
         deliver(created(installation, account));
+        forgetHistory(workspace);
         restart(account, installation);
 
         assertConnected(workspace, installation, account, landing);
