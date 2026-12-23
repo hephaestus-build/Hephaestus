@@ -26,6 +26,7 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
     private final ConnectionErasures erasures;
     private final ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup;
     private final ConnectionStrategies strategies;
+    private final IntegrationCatalog tools;
 
     public ConnectionPurgeContributor(
             ConnectionRepository connectionRepository,
@@ -33,18 +34,21 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
             ConnectionLifecycle connectionLifecycle,
             ConnectionErasures erasures,
             ObjectProvider<ConnectionProviderResourceCleanup> connectionProviderResourceCleanup,
-            ConnectionStrategies strategies) {
+            ConnectionStrategies strategies,
+            IntegrationCatalog tools) {
         this.connectionRepository = connectionRepository;
         this.audits = audits;
         this.connectionLifecycle = connectionLifecycle;
         this.erasures = erasures;
         this.connectionProviderResourceCleanup = connectionProviderResourceCleanup;
         this.strategies = strategies;
+        this.tools = tools;
     }
 
     @Override
     public void deleteWorkspaceData(Long workspaceId) {
-        List<Connection> connections = connectionRepository.findByWorkspaceId(workspaceId);
+        List<Connection> connections =
+                connectionRepository.findByWorkspaceIdAndKindIn(workspaceId, tools.readableKinds());
         // A pending removal is removed first: a failure then blocks the purge before anything else changes.
         connections.stream()
                 .filter(c -> c.getState() == ConnectionState.DISCONNECTED
@@ -67,6 +71,15 @@ public class ConnectionPurgeContributor implements WorkspacePurgeContributor {
                 // The provider's purge contributor erases the data under this purge's fact.
                 connectionLifecycle.disconnectForErasure(c, cause);
             }
+        }
+        int unknown = connectionRepository.endOtherTools(
+                workspaceId, tools.readableKinds().stream().map(Enum::name).toList());
+        if (unknown > 0) {
+            log.warn(
+                    "Workspace purge ended connections of a tool that this server does not have."
+                            + " What they installed at the provider stays there: workspaceId={}, connections={}",
+                    workspaceId,
+                    unknown);
         }
         // Last, because each disconnect above writes a row.
         audits.deleteAllByWorkspaceId(workspaceId);

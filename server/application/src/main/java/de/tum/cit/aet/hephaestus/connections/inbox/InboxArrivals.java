@@ -26,7 +26,7 @@ public class InboxArrivals {
     /**
      * A delivery for one workspace, or for the installation when {@code workspaceId} is null.
      *
-     * @param endsAccess as {@link VerifiedEvent#endsAccess()} says. Such an event does not wait for the others of its scope.
+     * @param onlyRemoves as {@link VerifiedEvent#onlyRemoves()} says. Such an event does not wait for the others of its scope.
      */
     @SuppressWarnings("ArrayRecordComponent") // Written once into the row; no caller compares arrivals.
     public record Arrival(
@@ -34,7 +34,7 @@ public class InboxArrivals {
             IntegrationKind provider,
             String subject,
             String deliveryKey,
-            boolean endsAccess,
+            boolean onlyRemoves,
             Map<String, String> headers,
             byte[] payload) {}
 
@@ -111,7 +111,7 @@ public class InboxArrivals {
                 arrival.provider(),
                 arrival.subject(),
                 arrival.deliveryKey(),
-                arrival.endsAccess(),
+                arrival.onlyRemoves(),
                 arrival.headers(),
                 noContent());
     }

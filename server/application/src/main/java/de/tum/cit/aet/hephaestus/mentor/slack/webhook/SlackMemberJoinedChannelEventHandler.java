@@ -45,7 +45,7 @@ public class SlackMemberJoinedChannelEventHandler implements ProviderEventHandle
         String teamId = SlackEventHandler.teamId(root);
         JsonNode event = root.path("event");
         // Staleness only suppresses the time-sensitive ephemeral notice. The bot-self-join registration (a durable
-        // consent-surface write) must still apply on a late redelivery, or a poison-backoff replay would silently
+        // consent-surface write) must still apply on a late redelivery, or a retry after a backoff would silently
         // lose the channel's PENDING allow-list row.
         joinNoticeHandler.onMemberJoined(teamId, event, !isStaleReplay(root), attempt);
     }

@@ -116,7 +116,7 @@ class GitHubSubjectKeyDeriverTest extends BaseUnitTest {
         var sent = work("{\"id\":17}");
         assertThat(sent.sender()).isEqualTo(new Installation("https://github.com", "17", new Work("acme", "a.b")));
         assertThat(sent.headers()).containsExactly(Map.entry(GitHubSubjectKeyDeriver.INSTALLATION_ID, "17"));
-        assertThat(sent.endsAccess()).isFalse();
+        assertThat(sent.onlyRemoves()).isFalse();
 
         for (String installation : new String[] {
             "{\"id\":0}",

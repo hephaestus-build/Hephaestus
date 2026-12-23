@@ -92,6 +92,7 @@ export const serverDocs: ReadonlySet<string> = new Set([
 	FEEDBACK_WRITING_GUIDE,
 	"docs/admin/dsms/personal-data-map.mdx",
 	"docs/admin/upgrade.mdx",
+	"docs/admin/webhook-ingestion-operations.mdx",
 	"docs/contributor/api-error-handling.mdx",
 	"docs/contributor/system-design.mdx",
 	"docs/user/integrations.mdx",

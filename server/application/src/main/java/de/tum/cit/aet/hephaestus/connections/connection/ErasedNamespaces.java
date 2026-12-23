@@ -25,10 +25,10 @@ import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Erases the provider namespace of a person's purged personal workspace (#6172): its login, slug and display name give
- * way to {@code erased-<id>}, and the selected connections lose the login. The installation step erases a workspace
- * that is already purged. For one that is still live it records the selected connections, and the purge of the
- * workspace erases them ({@link ErasedNamespacePurgeContributor}). The workspace records when its namespace was
- * erased, so neither path renames it twice.
+ * way to {@code erased-<id>}, and the selected connections lose the login and the provider's ID of the account. The
+ * installation step erases a workspace that is already purged. For one that is still live it records the selected
+ * connections, and the purge of the workspace erases them ({@link ErasedNamespacePurgeContributor}). The workspace
+ * records when its namespace was erased, so neither path renames it twice.
  */
 @Component
 @ConditionalOnServerRole

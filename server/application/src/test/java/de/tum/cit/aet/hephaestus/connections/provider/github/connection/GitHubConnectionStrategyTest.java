@@ -10,12 +10,17 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery.StoredConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStates;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.SignedState;
+import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubProperties;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppUserAuthorizationClient.UserInstallation;
@@ -25,10 +30,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.Verifi
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRoots;
 import java.net.URI;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -53,6 +63,15 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Mock
     private GitHubInstallationBinding binding;
 
+    @Mock
+    private StoredConnectionQuery connections;
+
+    @Mock
+    private WorkspaceProviderAccounts accounts;
+
+    @Mock
+    private WorkspaceRoots workspaces;
+
     private GitHubConnectionStrategy strategy() {
         return strategy(INSTALL_URL);
     }
@@ -67,7 +86,10 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
                 oauthStates,
                 userAuthorization,
                 installations,
-                binding);
+                binding,
+                connections,
+                accounts,
+                workspaces);
     }
 
     @Test
@@ -84,7 +106,6 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
     @Test
     void shouldNameTheInstallationThatACallbackClaims() {
         assertThat(strategy().instanceNoun()).isEqualTo("GitHub App installation");
-        assertThat(strategy().returnsToWorkspace()).isFalse();
         assertThat(strategy().claimedInstance(Map.of("installation_id", "4242")))
                 .contains("4242");
         assertThat(strategy().claimedInstance(Map.of("team_id", "T1"))).isEmpty();
@@ -109,6 +130,72 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
         assertThat(initiation)
                 .isEqualTo(new ConnectionStrategy.ConnectInitiation.RedirectToVendor(
                         URI.create(INSTALL_URL + "?state=state-xyz"), state));
+    }
+
+    @Test
+    void shouldAskWhetherATokenReadsTheAccountOfTheWorkspaceForEachDisconnectedTokenConnection() {
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(connections.findAll(7L, IntegrationKind.GITHUB))
+                .thenReturn(List.of(
+                        row(12L, false, new GitHubAppConfig(4242L, null, null)),
+                        row(11L, false, new GitHubPatConfig(null))));
+
+        var initiation = strategy(null)
+                .initiate(new ConnectionStrategy.InitiateRequest(7L, IntegrationKind.GITHUB, null, "ghp_new", 42L));
+
+        assertThat(initiation)
+                .isEqualTo(new ConnectionStrategy.ConnectInitiation.CheckDisconnected(
+                        List.of(new ConnectionStrategy.ConnectInitiation.Disconnected(
+                                11L,
+                                new Question("https://github.com", "ghp_new", null, "acme", List.of(), Set.of())))));
+        verifyNoInteractions(oauthStates);
+    }
+
+    /** The login of the workspace can belong to somebody else since the disconnect. The ID of the account does not. */
+    @Test
+    void shouldAskForTheStoredAccountOfADisconnectedTokenConnection() {
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(connections.findAll(7L, IntegrationKind.GITHUB))
+                .thenReturn(List.of(row(11L, false, new GitHubPatConfig(null, 42L))));
+
+        assertThat(strategy(null)
+                        .initiate(new ConnectionStrategy.InitiateRequest(
+                                7L, IntegrationKind.GITHUB, null, "ghp_new", 42L)))
+                .isEqualTo(new ConnectionStrategy.ConnectInitiation.CheckDisconnected(
+                        List.of(new ConnectionStrategy.ConnectInitiation.Disconnected(
+                                11L,
+                                new Question("https://github.com", "ghp_new", "42", "acme", List.of(), Set.of())))));
+    }
+
+    @Test
+    void shouldGiveTheWorkspaceThePresentLoginOfItsAccountAfterAReconnect() {
+        strategy().reconnected(7L, "acme-labs");
+
+        verify(workspaces).renameAccount(7L, "acme-labs");
+    }
+
+    @Test
+    void shouldRefuseATokenWithoutADisconnectedTokenConnection() {
+        when(accounts.providerAccount(7L)).thenReturn(Optional.of(new ProviderAccount("acme", null)));
+        when(connections.findAll(7L, IntegrationKind.GITHUB))
+                .thenReturn(List.of(
+                        row(13L, true, new GitHubPatConfig(null)),
+                        row(12L, false, new GitHubAppConfig(4242L, null, null))));
+
+        assertThatThrownBy(() -> strategy()
+                        .initiate(new ConnectionStrategy.InitiateRequest(
+                                7L, IntegrationKind.GITHUB, null, "ghp_new", 42L)))
+                .isInstanceOf(InvalidInputException.class)
+                .hasMessageContaining("Install the GitHub App");
+    }
+
+    @Test
+    void shouldNeedTheAppOnlyToReconnectAnInstallation() {
+        when(userAuthorization.isConfigured()).thenReturn(true);
+
+        assertThat(strategy().reconnectsSource(true)).isTrue();
+        assertThat(strategy(null).reconnectsSource(true)).isFalse();
+        assertThat(strategy(null).reconnectsSource(false)).isTrue();
     }
 
     @Test
@@ -323,5 +410,10 @@ class GitHubConnectionStrategyTest extends BaseUnitTest {
 
     private static Map<String, String> installCallback(String installationId) {
         return Map.of("code", "code-1", "installation_id", installationId, "setup_action", "install");
+    }
+
+    private static StoredConnection row(long id, boolean active, ConnectionConfig config) {
+        return new StoredConnection(
+                7L, new ConnectionFencingToken(id, IntegrationKind.GITHUB, 1L, 1L), active, config, false, null);
     }
 }

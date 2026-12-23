@@ -509,6 +509,26 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreTheCommitAuthorsWhenTheTokenIsRenewedDuringTheListing() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "dev@example.com", "devlogin")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        when(commitRepository.linkPullRequestToCommits(eq(REPO_ID), eq(mergeRequestId(42)), any()))
+                .thenAnswer(call -> {
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                    return 1;
+                });
+        User user = new User();
+        user.setId(901L);
+        when(userRepository.findByNativeIdAndProviderId(1L, 2L)).thenReturn(Optional.of(user));
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(commitRepository).bulkUpdateAuthorIdByEmail("dev@example.com", REPO_ID, 901L);
+    }
+
+    @Test
     void shouldNotPublishWhenNoCommitAuthorsUpdated() {
         Map<String, Object> commit = commitNode("sha-1", "dev@example.com", "devlogin");
         Map<String, Object> mr = mrNodeWithCommits(42, List.of(commit));

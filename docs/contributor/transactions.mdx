@@ -92,7 +92,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   PostgreSQL rolls the transaction back when it ends the session.
   `EndedSessionTransactionManager` therefore does not roll back on the closed connection, so the caller sees the `25P03` failure, not "Connection is closed".
   A transaction left idle for a minute is a defect to fix, not an outage, so `TransientFailures` does not treat `25P03` as transient.
-  The provider event inbox counts the retries and then keeps the event as a dead letter for a replay.
+  The provider event inbox counts the retries and then keeps the event as a failed event for a replay.
   A scheduled job logs an error and runs again on its next schedule.
   A review job fails, and its preparation failure says that a database operation failed.
   A person-data erasure step stops with `STORE_ERASURE_FAILED` until an administrator resumes it.

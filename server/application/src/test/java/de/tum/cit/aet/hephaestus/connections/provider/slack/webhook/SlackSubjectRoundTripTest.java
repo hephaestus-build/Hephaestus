@@ -54,12 +54,24 @@ class SlackSubjectRoundTripTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"app_uninstalled, true", "tokens_revoked, true", "team_rename, false", "message, false"})
-    void shouldSayThatOnlyTheRemovalNoticesEndTheAccess(String type, boolean expected) {
+    @CsvSource({
+        "app_uninstalled, '', true",
+        "tokens_revoked, '', true",
+        "channel_deleted, '', true",
+        "group_deleted, '', true",
+        "message, message_deleted, true",
+        "message, message_changed, false",
+        "message, '', false",
+        "team_rename, message_deleted, false",
+        "channel_archive, '', false",
+        "channel_left, '', false",
+    })
+    void shouldSayWhichEventsOnlyRemove(String type, String subtype, boolean expected) {
         var event = DERIVER.read(MAPPER.readTree(
-                "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"channel\":\"app_uninstalled\"}}".formatted(type)));
+                "{\"team_id\":\"T1\",\"event\":{\"type\":\"%s\",\"subtype\":\"%s\",\"channel\":\"app_uninstalled\"}}"
+                        .formatted(type, subtype)));
 
-        assertThat(event.endsAccess()).isEqualTo(expected);
+        assertThat(event.onlyRemoves()).isEqualTo(expected);
     }
 
     @ParameterizedTest

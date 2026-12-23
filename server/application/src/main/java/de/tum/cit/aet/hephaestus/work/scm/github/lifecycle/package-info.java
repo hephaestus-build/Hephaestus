@@ -1,10 +1,6 @@
 /**
- * GitHub lifecycle entry points. {@code GitHubProvisioningAdapter} calls
- * {@code GitHubInstallationProvisioning} to create or shape an installation's workspace, and
- * {@code GitHubInstallationLifecycle} for later account and repository-selection changes. Connections binds the
- * installation to the workspace, and publishes its end, which the workspace follows.
- * The rest of the closed {@code work.scm.github} module stays unreachable from outside.
+ * Creates or changes the workspace of a GitHub App installation, and erases a workspace that closed. Connections binds
+ * the installation to the workspace and publishes its end.
  */
-@org.springframework.modulith.NamedInterface("github-lifecycle")
 @org.jspecify.annotations.NullMarked
 package de.tum.cit.aet.hephaestus.work.scm.github.lifecycle;

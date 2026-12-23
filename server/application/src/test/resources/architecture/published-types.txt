@@ -273,8 +273,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion is
 de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarter is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceVerifier is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackInteractiveReplyAdapter is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.weeklydigest.WeeklyDigestFacts is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckClient is a Spring bean
 de.tum.cit.aet.hephaestus.operations.release.ReleaseCheckService is a Spring bean
@@ -351,34 +349,10 @@ de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels is a Spring bean
 de.tum.cit.aet.hephaestus.work.registry.ScanScopes is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubAccessReader is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubExceptionClassifier is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubMisfiledWork is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationLifecycle is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubInstallationProvisioning is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncScheduler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDataSyncService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubDeletionSweepService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.github.sync.GitHubScopeSync is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupMemberSyncService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupProcessor is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabGroupSyncService is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabMemberEventHandler is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.gitlab.organization.GitLabSelectedMembershipProjection is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
@@ -478,7 +452,6 @@ de.tum.cit.aet.hephaestus.mentor.relationship.MentoringEventMetrics is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLog is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringLogField is a class
 de.tum.cit.aet.hephaestus.mentor.relationship.MentoringTrace is a class
-de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService$BoundRoute is a class
 de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds is a class
 de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCards is a class
 de.tum.cit.aet.hephaestus.practices.CanonicalDigest is a class
@@ -510,17 +483,8 @@ de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity is a class
 de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.BaseGitHubProcessor is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.ExponentialBackoff is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlErrorUtils is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubRepositoryNameParser is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncConstants is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlConnectionOverflowDetector is a class
-de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper$PaginationRequest$Builder is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
-de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWatermarks is a class
 de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEnd$Key is a class
 de.tum.cit.aet.hephaestus.workspaces.ProviderSync is a class

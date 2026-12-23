@@ -563,12 +563,13 @@ class SlackChannelConsentServiceTest extends BaseUnitTest {
     }
 
     @Test
-    void revokeForPlatformEvent_alreadyRevoked_isANoOp() {
+    void revokeForPlatformEvent_alreadyRevoked_deletesOnlyItsStoredEvents() {
         SlackMonitoredChannel c = channel(ConsentState.REVOKED, null);
         stubChannel(c);
 
         service().revokeForPlatformEvent(WS, CHANNEL, DELETED_AT, "channel deleted in Slack", EventAttempt.none());
 
+        verify(ingestService).deleteChannelEvents(WS, CHANNEL);
         verify(ingestService, never()).eraseChannel(anyLong(), any(), any(), any());
         verify(consentEventRepository, never()).save(any());
     }

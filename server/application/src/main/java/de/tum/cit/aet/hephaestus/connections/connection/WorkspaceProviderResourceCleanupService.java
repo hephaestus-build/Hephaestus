@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
-import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderResourceCleanup;
 import java.time.Clock;
@@ -46,14 +45,12 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
     @Override
     public void removeBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
         Instant deadline = clock.instant().plus(REMOVAL_BUDGET);
-        for (Connection connection : connections.findByWorkspaceId(workspaceId)) {
+        // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its removal
+        // waits for authorization.
+        for (Connection connection : connections.findByWorkspaceIdAndKindIn(workspaceId, strategies.kinds())) {
             // A connection that a reopening added comes only from a read after the reopening committed, and this check
             // then stops before it.
             if (!stillRemoving.getAsBoolean()) return;
-            ConnectionStrategy strategy = strategies.find(connection.getKind()).orElse(null);
-            // Without its strategy nothing here can erase the integration's data: the purge disconnects it, and its
-            // removal waits for authorization.
-            if (strategy == null) continue;
             if (connection.getState() != ConnectionState.DISCONNECTED) {
                 // The admin disconnect: it keeps the credential for the removal below. It also stops a sync that
                 // started after the purge's guards ran.
@@ -67,7 +64,7 @@ class WorkspaceProviderResourceCleanupService implements WorkspaceProviderResour
                                 "workspace-purge",
                                 "workspace-removal-" + UUID.randomUUID(),
                                 "Disconnect before the workspace removal"),
-                        strategy);
+                        strategies.require(connection.getKind()));
             }
             // An earlier disconnect's removals run here too while their credential remains, unless one waits for
             // its next attempt: the purge then leaves it waiting for authorization.

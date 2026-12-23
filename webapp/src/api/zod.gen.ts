@@ -641,9 +641,15 @@ export const zConfirmPublicAddressRequest = z.object({
 });
 
 /**
- * Connect GitHub. The answer is an address where a GitHub owner installs the GitHub App.
+ * Connect GitHub. Without a token, the answer is an address where a GitHub owner installs the GitHub App. With a token, the workspace reads the same GitHub account again as before the disconnect.
  */
 export const zConnectGitHubRequest = z.object({
+	accessToken: z
+		.string()
+		.min(0)
+		.max(512)
+		.regex(/[\s\S]*\S[\s\S]*/)
+		.optional(),
 	kind: z.enum(["GITHUB"]),
 });
 
@@ -2159,7 +2165,7 @@ export const zCreateConnectionResult = z.object({
 /**
  * A provider event that failed for good: its provider, why, and whether someone replayed it.
  */
-export const zDeadLetter = z.object({
+export const zFailedEvent = z.object({
 	earliestRetryAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	errorClass: z.string(),
 	failedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -2173,8 +2179,8 @@ export const zDeadLetter = z.object({
 /**
  * One page of a list that a client reads forward with a cursor
  */
-export const zCursorPageDtoDeadLetter = z.object({
-	content: z.array(zDeadLetter),
+export const zCursorPageDtoFailedEvent = z.object({
+	content: z.array(zFailedEvent),
 	nextCursor: z.string().optional(),
 });
 

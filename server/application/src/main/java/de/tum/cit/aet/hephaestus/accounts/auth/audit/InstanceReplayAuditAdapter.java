@@ -14,11 +14,11 @@ public class InstanceReplayAuditAdapter implements InstanceReplayAudit {
     }
 
     @Override
-    public boolean record(long actingAccountId, long deadLetterId) {
+    public boolean record(long actingAccountId, long failedEventId) {
         return audit.event(AuthEvent.EventType.INSTANCE_EVENT_REPLAYED, AuthEvent.Result.SUCCESS)
                 .account(actingAccountId)
                 .actingAccount(actingAccountId)
-                .details("{\"deadLetterId\":" + deadLetterId + "}")
+                .details("{\"failedEventId\":" + failedEventId + "}")
                 .recordInCurrentTransaction();
     }
 }

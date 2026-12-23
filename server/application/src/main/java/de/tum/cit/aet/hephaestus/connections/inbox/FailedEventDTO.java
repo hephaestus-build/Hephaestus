@@ -7,7 +7,7 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /** A provider event that failed for good: its provider, why, and whether someone replayed it. */
-public record DeadLetterDTO(
+public record FailedEventDTO(
         @NonNull Long id,
         @NonNull IntegrationKind provider,
         @NonNull String errorClass,
@@ -21,8 +21,8 @@ public record DeadLetterDTO(
                         + " Absent when no provider wait remains.")
         @Nullable
         Instant earliestRetryAt) {
-    static DeadLetterDTO from(ProviderEventStore.DeadLetter row) {
-        return new DeadLetterDTO(
+    static FailedEventDTO from(ProviderEventStore.FailedEvent row) {
+        return new FailedEventDTO(
                 row.id(),
                 row.provider(),
                 row.errorClass(),

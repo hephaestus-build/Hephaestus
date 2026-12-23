@@ -15,6 +15,8 @@ public sealed interface CheckedConnect {
      * change after the credential check is kept.
      *
      * @param account the login or path that the provider reports for the account now
+     * @param confirmed the settings that the credential check read
      */
-    record ReconnectSource(CredentialBundle credentials, long connectionId, String account) implements CheckedConnect {}
+    record ReconnectSource(CredentialBundle credentials, long connectionId, String account, ConnectionConfig confirmed)
+            implements CheckedConnect {}
 }

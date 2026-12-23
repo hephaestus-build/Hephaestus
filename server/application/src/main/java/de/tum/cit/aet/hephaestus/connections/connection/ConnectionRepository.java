@@ -98,7 +98,7 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         }
     }
 
-    @Query("""
+    String SELECT_SUMMARY = """
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SummaryRow(
                 c.id, c.kind, c.state, c.displayName, c.createdAt, c.updatedAt,
                 c.config,
@@ -107,33 +107,81 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
                 CASE WHEN c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
                      THEN c.eraseAfter END,
                 c.lifecycleGeneration)
-            FROM Connection c WHERE c.workspaceId = :workspaceId
-            ORDER BY c.id
-            """)
-    List<SummaryRow> findSummaryRows(@Param("workspaceId") long workspaceId);
+            FROM Connection c
+            """;
+
+    /** Fails if this server cannot read the settings of one of the connections, so it names the tools. */
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds ORDER BY c.id")
+    List<SummaryRow> findSummaryRows(long workspaceId, Collection<IntegrationKind> kinds);
+
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.kind = :kind ORDER BY c.id")
+    List<SummaryRow> findSummaryRows(long workspaceId, IntegrationKind kind);
+
+    @Query(SELECT_SUMMARY + "WHERE c.workspaceId = :workspaceId AND c.id = :connectionId")
+    Optional<SummaryRow> findSummaryRow(long workspaceId, long connectionId);
 
     /** Since when the provider refuses the credential. An earlier release did not record the time. */
     default Optional<Instant> findCredentialRefusedSince(long workspaceId, IntegrationKind kind) {
-        return findSummaryRows(workspaceId).stream()
-                .filter(row -> row.kind() == kind)
+        return findSummaryRows(workspaceId, kind).stream()
                 .flatMap(row -> row.problems().stream()
                         .filter(problem -> problem.type() == ConnectionProblemType.CREDENTIAL_REFUSED)
                         .map(problem -> Objects.requireNonNullElse(problem.since(), row.updatedAt())))
                 .findFirst();
     }
 
+    /** A credential that the key replacement holds. It needs nothing that this server may not know. */
+    interface CredentialToRotate extends Connection.StoredCredential {
+        long getId();
+
+        /** Text, because {@link IntegrationKind} may not have the tool of the row. */
+        String getKind();
+    }
+
     @WorkspaceAgnostic("Rotates credentials across all workspaces")
-    @Query(value = """
-                    SELECT id FROM connection
-                    WHERE credentials_encrypted IS NOT NULL
-                      AND credentials_key_version IS DISTINCT FROM :activeVersion
-                      AND credentials_reencryption_failed_at IS NULL
-                    ORDER BY id
-                    LIMIT :batchSize
-                    FOR UPDATE SKIP LOCKED
-                    """, nativeQuery = true)
-    List<Long> lockCredentialRotationBatch(
+    @NativeQuery(Connection.SELECT_STORED_CREDENTIALS + """
+        WHERE credentials_encrypted IS NOT NULL
+          AND credentials_key_version IS DISTINCT FROM :activeVersion
+          AND credentials_reencryption_failed_at IS NULL
+        ORDER BY id
+        LIMIT :batchSize
+        FOR UPDATE SKIP LOCKED
+        """)
+    List<CredentialToRotate> lockCredentialRotationBatch(
             @Param("activeVersion") int activeVersion, @Param("batchSize") int batchSize);
+
+    /** Stores the same credential under another key, so its generation stays. The caller holds the row. */
+    @Modifying
+    @Query(value = """
+                    UPDATE connection
+                    SET credentials_encrypted = :ciphertext, credentials_alg = :algorithm,
+                        credentials_key_version = :keyVersion, credentials_reencryption_failed_at = NULL,
+                        version = version + 1
+                    WHERE id = :id AND workspace_id = :workspaceId
+                    """, nativeQuery = true)
+    int storeReencrypted(long id, long workspaceId, byte[] ciphertext, String algorithm, int keyVersion);
+
+    /**
+     * Ends the connections of the workspace whose tool this server does not have, and removes their credentials. What an
+     * active one holds at its provider stays unknown here, so its removal is requested for a server that has the tool.
+     */
+    @Modifying
+    @Query(value = """
+                    UPDATE connection
+                    SET state = 'DISCONNECTED',
+                        lifecycle_generation = lifecycle_generation + CASE WHEN state = 'ACTIVE' THEN 1 ELSE 0 END,
+                        problems = CASE WHEN state = 'ACTIVE' THEN CAST('{}' AS jsonb) ELSE problems END,
+                        provider_resource_cleanup_requested_at = CASE
+                            WHEN state = 'ACTIVE' THEN now()
+                            WHEN provider_resource_cleanup_recorded_for_generation = lifecycle_generation THEN NULL
+                            ELSE provider_resource_cleanup_requested_at END,
+                        erase_after = NULL, token_digest = NULL, credentials_encrypted = NULL, credentials_alg = NULL,
+                        credentials_key_version = NULL, credentials_reencryption_failed_at = NULL,
+                        credentials_generation = credentials_generation + 1, updated_at = now(), version = version + 1
+                    WHERE workspace_id = :workspaceId AND kind NOT IN (:kinds)
+                      AND (state = 'ACTIVE' OR credentials_encrypted IS NOT NULL OR erase_after IS NOT NULL
+                           OR provider_resource_cleanup_requested_at IS NOT NULL)
+                    """, nativeQuery = true)
+    int endOtherTools(long workspaceId, Collection<String> kinds);
 
     /**
      * Serializes connection lifecycle changes with sync-job creation. Both paths acquire this row lock
@@ -276,9 +324,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ActiveConnectionRow(
                c.workspaceId, c.kind, c.state, c.config, c.credentialsReencryptionFailedAt, c.problems)
         FROM Connection c
-        WHERE c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
+        WHERE c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE AND c.kind IN :kinds
         """)
-    List<ActiveConnectionRow> findActiveRows();
+    List<ActiveConnectionRow> findActiveRows(Collection<IntegrationKind> kinds);
 
     @NativeQuery("""
             SELECT id FROM connection
@@ -346,21 +394,32 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
         SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$WorkspaceConfigRow(
                c.id, c.workspaceId, c.kind, c.config)
         FROM Connection c
-        WHERE c.workspaceId IN :workspaceIds
+        WHERE c.workspaceId IN :workspaceIds AND c.kind IN :kinds
           AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.ACTIVE
         """)
-    List<WorkspaceConfigRow> findActiveWorkspaceConfigs(@Param("workspaceIds") Collection<Long> workspaceIds);
+    List<WorkspaceConfigRow> findActiveWorkspaceConfigs(
+            Collection<Long> workspaceIds, Collection<IntegrationKind> kinds);
 
     record WorkspaceConfigRow(Long connectionId, Long workspaceId, IntegrationKind kind, ConnectionConfig config) {}
 
-    /** Connections in {@code state} whose removal at a provider is still pending, across workspaces. */
+    /** Connections in {@code state} whose removal at the provider is still pending, across workspaces. */
     @WorkspaceAgnostic("Uncaptured removals prohibit adoption until their durable identity is captured")
-    List<Connection> findByStateAndProviderResourceCleanupRequestedAtNotNull(ConnectionState state);
+    List<Connection> findByKindAndStateAndProviderResourceCleanupRequestedAtNotNull(
+            IntegrationKind kind, ConnectionState state);
+
+    /** The key alone, so that one connection with settings that nobody can read does not stop the others. */
+    record ConnectionKey(long id, long workspaceId) {}
 
     /** Oldest request first, so the most overdue credential is erased first. */
     @WorkspaceAgnostic("The expiry of retained credentials runs across workspaces")
-    List<Connection> findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(
-            ConnectionState state, Instant cutoff);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$ConnectionKey(
+               c.id, c.workspaceId)
+        FROM Connection c
+        WHERE c.state = :state AND c.providerResourceCleanupRequestedAt < :cutoff
+        ORDER BY c.providerResourceCleanupRequestedAt
+        """)
+    List<ConnectionKey> findCleanupsRequestedBefore(ConnectionState state, Instant cutoff);
 
     /**
      * The Connection by primary key, scoped to its workspace (the predicate the tenancy inspector
@@ -380,9 +439,9 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$SettingsRow(
                 c.id, c.kind, c.state, c.config, c.providerAccountId, c.displayName)
-            FROM Connection c WHERE c.workspaceId = :workspaceId
+            FROM Connection c WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds
             """)
-    List<SettingsRow> findSettingsRows(long workspaceId);
+    List<SettingsRow> findSettingsRows(long workspaceId, Collection<IntegrationKind> kinds);
 
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries$ConnectionView(
@@ -419,8 +478,28 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     Optional<ConnectionQueries.ConnectionView> findViewByProviderAccountId(
             long workspaceId, IntegrationKind kind, String providerAccountId);
 
+    /**
+     * Loads the settings of every connection, so one that this server cannot read fails the call. A rule that needs one
+     * tool, or no settings, asks a narrower query.
+     */
     @Query("SELECT c FROM Connection c WHERE c.workspaceId = :workspaceId")
     List<Connection> findByWorkspaceId(@Param("workspaceId") long workspaceId);
+
+    List<Connection> findByWorkspaceIdAndKind(long workspaceId, IntegrationKind kind);
+
+    List<Connection> findByWorkspaceIdAndKindIn(long workspaceId, Collection<IntegrationKind> kinds);
+
+    /** An ended connection whose data is still stored. An active one can have a date that an older server left. */
+    record KeptData(IntegrationKind kind, @Nullable String providerAccountId, Instant eraseAfter) {}
+
+    @Query("""
+            SELECT new de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository$KeptData(
+                c.kind, c.providerAccountId, c.eraseAfter)
+            FROM Connection c
+            WHERE c.workspaceId = :workspaceId AND c.eraseAfter IS NOT NULL
+              AND c.state = de.tum.cit.aet.hephaestus.connections.connection.ConnectionState.DISCONNECTED
+            """)
+    List<KeptData> findKeptData(long workspaceId);
 
     /**
      * Ids of every workspace holding a Connection of the given kind in the given state — the cross-workspace
@@ -586,11 +665,12 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             nativeQuery = true)
     List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
+    /** Also removes the ID of the account that a token connection reads: the provider names the login for it. */
     @Modifying(flushAutomatically = true)
     @Query(
-            value = "UPDATE connection SET display_name = :label, version = version + 1"
+            value = "UPDATE connection SET display_name = :label, config = config - 'accountId', version = version + 1"
                     + " WHERE workspace_id = :workspaceId AND id = ANY(CAST(:ids AS bigint[]))"
-                    + " AND display_name IS DISTINCT FROM :label",
+                    + " AND (display_name IS DISTINCT FROM :label OR config->'accountId' IS NOT NULL)",
             nativeQuery = true)
     int eraseLogin(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids, @Param("label") String label);
 

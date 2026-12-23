@@ -94,7 +94,7 @@ After that, the server ignores the client ID and secret of the chart for account
    If the retry budget runs out, Hephaestus tells the sender that it could not verify membership.
    Look for Slack DM membership lookup failures in the server log.
    Check that the Slack connection has the `users:read` scope.
-   After you fix the Slack connection, [replay the failed webhook event](./webhook-replay) if it is in the dead-letter list.
+   After you fix the Slack connection, [replay the failed event](./webhook-replay) if it is in the list of failed events.
 5. Activate one channel, as [Integrations](/user/integrations) describes.
    The channel shows **Activating** until Slack confirms the announcement of Hephaestus in the channel.
    Hephaestus reads no message of the channel before that confirmation.
@@ -156,8 +156,8 @@ While the workspace is suspended, or while Slack is off for the instance, Hephae
 - If someone removed the app, a workspace admin selects **Disconnect Slack**, which erases the data at once. Do not wait: Slack counts its 14 business days from the removal.
 - If the app is still installed, allow the IP address of the server in the settings of the Slack app. If that does not help, a workspace admin selects **Reconnect Slack**.
 
-If Slack does not answer, or answers with a failure that passes, such as `internal_error` or `ratelimited`, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a dead letter, and the data stays.
-The row `HephaestusInboxDeadLetter` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
+If Slack does not answer, or answers with a failure that passes, such as `internal_error` or `ratelimited`, Hephaestus changes nothing and tries the event again. After the retry budget runs out, the event becomes a failed event, and the data stays.
+The row `HephaestusInboxFailedEvent` in the [runbook](./production-operations-runbook#alert-response) gives the steps and the deadline.
 
 ## What the app can read
 

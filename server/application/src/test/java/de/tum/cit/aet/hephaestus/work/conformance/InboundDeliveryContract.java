@@ -10,7 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
-import de.tum.cit.aet.hephaestus.connections.inbox.DeadLetterReplayService;
+import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
@@ -109,7 +109,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     private ProviderEventConsumer consumer;
 
     @Autowired
-    private DeadLetterReplayService replays;
+    private FailedEventReplayService replays;
 
     @Autowired
     private WebTestClient http;

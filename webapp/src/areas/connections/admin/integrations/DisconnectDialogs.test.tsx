@@ -7,7 +7,7 @@ import type { DisconnectTarget } from "@/areas/connections/lib/disconnect-target
 
 import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
 import { OutlineConnectCard } from "./outline/OutlineConnectCard";
-import { WorkspaceGitLabDisconnect } from "./WorkspaceGitLabDisconnect";
+import { WorkspaceScmDisconnect } from "./WorkspaceScmDisconnect";
 import { WorkspaceSlackConnectionSettings } from "./WorkspaceSlackConnectionSettings";
 
 afterEach(cleanup);
@@ -18,11 +18,24 @@ const pages: { name: string; page: (target: DisconnectTarget, on: OnDisconnect) 
 	{
 		name: "GitLab",
 		page: (target, onDisconnect) => (
-			<WorkspaceGitLabDisconnect
+			<WorkspaceScmDisconnect
+				tool="GITLAB"
 				target={target}
 				disconnectEffects={DISCONNECT_EFFECTS.GITLAB}
 				onDisconnect={onDisconnect}
-				isDisconnecting={false}
+				pending={false}
+			/>
+		),
+	},
+	{
+		name: "GitHub",
+		page: (target, onDisconnect) => (
+			<WorkspaceScmDisconnect
+				tool="GITHUB_APP"
+				target={target}
+				disconnectEffects={DISCONNECT_EFFECTS.GITHUB_APP}
+				onDisconnect={onDisconnect}
+				pending={false}
 			/>
 		),
 	},

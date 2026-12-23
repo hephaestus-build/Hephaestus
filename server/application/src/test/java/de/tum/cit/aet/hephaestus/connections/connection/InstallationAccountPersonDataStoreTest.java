@@ -48,6 +48,7 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
                 workspaces,
                 sources,
                 mock(ConnectionQueries.class),
+                mock(ConnectionRepository.class),
                 mock(ErasedNamespaces.class));
 
         var selection = store.select(person);

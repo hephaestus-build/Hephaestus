@@ -182,7 +182,7 @@ class ProviderEventRouteIntegrationTest extends BaseIntegrationTest {
                             "SELECT error_class FROM provider_event WHERE id = ? AND state = 'DEAD'", String.class, id))
                     .endsWith("UnparseableEventSubjectException");
             assertThat(server.meters
-                            .get("integration.inbox.dead.letters")
+                            .get("integration.inbox.failed.events")
                             .tag("kind", "github")
                             .counter()
                             .count())
