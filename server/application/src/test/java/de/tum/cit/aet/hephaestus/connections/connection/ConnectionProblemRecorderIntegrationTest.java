@@ -231,6 +231,21 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
         assertThat(recorder.isCurrent(again)).isTrue();
     }
 
+    /** The workspace follows a suspension that is published, and a connection that ended must not pause it. */
+    @Test
+    void shouldPublishASuspensionOnlyWhileTheConnectionIsActive() {
+        Connection connection = connection();
+        move(connection, ConnectionState.ACTIVE);
+        report(connection, ConnectionProblemType.PROVIDER_SUSPENDED);
+        assertThat(suspensionsOf(connection)).hasSize(1);
+
+        move(connection, ConnectionState.DISCONNECTED);
+        recorder.report(
+                connection.getId(), connection.getWorkspaceId(), ConnectionProblemType.PROVIDER_SUSPENDED, false);
+
+        assertThat(suspensionsOf(connection)).hasSize(1);
+    }
+
     @Test
     void shouldEndEachProblemOfAConnectionThatIsActivatedAgain() {
         Connection connection = connection();
@@ -319,6 +334,13 @@ class ConnectionProblemRecorderIntegrationTest extends AbstractWorkspaceIntegrat
 
     private Optional<ConnectionProblem> problemOf(Connection connection) {
         return syncConnections.findProblem(connection.getWorkspaceId(), connection.getId());
+    }
+
+    private List<ConnectionLifecycleEvent.SuspensionReported> suspensionsOf(Connection connection) {
+        return events.of(
+                ConnectionLifecycleEvent.SuspensionReported.class,
+                ConnectionLifecycleEvent.SuspensionReported::connectionId,
+                connection.getId());
     }
 
     private ConnectionProblemChangedEvent refuse(Connection connection) {

@@ -275,6 +275,7 @@ The next server start reads both from GitHub, if GitHub lists the installation a
 A disconnected installation no longer changes the workspace.
 The pause that GitHub caused ends with the connection, because a disconnect deletes the installation and GitHub then reports nothing more about it.
 A pause that an admin requested stays.
+The deletion of a suspended workspace adds that pause before it ends the connections, so the workspace stays suspended until its deletion is complete.
 A report that GitHub removed a repository from a disconnected installation changes nothing.
 
 A new installation gets a new ID on GitHub, so the old connection does not name it.

@@ -25,7 +25,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.function.BooleanSupplier;
 import java.util.function.Predicate;
-import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -165,11 +164,10 @@ public class WorkspaceLifecycleService {
     /** Purges an idle workspace. Repeated calls after a successful purge are no-ops. */
     @Transactional
     public Workspace purgeWorkspace(String workspaceSlug) {
-        return purgeWorkspaceInTransaction(workspaceSlug, null);
+        return purgeWorkspaceInTransaction(workspaceSlug);
     }
 
-    /** @param before the status that the history names, if an earlier transaction of the removal can have changed it */
-    private Workspace purgeWorkspaceInTransaction(String workspaceSlug, @Nullable WorkspaceStatus before) {
+    private Workspace purgeWorkspaceInTransaction(String workspaceSlug) {
         Workspace workspace = workspaceRepository
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
@@ -184,7 +182,7 @@ public class WorkspaceLifecycleService {
 
         Long workspaceId = workspace.getId();
         purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
-        return purge(workspace, before == null ? workspace.getStatus() : before);
+        return purge(workspace);
     }
 
     /**
@@ -198,12 +196,13 @@ public class WorkspaceLifecycleService {
     public boolean purgeAgain(long workspaceId) {
         var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
         if (workspace == null || workspace.getStatus() == WorkspaceStatus.PURGED) return false;
-        purge(workspace, workspace.getStatus());
+        purge(workspace);
         return true;
     }
 
-    /** The caller reads {@code previousStatus} first: the end of a connection can lift the pause of its provider. */
-    private Workspace purge(Workspace workspace, WorkspaceStatus previousStatus) {
+    private Workspace purge(Workspace workspace) {
+        // Read first: the deletion below can end a connection, and the pause of its provider ends with it.
+        WorkspaceStatus previousStatus = workspace.getStatus();
         Long workspaceId = workspace.getId();
         deleteWorkspaceData(workspaceId);
 
@@ -299,9 +298,8 @@ public class WorkspaceLifecycleService {
         Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
-        WorkspaceStatus before = found.getStatus();
         removeAtProvidersBeforePurge(found.getId(), () -> true);
-        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug, before)));
+        return Objects.requireNonNull(transactions.execute(status -> purgeWorkspaceInTransaction(slug)));
     }
 
     /**
@@ -322,7 +320,7 @@ public class WorkspaceLifecycleService {
             var workspace = workspaceRepository.findByIdForUpdate(workspaceId).orElse(null);
             if (workspace == null || !workspace.dueForErasure(now)) return false;
             purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
-            purge(workspace, workspace.getStatus());
+            purge(workspace);
             return true;
         }));
     }
@@ -333,13 +331,22 @@ public class WorkspaceLifecycleService {
      * disconnect and send their removals at a provider, each in its own transaction. A purge without it, from inside a
      * caller's transaction ({@link #purgeWorkspace(String)}), leaves each removal recorded for authorization instead.
      * It does nothing for a purged workspace.
+     *
+     * <p>A suspended workspace stays suspended until the purge, also if the server stops in between: the end of a
+     * connection ends the pause of its provider, so the removal first adds the pause of an admin. If the purge is refused
+     * later, an admin resumes the workspace. A closed workspace gets no such pause, because its closing already holds it
+     * and a new installation must be able to reopen it.
      */
     private void removeAtProvidersBeforePurge(long workspaceId, BooleanSupplier stillRemoving) {
         boolean pending = Boolean.TRUE.equals(transactions.execute(status -> workspaceRepository
-                .findById(workspaceId)
-                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED)
+                .findByIdForUpdate(workspaceId)
+                .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && stillRemoving.getAsBoolean())
                 .map(workspace -> {
                     purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
+                    if (workspace.getStatus() == WorkspaceStatus.SUSPENDED && workspace.getClosingAt() == null) {
+                        workspace.suspend();
+                        workspaceRepository.save(workspace);
+                    }
                     return true;
                 })
                 .orElse(false)));

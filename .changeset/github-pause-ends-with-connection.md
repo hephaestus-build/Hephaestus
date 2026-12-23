@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-When an admin disconnects GitHub, a suspension that GitHub caused ends with the connection, and the workspace becomes active again. A workspace that an admin suspended stays suspended.
+A workspace no longer stays suspended by GitHub after its GitHub connection ended. A workspace that an admin suspended stays suspended.

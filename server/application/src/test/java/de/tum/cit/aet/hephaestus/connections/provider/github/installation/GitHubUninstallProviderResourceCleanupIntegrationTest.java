@@ -62,6 +62,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -284,6 +285,63 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
                 .singleElement()
                 .asString()
                 .contains("SUSPENDED");
+    }
+
+    /**
+     * The end of the GitHub connection ends GitHub's pause. The status is read while Outline removes the subscription,
+     * so it is what a server that stops there leaves in the database.
+     */
+    @Test
+    void shouldStaySuspendedDuringTheRemovalAtTheProvidersWhenItIsPurgedDuringGitHubsPause() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        binding.reportSuspension(installationId, true);
+        // Stored after GitHub's connection, so its removal comes after the end of that connection.
+        outlineConnection(workspace, "subscription-" + UUID.randomUUID());
+        var during = new ConcurrentLinkedQueue<String>();
+        when(outlineWebhookClient.deleteWebhookSubscription(anyString(), anyString(), anyString()))
+                .thenAnswer(call -> {
+                    during.add("GitHub " + githubState(workspace) + ", workspace " + workspaceStatus(workspace));
+                    return outline.remove(call.<String>getArgument(2)) != null;
+                });
+
+        lifecycle.purgeWorkspace(context(workspace));
+
+        assertThat(during).isNotEmpty().noneMatch(state -> state.endsWith("workspace ACTIVE"));
+        assertThat(workspaceStatus(workspace)).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldEndGitHubsPauseWhenADisconnectWaitsForASuspension() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var suspension =
+                HeldTransaction.holdIn(transactionTemplate, jdbc, () -> binding.reportSuspension(installationId, true));
+
+        var disconnect = CompletableFuture.runAsync(() -> disconnectGitHub(workspace, installationId));
+        suspension.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
+        disconnect.get(20, TimeUnit.SECONDS);
+
+        assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldNotPauseTheWorkspaceWhenASuspensionWaitsForADisconnect() throws Exception {
+        long installationId = newInstallationId();
+        Workspace workspace = installedWorkspace(installationId);
+        var disconnect = HeldTransaction.holdIn(
+                transactionTemplate,
+                jdbc,
+                () -> connectionLifecycle.disconnect(
+                        gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy));
+
+        var suspension = CompletableFuture.runAsync(() -> binding.reportSuspension(installationId, true));
+        disconnect.commitAfter(suspension, () -> assertThat(suspension).isNotDone());
+        suspension.get(20, TimeUnit.SECONDS);
+
+        assertThat(githubState(workspace)).isEqualTo("DISCONNECTED");
+        assertThat(workspaceStatus(workspace)).isEqualTo("ACTIVE");
     }
 
     @Test
@@ -557,16 +615,19 @@ class GitHubUninstallProviderResourceCleanupIntegrationTest extends BaseIntegrat
 
     /** As an admin's request does it: the connection ends and the mirror is erased. */
     private void disconnectGitHub(Workspace workspace, long installationId) {
-        Connection github = connections
+        ConnectionFixtures.disconnect(
+                connectionLifecycle, erasures, gitHubConnection(workspace, installationId), byAdmin(), gitHubStrategy);
+    }
+
+    private Connection gitHubConnection(Workspace workspace, long installationId) {
+        return connections
                 .findByProviderAccount(workspace.getId(), IntegrationKind.GITHUB, Long.toString(installationId))
                 .orElseThrow();
-        ConnectionFixtures.disconnect(
-                connectionLifecycle,
-                erasures,
-                github,
-                ConnectionLifecycle.Cause.byAccount(
-                        "DISCONNECT", "ADMIN", null, "disconnect-" + UUID.randomUUID(), null),
-                gitHubStrategy);
+    }
+
+    private static ConnectionLifecycle.Cause byAdmin() {
+        return ConnectionLifecycle.Cause.byAccount(
+                "DISCONNECT", "ADMIN", null, "disconnect-" + UUID.randomUUID(), null);
     }
 
     private Connection gitLabConnection(Workspace workspace) {
