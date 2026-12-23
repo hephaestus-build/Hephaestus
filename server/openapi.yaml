@@ -204,8 +204,9 @@ tags:
 - name: review-schedule
 - name: scan
 - description: |-
-    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
-     answers 404 while team mentoring is off in the workspace.
+    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
+     team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and revoke a join
+     link. Every other route answers 404 then.
   name: team-project
 - description: |-
     A signed-in person sees where a team project's join link leads and joins through it.
@@ -218,13 +219,14 @@ tags:
      ({@link TeamProjectLeaveController TeamProjectLeaveController}).
   name: team-project-join
 - description: |-
-    A workspace member leaves a team project by their own act. The route answers 404 while team mentoring is off in the
+    A workspace member leaves a team project by their own act, also while team mentoring is off in the
      workspace. Joining is {@link TeamProjectJoinController TeamProjectJoinController}'s.
   name: team-project-leave
 - description: |-
-    A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
-     on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
-     Every route answers 404 while team mentoring is off in the workspace.
+    A team project as its readers see it, and the reader's own team projects. Only a current member of the team reads
+     it (ADR 0167). Instance-admin elevation gives no access. For one team project the content audience guard decides, as on
+     the team's reviews, so it answers 404 while team mentoring is off in the workspace. The reader's own list stays then,
+     so that they can leave a team.
   name: team-project-read
 - description: |-
     A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
@@ -233,12 +235,11 @@ tags:
   name: team-project-work-end
 - description: |-
     A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
-     team mentoring is off in the workspace, as the other team project routes do.
+     team mentoring is off in the workspace.
   name: team-review-setup
 - description: |-
     A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
-     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project
-     routes do.
+     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace.
   name: team-work-retention
 - name: workspace
 - name: workspace-onboarding

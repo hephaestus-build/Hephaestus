@@ -22,9 +22,10 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
- * A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
- * on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
- * Every route answers 404 while team mentoring is off in the workspace.
+ * A team project as its readers see it, and the reader's own team projects. Only a current member of the team reads
+ * it (ADR 0167). Instance-admin elevation gives no access. For one team project the content audience guard decides, as on
+ * the team's reviews, so it answers 404 while team mentoring is off in the workspace. The reader's own list stays then,
+ * so that they can leave a team.
  */
 @ConditionalOnServerRole
 @WorkspaceScopedController

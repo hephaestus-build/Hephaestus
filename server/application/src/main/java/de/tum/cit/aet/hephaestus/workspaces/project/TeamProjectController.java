@@ -37,8 +37,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
- * answers 404 while team mentoring is off in the workspace.
+ * A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
+ * team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and revoke a join
+ * link. Every other route answers 404 then.
  */
 @WorkspaceScopedController
 @TeamOnly

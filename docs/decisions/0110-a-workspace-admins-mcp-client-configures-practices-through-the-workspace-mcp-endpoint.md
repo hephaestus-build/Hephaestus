@@ -515,7 +515,7 @@ The review setup routes of a team project have no GET handler, so a client could
 
 **The tool.** `list_team_projects` stands for `TeamProjectController.list` and calls its service (decision 15).
 It uses `practices:read` and is admin-only.
-While the team mentor is off, the handler answers 404, and the tool refuses with the switch that turns the team mentor on.
+While the team mentor is off, the admin page still lists the team projects. The tool refuses with the switch that turns the team mentor on.
 
 | Field | Class | Contents |
 |---|---|---|
