@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
@@ -67,6 +69,7 @@ public class LoginProviderAdminController {
                 .toList());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(summary = "Create a login provider", operationId = "adminCreateLoginProvider")
     @ApiResponse(responseCode = "201", description = "Login provider created; URL in the Location header")

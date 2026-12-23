@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceProperties;
@@ -57,6 +59,7 @@ public class GitLabTokenValidationController {
         }
     }
 
+    @RateLimited(RateLimit.GITLAB_TOKEN_VALIDATION)
     @PostMapping("/token-validation")
     @Operation(summary = "Validate a GitLab access token before workspace creation")
     @ApiResponse(
@@ -86,6 +89,7 @@ public class GitLabTokenValidationController {
                 gitLabTokenValidationService.validateToken(request.accessToken(), request.serverUrl()));
     }
 
+    @RateLimited(RateLimit.GITLAB_TOKEN_VALIDATION)
     @PostMapping("/groups")
     @Operation(summary = "List one page of the GitLab groups that the user of an access token is a member of")
     @ApiResponse(
@@ -116,6 +120,7 @@ public class GitLabTokenValidationController {
                 request.accessToken(), request.serverUrl(), cursor, search));
     }
 
+    @RateLimited(RateLimit.GITLAB_TOKEN_VALIDATION)
     @PostMapping("/projects")
     @Operation(
             summary = "List one page of the projects in a GitLab group and its subgroups that an access token can read")

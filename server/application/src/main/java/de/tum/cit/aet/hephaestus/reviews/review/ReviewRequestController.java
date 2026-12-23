@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.CreateReviewRequestDTO;
@@ -28,6 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class ReviewRequestController {
     private final ReviewRequestService requests;
 
+    @RateLimited(RateLimit.REVIEW_REQUEST)
     @PostMapping
     @PreAuthorize("@workspaceSecure.isMember()")
     @Operation(operationId = "requestReview", summary = "Ask for a review of an item")

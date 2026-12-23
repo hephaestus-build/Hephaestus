@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
@@ -59,6 +60,7 @@ public class FailedEventController {
         return service.listWorkspace(workspace.id(), cursor, size);
     }
 
+    @RateLimitExempt(reason = "queues one stored event, which must fail again before anyone can replay it again")
     @PostMapping("/{id}/replays")
     @Operation(operationId = "replayFailedEvent", summary = "Replay a failed event in this workspace")
     @ApiResponse(responseCode = "200", description = "The failed event, which waits to be processed again")
