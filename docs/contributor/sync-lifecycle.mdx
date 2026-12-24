@@ -415,6 +415,9 @@ A lifecycle event has one identity, its source key.
 - A dismissal is the `updated_at` that the review stores for it.
   GitLab can dismiss a renewed approval of one review again.
 - A thread resolution is its `resolvedAt`.
+- A GitLab comment that starts a discussion on a diff line is one review.
+  An edit of the comment, a redelivery and each later sync report the same review.
+  Its activity entry keeps its time key, which is the stored `submittedAt`.
 
 The unique key on item, name and source key absorbs a second report of the same event, whatever version the work has by then.
 The unique key on item, name and version still absorbs a second event of the same name for the same work.
@@ -561,6 +564,25 @@ A webhook names one person's act, not the whole decision:
 - A push leaves the decision, mergeability and merge status unknown for the new head. The recorded approvals stay, since
   a project can keep them across a push. A GitLab approval's stored commit is its recorded association, not proof of
   the originally approved commit.
+
+### Only a comment on a GitLab diff line names its commit
+
+A review has a version only if the commit that the person reviewed is known (`ScmVersion#pullRequestReview`).
+Without a version, the item event is recorded as withheld with `OCCASION_EVIDENCE_UNAVAILABLE`, and gives no feedback.
+
+- The webhook of a comment on a diff line has two positions.
+  GitLab moves `position` with the diff after a push
+  ([`update_diff_position_service.rb`](https://gitlab.com/gitlab-org/gitlab/-/blob/v18.4.0-ee/app/services/discussions/update_diff_position_service.rb)).
+  Only `original_position` stays, so the review takes its commit from there.
+- The review takes the commit only while the stored head is the `last_commit` of the webhook.
+  The stored base belongs to the stored head.
+  With the head of another moment, the two are no diff.
+- The sync reads the current position only. A review that a sync finds first has no version.
+- Only the event of the report that stores the review can have a version.
+  An edit, a redelivery or a sync can report the review again when the workspace has no event of it.
+  Then the comment can be old, and the new event is recorded as withheld.
+- An approval has no version, because GitLab does not name the approved commit (above).
+- A general comment is not a review.
 
 ### A GitLab merge request's readiness is read after its webhook
 

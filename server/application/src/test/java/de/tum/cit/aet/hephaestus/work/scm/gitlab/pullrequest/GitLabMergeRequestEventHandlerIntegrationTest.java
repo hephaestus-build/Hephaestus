@@ -445,6 +445,26 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
+        void shouldGiveAnApprovalNoVersionBecauseGitLabDoesNotNameItsCommit() throws Exception {
+            receive(loadPayload("merge_request.approved"));
+            assertThat(jdbcTemplate.update("UPDATE issue SET base_ref_oid = ?", "a".repeat(40)))
+                    .isOne();
+
+            receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
+
+            assertThat(submittedReviews()).singleElement().satisfies(event -> {
+                assertThat(event.get("item_version")).isNull();
+                assertThat(event.get("state")).isEqualTo("WITHHELD");
+                assertThat(event.get("reason")).isEqualTo("OCCASION_EVIDENCE_UNAVAILABLE");
+            });
+        }
+
+        private List<Map<String, @Nullable Object>> submittedReviews() {
+            return jdbcTemplate.queryForList(
+                    "SELECT item_version, state, reason FROM item_event WHERE name = 'scm.pull_request_review.submitted'");
+        }
+
+        @Test
         @DisplayName("dismisses the review when the native snapshot no longer lists the approver")
         void unapproveMergeRequest_dismissesReview() throws Exception {
             receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
