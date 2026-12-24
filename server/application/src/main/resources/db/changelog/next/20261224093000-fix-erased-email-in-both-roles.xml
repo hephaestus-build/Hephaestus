@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798104600000-1" author="hephaestus">
+        <comment>One person is often the author and the committer of a commit. An erasure marks the role that is linked to the person, and a later sync could store the same email in the other role, which nothing links to them. So an update that finds one role marked, the same email in both roles, and no link in the other role marks that role too. It compares the emails before the marks clear them, and it reads the stored email where the write brings none, because the erasure itself removes one. Another person's link keeps their role. An insert does not compare: its marks also reach a stored row through ON CONFLICT, where the other role can be linked to somebody else. This change set replaces the function only. The trigger stays, and no stored commit changes.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    address text;
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
+        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
+        address := lower(COALESCE(NEW.author_email, OLD.author_email));
+        IF address <> '' AND address = lower(COALESCE(NEW.committer_email, OLD.committer_email)) THEN
+            NEW.author_erased := NEW.author_erased OR (NEW.committer_erased AND NEW.author_id IS NULL);
+            NEW.committer_erased := NEW.committer_erased OR (NEW.author_erased AND NEW.committer_id IS NULL);
+        END IF;
+    END IF;
+    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
+    IF NEW.authored_text_erased THEN
+        NEW.message := '';
+        NEW.message_body := NULL;
+    END IF;
+    IF NEW.author_erased THEN
+        NEW.author_id := NULL;
+        NEW.author_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    IF NEW.committer_erased THEN
+        NEW.committer_id := NULL;
+        NEW.committer_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
+        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
+    END IF;
+    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
+    IF NEW.authored_text_erased THEN
+        NEW.message := '';
+        NEW.message_body := NULL;
+    END IF;
+    IF NEW.author_erased THEN
+        NEW.author_id := NULL;
+        NEW.author_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    IF NEW.committer_erased THEN
+        NEW.committer_id := NULL;
+        NEW.committer_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
