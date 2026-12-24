@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -19,7 +20,10 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code set_default_feedback_mode}: the workspace's default feedback mode, as the review settings update saves it. */
 @Component
-@McpToolFor(controller = PracticeReviewSettingsController.class, method = "updatePracticeReviewSettings")
+@McpToolFor(
+        controller = PracticeReviewSettingsController.class,
+        method = "updatePracticeReviewSettings",
+        scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class SetDefaultFeedbackModeTool implements McpTool {
@@ -58,11 +62,6 @@ class SetDefaultFeedbackModeTool implements McpTool {
     @Override
     public McpSchema.Tool definition() {
         return definition;
-    }
-
-    @Override
-    public boolean writes() {
-        return true;
     }
 
     @Override

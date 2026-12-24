@@ -14,6 +14,7 @@ import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -2566,6 +2567,54 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         assertThat(incompletePublications(occasion)).isEmpty();
     }
 
+    /** The ledger offers a waiting occasion again, so the review starts by itself when the reason has gone. */
+    @ParameterizedTest
+    @EnumSource(
+            value = ReviewRequestReason.class,
+            names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
+    void shouldKeepAnOccasionWaitingUntilThePeopleOfItsCommitsAreKnown(ReviewRequestReason reason) {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
+        publish(prepared);
+
+        var waiting = event(prepared);
+        assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+        assertThat(waiting.getReason()).isEqualTo(reason);
+        assertThat(waiting.getRetryAt()).isAfter(clock.instant());
+        assertThat(itemReviews(prepared)).isEmpty();
+        assertThat(incompletePublications(waiting)).isEmpty();
+
+        doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
+        offerAgain(prepared, waiting);
+
+        assertThat(events.findById(waiting.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(itemReviews(prepared)).hasSize(1);
+    }
+
+    @Test
+    void shouldTellThePersonWhoAsksWhyTheirReviewCannotStart() {
+        var prepared = prepare(IdentityProviderType.GITHUB, false);
+        doReturn(Optional.of(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN))
+                .when(reviewHold)
+                .hold(any(), any());
+
+        var refusal = catchThrowableOfType(
+                ReviewRequestRejected.class,
+                () -> service.request(request(prepared)
+                        .origin(ReviewOrigin.REQUEST)
+                        .requestedById(memberAccount(prepared.item().workspaceId()))
+                        .build()));
+
+        assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.ITEM_INELIGIBLE);
+        assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(refusal.getBody().getProperties())
+                .containsEntry("label", ReviewRefusal.COMMIT_AUTHOR_UNKNOWN.label());
+        assertThat(refusal.getBody().getDetail())
+                .contains("Ask again after the next sync.")
+                .doesNotContain("@");
+        assertThat(itemReviews(prepared)).isEmpty();
+    }
+
     @Test
     void shouldWithholdAnOccasionWhoseAiChoiceKeepsEveryReadyModelFromTheWork() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
@@ -3976,6 +4025,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             pull.setHeadRefName("topic-" + number);
             pull.setBaseRefOid("a".repeat(40));
             pull.setHeadRefOid("b".repeat(40));
+            pull.setCommits(1);
             pull = pulls.saveAndFlush(pull);
             var ref = writer.upsert(new ItemRegistration(
                     first.item().workspaceId(),
@@ -5472,6 +5522,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         var holder = writer.upsert(new ItemRegistration(
                 workspace.getId(),
@@ -5578,6 +5629,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
@@ -5832,6 +5884,36 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 assertThat(review.getCreatedAt()).isEqualTo(clock.instant());
             });
             assertWaitingUntil(events.findById(opened.getId()).orElseThrow(), closesAt);
+        }
+
+        /** The occasion already left its quiet window, so another offer asks at once and never hides the reason. */
+        @ParameterizedTest
+        @EnumSource(
+                value = ReviewRequestReason.class,
+                names = {"COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE"})
+        void shouldKeepTheReasonOfAWaitForCommitPeopleWhenTheLedgerOffersItAgain(ReviewRequestReason reason) {
+            var prepared = prepare(IdentityProviderType.GITHUB, false);
+            doReturn(Optional.of(reason)).when(reviewHold).hold(any(), any());
+            publish(prepared);
+            var opened = event(prepared);
+            assertWaitingUntil(opened, clock.instant().plus(Duration.ofMinutes(30)));
+            advance(Duration.ofMinutes(30));
+            closeDueWindows();
+            assertThat(events.findById(opened.getId()).orElseThrow().getReason())
+                    .isEqualTo(reason);
+
+            advance(Duration.ofHours(1));
+            offerAgain(prepared, opened);
+
+            var waiting = events.findById(opened.getId()).orElseThrow();
+            assertThat(waiting.getState()).isEqualTo(ItemEventState.WAITING);
+            assertThat(waiting.getReason()).isEqualTo(reason);
+
+            doReturn(Optional.empty()).when(reviewHold).hold(any(), any());
+            offerAgain(prepared, opened);
+
+            assertThat(events.findById(opened.getId()).orElseThrow().getState()).isEqualTo(ItemEventState.STARTED);
+            assertThat(itemReviews(prepared)).hasSize(1);
         }
 
         @Test

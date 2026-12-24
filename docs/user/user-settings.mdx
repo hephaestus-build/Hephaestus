@@ -109,6 +109,9 @@ A new answer does not recall requests already sent to a provider.
 With **No AI**, your feedback and your conversation stay readable, but you cannot send Hephaestus a message.
 **No AI** does not stop source sync, remove stored work, or change who can read your data.
 Your AI choice covers your own work: your changes, your items and your messages, and the feedback about you.
+Your changes include commits that you wrote, committed or co-authored in someone else's pull request.
+A pull request waits while [Hephaestus does not know a person in its commits](./ai-code-review.mdx#an-email-address-in-the-commits).
+
 With **No AI**, reviews do not read your comments, the reviews you wrote or your Slack messages.
 On GitHub, GitLab and Slack, a short note takes the place of your words in a review of a teammate's work.
 The note does not name you.
@@ -189,6 +192,7 @@ It uses them as context for your conversation in that workspace.
 :::caution[Stopping deletes collected data]
 
 Turning off **Use your channel messages** permanently deletes the channel-message data already collected from you in that workspace.
+Observations and feedback about other people, and answers, can still quote your messages.
 Your messages in Slack stay.
 To keep the collected data, select **Cancel** in the dialog.
 
@@ -257,21 +261,6 @@ To come back, ask a workspace admin to add you back under **Members**.
 
 The last owner of a workspace who can sign in cannot leave it.
 First make another member who has signed in an owner, or delete the workspace under **Workspace settings → Danger zone**.
-
-## Support shares
-
-**Support shares** lists the questions of your conversation that you shared with an instance admin: every active share, and the 50 latest shares that ended.
-A share leaves the list 90 days after it ends.
-[Share a question with support](./privacy#share-a-question-with-support) explains how to share one.
-For each share, the list shows:
-
-- The instance admin who gets it.
-- Whether it is active, expired or revoked, and until when it runs.
-- How often the admin read it, and when they last read it.
-
-To end a share now, select **Revoke** next to it.
-The admin can no longer read it, and it stays in the list as revoked.
-You cannot undo a revocation. To show the question again, share it again.
 
 ## Who runs this server
 

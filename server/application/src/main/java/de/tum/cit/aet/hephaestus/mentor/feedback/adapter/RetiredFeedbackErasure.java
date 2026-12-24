@@ -1,14 +1,13 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
-import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackLineages;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.LinkedHashSet;
@@ -20,7 +19,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/** Answers Reviews' {@link FeedbackErasure} with the mentor's own rules for copies and advice. */
+/** Answers Reviews' {@link FeedbackErasure} with the mentor's own rules for its copies. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -29,17 +28,11 @@ class RetiredFeedbackErasure implements FeedbackErasure {
     private final FeedbackLineages lineages;
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackCopyRepository copies;
-    private final AdviceRedaction advice;
     private final PersonFeedbackAnswerRedaction answers;
 
     @Override
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
         custody.release(workspaceId, feedbackIds);
-    }
-
-    @Override
-    public void beforeResultsDeleted(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause) {
-        advice.beforeResultsDeleted(workspaceId, resultIds, cause);
     }
 
     @Override
@@ -54,16 +47,15 @@ class RetiredFeedbackErasure implements FeedbackErasure {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
-    public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, AdviceStaleCause cause) {
+    public int eraseBasedOn(long workspaceId, Collection<UUID> resultIds, ResultErasureCause cause) {
         var ids =
                 lineages.lockForErasure(workspaceId, feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new)));
-        advice.beforeResultsDeleted(workspaceId, resultIds, cause);
         if (ids.isEmpty()) return 0;
-        if (cause != AdviceStaleCause.RETENTION) redactChatAnswers(workspaceId, ids);
+        if (cause != ResultErasureCause.RETENTION) redactChatAnswers(workspaceId, ids);
         return feedback.deleteByWorkspaceIdAndIds(workspaceId, ids.toArray(UUID[]::new));
     }
 
-    /** After the results and the advice are locked, as the person erasure orders them, and before the copies go. */
+    /** After the results are locked, as the person erasure orders them, and before the copies go. */
     private void redactChatAnswers(long workspaceId, List<UUID> feedbackIds) {
         var turns = new LinkedHashSet<UUID>();
         var entries = new LinkedHashSet<UUID>();

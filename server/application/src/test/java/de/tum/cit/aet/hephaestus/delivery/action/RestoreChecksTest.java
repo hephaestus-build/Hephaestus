@@ -73,6 +73,11 @@ class RestoreChecksTest extends BaseUnitTest {
             }
 
             @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return InactiveWorkspace.ADAPTER_DECIDES;
+            }
+
+            @Override
             public ActionResult execute(ActionAttempt attempt) {
                 throw new UnsupportedOperationException("A restore check never sends");
             }

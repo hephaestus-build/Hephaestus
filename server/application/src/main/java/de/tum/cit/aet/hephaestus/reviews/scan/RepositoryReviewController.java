@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -52,6 +54,7 @@ public class RepositoryReviewController {
     private final RepositoryReviewRequestService requests;
     private final ScanReportItemsService items;
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @Operation(
             operationId = "reviewRepository",
@@ -100,6 +103,7 @@ public class RepositoryReviewController {
         return items.problems(context.id(), reviewId, filter.getCursor(), filter.getSize(), filter.filter());
     }
 
+    @RateLimited(RateLimit.FILE_EXPORT)
     @GetMapping(value = "/{reviewId}/report/sarif", produces = "application/sarif+json")
     @Operation(operationId = "exportReviewSarif", summary = "Export a review report as SARIF")
     @ApiResponse(

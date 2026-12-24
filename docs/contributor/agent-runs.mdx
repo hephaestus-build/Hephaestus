@@ -657,9 +657,9 @@ Late usage and repricing do not change either field.
 No provider response body is stored.
 
 - **Open.** The proxy writes the row `OPEN` before the call leaves. It records the model, frozen rates for the model kind, and upper bound (`cost_bound_usd`). The same transaction calls `AgentRuns.requireCurrent`, so a claim that ended cannot open a call. The transaction commits before the provider works.
-- **Complete.** The end of the call measures the row (`LlmUsageRecorder.complete`). A call without reported usage ends `UNVERIFIABLE` and `UNPRICED`, never at zero cost.
-- **Settle.** A claim's end settles its open rows in the transaction that writes the run. `AgentRuns.end`, `cancel`, `cancelAll`, `requeue` and the reaper's take-back perform this settlement. A settled row is `SETTLED`, `UNVERIFIABLE` and `UNPRICED`. `llm.usage.unverifiable` counts it.
-- **Late completion.** A call that returns after its claim ended measures its settled row again. The row keeps its date, initial price mode and frozen rates. A known price applies at once, including a free call. Only a price that was unknown needs the repricing pass.
+- **Complete.** The end of the call measures the row (`LlmUsageRecorder.complete`) and writes `ended_at` from the database clock. A call without reported usage ends `UNVERIFIABLE` and `UNPRICED`, never at zero cost.
+- **Settle.** A claim's end settles its open rows in the transaction that writes the run. `AgentRuns.end`, `cancel`, `cancelAll`, `requeue` and the reaper's take-back perform this settlement. A settled row is `SETTLED`, `UNVERIFIABLE` and `UNPRICED`. `llm.usage.unverifiable` counts it. It has no `ended_at` until the call reports its end.
+- **Late completion.** A call that returns after its claim ended writes `ended_at` on its settled row, if the row has none. A call with reported usage also measures the row again. The row keeps its date, initial price mode and frozen rates. A known price applies at once, including a free call. Only a price that was unknown needs the repricing pass.
 - **Deleted run.** The trigger `agent_run_settles_calls` settles a run's open rows before deletion. A turn deletion also deletes its run. The foreign key then clears `run_id` (`ON DELETE SET NULL (run_id)`), and the rows keep their accounting.
 
 An open or unpriced row counts at its upper bound. Thus neither settlement nor missing reported usage makes a cap or a review unverifiable.
@@ -890,6 +890,21 @@ Each run kind that a sandbox drives has one `SandboxRunKind` bean from `agentrun
 
 Two kinds are registered: `REVIEW` measures a review, and `REVIEW_COMPOSE` composes its feedback.
 A `REVIEW_COMPOSE` run continues the `REVIEW` run of its review (`AgentRuns.continueAs`). Its epochs go on from the ended run, and it spends no attempt, because it is the next step of the work, not a retry.
+
+### Gateway description
+
+`server/agent-gateway.yaml` describes every HTTP route that a sandbox calls. It is generated from the controllers that carry `@SandboxRoute`, and it is not part of the public API in `server/openapi.yaml`.
+A sandbox can be older than the server that it calls. Thus, read the diff of this file as a change to a caller that you cannot update.
+
+After you change a sandbox route or one of its fields, run `vp run generate:api`. [Generated file drift](./ci-cd.mdx#generated-file-drift) fails a pull request whose file differs from the code.
+`AgentGatewayContract` adds the answers that all the routes share. A controller declares the answers of its own routes with `@ApiResponse`. No gate compares those status codes with the code, so check them when you change what a route answers.
+
+The file does not describe the fields of these bodies, because their type in the controllers does not name them:
+
+- The answer of `GET …/context`. Each run kind writes its own JSON.
+- The answer of `POST …/turn/sandbox/document`, and the refusal of `POST …/turn/sandbox/load`.
+- The `candidate` of a submitted review result. `CandidateParser` fixes its fields and refuses all others.
+- The request and the answer of a model route. They are in the protocol of the model's provider, and the gateway also passes on the provider's error status. In a composition, the gateway adds the event `hephaestus.answer` to the stream: [Checked publication per destination](./practice-review-pipeline.mdx#checked-publication-per-destination) describes it.
 
 ### Sandbox dispatch
 

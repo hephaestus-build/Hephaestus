@@ -17,7 +17,6 @@ import {
 	job,
 	limitMinutes,
 	namedStep,
-	needsOf,
 	packagesLoadedBy,
 	parseDocument,
 	pathFilter,
@@ -174,14 +173,21 @@ void describe("ci-contract: tooling", () => {
 		}
 	});
 
-	void test("the tooling suite runs every test under scripts", async () => {
+	void test("the tooling suite or the promise run runs every test under scripts", async () => {
 		const tasks = await loadTasks();
 		const inputs = commandsOf(tasks["test:tooling"]).flatMap((command) => command.split(/\s+/u));
+		// The promises need a running server, so the browser job that has one runs them.
+		const promises = "scripts/promises/*.test.ts";
+		assert.match(
+			readFileSync(".github/workflows/ci-browser-tests.yml", "utf8"),
+			/^\s+timeout .*node --test .*'scripts\/promises\/\*\.test\.ts'$/mu,
+		);
+		inputs.push(promises);
 		const tests = await posixGlob("scripts/**/*.test.ts");
 		assert.deepEqual(
 			tests.filter((file) => !inputs.some((input) => path.posix.matchesGlob(file, input))),
 			[],
-			"test:tooling misses these test files",
+			"no job runs these test files",
 		);
 	});
 
@@ -196,6 +202,8 @@ void describe("ci-contract: tooling", () => {
 		assert.ok(checks.has("gate:docs-lint"));
 		assert.ok(!checks.has("docs:build"), "docs must render after, not alongside, the checks");
 		assert.ok(taskClosure(tasks, ["ci:tooling"]).has("docs:build"));
+		const withAlerts = taskClosure(tasks, ["ci:tooling-and-alerts"]);
+		assert.ok(withAlerts.has("docs:build") && withAlerts.has("test:alerts"));
 	});
 
 	void test("every workflow's display name is unique and starts with its area, so the Actions sidebar groups them", async () => {
@@ -265,7 +273,7 @@ void describe("ci-contract: tooling", () => {
 		const openapi = runScript(build, ["jobs", "server-api"], "OpenAPI specification and client");
 		assert.match(
 			openapi,
-			/assert-generated-clean\.ts server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/assert-generated-clean\.ts server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		const api = await readFile(".github/workflows/openapi-autocommit.yml", "utf8");
 		for (const client of ["extension", "figma-plugin"]) {
@@ -277,7 +285,7 @@ void describe("ci-contract: tooling", () => {
 		);
 		assert.match(
 			job(api, "commit"),
-			/-- server\/openapi\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
+			/-- server\/openapi\.yaml server\/agent-gateway\.yaml webapp\/src\/api extension\/src\/api figma-plugin\/src\/api/u,
 		);
 		// A client edited without a server change still meets the drift check, which needs the JAR.
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -424,11 +432,6 @@ void describe("ci-contract: tooling", () => {
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-		assert.equal(
-			orchestrator.getIn(["jobs", "Visual-review", "uses"]),
-			"./.github/workflows/ci-visual-review.yml",
-		);
-		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
 		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
 		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
 			contents: "read",
@@ -810,7 +813,11 @@ void test(
 		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
 		// This suite itself runs in a tooling test job, so each probe sets the half explicitly.
 		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
-			const result = await runStep(probe, { LEG: leg, HEPHAESTUS_NODE_TEST_SHARD: "" });
+			const result = await runStep(probe, {
+				LEG: leg,
+				HEPHAESTUS_NODE_TEST_SHARD: "",
+				ALERT_RULES_CHANGED: "false",
+			});
 			assert.equal(result.failed, false, result.diagnosis);
 			assert.equal(
 				result.outputs.command,
@@ -820,6 +827,14 @@ void test(
 				result.outputs.deadline,
 				leg === "extension" ? "scripts/ci-browser.ts node" : "scripts/ci-deadline.ts 900",
 			);
+		}
+		for (const changed of ["true", ""]) {
+			const alerts = await runStep(probe, {
+				LEG: "tooling",
+				HEPHAESTUS_NODE_TEST_SHARD: "",
+				ALERT_RULES_CHANGED: changed,
+			});
+			assert.equal(alerts.outputs.command, "vp run ci:tooling-and-alerts");
 		}
 		const half = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "2/2" });
 		assert.equal(half.outputs.command, "vp run --no-bail ci:tooling-tests");
@@ -855,6 +870,7 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 						should_skip: skip,
 						pmd_canary: "false",
 						windows_changed: "true",
+						clean_install_changed: "true",
 					},
 				}),
 				expected,

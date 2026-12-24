@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.RepeatedSummaryCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -18,7 +19,7 @@ import org.springframework.stereotype.Component;
 /**
  * The one owner of a public piece's publication context: what other reviews have communicated on the same work to the
  * same people, and whether one of their writes started without a known outcome. The history read issues it; the
- * preparation, approval and write fences compare it with the current rows.
+ * preparation and write fences compare it with the current rows.
  */
 @Component
 @ConditionalOnServerRole
@@ -27,6 +28,7 @@ public class FeedbackPublicationContext {
     private static final Pattern TOKEN = Pattern.compile("v1:([1-9][0-9]*(?:,[1-9][0-9]*)*):([0-9a-f]{64})");
     private final FeedbackPublicationRepository rows;
     private final FeedbackReviews reviews;
+    private final RepeatedSummaryCheck repeated;
 
     /** The context a history read hands to the composer, bound to the work, the review and the people it covers. */
     public String issue(long workspaceId, long itemId, UUID reviewId, Collection<Long> developerIds) {
@@ -69,6 +71,11 @@ public class FeedbackPublicationContext {
                 row.getReviewId(),
                 row.getDeveloperId(),
                 retained.isString() ? retained.asString() : null);
+    }
+
+    /** Whether the summary, cleaned as preparation cleans it, has the words of the developer's last one on the work. */
+    public boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary) {
+        return repeated.repeats(workspaceId, itemId, developerId, DeveloperTextSanitizer.sanitize(summary));
     }
 
     public Optional<Long> itemOf(long workspaceId, UUID feedbackId) {

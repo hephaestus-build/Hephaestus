@@ -24,11 +24,15 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Objects;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 
 @DisplayName("GitLab Milestone Processor")
@@ -264,7 +268,7 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
 
             assertThat(result).isNotNull();
             assertThat(result.getNativeId()).isNegative();
-            assertThat(result.getNumber()).isEqualTo(5);
+            assertThat(result.getNumber()).isEqualTo(-99999);
         }
 
         @Test
@@ -515,11 +519,11 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
                     secondRepo,
                     ProcessingContext.forSync(testWorkspace.getId(), secondRepo, IdentityProviderType.GITLAB));
 
-            // Both rows must carry the shared iid …
+            // Both rows must carry the shared GitLab id …
             assertNotNull(first);
-            assertThat(first.getNumber()).isEqualTo(8);
+            assertThat(first.getNumber()).isEqualTo(-42_001);
             assertNotNull(second);
-            assertThat(second.getNumber()).isEqualTo(8);
+            assertThat(second.getNumber()).isEqualTo(-42_001);
             // … but different deterministic negative nativeIds so (provider_id, native_id) stays
             // unique.
             assertThat(first.getNativeId()).isNegative();
@@ -558,6 +562,103 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             // closed_at is approximated from updatedAt on first transition to CLOSED — must not be
             // null.
             assertThat(result.getClosedAt()).isNotNull();
+        }
+
+        /** A project, its group and the group above it each count their milestones from 1. */
+        @Test
+        void shouldKeepTheMilestonesOfTheProjectAndOfEachGroupApartWhenTheyShareANumber() {
+            GitLabMilestoneDTO own =
+                    milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false);
+            GitLabMilestoneDTO group = milestone(502L, "Group M1", "/groups/hephaestustest/-/milestones/1", true);
+            GitLabMilestoneDTO parent = milestone(503L, "Parent M1", "/groups/parent/-/milestones/1", true);
+
+            for (int pass = 0; pass < 2; pass++) {
+                for (GitLabMilestoneDTO dto : List.of(group, own, parent)) {
+                    milestoneProcessor.process(dto, testRepository, testContext());
+                }
+            }
+
+            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+                    .extracting(Milestone::getTitle)
+                    .containsExactlyInAnyOrder("Project M1", "Group M1", "Parent M1");
+            assertThat(titleOf(501L)).isEqualTo("Project M1");
+            assertThat(titleOf(502L)).isEqualTo("Group M1");
+            assertThat(titleOf(503L)).isEqualTo("Parent M1");
+        }
+
+        /** Earlier versions stored the project's and the group's milestone in one row, under the number they share. */
+        @ParameterizedTest
+        @CsvSource({"true,501", "false,501", "true,-1", "false,-1"})
+        void shouldGiveARowOfAnEarlierVersionToTheMilestoneThatItShows(boolean groupFirst, long storedId) {
+            GitLabMilestoneDTO own =
+                    milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false);
+            GitLabMilestoneDTO group = milestone(502L, "Group M1", "/groups/hephaestustest/-/milestones/1", true);
+            Milestone merged = Objects.requireNonNull(milestoneProcessor.process(group, testRepository, testContext()));
+            merged.setNumber(1);
+            merged.setNativeId(storedId);
+            merged.setDescription("About the group's milestone");
+            merged.setUpdatedAt(Instant.parse("2026-09-01T00:00:00Z"));
+            milestoneRepository.saveAndFlush(merged);
+
+            for (GitLabMilestoneDTO dto : groupFirst ? List.of(group, own) : List.of(own, group)) {
+                milestoneProcessor.process(dto, testRepository, testContext());
+            }
+
+            assertThat(titleOf(501L)).isEqualTo("Project M1");
+            assertThat(titleOf(502L)).isEqualTo("Group M1");
+            assertThat(milestoneProcessor.findByGitLabId(501L, testRepository))
+                    .get()
+                    .extracting(Milestone::getDescription)
+                    .isNull();
+            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+                    .hasSize(2);
+        }
+
+        /** Earlier versions also stored the milestones of the group's other projects in every project. */
+        @ParameterizedTest
+        @ValueSource(longs = {501, -1})
+        void shouldGiveARowThatShowsAnotherProjectsMilestoneBackToTheProject(long storedId) {
+            GitLabMilestoneDTO other = milestone(504L, "Other M1", "/hephaestustest/other/-/milestones/1", false);
+            Milestone mixed = Objects.requireNonNull(milestoneProcessor.process(other, testRepository, testContext()));
+            mixed.setNativeId(storedId);
+            mixed.setDescription("About the other project's milestone");
+            mixed.setUpdatedAt(Instant.parse("2026-09-01T00:00:00Z"));
+            milestoneRepository.saveAndFlush(mixed);
+
+            milestoneProcessor.process(
+                    milestone(501L, "Project M1", "/hephaestustest/demo-repository/-/milestones/1", false),
+                    testRepository,
+                    testContext());
+
+            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+                    .singleElement()
+                    .returns(501L, Milestone::getNativeId)
+                    .returns("Project M1", Milestone::getTitle)
+                    .returns(null, Milestone::getDescription);
+        }
+
+        private String titleOf(long gitLabId) {
+            return milestoneProcessor
+                    .findByGitLabId(gitLabId, testRepository)
+                    .orElseThrow()
+                    .getTitle();
+        }
+
+        private GitLabMilestoneDTO milestone(long id, String title, String webPath, boolean groupMilestone) {
+            return new GitLabMilestoneDTO(
+                    id,
+                    1,
+                    title,
+                    null,
+                    "active",
+                    null,
+                    webPath,
+                    null,
+                    groupMilestone,
+                    0,
+                    0,
+                    "2026-01-10T10:00:00Z",
+                    "2026-01-10T10:00:00Z");
         }
 
         private Repository createRepository(long nativeId, String name, String fullName) {
@@ -610,6 +711,84 @@ class GitLabMilestoneProcessorIntegrationTest extends BaseIntegrationTest {
             milestoneProcessor.delete(-999L, testContext());
             assertThat(eventListener.inRepository(ScmDomainEvent.MilestoneDeleted.class, testRepository.getId()))
                     .isEmpty();
+        }
+    }
+
+    /** An issue or a merge request can name a milestone that no listing stored yet. */
+    @Nested
+    class FindOrCreateMethod {
+
+        @Test
+        void shouldStoreTheMilestoneOfAnItemOnceAndLetTheNextListingCompleteIt() {
+            Milestone stored =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
+            Milestone again =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("closed", false), testRepository));
+
+            assertThat(again.getId()).isEqualTo(stored.getId());
+            assertThat(stored.getNativeId()).isEqualTo(18066L);
+            assertThat(stored.getTitle()).isEqualTo("v2.0.0");
+            assertThat(stored.getState()).isEqualTo(Milestone.State.CLOSED);
+            assertThat(stored.getHtmlUrl()).endsWith("/hephaestustest/demo-repository/-/milestones/4");
+
+            milestoneProcessor.process(
+                    new GitLabMilestoneDTO(
+                            18066L,
+                            4,
+                            "v2.0.0",
+                            "The second version",
+                            "closed",
+                            "2026-06-01",
+                            "/hephaestustest/demo-repository/-/milestones/4",
+                            null,
+                            false,
+                            2,
+                            5,
+                            "2026-01-01T00:00:00Z",
+                            "2026-02-01T00:00:00Z"),
+                    testRepository,
+                    testContext());
+
+            Milestone listed = milestoneRepository
+                    .findByNumberAndRepositoryId(4, testRepository.getId())
+                    .orElseThrow();
+            assertThat(listed.getId()).isEqualTo(stored.getId());
+            assertThat(listed.getDescription()).isEqualTo("The second version");
+            assertThat(listed.getUpdatedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(listed.getClosedAt()).isEqualTo(Instant.parse("2026-02-01T00:00:00Z"));
+            assertThat(listed.getOpenIssuesCount()).isEqualTo(3);
+        }
+
+        @Test
+        void shouldGiveAGroupMilestoneOfAnItemTheIdThatTheListingGivesIt() {
+            Milestone stored =
+                    Objects.requireNonNull(milestoneProcessor.findOrCreate(ofItem("active", true), testRepository));
+
+            milestoneProcessor.process(ofItem("active", true), testRepository, testContext());
+
+            assertThat(milestoneRepository.findAllByRepository_Id(testRepository.getId()))
+                    .singleElement()
+                    .returns(stored.getId(), Milestone::getId)
+                    .returns(stored.getNativeId(), Milestone::getNativeId)
+                    .returns(-18066, Milestone::getNumber);
+            assertThat(stored.getNativeId()).isNegative();
+        }
+
+        private GitLabMilestoneDTO ofItem(String state, boolean groupMilestone) {
+            return new GitLabMilestoneDTO(
+                    18066L,
+                    4,
+                    "v2.0.0",
+                    null,
+                    state,
+                    null,
+                    "/hephaestustest/demo-repository/-/milestones/4",
+                    null,
+                    groupMilestone,
+                    null,
+                    null,
+                    null,
+                    null);
         }
     }
 

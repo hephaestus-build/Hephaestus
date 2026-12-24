@@ -203,7 +203,10 @@ class IdentityLinkRoleIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private static OAuth2User user(String subject) {
-        return new DefaultOAuth2User(List.of(new SimpleGrantedAuthority("OAUTH2_USER")), Map.of("id", subject), "id");
+        return new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("OAUTH2_USER")),
+                Map.of("id", subject, "created_at", "2020-01-01T00:00:00Z"),
+                "id");
     }
 
     private static OAuth2User teamMember(IntegrationKind kind, String team) {

@@ -5,7 +5,7 @@ import {
 	lastPermittedMoment,
 	readReleaseReceipt,
 	releaseFilename,
-	serializeReleaseBody,
+	serializeCalendarDays,
 	startOfDayAfter,
 	utcDay,
 } from "./research-release";
@@ -53,7 +53,7 @@ describe("readReleaseReceipt", () => {
 	});
 });
 
-describe("serializeReleaseBody", () => {
+describe("serializeCalendarDays", () => {
 	it("writes the calendar days as days and keeps the use end an instant", () => {
 		const body = {
 			workspaceId: "2",
@@ -61,11 +61,21 @@ describe("serializeReleaseBody", () => {
 			lastDay: utcDay("2026-09-30"),
 			useUntil: startOfDayAfter("2027-09-30"),
 		};
-		expect(JSON.parse(serializeReleaseBody(body))).toStrictEqual({
+		expect(JSON.parse(serializeCalendarDays(body))).toStrictEqual({
 			workspaceId: "2",
 			firstDay: "2026-04-01",
 			lastDay: "2026-09-30",
 			useUntil: "2027-10-01T00:00:00.000Z",
+		});
+	});
+});
+
+describe("nested days", () => {
+	it("writes the days inside a reserved period as days", () => {
+		const body = { workspaceId: "2", reserved: { lastDay: utcDay("2026-05-08") } };
+		expect(JSON.parse(serializeCalendarDays(body))).toStrictEqual({
+			workspaceId: "2",
+			reserved: { lastDay: "2026-05-08" },
 		});
 	});
 });

@@ -83,7 +83,7 @@ This figure answers which parts of the mentoring design a person can use now. Lo
 | Feedback on the work, on the Practice profile and in conversation | Exists. One composition run writes all three destinations. |
 | One private conversation in each workspace, in the web app and in a Slack direct message, with threads | Exists ([Ask Hephaestus](/user/ask-hephaestus)) |
 | The mentor runtime that takes over a sealed review (ADR 0158, ADR 0160) | Built in part, off. Every review of work in a connected source keeps the one composition run. |
-| Lasting advice on the Practice profile (ADR 0160) | Built, off. Nothing writes it or shows it. |
+| Lasting advice on the Practice profile (ADR 0160) | Not built. |
 | A personal goal (ADR 0157) | Exists. A person saves, edits and forgets one goal for each account on [Our work](/user/our-work). No review or answer reads it. |
 | Check-ins, the weekly reflection and the choice of a rhythm | Planned |
 | The **Full** Slack detail level (ADR 0123) | Not built. Proposed ADR 0161 would replace it. |
@@ -162,10 +162,10 @@ Each concept links to the one entry that defines it.
 | [Private check](./practice-feedback-language.mdx#mentoring-planned) | Planned |
 | [Personal record](./practice-feedback-language.mdx#mentoring-planned) | Planned. One personal goal exists on **Our work**. |
 | [Check-in](./practice-feedback-language.mdx#mentoring-planned) | Planned |
-| [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Built, off |
+| [Contact policy](./practice-review-glossary.mdx#mentoring-terms-planned) | Planned |
 | [Mentor runtime](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0158-the-mentor-orders-commitments-per-person-and-answers-per-request.md) | Built in part, off |
 | [Composer](./practice-review-glossary.mdx#mentoring-terms-planned) | The composition run exists. The composer of one work place is built in part, off. |
-| [Mentoring plan](#mentoring-plans) | Direction. Not 1.0 scope. |
+| [Mentoring Plan](#mentoring-plans) | The document, its check and its preview exist. Nothing uses them yet. |
 
 ### The trust commitments
 
@@ -226,17 +226,15 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0161 | A verified Slack direct message can use personal context with a grant. | B | Proposed |
 | 0162 | A team owns its growth record in its workspace. | B | Proposed |
 | 0163 | The mentor builds a context packet from current source refs. | B | Proposed |
-| 0164 | Staff see no person's private content, and support starts with the person. | B | Accepted |
 | 0165 | A team reviews immutable submitted versions within its own scope. | B | Proposed |
 | 0167 | A project has one Reviews workflow. | P | Accepted |
-| 0168 | A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly. | B | Proposed |
-| 0169 | An MCP client drafts a mentoring plan under its own scopes, and only the browser publishes it. | P | Proposed |
 | 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
 | 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
 | 0175 | An editor host pairs in one click, and its session is a client session that covers the member's team projects. It supersedes ADR 0166. | B | Accepted |
+| 0196 | A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes. | B | Accepted |
+| 0197 | No staff route returns a person's private content, and a conversation cannot be shared with an admin. It supersedes ADR 0164. | B | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
-In this table, ADR 0168 and ADR 0169, both proposed, build on ADR 0148.
 The [decision records](https://github.com/hephaestus-build/Hephaestus/tree/main/docs/decisions) hold the full text.
 
 ## What mentoring contributes
@@ -285,7 +283,7 @@ These principles come from the research above. The design keeps each one with a 
 | The relationship is the intervention. | No engagement target. Only outcome measures, at instance level. |
 | Goals belong to the person. | Only the person's act writes a goal or lets a record travel. |
 | Evidence before opinion. | Observations, private check outcomes and self-reports are separate records. Admission checks every candidate observation. |
-| Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. |
+| Reach out when it helps, and never nag. | Results show at once. An agreed notification has no daily limit. Messages about a Mentoring Plan come at most once a day (ADR 0196). |
 | Scaffold, then fade. | Each turn picks the form of help. After later work with no recorded help from Hephaestus, Hephaestus offers to step back, and only the person's act does it (ADR 0173). |
 | What Hephaestus cannot see is not a failure. | Missing later work is never read as a practice not applied. Hephaestus asks, waits or stays silent (ADR 0173). |
 | Grow the person's own judgment. | "Give me a hint first" is one choice away. |
@@ -561,9 +559,8 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | --- | --- | --- |
 | The person | Everything about themselves: conversation, memory, goals, check-ins, private checks and feedback | Planned |
 | Workspace admins | Each month, one practice outcome for each practice, from observations on the work only | Planned |
-| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
-| Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)) |
-| Support | Only a support share: one conversation turn that the person shares with one instance admin for 7 days and can revoke | Exists |
+| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
+| Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)) |
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
 | The instance operator | Whatever its servers, database, backups and model endpoints hold | A fact that no application can change |
 
@@ -583,7 +580,6 @@ Each consent is a separate decision, and Settings can change each one:
 - Product use.
 - Learning across workspaces: the person's acts, under the source and destination policies.
 - The **Full** Slack detail level, and a Slack place for a check-in, after one export notice.
-- A support share, for each turn that the person shares.
 - [Research use](./mentoring-evaluation.mdx#research-datasets-and-consent), only when the operator names a research organization.
 
 Hephaestus never asks for consent in a conversation or a notification.
@@ -615,70 +611,40 @@ The figure shows a FigJam selection ([FigJam status](/user/integrations#what-con
 A team need not state a goal or record a decision to use reviews.
 Hephaestus infers no goal, assigns no owner and declares no agreement.
 
-## Mentoring plans
+## Mentoring Plans
 
-A mentoring plan is **Direction**. It is not 1.0 scope.
-[ADR 0168](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) and [ADR 0169](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) propose it, and nothing in the code holds it.
+A Mentoring Plan says what people work toward, and when Hephaestus may help.
+[ADR 0196](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) decides it.
+Today the code has the document, its check and its preview. No page, route or message uses them yet.
 
-A plan states the intent of a course or a project: what people do, when, what counts as evidence, and who confirms it.
-A plan is optional. Without one, Hephaestus works from the sources alone: a brief, evidence and criteria.
-That mode is valid.
-
-- A workspace admin writes, publishes and assigns a plan.
-- Publishing the draft creates the next plan version.
-- A published version changes only when an erasure redacts text that came from the erased source.
-- A plan version is assigned to a person, a solo project or a team project.
-- Only an explicit reassignment moves an assigned scope to another version.
-
-Each checkpoint of a version has these parts:
-
-- A purpose and an intended result.
-- References to existing practice versions, never copies.
-- Optionally, a window, the work that applies, the evidence that counts and a handoff to a person.
-
-The first pull request that opens in a window is an example of evidence.
-A checkpoint never creates a check-in, a contact or a review.
-
-A conversation turn can read the active checkpoints of its owner, as the intent of their author (ADR 0168 decision 27).
-A checkpoint of a person or a solo project enters only that person's turns in the app.
-It enters a Slack direct message only with the grant of proposed ADR 0161.
-A checkpoint of a team project enters only turns in that team's place. No shared channel receives one.
-
-Hephaestus can propose a link to work, which a person confirms. It never records a link, a decision or "met".
+- A plan has a start, an end, milestones and moments. It is optional.
+- A milestone has a date, or a number of days after a person joined.
+- A moment is a time around a milestone, or a weekly time.
+- An admin publishes a plan in the app. That contacts nobody.
+- A person can mark a milestone as done, leave it out, or move it some days later. This changes only the help of Hephaestus for this person.
+- Hephaestus writes first only to a person who said yes to that plan.
 
 | Case | Expected result |
 | --- | --- |
-| A new version is published | Assignments to earlier versions stay |
-| A scope moves to another version | Earlier evidence keeps its version |
-| The criteria references changed | Comparisons across the change read not comparable, never a trend |
-| A person reads old history | Only under the current authorization and withdrawal rules |
-| Evidence was withdrawn | The view says **Evidence no longer available** |
+| A milestone moves | It moves for everybody at once. A person's later days move along. |
+| The person is already done | Hephaestus stays silent about that milestone. |
+| The person wants no message | Hephaestus still knows the plan when the person asks. |
+| The moment is in quiet hours | It waits until they end, and then the rules are asked again. |
+| The moment is more than 12 hours late | It is missed. It is never sent later. |
+| A message about a plan is unread | No second message comes. |
 
-### Views of a plan
-
-These two views show facts of a plan. Neither of them is the plan.
-
-| View | Shows |
-| --- | --- |
-| **Next up** | For the assigned people: what is open, what waits and what happened, each with its time. It gives no grade. |
-| A schedule named for its context, such as **Course schedule** | The checkpoints of a version, with no person's state |
-
-The **Timeline** on [Activity](/user/activity) exists today. It lists past work and needs no plan.
+One plain function gives this answer, before any model runs. The preview of a plan asks the same function for four invented people.
+A plan starts no review, and it never changes who reads one.
+No staff page shows what a person decided about a plan, also not as a count.
 
 ### Who owns which facts
 
 | Fact | Owner |
 | --- | --- |
 | Work, with the dates and approvals of its provider | The provider |
-| The dates and expectations of a plan or a brief | Its author |
-| A handoff decision | The person who records it |
+| The dates and texts of a plan | The admin who publishes it, or the person who made it for themself |
+| A person's own changes to a plan | That person |
 | A review and its coaching | Hephaestus |
-
-Three times stay distinct: when the event happened, when Hephaestus learned of it, and the window that the author intended.
-
-A plan creates no review, schedule, check-in, contact, provider write or model call.
-Only a rehearsal calls a model, on synthetic data (ADR 0169).
-A plan never changes who reads a review.
 
 ## Person, team and project
 
@@ -703,18 +669,16 @@ This table answers who owns each kind of intent. Look at the Home column: no two
 | Personal goal | What the person wants to get better at, in their own words. It can name a capability that they want to build. | The person | The account. It travels with the person. | ADR 0157 | Exists on **Our work**. No review or answer reads it. |
 | Team goal | A shared commitment of a team | A member, by an explicit act | The team project | ADR 0162 decision 2 | Not built, and after January (ADR 0162, update of 2026-11-27) |
 | Team decision | What a team will try about one problem | The member who records it | The team project | ADR 0165 decision 8 | Built, off |
-| Course or project intent | What people do, when, and what counts as evidence | The author | A brief, or a mentoring plan | ADR 0168 | Direction |
-| Checkpoint | A one-off expectation in a plan version | The plan's author | A plan version | ADR 0168 decision 4 | Direction |
+| Course or project intent | What people do, and when | The author | A brief, or a Mentoring Plan | ADR 0196 | The plan has its document and preview. Nothing uses them yet |
 | Practice | A recurring way of working, with versioned criteria | Workspace admins | The workspace | ADR 0130 | Exists |
 | Observation | What a review found in one version of the work | Practice Review | The review | ADR 0085 | Exists |
 
 - Nothing merges these kinds into one goal object. Each read names the owner of what it reads.
-- The context packet labels a checkpoint as the author's intent, never as the person's commitment (ADR 0168 decision 27).
+- A milestone is the author's intent, never the person's commitment.
 - A course or a project keeps its shared outcomes in its brief or its plan. A separate object needs a need that real use has shown first.
-- A checkpoint can set a one-off expectation without a new practice. Meeting a checkpoint does not show good practice.
+- A milestone needs no new practice. Reaching it does not show good practice.
 - A plan is optional. Without one, the brief, the evidence and the practices are enough.
-- An admin sets up a plan in the browser from a template or a brief. A preview and a scope come before publication.
-- An MCP client can draft and rehearse a plan. Only the browser publishes it (ADR 0169).
+- An MCP client can draft a plan. Only the app publishes it (ADR 0196).
 - A personal goal meets each workspace through the practices of that workspace. Hephaestus matches them on request and stores no match (ADR 0173 decision 4).
 
 ### From observation to support
@@ -801,12 +765,12 @@ This table answers what continues, and for whom. Look at the last column: each c
 | --- | --- | --- | --- |
 | A person | The personal goal, the help settings, and the records that the person saved or confirmed | The account, and the personal space for records that the person took along (ADR 0126, ADR 0129) | Only the person |
 | A team | Team decisions, team guidance and the review history | The team project (ADR 0162, ADR 0165) | Current members only (ADR 0167 and ADR 0165, amendments of 2026-12-07) |
-| A project | The brief or the plan, with its checkpoints | The workspace (ADR 0168) | Readers by authority (ADR 0168 decision 23) |
+| A project | The brief, or a Mentoring Plan with its milestones | The workspace (ADR 0196) | The people that the plan is for, and admins. A person's own changes: only that person |
 
 The three rows keep self-regulation, co-regulation and shared regulation apart ([Järvelä and Hadwin 2013](https://doi.org/10.1080/00461520.2012.748006)).
 
 - Shared work never shows the contribution or the ability of one member (ADR 0165 decision 7).
-- No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0164).
+- No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0197).
 - Access checks, revocation and erasure apply at the source and at each destination. This includes citations and derived text (ADR 0128, ADR 0163).
 - A private answer that uses team evidence is deleted only in two cases. The version ends, or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels (ADR 0165).
 - After the person edits a goal, an earlier answer stays visible, marked as given under an earlier goal. It is never current context again (ADR 0173 decision 4).
@@ -828,7 +792,7 @@ Each case below tests the rules of this section. A new tool, client or kind of w
 
 | Case | What is scarce | What holds |
 | --- | --- | --- |
-| A nine-day solo course | Time. Today's work goes on while yesterday's review waits. | A checkpoint waits for an earlier one only when the plan says so (ADR 0168 decision 4). A late review is feedback on its own version. |
+| A nine-day solo course | Time. Today's work goes on while yesterday's review waits. | No milestone waits for an earlier one. A late review is feedback on its own version. |
 | A longer team project | Attribution | Team observations name no member. A revisit on later team work addresses the team. |
 | A thesis or a design studio | Evidence. Versions are few, and much work is out of view. | Hephaestus asks or waits. A self-report shapes help and never counts. No surface reads a gap as failure. |
 | A handoff at work, with a cause in the system | Control. The cause can be the process, not the person. | Feedback names the work, not the person. Hephaestus hands off to a person who can change the process. |
@@ -862,7 +826,7 @@ The research on Hephaestus stays in software engineering. It measures later work
 | Help mode as the person's choice | Not built. No code holds a help mode. | ADR 0173 decision 3 |
 | Ask privately: a private answer about team evidence | Built in part. The control does not ship in 1.0. | ADR 0165, `AskPrivatelyIntegrationTest` |
 | Goal revisits | Not built | [#5255](https://github.com/hephaestus-build/Hephaestus/issues/5255) |
-| Mentoring plans | Not built | ADR 0168, proposed |
+| Mentoring Plans | The document, its check and its preview. Nothing uses them yet | ADR 0196 |
 
 ## Research use
 

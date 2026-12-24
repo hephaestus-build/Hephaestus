@@ -254,8 +254,7 @@ public class OutlineCollectionAdminService {
         long erased = documentErasure.eraseCollection(workspaceId, grant.connectionId(), collectionId);
         collectionRepository.delete(row);
         journal.record(PrivacyJournalKind.COLLECTION_ERASED, target);
-        // The erasure revokes only the turns that read the documents (OutlineDocumentsErasedEvent), not the
-        // workspace's.
+        // The erasure revokes only the turns that read the documents, not the workspace's.
         String actor =
                 SecurityUtils.getCurrentAccountId().map(id -> "account " + id).orElse("system");
         // An erasure recovery manifest lists this erase after its recovery point, so a rolled-back erase logs nothing.

@@ -6,9 +6,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -42,5 +44,11 @@ public class AdmittedResultQueryService implements AdmittedResultQuery {
                 .flatMap(Optional::stream)
                 .map(proof::snapshot)
                 .toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Set<UUID> ended(long workspaceId, Collection<UUID> ids) {
+        return ids.isEmpty() ? Set.of() : Set.copyOf(results.findEndedIds(workspaceId, ids));
     }
 }

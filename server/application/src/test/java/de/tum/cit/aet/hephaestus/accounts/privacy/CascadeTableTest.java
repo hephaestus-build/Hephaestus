@@ -100,7 +100,6 @@ class CascadeTableTest extends BaseUnitTest {
     private static final String SANDBOX_RUNS = "mentor.conversation.host.TurnSandboxRunKindIntegrationTest#";
     private static final String DERIVED_RESULTS = "reviews.adapter.ProviderDerivedErasureIntegrationTest#";
     private static final String BASIS = "mentor.conversation.ConversationBasisIntegrationTest#";
-    private static final String ADVICE = "mentor.conversation.ConversationAdviceErasureIntegrationTest#";
     private static final String CLAIMED = "accounts.privacy.ClaimedFeedbackAnswerErasureIntegrationTest#";
     private static final String OUTLINE_SOURCE = "mentor.conversation.OutlineSourceErasureIntegrationTest#";
     private static final String TEAM = "mentor.conversation.TeamMessageRedactionIntegrationTest#";
@@ -318,16 +317,15 @@ class CascadeTableTest extends BaseUnitTest {
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenASlackChannelIsErased",
                             BASIS + "shouldEraseTheAnswersThatUsedACopyingToolResultWhenAChannelErasureIsReplayed",
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
-                            ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsWithdrawn",
-                            ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsSlackThreadIsErased",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
-                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenOutlineIsDisconnected"),
+                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenAnAdminDisconnectsOutline"),
                     "A Slack disconnect erases every entry written in Slack and every tool result that could have"
                             + " copied a message, and a channel erasure erases those tool results, each with the answers"
-                            + " written after such a result and every answer whose basis read one of them. A withdrawal that deletes results (an SCM mirror erasure, an Outline or"
-                            + " Slack disconnect, a channel erasure) erases the answers that showed feedback based on"
-                            + " them or read advice from them, with what derives from those. An Outline tombstone,"
+                            + " written after such a result and every answer whose basis read one of them. A withdrawal"
+                            + " that deletes results (an SCM mirror erasure, an Outline or Slack disconnect, a channel"
+                            + " erasure) erases the answers that showed feedback based on them, with what derives from"
+                            + " those. An Outline tombstone,"
                             + " collection removal or disconnect erases every entry of an attempt that opened the"
                             + " archive file that held the document, with what derives from those. Stated limit"
                             + " (docs/user/privacy.mdx, Your conversation): a repository removal and the end of attached"
@@ -344,11 +342,9 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldEraseAnAnswerThatUsesEarlierContextWithoutAnotherToolCall",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
                             CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
-                            ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsErased",
-                            ADVICE + "shouldEraseALaterAnswerThatReadOnlyTheAnswerThatReadAdvice",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
                     "The answers of turns that read the person's data are erased, with every answer whose basis read"
-                            + " one of them, a feedback copy about the person, or advice from the person's results. An"
+                            + " one of them or a feedback copy about the person. An"
                             + " answer written before attempts recorded their basis has unknown sources: it stays app"
                             + " history, and Hephaestus never reads it again."),
             new Cell(CascadeCause.NARROWING, CascadeDependent.DERIVED_ANSWER, Action.KEEP, List.of(), NARROWING_GAP),
@@ -500,13 +496,14 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             "mentor.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased",
+                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
                             + " delete the results about their work, with the feedback based on them and the"
                             + " scan-report members that name them (DerivedResultEraser). An Outline collection removal"
-                            + " and a repository removal keep the results about the removed work, which follow the"
-                            + " feedback retention (personal-data map, practice proof)."),
+                            + " does this for the documents whose rows it deletes. A document that Outline deleted and"
+                            + " a repository removal keep the results about the work, which follow the feedback"
+                            + " retention (personal-data map, practice proof)."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.PRACTICE_RESULT,
@@ -659,7 +656,6 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL notification subscriptions",
             "PostgreSQL operation history",
             "PostgreSQL outbox",
-            "PostgreSQL practice advice",
             "PostgreSQL practice proof",
             "PostgreSQL practice versions",
             "PostgreSQL product feedback",
@@ -795,10 +791,6 @@ class CascadeTableTest extends BaseUnitTest {
             "person_data_request_administration",
             "person_data_store_administration",
             "person_evidence_copy",
-            "practice_advice",
-            "practice_advice_receipt",
-            "practice_advice_revision",
-            "practice_advice_source",
             "practice_version",
             "privacy_journal",
             "problem",

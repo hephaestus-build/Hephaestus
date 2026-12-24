@@ -10,7 +10,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.mentor.advice.AdviceRedaction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
@@ -47,7 +46,6 @@ class CopiedIdentityErasureOrderTest {
                                 List.of(),
                                 mock(PrivateReviewRequesters.class)),
                         mock(ScanReferenceErasure.class),
-                        mock(AdviceRedaction.class),
                         mock(FeedbackResultErasure.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
                         mock(ConversationContextLocks.class))

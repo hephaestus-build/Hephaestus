@@ -11,14 +11,11 @@ import {
 } from "@/api/@tanstack/react-query.gen";
 import type { WorkspaceOnboarding } from "@/api/types.gen";
 import { practiceProfileOverviewQueryScope } from "@/areas/mentor/hooks/practice-profile-overview-scope";
+import { useGetStartedHidden } from "@/areas/workspaces/hooks/use-get-started-hidden";
 import { useGetStartedState } from "@/areas/workspaces/hooks/use-get-started-state";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
 import { openRequiredLinks } from "@/areas/workspaces/lib/onboarding-links";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
-import {
-	useGetStartedRecord,
-	writeGetStartedRecord,
-} from "@/areas/workspaces/onboarding/get-started-record";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
 import { GetStartedPageSection } from "@/areas/workspaces/onboarding/GetStartedPageSection";
 import {
@@ -27,9 +24,12 @@ import {
 	type WorkspaceOnboardingPageProps,
 	WorkspaceOnboardingPage,
 } from "@/areas/workspaces/onboarding/WorkspaceOnboardingPage";
-import type { MemberAiChoice } from "@/components/practice-vocabulary/data-handling-defs";
+import {
+	AI_CHOICE_WORDING_VERSION,
+	type MemberAiChoice,
+} from "@/components/practice-vocabulary/data-handling-defs";
 import { pageHead } from "@/lib/page-title";
-import { problemDetailOf } from "@/lib/problem-detail";
+import { isProblemType, problemDetailOf } from "@/lib/problem-detail";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { memberOnboardingGateOptions } from "@/runtime/auth/guard";
 
@@ -67,7 +67,8 @@ function submissionOf(tracked: readonly [Tracked, ...Tracked[]]): OnboardingSubm
 	if (latest.mutation.isPending) {
 		return { status: "saving", action: latest.action };
 	}
-	if (latest.mutation.isError) {
+	// The answer is saved and only its recovery record waits, so the page shows it as saved.
+	if (latest.mutation.isError && !isProblemType(latest.mutation.error, "journal-pending")) {
 		return {
 			status: "error",
 			action: latest.action,
@@ -106,6 +107,14 @@ function OnboardingRoute() {
 			// Each workspace's overview says whether a review waits for the choice, and Get started reads it.
 			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 		},
+		onError: (error) => {
+			// The response has no saved answer in this case, so every page reads it again.
+			if (isProblemType(error, "journal-pending")) {
+				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
+				void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });
+				void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
+			}
+		},
 	});
 	const dismissal = useMutation({ ...dismissMemberOnboardingMutation(), onSuccess: updateCache });
 	const submission = submissionOf([
@@ -131,7 +140,10 @@ function OnboardingRoute() {
 		if (value === current.aiChoice) {
 			finish(current);
 		} else {
-			choice.mutate({ path, body: { choice: value } }, { onSuccess: finish });
+			choice.mutate(
+				{ path, body: { choice: value, wordingVersion: AI_CHOICE_WORDING_VERSION } },
+				{ onSuccess: finish },
+			);
 		}
 	};
 	const link = (
@@ -145,7 +157,10 @@ function OnboardingRoute() {
 				`/w/${encodeURIComponent(workspaceSlug)}/onboarding?${new URLSearchParams({ returnTo: destination, step: "accounts" })}`,
 			);
 		if (draft && draft !== current.aiChoice) {
-			choice.mutate({ path, body: { choice: draft } }, { onSuccess: redirect });
+			choice.mutate(
+				{ path, body: { choice: draft, wordingVersion: AI_CHOICE_WORDING_VERSION } },
+				{ onSuccess: redirect },
+			);
 		} else {
 			redirect();
 		}
@@ -172,7 +187,7 @@ function OnboardingRoute() {
 			<WorkspaceOnboardingPage focus={step === "accounts" ? "accounts" : undefined} state={state} />
 			{/* Setup comes first, in its own flow; the rest of Get started follows once nothing is owed. */}
 			{data !== undefined && !data.needsSetup && (
-				<GetStartedSection workspaceSlug={workspaceSlug} />
+				<GetStartedSection workspaceSlug={workspaceSlug} hidden={data.getStartedHidden} />
 			)}
 		</>
 	);
@@ -183,26 +198,13 @@ function OnboardingRoute() {
  * as the corner. The AI choice and the accounts are this page's own form above, so their rows are not
  * repeated here. A reader who hid the corner shows it again here.
  */
-function GetStartedSection({ workspaceSlug }: { workspaceSlug: string }) {
-	const { getUserId } = useAuth();
-	const accountId = getUserId();
-	const record = useGetStartedRecord(accountId, workspaceSlug);
+function GetStartedSection({ workspaceSlug, hidden }: { workspaceSlug: string; hidden: boolean }) {
+	const { show } = useGetStartedHidden(workspaceSlug);
 	const state = useGetStartedState(workspaceSlug, `/w/${workspaceSlug}/onboarding`);
 	const asked = useLocation({ select: (location) => location.hash === "get-started" });
 	const rest: GetStartedState =
 		state.status === "ready"
 			? { ...state, setup: state.setup.filter((row) => row.id === "first-review"), next: undefined }
 			: state;
-	return (
-		<GetStartedPageSection
-			asked={asked}
-			state={rest}
-			hidden={record === "hidden"}
-			onShow={
-				accountId === undefined
-					? undefined
-					: () => writeGetStartedRecord(accountId, workspaceSlug, undefined)
-			}
-		/>
-	);
+	return <GetStartedPageSection asked={asked} state={rest} hidden={hidden} onShow={show} />;
 }

@@ -128,3 +128,16 @@ export const Cancelling = meta.story({
 		});
 	},
 });
+
+/** The confirm waits, focusable, while what the person confirms still loads. Cancel works at once. */
+export const DetailsPending = meta.story({
+	args: { details: () => <p className="text-sm">Counting…</p>, detailsPending: true },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog");
+		const confirm = within(dialog).getByRole("button", { name: "Delete" });
+		await expect(confirm).toHaveAttribute("aria-disabled", "true");
+		confirm.focus();
+		await userEvent.keyboard("{Enter}");
+		await expect(onConfirm).not.toHaveBeenCalled();
+	},
+});

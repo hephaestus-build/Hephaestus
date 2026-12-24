@@ -5,7 +5,6 @@ activity_event
 agent_action
 agent_run
 agent_sandbox
-basis_advice_edge
 basis_edge
 basis_source_edge
 client_session
@@ -44,10 +43,6 @@ passkey_credential
 passkey_recovery_code
 person_evidence_copy
 practice
-practice_advice
-practice_advice_receipt
-practice_advice_revision
-practice_advice_source
 practice_group
 practice_version
 problem

@@ -24,8 +24,6 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.restclient.RestTemplateBuilder;
 import org.springframework.mock.env.MockEnvironment;
-import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
-import org.springframework.security.oauth2.client.authentication.OAuth2AuthenticationToken;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AuthorizationCodeGrantRequest;
 import org.springframework.security.oauth2.client.registration.ClientRegistration;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
@@ -81,13 +79,6 @@ class AuthSecurityConfigGuardedClientsTest extends BaseUnitTest {
         assertNotNull(user);
         assertThat(user.getName()).isEqualTo("stable-id");
         assertThat(user.getAttributes()).containsOnlyKeys("id");
-        var clients = AuthSecurityConfig.loginClients(id -> registration);
-        var client = new OAuth2AuthorizedClient(registration, user.getName(), token);
-        clients.saveAuthorizedClient(
-                client, new OAuth2AuthenticationToken(user, user.getAuthorities(), registration.getRegistrationId()));
-        assertThat(clients.<OAuth2AuthorizedClient>loadAuthorizedClient(
-                        registration.getRegistrationId(), user.getName()))
-                .isNull();
     }
 
     private static ClientRegistration registration() {

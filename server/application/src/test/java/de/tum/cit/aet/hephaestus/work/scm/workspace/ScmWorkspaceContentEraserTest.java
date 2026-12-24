@@ -267,8 +267,7 @@ class ScmWorkspaceContentEraserTest extends BaseUnitTest {
         when(workspaceRepository.countOtherActiveWorkspacesForOrganization(7L, WORKSPACE_ID))
                 .thenReturn(0L);
         Team team = new Team();
-        when(teamRepository.findByOrganizationIgnoreCaseAndProviderId("acme", 3L))
-                .thenReturn(List.of(team));
+        when(teamRepository.findAllByOrganizationIdAndProviderId(7L, 3L)).thenReturn(List.of(team));
 
         eraser.eraseWorkspaceScmMirror(WORKSPACE_ID);
 

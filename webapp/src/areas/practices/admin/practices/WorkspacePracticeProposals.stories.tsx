@@ -1,4 +1,4 @@
-import { expect, fn, userEvent } from "storybook/test";
+import { expect, fn, screen, userEvent, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { PracticeProposal } from "@/api/types.gen";
@@ -48,9 +48,12 @@ const meta = preview.meta({
 		},
 		pending: false,
 		dismissing: false,
+		deleting: false,
 		onSelect: fn(),
 		onPublish: fn(),
 		onDismiss: fn(),
+		onDelete: fn(),
+		deletedFocusId: "review-drafts",
 	},
 });
 
@@ -78,6 +81,22 @@ export const NoTrial = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Put in use" }));
 		await expect(args.onPublish).toHaveBeenCalledWith(draft);
 		await expect(canvas.queryByRole("button", { name: "Dismiss" })).not.toBeInTheDocument();
+	},
+});
+export const DeleteDraft = meta.story({
+	args: {
+		state: { status: "ready", proposals: [draft] },
+		selected: draft,
+		versions: {},
+		result: undefined,
+	},
+	play: async ({ canvas, args }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Delete draft" }));
+		const dialog = within(await screen.findByRole("alertdialog"));
+		dialog.getByText(/You cannot undo this/u);
+		await expect(args.onDelete).not.toHaveBeenCalled();
+		await userEvent.click(dialog.getByRole("button", { name: "Delete draft" }));
+		await expect(args.onDelete).toHaveBeenCalledWith(draft);
 	},
 });
 export const EarlierVersion = meta.story({
@@ -142,6 +161,13 @@ export const Dismissing = meta.story({
 	args: { dismissing: true },
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Dismissing…" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
+	},
+});
+export const DeletingDraft = meta.story({
+	args: { ...DeleteDraft.input.args, deleting: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByRole("button", { name: "Deleting…" })).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Put in use" })).toBeDisabled();
 	},
 });

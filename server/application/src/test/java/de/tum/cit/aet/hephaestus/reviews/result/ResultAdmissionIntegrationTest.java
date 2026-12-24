@@ -802,6 +802,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         var replacement = admit(next, ResultOutcome.MET).resultIds().getFirst();
         assertThat(results.findById(current).orElseThrow().getEndReason()).isEqualTo(ResultEndReason.REPLACED);
         assertThat(results.findById(replacement).orElseThrow().getEndedAt()).isNull();
+        assertThat(proof.ended(scenario.workspace().getId(), List.of(current, replacement)))
+                .containsExactly(current);
     }
 
     @Test
@@ -1389,6 +1391,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         // About 90 identities filled the 8 KiB detail of a review item before they moved to their own rows.
         var copies = IntStream.range(0, 100)
                 .mapToObj(n -> new PersonCopyIdentity("GITHUB", "https://github.com", "copied-" + n, null))
+                .map(copy -> copy.subject().endsWith("7") ? copy.named() : copy)
                 .toList();
         var member = capturedMember(copies);
 

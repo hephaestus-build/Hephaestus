@@ -1,12 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
 import {
 	type ChangelogSnapshot,
-	CORRECTED_MIGRATION,
 	LEGACY_OWNER_POLICIES,
-	recoveryProblems,
+	REPLACED_HISTORY,
 	violations,
 } from "./check-changelog-immutability.ts";
 
@@ -105,15 +103,51 @@ void test("rejects ordinary edits, deletion, and reordering of released migratio
 	);
 });
 
-void test("accepts only the exact correction of the one released migration", () => {
-	const { path, released, corrected } = CORRECTED_MIGRATION;
-	const before = changed(current(), path, released);
-	assert.deepEqual(violations(before, changed(before, path, corrected)), []);
-	const refused = [`Released migration changed: ${path}`];
-	assert.deepEqual(violations(before, changed(before, path, "another edit")), refused);
-	assert.deepEqual(violations(before, changed(before, path)), refused);
-	const after = changed(current(), path, corrected);
-	assert.deepEqual(violations(after, changed(after, path, released)), refused);
+const withBlobs = (base: ChangelogSnapshot, blobs: Record<string, string>) => ({
+	...base,
+	blobs: new Map([...base.blobs, ...Object.entries(blobs)]),
+});
+const refused = (path: string) => [`Released migration changed: ${path}`];
+
+void test("accepts the one replacement of the history up to the starting schema, and no other", () => {
+	const { startingSchema, released, through, inlined } = REPLACED_HISTORY;
+	const schema = startingSchema.replace(/xml$/u, "sql");
+	const audit = startingSchema.replace(/\.xml$/u, "-audit.sql");
+	const old = `${directory}next/20261101000000-old.xml`;
+	const later = `${directory}next/20261219000000-later.xml`;
+	const before = withBlobs(current(), {
+		[startingSchema]: released,
+		[schema]: "rc.1 schema",
+		[audit]: "audit triggers",
+		[old]: "old",
+		[through]: "newest",
+		[later]: "later",
+		[inlined.path]: "names a replaced change set",
+	});
+	const after = withBlobs(changed(changed(before, old), through), {
+		[startingSchema]: "rc.31",
+		[schema]: "rc.31 schema",
+		[inlined.path]: inlined.blob,
+	});
+	assert.deepEqual(violations(before, after), []);
+
+	assert.deepEqual(violations(before, changed(after, later)), refused(later));
+	assert.deepEqual(violations(before, changed(after, old, "edited")), refused(old));
+	assert.deepEqual(violations(before, changed(after, schema)), refused(schema));
+	assert.deepEqual(violations(before, changed(after, audit, "edited")), refused(audit));
+	assert.deepEqual(
+		violations(before, changed(after, inlined.path, "edited")),
+		refused(inlined.path),
+	);
+	assert.deepEqual(violations(before, changed(after, inlined.path)), refused(inlined.path));
+	// Without the new starting schema, nothing may go.
+	assert.deepEqual(violations(before, changed(before, old)), refused(old));
+	// From then on, the starting schema is released history too.
+	assert.deepEqual(violations(after, changed(after, schema, "edited")), refused(schema));
+	assert.deepEqual(
+		violations(after, changed(after, startingSchema, "edited")),
+		refused(startingSchema),
+	);
 });
 
 void test("commenting out an include cannot retire migrations or remove the baseline", () => {
@@ -185,14 +219,6 @@ void test("a new change set with raw SQL or a custom change states its rollback"
 			),
 		),
 		[],
-	);
-});
-
-void test("the guard refuses the role-notice change sets that reached main without a rollback", () => {
-	const file = `${directory}next/20261114013648-harvest-role-change-notifications.xml`;
-	assert.deepEqual(
-		recoveryProblems(file, readFileSync(file, "utf8")).map((problem) => problem.split(":")[0]),
-		["-1", "-2", "-3"].map((id) => `${file} change set 1794580948952${id}`),
 	);
 });
 

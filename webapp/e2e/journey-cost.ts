@@ -27,7 +27,6 @@ import { getResponse } from "msw";
 import type { WorkspaceMembership } from "@/api/types.gen";
 
 import { watchCspViolations } from "./fixtures.ts";
-import { asReturningReader } from "./screenshots/first-visit.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { handlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
 import { E2E_BASE_URL } from "./urls.ts";
@@ -231,8 +230,6 @@ async function instrument(page: Page, role: WorkspaceMembership["role"], answer:
 			}
 		})();
 	}
-	// A returning reader, who finished Get started, so no pill or card moves the page.
-	await asReturningReader(context);
 	await context.addInitScript(() => {
 		window.journeyShifts = [];
 

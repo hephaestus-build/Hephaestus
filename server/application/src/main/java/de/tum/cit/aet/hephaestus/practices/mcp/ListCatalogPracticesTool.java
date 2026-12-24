@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -22,7 +23,7 @@ import tools.jackson.databind.json.JsonMapper;
  * catalog fits a client's tool output (ADR 0110, Update 2026-11-30).
  */
 @Component
-@McpToolFor(controller = CatalogAdoptionController.class, method = "list")
+@McpToolFor(controller = CatalogAdoptionController.class, method = "list", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 public class ListCatalogPracticesTool implements McpTool {

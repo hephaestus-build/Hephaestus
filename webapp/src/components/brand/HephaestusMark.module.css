@@ -1,21 +1,19 @@
-.icon {
-	/* Owned here, not by a utility — webapp/DESIGN.md § Styling. */
-	inline-size: var(--mark-size);
-	block-size: var(--mark-size);
+.mark {
+	transform-origin: 45% 92%;
 }
 
-.icon[data-state="quiet"] .antenna {
-	visibility: hidden;
+.mark[data-state="quiet"] {
+	opacity: 0.55;
 }
 
 @media (prefers-reduced-motion: no-preference) {
-	.icon[data-state="working"] .antenna {
-		animation: antenna 700ms ease-in-out 2 alternate;
+	.mark[data-state="working"] {
+		animation: rise 700ms ease-in-out 4 alternate;
 	}
 }
 
-@keyframes antenna {
+@keyframes rise {
 	to {
-		opacity: 0.4;
+		transform: skewX(-5deg) scale(0.96, 1.1);
 	}
 }

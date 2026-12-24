@@ -3,7 +3,7 @@
 The maintainer publishes from the Figma desktop app.
 An imported development plugin does not show the published icon.
 Use the [128 × 128 PNG](../docs/public/img/brand/figma-plugin-icon-128.png) for the listing.
-The [brand exporter](../docs/contributor/brand-assets.mdx) renders the [source SVG](../webapp/brand/hephaestus-mark.svg) at the full size of the icon.
+The [brand exporter](../docs/contributor/brand-assets.mdx) makes it. The panel and the widget show the same image.
 
 ## Listing
 
@@ -48,6 +48,7 @@ To export the console, right-click in it and choose **Save as…**.
 
 ## Release checklist
 
+- [ ] Before the first publication, add the operations of the plugin to the API check, as [First release of another client](../docs/contributor/release-management.mdx#first-release-of-another-client) describes.
 - [ ] Choose the audience first. Use [an internal plugin](https://help.figma.com/hc/en-us/articles/4404228629655) for one organization.
       Choose [Community](https://help.figma.com/hc/en-us/articles/360042293394) only for an approved public release.
 - [ ] Check the publisher and the plugin ID. The manifest has the ID that Figma assigned to this plugin, `1715679490644501769`.

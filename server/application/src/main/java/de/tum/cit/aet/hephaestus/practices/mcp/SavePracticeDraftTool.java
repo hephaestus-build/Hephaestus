@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.practices.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -32,7 +33,7 @@ import tools.jackson.databind.json.JsonMapper;
  * write is never hidden inside a try (ADR 0118): this tool saves, and {@code try_practice} runs what it saved.
  */
 @Component
-@McpToolFor(controller = PracticeDraftController.class, method = "save")
+@McpToolFor(controller = PracticeDraftController.class, method = "save", scope = McpScope.PRACTICES_WRITE)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class SavePracticeDraftTool implements McpTool {
@@ -101,11 +102,6 @@ class SavePracticeDraftTool implements McpTool {
     }
 
     @Override
-    public boolean writes() {
-        return true;
-    }
-
-    @Override
     @RequireAtLeastWorkspaceAdmin
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "PRACTICE_DEFINITION")
     public McpSchema.CallToolResult call(Map<String, Object> arguments) {
@@ -117,10 +113,12 @@ class SavePracticeDraftTool implements McpTool {
             var saved = drafts.save(WorkspaceContextHolder.getContext(), slug, request.files());
             return McpTools.result(jsonMapper.convertValue(SavedDraft.of(saved), Map.class));
         } catch (PracticeFolderInvalidException invalid) {
-            throw new ResponseStatusException(
+            var refused = new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "The practice folder is not valid. Nothing was saved. " + problems(invalid),
                     invalid);
+            refused.getBody().setProperties(invalid.getBody().getProperties());
+            throw refused;
         }
     }
 

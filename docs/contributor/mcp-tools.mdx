@@ -19,16 +19,21 @@ The tool runs on the request thread, so the workspace context and the authentica
    A handler that needs `@RequiresRecentSignIn` or the instance-admin role cannot have a tool.
    A POST handler that only takes a body and saves nothing, such as a check, is `@AuditExempt`.
    Its tool is a read: declare `savesNothing = true` and put the same `@AuditExempt` on `call`.
+   Name the tool's one scope in the same annotation, with `scope = McpScope.…`. There is no default.
+   - A tool that reads practices takes `PRACTICES_READ`, and a tool that changes them takes `PRACTICES_WRITE`.
+   - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
+     It still uses `McpTools.readTool` and carries no audit annotation.
+   - A tool for plans takes `PLANS_READ` or `PLANS_DRAFT`. No scope and no tool publishes a plan.
+
+   When the grant lacks the scope, `McpScopeFilter` answers 403 `insufficient_scope` before the tool runs.
+   A client can ask for a scope as soon as one tool names it.
 2. **Put the tool in the module of the handler**, in its `mcp` package, such as `practices.mcp`.
    The module allows `core::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
    A handler that requires more than admin, such as the owner role, cannot have a tool.
    `McpToolHandlerParityArchTest` checks both rules.
 4. **Write the input and output JSON Schemas by hand** as text blocks, and build the definition with `McpTools.readTool`.
-   A write tool uses `McpTools.writeTool` with the `Effect` that names what it does, and overrides `writes()` to return `true`.
-   A call of a write tool then needs `practices:write`: `McpWriteScopeFilter` answers 403 `insufficient_scope` before the tool runs.
-   A read whose result only `practices:write` may read, such as trial output, declares `needsWriteScope = true` and overrides `writes()` to return `true`.
-   It uses `McpTools.readTool` and carries no audit annotation.
+   A write tool uses `McpTools.writeTool` with the `Effect` that names what it does.
    A field whose null value has a meaning, such as "inherit", stays in the schema's `required` list with `null` among its values.
    The server's mapper writes null values (`McpTools.withNulls`), so the SDK checks the arguments with them.
    Every object in the output schema has `"additionalProperties": false` and requires every property.
@@ -62,15 +67,25 @@ The tool runs on the request thread, so the workspace context and the authentica
 10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
 11. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `McpPracticeToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
     Assert on what the tool returns, on the rows that a write tool created, and on what its reverse tool restores.
+    Assert on the `type` and `status` of a refusal's problem, not only on its text.
 
 ## What a refusal looks like
 
 A tool does what its name says, or it refuses and says why.
-A refused role check or a `ResponseStatusException` from the service becomes a tool result with `isError: true` and the reason as its text.
+A refused role check, an argument that the input schema refuses, or a `ResponseStatusException` from the service becomes a tool result with `isError: true` and the reason as its text.
 A reason says what the client can do next, such as which argument to change or whom to ask.
 Any other exception goes to the `@RestControllerAdvice` handler that the HTTP request would reach. If that handler answers a client error, its detail is the reason.
 A server error gives the client only "The tool failed. Try again later." and counts as `failed` in `mcp_tool_calls_total`.
 Never map a request to a different effect.
+
+Each refusal and each server error also carries its [problem](./api-error-handling.mdx) in the `_meta` of the result, under the key `build.hephaestus/problem`.
+The problem has `type`, `status`, `title` and `detail`, and the members that the HTTP handler adds, such as `currentVersionId`.
+A program branches on `type`, and on `status` when the type is `about:blank`. It never reads the text for that.
+To let a client tell a refusal apart, give the refusal a `ProblemType` where the service or the advice makes it. Then the web API and the tool both send it.
+A tool that replaces the text of a refusal keeps its type, as `RemovePracticeTool` does, and its members, as `SavePracticeDraftTool` does.
+
+Do not send the problem as `structuredContent`.
+Version 1 of the TypeScript SDK checks the structured content of an error against the tool's output schema too. The client then gets a schema error in place of the refusal.
 
 ## Check that it worked
 
@@ -82,8 +97,7 @@ From `server/`, run the tests that guard every tool:
 ```
 
 The architecture test fails when the tool lacks the admin role or stands for a handler that needs more.
-It also fails when a tool for a mutation does not declare that it writes, or does not carry its handler's audit annotation.
-It also fails when a tool with `needsWriteScope` does not declare that it writes, or stands for a mutation.
+It also fails when a tool names no scope, when a tool for a mutation names a scope that only reads, or when it does not carry its handler's audit annotation.
 The integration test fails when an output schema leaves an object open or a property optional.
 Your own integration test shows that a client finds the tool when it lists the tools, and that a call returns only contract fields.
 

@@ -2,9 +2,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks.afterCommit;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
@@ -60,21 +57,15 @@ public class FeedbackOutcomes {
     private final MeterRegistry registry;
     private final FeedbackRepository feedback;
     private final FeedbackReviews reviews;
-    private final FeedbackDecisionRepository decisions;
 
     /**
      * Registers every settled state and every first delivery at zero. A series that first appears with a count has no
      * earlier sample, so {@code increase()} would miss it after each start.
      */
-    public FeedbackOutcomes(
-            MeterRegistry registry,
-            FeedbackRepository feedback,
-            FeedbackReviews reviews,
-            FeedbackDecisionRepository decisions) {
+    public FeedbackOutcomes(MeterRegistry registry, FeedbackRepository feedback, FeedbackReviews reviews) {
         this.registry = registry;
         this.feedback = feedback;
         this.reviews = reviews;
-        this.decisions = decisions;
         for (FeedbackDestination destination : FeedbackDestination.values()) {
             for (FeedbackState state : SETTLED) {
                 if (state != FeedbackState.WITHHELD) settled(destination, state, null);
@@ -84,14 +75,14 @@ public class FeedbackOutcomes {
             }
         }
         for (ReviewOrigin trigger : ReviewOrigin.values()) {
-            firstDelivery(trigger, false);
-            firstDelivery(trigger, true);
+            firstDelivery(trigger);
         }
     }
 
     /** Counts the state that new feedback starts in. Call after its row is written. */
     public void created(Feedback row) {
         if (!SETTLED.contains(row.getState())) return;
+        reportWithheld(row, row.getState());
         Counter counter = settled(row.getDestination(), row.getState(), row.getStopReason());
         afterCommit(() -> {
             counter.increment();
@@ -131,6 +122,8 @@ public class FeedbackOutcomes {
 
     private void moved(
             Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason, @Nullable Instant deliveredAt) {
+        // A new reason counts too: a withholding that could still end can become one that lasts.
+        if (state != row.getState() || reason != row.getStopReason()) reportWithheld(row, state);
         List<Runnable> counts = new ArrayList<>(3);
         if (state != row.getState() && SETTLED.contains(state)) {
             counts.add(settled(row.getDestination(), state, reason)::increment);
@@ -141,21 +134,22 @@ public class FeedbackOutcomes {
                 && deliveredAt != null
                 && row.getDestination() != FeedbackDestination.PRACTICE_PAGE
                 && !feedback.hasOtherPostedFeedback(row.getWorkspaceId(), row.getReviewId(), row.getId())) {
-            // Read in the delivery's transaction: after the commit there is no transaction to read in. The reads are
+            // Read in the delivery's transaction: after the commit there is no transaction to read in. The read is
             // by key, once for each review.
             var review = reviews.timing(row.getWorkspaceId(), row.getReviewId());
             if (review.isPresent()) {
-                boolean approved = decisions
-                        .findLatestApproval(row.getWorkspaceId(), row.getId())
-                        .map(FeedbackDecision::getAction)
-                        .filter(action -> action == FeedbackDecisionAction.APPROVE)
-                        .isPresent();
-                Timer timer = firstDelivery(review.get().origin(), approved);
+                Timer timer = firstDelivery(review.get().origin());
                 Duration waited = Duration.between(review.get().orderedAt(), deliveredAt);
                 counts.add(() -> timer.record(waited.isNegative() ? Duration.ZERO : waited));
             }
         }
         if (!counts.isEmpty()) afterCommit(() -> counts.forEach(Runnable::run));
+    }
+
+    /** Nothing follows on the work, so the review tells the person who asked for it by a comment there. */
+    private void reportWithheld(Feedback row, FeedbackState state) {
+        if (state == FeedbackState.WITHHELD && row.getDestination() == FeedbackDestination.ON_WORK)
+            reviews.settledOnWork(row.getWorkspaceId(), row.getReviewId());
     }
 
     private static void logSettled(Feedback row, FeedbackState state, @Nullable FeedbackStopReason reason) {
@@ -191,11 +185,10 @@ public class FeedbackOutcomes {
         return shown == null ? "none" : label(shown.name());
     }
 
-    private Timer firstDelivery(ReviewOrigin trigger, boolean approved) {
+    private Timer firstDelivery(ReviewOrigin trigger) {
         return Timer.builder(FeedbackMetrics.REVIEW_FIRST_DELIVERY)
                 .description("From a review's occasion to its first posted copy")
                 .tag("trigger", label(trigger.name()))
-                .tag("approval", approved ? "approved" : "none")
                 .serviceLevelObjectives(FIRST_DELIVERY_BOUNDS)
                 .register(registry);
     }

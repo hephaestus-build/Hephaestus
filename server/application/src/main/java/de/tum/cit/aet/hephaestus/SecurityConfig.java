@@ -204,7 +204,10 @@ public class SecurityConfig {
      */
     @Bean
     @Order(Ordered.HIGHEST_PRECEDENCE + 4)
-    SecurityFilterChain ingressSecurityFilterChain(HttpSecurity http, ObjectProvider<ConnectableTool> tools)
+    SecurityFilterChain ingressSecurityFilterChain(
+            HttpSecurity http,
+            ObjectProvider<ConnectableTool> tools,
+            ObjectProvider<AuthRateLimitFilter> authRateLimitFilterProvider)
             throws Exception {
         // Only paths whose auth lives at the controller / handshake layer go on this chain.
         // Prometheus has its own listener-restricted chain. Other actuator endpoints
@@ -222,6 +225,11 @@ public class SecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .cors(cors -> cors.configurationSource(corsConfigurationSource()))
                 .authorizeHttpRequests(requests -> requests.anyRequest().permitAll());
+        // The OAuth callback declares a request budget; the signed webhooks and the probes declare none.
+        AuthRateLimitFilter authRateLimitFilter = authRateLimitFilterProvider.getIfAvailable();
+        if (authRateLimitFilter != null) {
+            http.addFilterBefore(authRateLimitFilter, AuthorizationFilter.class);
+        }
         // Webhook and OAuth callback responses leave through the browser-facing host, so they carry the same header
         // set.
         securityHeaders.apply(http);

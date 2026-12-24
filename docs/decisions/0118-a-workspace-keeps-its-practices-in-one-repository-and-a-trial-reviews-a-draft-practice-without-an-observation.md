@@ -92,7 +92,7 @@ However, standing still counts observations of practices in feedback mode Off.
 
 - An observation sealed in Off neither counts nor hides a live observation in standing ([ADR 0085, update of 2026-11-16](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)).
 - A later change of the mode does not change the classification of an earlier observation.
-- Admin views show every observation.
+- Admin views show an observation of a practice in Off as they show any other. Since December 2026, they leave out the observations of personal reviews ([ADR 0125, amendment of 2026-12-06](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), item 5).
 
 ### Trials
 
@@ -304,7 +304,7 @@ When the version ends, the trial shows nothing that it found, as with the result
 The cleanup of ended versions then clears the trial report, because the report can quote the version.
 
 Not enforced yet. The pull request that runs a case as a trial adds these checks:
-the CHECK row tests, EnumCheckConstraintsMigrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
+the CHECK row tests, EnumColumnConstraintIntegrationTest, SchemaIndexIntegrationTest and DataIsolationArchitectureTest.
 It also adds a refusal test for each write on a `CASE` review, and a test that a case trial never seals.
 
 ## Amendment of 2026-12-15: an MCP client proposes changes to review criteria

@@ -5,9 +5,20 @@ import {
 	type ConfirmAccessDialogProps,
 } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
+import {
+	Field,
+	FieldContent,
+	FieldDescription,
+	FieldGroup,
+	FieldLabel,
+	FieldLegend,
+	FieldSet,
+} from "@/components/ui/field";
 import { Skeleton } from "@/components/ui/skeleton";
 
 /** What the consent page knows about the client's request, as the server answers it. */
@@ -48,6 +59,9 @@ export type McpConsentState =
 	| {
 			status: "ready";
 			request: McpConsentRequestView;
+			/** The requested scopes that the account allows. */
+			chosenScopes: string[];
+			onScopeChange: (scope: string, chosen: boolean) => void;
 			/** Present when the request needs a passkey and the account can allow it. */
 			passkey?: McpConsentPasskey;
 			pending?: "passkey" | "approve" | "refuse";
@@ -61,11 +75,26 @@ export interface McpConsentPageProps {
 	confirmAccess?: ConfirmAccessDialogProps;
 }
 
-const SCOPE_WORDS: Record<string, string> = {
-	"practices:read":
-		"Read this workspace’s practices, review settings, members’ provider logins and review status.",
-	"practices:write":
-		"Add, change and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found.",
+const SCOPE_WORDS: Record<string, { label: string; description: string }> = {
+	"practices:read": {
+		label: "Read practices",
+		description:
+			"See this workspace’s practices, review settings, members’ provider logins and review status.",
+	},
+	"practices:write": {
+		label: "Change practices",
+		description:
+			"Add, change and remove practices, set feedback modes, choose the repositories and people that Hephaestus reviews, and pause feedback. Try practices on work and read what a trial found. This includes reading practices.",
+	},
+	"plans:read": {
+		label: "Read plans",
+		description: "See this workspace’s Mentoring Plans.",
+	},
+	"plans:draft": {
+		label: "Draft plans",
+		description:
+			"Write and change drafts of Mentoring Plans. The client cannot publish a plan. An admin does that here in the app.",
+	},
 };
 
 const REFUSALS: Record<McpConsentRefusal, string> = {
@@ -88,7 +117,7 @@ const INVALID: Record<McpAuthorizationError, string> = {
 export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 	const id = useId();
 	return (
-		<PageLayout className="max-w-xl py-10">
+		<PageLayout className="max-w-xl px-6 py-10">
 			<HephaestusLogo className="h-8 w-auto" />
 			<section
 				aria-labelledby={`${id}-heading`}
@@ -107,6 +136,7 @@ export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 }
 
 function Body({ state }: Pick<McpConsentPageProps, "state">) {
+	const keepFocusOnPage = useFocusOnLeave("main-content");
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton className="h-48 w-full" />;
@@ -117,7 +147,12 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 					<AlertTitle>We could not load this request</AlertTitle>
 					<AlertDescription>
 						<p>{state.message}</p>
-						<Button variant="outline" className="mt-2" onClick={state.onRetry}>
+						<Button
+							ref={keepFocusOnPage}
+							variant="outline"
+							className="mt-2"
+							onClick={state.onRetry}
+						>
 							Retry
 						</Button>
 					</AlertDescription>
@@ -151,15 +186,21 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 
 function Request({
 	request,
+	chosenScopes,
+	onScopeChange,
 	passkey,
 	pending,
 	onApprove,
 	onRefuse,
 }: Extract<McpConsentState, { status: "ready" }>) {
 	const { refusal } = request;
-	const canAllow = refusal === undefined && (passkey === undefined || passkey.status === "confirm");
+	const keepFocusOnPage = useFocusOnLeave("main-content");
+	const canAllow =
+		refusal === undefined &&
+		chosenScopes.length > 0 &&
+		(passkey === undefined || passkey.status === "confirm");
 	return (
-		<div className="space-y-4">
+		<div className="space-y-4 wrap-anywhere">
 			<div>
 				<p className="text-lg font-medium">{request.clientHost}</p>
 				<p className="text-sm text-muted-foreground">
@@ -168,13 +209,36 @@ function Request({
 			</div>
 			<p>
 				wants to act for you in the workspace{" "}
-				<span className="font-medium">{request.workspaceName}</span>. It may:
+				<span className="font-medium">{request.workspaceName}</span>.
 			</p>
-			<ul className="list-disc space-y-1 pl-5">
-				{request.scopes.map((scope) => (
-					<li key={scope}>{SCOPE_WORDS[scope] ?? scope}</li>
-				))}
-			</ul>
+			<FieldSet>
+				<FieldLegend>Choose what it may do</FieldLegend>
+				<FieldGroup className="gap-3">
+					{request.scopes.map((scope) => {
+						const words = SCOPE_WORDS[scope];
+						// Changing practices includes reading them, so the box cannot say otherwise.
+						const included = scope === "practices:read" && chosenScopes.includes("practices:write");
+						return (
+							<Field key={scope} orientation="horizontal">
+								<Checkbox
+									checked={included || chosenScopes.includes(scope)}
+									disabled={included || refusal !== undefined || pending !== undefined}
+									onCheckedChange={(chosen) => onScopeChange(scope, chosen)}
+								/>
+								<FieldContent>
+									<FieldLabel>{words?.label ?? scope}</FieldLabel>
+									{words !== undefined && <FieldDescription>{words.description}</FieldDescription>}
+								</FieldContent>
+							</Field>
+						);
+					})}
+				</FieldGroup>
+			</FieldSet>
+			<div aria-live="polite">
+				{chosenScopes.length === 0 && (
+					<p className="text-sm">Choose at least one permission, or deny the client.</p>
+				)}
+			</div>
 			<p className="text-sm text-muted-foreground">
 				It can never read source code, observations, feedback, conversations or secrets.
 			</p>
@@ -205,11 +269,15 @@ function Request({
 			)}
 			<div className="flex flex-wrap gap-2">
 				{passkey?.status === "add" && (
-					<Button onClick={passkey.onAdd} disabled={pending !== undefined}>
+					<Button ref={keepFocusOnPage} onClick={passkey.onAdd} disabled={pending !== undefined}>
 						Add a passkey
 					</Button>
 				)}
+				{/* A refusal can arrive after a press on Allow. A native `disabled` would drop the focus of that press. */}
 				<Button
+					ref={keepFocusOnPage}
+					className={refusal === undefined ? undefined : "opacity-50"}
+					focusableWhenDisabled={refusal !== undefined}
 					onClick={onApprove}
 					pending={pending === "passkey" || pending === "approve"}
 					disabled={pending !== undefined || !canAllow}
@@ -217,6 +285,7 @@ function Request({
 					{passkey === undefined ? "Allow" : "Confirm with passkey and allow"}
 				</Button>
 				<Button
+					ref={keepFocusOnPage}
 					variant="outline"
 					onClick={onRefuse}
 					pending={pending === "refuse"}

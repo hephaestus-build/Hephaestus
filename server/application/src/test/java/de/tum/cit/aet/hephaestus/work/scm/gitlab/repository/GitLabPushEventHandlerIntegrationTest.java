@@ -219,6 +219,35 @@ class GitLabPushEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
     }
 
+    /** A push names the files again after an erasure removed the author's message and file list (#6850). */
+    @Test
+    void shouldStoreNoFilesOrTextFromThePushOfACommitWhoseAuthorWasErased() throws Exception {
+        GitLabPushEventDTO push;
+        try (var input = new ClassPathResource("gitlab/push.json").getInputStream()) {
+            push = objectMapper.readValue(input, GitLabPushEventDTO.class);
+        }
+        String sha = Objects.requireNonNull(
+                Objects.requireNonNull(push.commits()).getFirst().id());
+        long repositoryId = repository.getId();
+        var actor = new CommitObservation.Actor(null, null);
+        new CommitObservation(repositoryId, sha, "Stored", null, null, Instant.EPOCH, Instant.EPOCH, actor, actor)
+                .storeProviderCommit(commits, 0, 0, 0);
+        assertThat(eventJdbc.update(
+                        "UPDATE git_commit SET author_erased=true WHERE repository_id=? AND sha=?", repositoryId, sha))
+                .isOne();
+
+        new GitLabRouteTestFixtures.Deliveries(
+                        connections, connectionSettings, admission, objectMapper, transactions, "https://gitlab.lrz.de")
+                .handle(workspace, repository, push, () -> handle(handler, push));
+
+        transactions.executeWithoutResult(status -> {
+            var erased = commits.findByShaAndRepositoryId(sha, repositoryId).orElseThrow();
+            assertThat(erased.getMessage()).isEmpty();
+            assertThat(erased.getAuthorEmail()).isNull();
+            assertThat(erased.getFileChanges()).isEmpty();
+        });
+    }
+
     @Test
     void shouldRetryOnlyTheFailedCommitOfAPartiallyCommittedPush() throws Exception {
         GitLabPushEventDTO original;

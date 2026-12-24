@@ -279,6 +279,14 @@ It attests the package with the release, signs it, verifies the signature, and u
 The source SBOMs cover the extension's dependencies through the pnpm lockfile.
 Submission to the Chrome Web Store is a manual step: [Releasing to the Chrome Web Store](./browser-extension#releasing-to-the-chrome-web-store).
 
+### First release of another client
+
+Before `v1.0.0`, the [API compatibility check](./ci-cd.mdx#api-compatibility) protects only the operations of the Chrome extension.
+No release has the iOS app, the Android app or the Figma plugin.
+Before you give one of them to people for the first time, add the operations that it calls to that check.
+Read them from its code, as `scripts/check-api-compatibility.ts` does for the extension.
+From `v1.0.0`, the check covers every operation, so this step is not necessary.
+
 ### Platform pins
 
 After a k3s, cert-manager, Traefik or agent-sandbox pin change, run `node scripts/scan-platform-images.ts --policy`.
@@ -594,6 +602,9 @@ A host adopts new tooling only after it applies a release, so an older verifier 
 The job stops before publication if one refuses.
 
 The Version PR's release evidence preflight runs the same verifiers and accepted breaks first, with `check-previous-verifier.ts --preflight`.
+Between two releases, the current version is already published.
+The preflight of a merge group then stands for the release after it, so the current version is one of its verifiers.
+
 No signed draft exists yet, so each verifier gets the joint lock that the release would sign.
 Its chart has the repository and version that the release pushes, and a zero digest.
 `scripts/previous-verifier-probe.ts` calls the lock, evidence and chart-value checks of that verifier's own tree, which its `prepare-release-chart.ts` calls too.
@@ -816,38 +827,39 @@ This checklist and [#5034](https://github.com/hephaestus-build/Hephaestus/issues
 The [1.0 release epic](https://github.com/hephaestus-build/Hephaestus/issues/4878) tracks the milestone.
 
 Wait for every issue marked **Freeze** to merge before running the freeze checks.
-They protect the public API, vocabulary, and portable download format.
+They protect the public API and the vocabulary.
 
 | Freeze check | Pass rule | Producer |
 | --- | --- | --- |
-| Boundary prototype | Run the canary scenarios with two workspaces, two people, a personal space, a provider change, Slack routing, a restore, and a renewed grant. Zero canaries escape. | [#4897](https://github.com/hephaestus-build/Hephaestus/issues/4897) |
+| Boundaries | Plant text of one person and one workspace on the packaged candidate. No other person and no other workspace gets it. | [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550), [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
 | Persistent contracts | Run the migration drill with every conversion seed from a seeded 1.0.0-rc.1 installation. Verify tenancy, retention, and a personal data map entry for every new table. | [#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023) |
 | Client compatibility | Run the web app and extension compatibility tests. Check added fields, unknown values, an erased object, an expired feed, and a reconnect. | [#4969](https://github.com/hephaestus-build/Hephaestus/issues/4969) |
-| Domain identity | Run the mixed-role fixture and the item kind tests for the kind without a draft state. | [#5000](https://github.com/hephaestus-build/Hephaestus/issues/5000) |
-| Scenario map | Run all 20 scripted-model cases on the packaged candidate, using the packaged and sandbox tiers in the [scenario map](./mentoring-evaluation.mdx#the-scenario-map). | [#4960](https://github.com/hephaestus-build/Hephaestus/issues/4960) |
 | Maintainer decision | Record the 1.0 milestone and the scope of the promise to employers and operators. | [#4878](https://github.com/hephaestus-build/Hephaestus/issues/4878) |
 
-| Release plan entry | What to record |
-| --- | --- |
-| `freeze` | The results of the freeze checks above and the maintainer's decision. |
-| `deterministic-ci` | Passing results from every test tier in strict mode on the candidate commit. Include the scenario harness canary detectors ([#4897](https://github.com/hephaestus-build/Hephaestus/issues/4897)) and the 20 scripted cases on the packaged candidate ([#4960](https://github.com/hephaestus-build/Hephaestus/issues/4960)). Include `RequiredProblemsTest` and `FeedbackFairnessTest` ([#4983](https://github.com/hephaestus-build/Hephaestus/issues/4983)). |
-| `packaged-isolation` | A passing `PackagedIsolationTest` for composer isolation on the packaged candidate, with the packaged harness and scenario suite ([#4946](https://github.com/hephaestus-build/Hephaestus/issues/4946), [#4960](https://github.com/hephaestus-build/Hephaestus/issues/4960)). |
-| `reference-model` | Before grading, pin the reference local model selected by the capacity benchmark ([#4949](https://github.com/hephaestus-build/Hephaestus/issues/4949)). |
-| `rubric-judge` | Before grading, pin the rubric judge from a different model family ([#4961](https://github.com/hephaestus-build/Hephaestus/issues/4961)). |
-| `judge-spot-check-rule` | Before grading, record how the release owner selects the sample of grades to check ([#4961](https://github.com/hephaestus-build/Hephaestus/issues/4961)). |
-| `release-evaluation` | The candidate's release evaluation cases ([#4961](https://github.com/hephaestus-build/Hephaestus/issues/4961)) pass on the pinned reference local model. Include the required-problem case ([#4983](https://github.com/hephaestus-build/Hephaestus/issues/4983)). Record the human spot-check results, including disagreements with the judge. |
-| `contact-simulation` | One contact simulation from the candidate source shows zero hard-rule breaches. The exact contact timing and frequency counts show no regression ([#4959](https://github.com/hephaestus-build/Hephaestus/issues/4959)). |
-| `restore-and-recovery` | Passing [isolated restore](/admin/backup-restore#isolated-restore-drill) and journal replay drills on the candidate ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968), [#5012](https://github.com/hephaestus-build/Hephaestus/issues/5012)). Run the stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). Run the external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Run the packaged Slack recovery check ([#4975](https://github.com/hephaestus-build/Hephaestus/issues/4975)). |
-| `upgrade` | The passing cutover rehearsal from a seeded database on the [upgrade floor](/admin/compatibility-policy#upgrade-path) to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). |
-| `red-team` | A red-team run on the packaged candidate by someone who did not design the boundaries. Use the canary detectors ([#4897](https://github.com/hephaestus-build/Hephaestus/issues/4897)). Try to read another person's data, leak private content into a comment on the work, hide a Major problem, and inject instructions through repository content. No canary escapes. |
-| `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)), try an agreed check-in ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)), and test Slack direct messages and channel threads ([#5010](https://github.com/hephaestus-build/Hephaestus/issues/5010)). Include the channel-reader and reverse-state checks ([#5017](https://github.com/hephaestus-build/Hephaestus/issues/5017)). Leave a workspace, download portable data, and import it ([#4997](https://github.com/hephaestus-build/Hephaestus/issues/4997), [#4973](https://github.com/hephaestus-build/Hephaestus/issues/4973), [#4987](https://github.com/hephaestus-build/Hephaestus/issues/4987)). |
-| `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. Verify that the same mentoring relationship continues in a verified Slack DM after opt-in. Record the candidate build and publishable evidence of the review, citations, opt-in, verified route, and continuation ([#4879](https://github.com/hephaestus-build/Hephaestus/issues/4879), [#4885](https://github.com/hephaestus-build/Hephaestus/issues/4885), [#4888](https://github.com/hephaestus-build/Hephaestus/issues/4888)). This is the M7 path. Run the full mentor acceptance gate after it passes. |
-| `reviews-workflow` | Record the [one-build acceptance and cutover evidence in #5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) on one pinned build. Link the compatibility and parity results and the rollback drill. Show that existing reviews keep their data and audiences. Show that cutover produces exactly one scheduled run and one delivery. |
-| `production-watch` | Record when the candidate ran in production and the results at the end of the watch. Every [service level objective](/admin/observability#service-level-objectives) is met. The event inbox has no failed events. Wasted model spend is below 5 %. The watch has no fixed minimum duration ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |
-| `timing-and-capacity` | The results, tested envelope, and cost estimate from running the comment-timing and capacity benchmarks by hand on the candidate ([#4949](https://github.com/hephaestus-build/Hephaestus/issues/4949)). |
-| `speech` | English and German dictation and read-aloud spot-checks on the candidate with a provider that supports speech endpoints ([#4970](https://github.com/hephaestus-build/Hephaestus/issues/4970)). Add a spot-check for speech-to-speech voice when it ships. |
-| `operator-confirmations` | For the candidate deployment, record privacy statement approval, the existing GitHub App grants and authenticated connection, and the GitLab default URL. Record a fresh candidate visual baseline and closure of the research participant mapping ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |
-| `release-history` | Validation of the league and XP pre-upgrade export, or the release notes that state which history is unrecoverable ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). |
+The **Proof** column names what proves an entry: a test, a drill, or a step by hand.
+"Waits for" names an issue whose test does not exist yet. The pull request that adds the test writes its name here.
+`scripts/release-checklist-producers.test.ts` refuses an entry without a proof, and a test or a drill that does not exist.
+
+That test cannot see the state of an issue. Before you sign, open each issue that the checklist names.
+If an issue is closed without its result, the entry has no proof.
+
+| Release plan entry | What to record | Proof |
+| --- | --- | --- |
+| `freeze` | The results of the freeze checks above and the maintainer's decision. | By hand |
+| `deterministic-ci` | Passing results from every test tier in strict mode on the candidate commit. Include the tests that plant text of one person or workspace and look for it elsewhere. Include the required-problem and fairness tests ([#4983](https://github.com/hephaestus-build/Hephaestus/issues/4983)). Include the two drills of a conversation turn in a sandbox ([CI/CD](./ci-cd.mdx)). | Tests `CrossTenantIsolationIntegrationTest`, `TeamContentCanarySweepIntegrationTest`, `PersonTableRlsTest`, `SlackTurnReadsNoAppEntryIntegrationTest`, `RequiredProblemsTest` and `FeedbackFairnessTest`. Drills `turn-roll` and `turn-removal` |
+| `packaged-isolation` | Passing suites that ask the packaged candidate from outside. Workspaces cannot see each other, and private text stays out of a comment on the work ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)). An export is complete, and deleted data stays gone ([#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555)). 1.0 does not ship without [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550). | Waits for [#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550) and [#7555](https://github.com/hephaestus-build/Hephaestus/issues/7555) |
+| `release-evaluation` | The results of the [voice eval](./testing.mdx#hephaestus-voice-eval) and of the [release feedback eval](./feedback-quality-evals.mdx#release-feedback-eval), run on the candidate. Record which cases you ran, the model, its settings and each result. The planned set of [release evaluation cases](./mentoring-evaluation.mdx#release-evaluation-cases) does not exist yet, and this entry does not wait for it. | By hand. A maintainer runs the cases, reads the results and signs |
+| `restore-and-recovery` | A passing [isolated restore](/admin/backup-restore#isolated-restore-drill) of the candidate that applies later removals again ([#4968](https://github.com/hephaestus-build/Hephaestus/issues/4968)). The stopped-migration drill with background provider access verification ([#5023](https://github.com/hephaestus-build/Hephaestus/issues/5023)). The external-effect restore and failover drill on the packaged candidate ([#5026](https://github.com/hephaestus-build/Hephaestus/issues/5026)). Passing tests of Slack messages that arrive twice, wait for a new token, or come back with a restore. | By hand: the three drills on the candidate. Tests `FailoverDrillIntegrationTest`, `JournalCoverageTest`, `RecoveryOrderTest`, `ErasureRecoveryRestoreIntegrationTest`, `SlackConversationServiceIntegrationTest` and `SlackRestoreDrillIntegrationTest` |
+| `upgrade` | The passing cutover rehearsal from a seeded database on the [upgrade floor](/admin/compatibility-policy#upgrade-path) to the candidate. A maintainer follows the [upgrade guide](/admin/upgrade-to-1-0) step by step. Record every deviation and include the guide completeness check for all 1.0 changesets ([#5024](https://github.com/hephaestus-build/Hephaestus/issues/5024)). | By hand |
+| `red-team` | A red-team run on the packaged candidate by someone who did not design the boundaries. The person plants text and looks for it elsewhere. Try to read another person's data, leak private content into a comment on the work, hide a Major problem, and inject instructions through repository content. No planted text escapes. | By hand |
+| `first-week` | The manual product walk on the packaged candidate. Ask a first question ([#4912](https://github.com/hephaestus-build/Hephaestus/issues/4912)). Say yes to a plan and get a message that Hephaestus writes first ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)). Get an answer in one Slack direct message. Leave a workspace. | By hand. Tests `SlackPersonalContextGrantIntegrationTest` and `SlackTurnDocumentsIntegrationTest` for the context of a Slack answer |
+| `account-first-journey` | On staging, follow one test account through a real practice review to private guidance with citations. The same person also gets an answer in a verified Slack direct message, which uses only what the [user guide](/user/user-settings#your-personal-context-in-slack-direct-messages) allows there. One of the reviews is of a merge request in GitLab. Its comment is there, and its links work. Record the candidate build and publishable evidence of the review, the citations, the verified route, and the Slack answer ([#7488](https://github.com/hephaestus-build/Hephaestus/issues/7488), [#7489](https://github.com/hephaestus-build/Hephaestus/issues/7489)). This is the M7 path. Run the full mentor acceptance gate after it passes. | By hand |
+| `accounts` | Sign in with GitHub and with GitLab, revoke a connected client, export the data and delete the account on the packaged candidate. Record the result of each ([#7480](https://github.com/hephaestus-build/Hephaestus/issues/7480)). | By hand |
+| `reviews-workflow` | Record the [one-build acceptance and cutover evidence in #5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) on one pinned build. Link the compatibility and parity results and the rollback drill. Show that existing reviews keep their data and audiences. Show that cutover produces exactly one scheduled run and one delivery. | By hand |
+| `production-watch` | Record when the candidate ran in production and the results at the end of the watch. Every [service level objective](/admin/observability#service-level-objectives) is met. The event inbox has no failed events. Wasted model spend is below 5 %. The watch has no fixed minimum duration ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
+| `timing-and-capacity` | The results and the tested envelope of the [capacity benchmark](./capacity-benchmark.mdx) on the candidate, and a cost estimate. Take the times to the first feedback and to the first token from `production-watch`. | By hand |
+| `operator-confirmations` | For the candidate deployment, record privacy statement approval, the existing GitHub App grants and authenticated connection, and the GitLab default URL. Record a fresh candidate visual baseline and closure of the research participant mapping ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
+| `release-history` | Validation of the league and XP pre-upgrade export, or the release notes that state which history is unrecoverable ([#5034](https://github.com/hephaestus-build/Hephaestus/issues/5034)). | By hand |
 
 #### Sign the 1.0 release plan
 
@@ -960,7 +972,7 @@ The first failing verdict opens the issue and notifies the maintainer team.
 Later failing verdicts add nothing, and the next passing verdict closes the issue.
 
 A check that ends without a verdict, for example after a GitHub API error or a timeout, concludes nothing about the hosts.
-The report then fails, and **CI / Scheduled failures** reports the run.
+The report then fails, and the [main status](./ci-cd.mdx#main-status) issue names the run.
 A host that you remove from the watch sends no more verdicts, so close its open issue by hand.
 The hosts' own Alertmanager notifies no one unless its site configuration names a receiver.
 

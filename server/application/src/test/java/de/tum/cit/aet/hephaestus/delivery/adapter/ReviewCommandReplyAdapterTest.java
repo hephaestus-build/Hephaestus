@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
@@ -78,7 +79,9 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         var marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, "repo#4", "45", marker)).thenReturn(target, new Target("pr", null, true, "comment"));
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
+        when(sink.read(2L, ConnectionPurpose.STARTED_WRITE, "repo#4", "45", marker))
+                .thenReturn(new Target("pr", null, true, "comment"));
         when(fence.beginWrite()).thenReturn(true);
         when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(new IllegalStateException("lost receipt"));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
@@ -87,10 +90,28 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         verify(sink).reply(2L, 3L, target, "Answer", marker);
     }
 
+    /** Somebody can delete the answer, also together with the command, before the next attempt reads. */
+    @Test
+    void shouldOnlyReadAgainWhenTheAnswerOfAnEarlierWriteIsNotFound() {
+        var request = queue();
+        when(sink.read(
+                        2L,
+                        ConnectionPurpose.STARTED_WRITE,
+                        "repo#4",
+                        "45",
+                        DeliveryKeys.replyMarker(request.deliveryKey())))
+                .thenReturn(new Target("pr", null, true, null))
+                .thenReturn(new Target("pr", null, false, null));
+
+        assertThat(adapter.execute(attempt(request, true))).isInstanceOf(ActionResult.Reread.class);
+        assertThat(adapter.execute(attempt(request, true))).isInstanceOf(ActionResult.Reread.class);
+        verifyNoInteractions(fence);
+    }
+
     @Test
     void shouldNeverWriteOnAnIncompleteReadOrWithoutTheOriginalCommand() {
         var request = queue();
-        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenThrow(new IllegalStateException("partial"))
                 .thenReturn(new Target("pr", null, false, null));
         assertThatThrownBy(() -> adapter.execute(attempt(request, false))).isInstanceOf(IllegalStateException.class);
@@ -102,7 +123,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldAbandonTheWriteWhenTheLeaseHasGone() {
         var request = queue();
-        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, null));
         assertThat(adapter.execute(attempt(request, false))).isEqualTo(new ActionResult.Abandoned());
     }
@@ -111,7 +132,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldOnlyReadTheProviderDuringRestore() {
         var request = queue();
         var check = check(request);
-        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenReturn(new Target("pr", null, true, "receipt"))
                 .thenReturn(new Target("pr", null, true, null));
 
@@ -130,7 +151,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     void shouldEndTheRestoreCheckWhenOnlyAnotherAccountPostedTheAnswer() {
         var request = queue();
         var check = check(request);
-        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenThrow(new ForeignAnswerException())
                 .thenThrow(new ReadFailure("incomplete-page"));
 
@@ -143,7 +164,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         String marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, "repo#4", "45", marker)).thenReturn(target);
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker)).thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
         when(sink.reply(2L, 3L, target, "Answer", marker)).thenThrow(new OutboundEgressSuppressedException("reply"));
 
@@ -156,7 +177,7 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
         var request = queue();
         String marker = DeliveryKeys.replyMarker(request.deliveryKey());
         var target = new Target("pr", null, true, null);
-        when(sink.read(2L, "repo#4", "45", marker))
+        when(sink.read(2L, ConnectionPurpose.WORK, "repo#4", "45", marker))
                 .thenThrow(limited(NOW.plusSeconds(90)))
                 .thenReturn(target);
         when(fence.beginWrite()).thenReturn(true);
@@ -172,7 +193,12 @@ class ReviewCommandReplyAdapterTest extends BaseUnitTest {
     @Test
     void shouldKeepAnEarlierWriteOpenWhileTheProviderLimitsTheRead() {
         var request = queue();
-        when(sink.read(2L, "repo#4", "45", DeliveryKeys.replyMarker(request.deliveryKey())))
+        when(sink.read(
+                        2L,
+                        ConnectionPurpose.STARTED_WRITE,
+                        "repo#4",
+                        "45",
+                        DeliveryKeys.replyMarker(request.deliveryKey())))
                 .thenThrow(limited(NOW.plusSeconds(90)));
 
         assertThatThrownBy(() -> adapter.execute(attempt(request, true))).isInstanceOf(GraphQlTransportException.class);

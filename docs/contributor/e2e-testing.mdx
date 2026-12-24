@@ -72,6 +72,8 @@ vp run dev:e2e:setup \
   --model example-model
 ```
 
+If nobody has chosen the workspace's provider cap, the script selects **No limit**.
+
 The script is idempotent. It creates or validates the workspace and connection, configures the model,
 disables the review cooldown, and leaves three focused practices active. It requires an explicit cost
 declaration: use `PRICED` with contract rates, or `NO_CHARGE` with `E2E_LLM_PRICE_NOTE`. Set
@@ -151,6 +153,54 @@ The drill uses two stand-ins in the pod network, and it runs the product's own p
 - The drill signs the Events API request.
   It generates the signing secret for each run in the release's Secret.
   The fake issues a new bot token each time it starts.
+
+## Promises
+
+`scripts/promises/` proves from outside what Hephaestus promises to the people who use it.
+Except for `state.ts`, it knows only HTTP: the API, and one stand-in for GitLab and the model provider.
+Thus, a test stays valid when a module of the server is written again.
+
+| File         | What it holds                                                                                                                                  |
+| ------------ | ---------------------------------------------------------------------------------------------------------------------------------------------- |
+| `*.test.ts`  | One promise each. A test makes its own workspace, its own people, and a marker for each secret, so all promises run at the same time.          |
+| `routes.ts`  | Asks, as one person, every `GET` route of `server/openapi.yaml` whose required parameters the test can fill. The test prints the routes that it did not ask, and the ones that gave no reader an answer. It also sends one operation with two values, and compares the answers.                                |
+| `stand-in.ts` | Answers as GitLab and as a model provider, and keeps each request that the server sends.                                                       |
+| `api-description.ts` | Reads the operations and their inputs from `server/openapi.yaml`, and makes a well-formed request for each.                             |
+| `reviewed-workspace.ts` | Makes a workspace with people, a merge request and its finished review. Each private text in it has a marker.                         |
+| `every-record.ts` | Adds one record of each other kind to that workspace.                                                                                       |
+| `workspace-inputs.ts` | Says which kind of record each input of a workspace route names.                                                                        |
+| `state.ts`   | The only SQL. It writes what no request can prepare, such as the output of a finished review. A rewrite of the server replaces only this file. |
+
+The job **Browser tests / Extension** runs them after the extension's tests, on the same packaged server.
+A test starts no server, no Spring context and no database.
+Keep the whole run below 30 seconds.
+
+`Private stays private` is the first promise.
+A developer asks a question, writes a goal and gets private feedback.
+A colleague, an owner, a workspace admin and an instance admin then ask these routes, and no answer holds one of the markers.
+An owner sends the public feedback again, and the comment that arrives at the stand-in holds none of them.
+
+`Workspaces cannot see each other` sends each operation of a workspace two times for each input that names a record.
+The first request names a record of another workspace, and the second one names a record that does not exist.
+The two answers must be the same.
+For a read, the test also shows that the answer is another one for a record of the own workspace. `NO_CONTROL` lists the exceptions.
+For a write, it does not show that.
+
+If a request can have more than one form, the test sends the first form only.
+
+A new route usually needs no change to the test, because the test makes the requests from the API description.
+If the server refuses such a request for its form, add the missing value to `CORRECTIONS` in `api-description.ts`.
+If the test does not know the name of a new input, `vp run gate:promise-inputs` fails and lists each such input. It needs no server, so the pull request shows it. Add the input to `workspace-inputs.ts`:
+
+- `KIND` or `AT`, if the input names a record. For a new kind of record, also make one in `every-record.ts`.
+- `NAMES_NOTHING`, if it names no record, below its reason.
+- `NOT_COVERED`, if this server cannot make the record, below its reason. The test does not ask such an input, so an entry there is work that is left.
+
+`Signed out means out` ends all other sessions of a person, and then uses each of them again: in the browser, the extension and the editor.
+
+To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN=http://127.0.0.1:8099`.
+Set the `PG*` variables for the database, then run the command of the job.
+Use a throwaway server: the setup releases Silent Mode for the instance.
 
 ## Caveats
 

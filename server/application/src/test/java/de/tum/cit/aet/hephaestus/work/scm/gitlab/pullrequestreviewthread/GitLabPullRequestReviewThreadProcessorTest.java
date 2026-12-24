@@ -166,7 +166,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     7,
                     789L,
                     firstRead,
-                    List.of(resolved(resolvedAt)),
+                    () -> List.of(resolved(resolvedAt)),
                     SCOPE_ID);
 
             PullRequestReviewThread created = Objects.requireNonNull(saved.get());
@@ -184,11 +184,31 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     7,
                     789L,
                     firstRead.plusSeconds(60),
-                    List.of(reopened),
+                    () -> List.of(reopened),
                     SCOPE_ID);
 
             assertThat(created.getState()).isEqualTo(PullRequestReviewThread.State.UNRESOLVED);
             assertThat(created.getResolvedAt()).isNull();
+        }
+
+        /** Asking for the threads writes the people who resolved them. */
+        @Test
+        void shouldNotAskForTheThreadsOfAReadThatIsNotNewer() {
+            Instant recorded = Instant.parse("2024-01-16T10:00:00Z");
+            pr.setDiscussionsObservedAt(recorded);
+            when(pullRequestRepository.findForUpdateByRepositoryIdAndNumber(anyLong(), anyInt()))
+                    .thenReturn(Optional.of(pr));
+
+            assertThat(processor.applyDiscussionRead(
+                            Objects.requireNonNull(pr.getRepository()),
+                            7,
+                            789L,
+                            recorded,
+                            () -> {
+                                throw new AssertionError("asked for the threads of a refused read");
+                            },
+                            SCOPE_ID))
+                    .isFalse();
         }
 
         private GitLabPullRequestReviewThreadProcessor.ThreadData resolved(Instant resolvedAt) {
@@ -483,7 +503,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAgain);
 
             processor.applyDiscussionRead(
-                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), List.of(data), SCOPE_ID);
+                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), () -> List.of(data), SCOPE_ID);
 
             assertThat(existing.getResolvedBy()).as("the earlier resolver").isNull();
             assertThat(existing.getResolvedAt()).isEqualTo(resolvedAgain);
@@ -503,7 +523,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     DISCUSSION_GID, true, null, null, null, null, null, null, null, null, CREATED_AT, resolvedAt);
 
             processor.applyDiscussionRead(
-                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), List.of(data), SCOPE_ID);
+                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), () -> List.of(data), SCOPE_ID);
 
             assertThat(existing.getResolvedBy()).isSameAs(resolver);
         }
@@ -546,7 +566,7 @@ class GitLabPullRequestReviewThreadProcessorTest extends BaseUnitTest {
                     .thenReturn(Optional.of(pr));
 
             processor.applyDiscussionRead(
-                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), List.of(data), SCOPE_ID);
+                    Objects.requireNonNull(pr.getRepository()), 7, 789L, Instant.now(), () -> List.of(data), SCOPE_ID);
 
             assertThat(existing.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
             assertThat(existing.getResolvedBy()).isSameAs(resolver);

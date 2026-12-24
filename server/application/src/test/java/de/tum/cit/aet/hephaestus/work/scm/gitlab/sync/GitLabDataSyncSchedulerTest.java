@@ -146,6 +146,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     @Mock
     private SyncJobHandle syncJobHandle;
 
+    private final GitLabGraphQlClientProvider graphQlClientProvider = mock(GitLabGraphQlClientProvider.class);
     private final GitLabProjectSyncService projectSyncService = mock(GitLabProjectSyncService.class);
     private final ActivityLedgerRepair activityLedgerRepair = mock(ActivityLedgerRepair.class);
 
@@ -785,7 +786,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLinkOnlyMergeRequestsUpdatedSinceTheWatermarkOnAReconciliation() {
+    void shouldLinkTheMergeRequestsSinceTheWatermarkAndThenTheUnlinkedOnesOnAReconciliation() {
         var project = prepareProject();
         project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
@@ -793,12 +794,45 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         OffsetDateTime cutoff = OffsetDateTime.parse("2026-11-01T09:55:00Z");
         when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
                 .thenReturn(SyncResult.completed(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
+                .thenReturn(SyncResult.completed(0));
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
 
-        verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+        var order = inOrder(linker);
+        order.verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+        order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+    }
+
+    /** The second read selects by what is stored, so only the first read needs the watermark to read again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHoldTheWatermarkOnlyForAMergeRequestThatTheFirstReadSkipped(boolean first) {
+        var project = prepareProject();
+        project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
+        var issueSync = mock(GitLabIssueSyncService.class);
+        issueSyncService = issueSync;
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+        var linker = mock(GitLabCommitMergeRequestLinker.class);
+        mergeRequestLinker = linker;
+        var skipped = SyncResult.completedWithWarnings(1);
+        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(first ? skipped : SyncResult.completed(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(first ? SyncResult.completed(0) : skipped);
+        when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
+                .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any());
+        verify(repositoryRepository, times(first ? 0 : 1)).updateLastSyncAt(eq(99L), any());
+        verify(syncJobHandle)
+                .reportWarnings(
+                        argThat((SyncProgress detail) -> detail.currentStep().startsWith("Commit linking")));
     }
 
     /** The link pass reads the watermark, so a failed link pass leaves it for the next run to read again. */
@@ -1108,29 +1142,48 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         verify(repositoryRepository, never()).updateLastSyncAt(eq(99L), any());
     }
 
-    /** An issue is stored without a milestone that the renewal refused, and the next sync does not read it again. */
     @Test
-    void shouldListTheMilestonesAgainBeforeTheIssuesWhenTheTokenIsRenewedDuringThem() {
-        var milestones = mock(GitLabMilestoneSyncService.class);
+    void shouldSyncTheProjectWhenTheTokenIsRenewedWhileTheSyncWaitsForTheLimit() throws InterruptedException {
         var issues = mock(GitLabIssueSyncService.class);
-        milestoneSyncService = milestones;
         Repository project = prepareProject();
         var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
-        var renewed = new AtomicReference<GitLabProjectAdmission.ProjectRead>();
-        when(milestones.syncMilestonesForRepository(eq(WORKSPACE_ID), eq(project), any()))
-                .thenAnswer(call -> {
-                    if (renewed.get() == null) renewed.set(GitLabAdmissionTestFixtures.renew(projectAdmission, start));
-                    return SyncResult.completed(1);
-                });
+        doAnswer(call -> {
+                    var renewed = GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                    when(projectAdmission.capture(eq(WORKSPACE_ID), eq(project), any()))
+                            .thenReturn(Optional.of(renewed));
+                    return null;
+                })
+                .when(graphQlClientProvider)
+                .waitIfRateLimitLow(WORKSPACE_ID);
         complete(project, issues, mock(GitLabMergeRequestSyncService.class));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
 
-        InOrder order = inOrder(milestones, issues);
-        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, start);
-        order.verify(milestones).syncMilestonesForRepository(WORKSPACE_ID, project, renewed.get());
-        order.verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), eq(renewed.get()));
-        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.MILESTONES), any());
+        verify(issues).syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any());
+        verify(repositoryRepository).updateLastSyncAt(eq(99L), any());
+    }
+
+    /** A page of the issues can be refused, so their place must not move. The merge requests start after the renewal. */
+    @Test
+    void shouldKeepThePlaceOfTheIssuesWhenTheTokenIsRenewedDuringThem() {
+        var issues = mock(GitLabIssueSyncService.class);
+        var mergeRequests = mock(GitLabMergeRequestSyncService.class);
+        Repository project = prepareProject();
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, WORKSPACE_ID, project, 77L);
+        issueSyncService = issues;
+        mergeRequestSyncService = mergeRequests;
+        when(issues.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenAnswer(call -> {
+                    GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+                    return new RecentSyncResult(SyncResult.completed(1), null);
+                });
+        when(mergeRequests.syncMergeRequests(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.INITIAL);
+
+        verify(syncTargetProvider, never()).updateSyncTimestamp(eq(77L), eq(SyncType.ISSUES), any());
+        verify(syncTargetProvider).updateSyncTimestamp(eq(77L), eq(SyncType.PULL_REQUESTS), any());
     }
 
     private void complete(
@@ -1333,12 +1386,12 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         return project;
     }
 
-    /** A scope sync over the sync services this test set. No limit holds it. */
+    /** A scope sync over the sync services this test set. No limit holds it, unless the test says so. */
     private GitLabScopeSync scopeSync() {
         var repositorySync = new GitLabRepositorySync(
                 syncTargetProvider,
                 repositoryRepository,
-                mock(GitLabGraphQlClientProvider.class),
+                graphQlClientProvider,
                 mock(WorkspaceActorSelector.class),
                 projectSyncService,
                 activityLedgerRepair,

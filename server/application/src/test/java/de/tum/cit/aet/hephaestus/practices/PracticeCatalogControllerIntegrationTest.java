@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogCustomizationService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.dto.BindPracticeGroupRequestDTO;
@@ -334,6 +335,38 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
+    void shouldNameTheConflictWhenAPracticeSlugIsInUse() {
+        var owner = persistUser("admin");
+        var workspace = createWorkspace("wire-slug", "Slug", "slug-org", AccountType.ORG, owner);
+        versions.create(new PracticeVersionService.NewPractice(
+                workspace.getId(),
+                "slug-in-use",
+                new ItemKind("scm.pull_request"),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null));
+
+        client.post()
+                .uri("/workspaces/{workspace}/practices", workspace.getWorkspaceSlug())
+                .headers(TestAuthUtils.withCurrentUser())
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(new CreatePracticeRequestDTO(
+                        "slug-in-use",
+                        "scm.pull_request",
+                        DefinitionTestFixtures.authoring(DefinitionTestFixtures.definition()),
+                        null,
+                        null))
+                .exchange()
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_SLUG_CONFLICT.uri().toString());
+    }
+
+    @Test
+    @WithAdminUser
     void shouldRejectAStaleDefinitionWithoutAppendingAVersion() {
         var owner = persistUser("admin");
         var workspace = createWorkspace("wire-stale", "Stale", "stale-org", AccountType.ORG, owner);
@@ -360,6 +393,8 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
                 .expectStatus()
                 .isEqualTo(409)
                 .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_VERSION_CHANGED.uri().toString())
                 .jsonPath("$.currentVersionId")
                 .isEqualTo(Objects.requireNonNull(second.getId()).toString());
         assertThat(presenter.history(practice)).hasSize(2);

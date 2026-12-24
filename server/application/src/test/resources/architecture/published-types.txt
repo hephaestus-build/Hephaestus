@@ -7,7 +7,6 @@ de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent is an entity
 de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider is an entity
 de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest is an entity
 de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.Conversation is an entity
@@ -63,7 +62,6 @@ de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository is an entity
 
 # Columns of a managed row. Publish a record with the values, or the ID.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is a part of an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is a part of an entity
@@ -248,7 +246,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService is a Spring be
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSupportQuery is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress is a Spring bean
@@ -339,7 +336,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService is a Spring bean
@@ -443,7 +439,6 @@ de.tum.cit.aet.hephaestus.practices.CanonicalDigest is a class
 de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge is a class
 de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules is a class
 de.tum.cit.aet.hephaestus.practices.model.EvidenceSources is a class
-de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class
@@ -465,9 +460,6 @@ de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint is a class
 de.tum.cit.aet.hephaestus.work.evidence.StrictJson is a class
 de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a class
 de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
 de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class

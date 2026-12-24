@@ -2,10 +2,11 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { KeyRound, Plus } from "lucide-react";
 import { useLayoutEffect, useRef, useState } from "react";
-import { readRetry } from "@/components/common/panel-state";
+import { panelState, readRetry } from "@/components/common/panel-state";
 import { toast } from "@/lib/toast";
 
 import {
+	adminCountLoginProviderDependentAccountsOptions,
 	adminCreateLoginProviderMutation,
 	adminDeleteLoginProviderMutation,
 	adminListLoginProvidersOptions,
@@ -17,7 +18,10 @@ import type {
 	UpdateLoginProviderRequest,
 } from "@/api/types.gen";
 import { LoginProviderFormDialog } from "@/areas/accounts/admin/login-providers/LoginProviderFormDialog";
-import { LoginProvidersTable } from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
+import {
+	LoginProvidersTable,
+	type ProviderConfirm,
+} from "@/areas/accounts/admin/login-providers/LoginProvidersTable";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { queryErrorIsRetryable } from "@/components/common/QueryErrorAlert";
 import { PageHeader } from "@/components/layout/PageHeader";
@@ -26,7 +30,12 @@ import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	isProblemType,
+	problemDetailOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/login-providers")({
@@ -40,6 +49,10 @@ const PROVIDER_WRITE_MUTATION_KEY = ["adminWriteLoginProvider"];
 const HEADING_ID = "login-providers-heading";
 
 const UPDATE_FAILED = "We could not update the login provider. Try again.";
+
+function countOptions(registrationId: string) {
+	return adminCountLoginProviderDependentAccountsOptions({ path: { registrationId } });
+}
 
 /** A new object each time the form opens, so a save settles against the form that sent it. */
 interface ProviderForm {
@@ -70,6 +83,37 @@ function AdminLoginProvidersPage() {
 	}, [form]);
 	const closeForm = (sentFrom: ProviderForm | null | undefined) => {
 		setForm((current) => (current === sentFrom ? { ...current, open: false } : current));
+	};
+
+	const [confirming, setConfirming] = useState<ProviderConfirm | null>(null);
+	// The delete succeeded exactly when the row leaves the list; close on that, so a *failed* delete
+	// (row still present, mutation settled) keeps the dialog open to retry. A row the list no longer
+	// holds, deleted or no longer readable, takes its dialog with it for good.
+	if (
+		confirming !== null &&
+		!providers.some((provider) => provider.registrationId === confirming.registrationId)
+	) {
+		setConfirming(null);
+	}
+	// The provider of the last confirmation: a dialog that closes still shows its count.
+	const [countedId, setCountedId] = useState("");
+	const dependentAccounts = useQuery({
+		...countOptions(countedId),
+		enabled: confirming !== null,
+		staleTime: 0,
+		gcTime: 0,
+	});
+	const handleConfirmingChange = (next: ProviderConfirm | null) => {
+		if (next !== null) {
+			// People sign in and link accounts meanwhile, so each confirmation counts again and never shows
+			// the number of an earlier one.
+			void queryClient.resetQueries({
+				queryKey: countOptions(next.registrationId).queryKey,
+				exact: true,
+			});
+			setCountedId(next.registrationId);
+		}
+		setConfirming(next);
 	};
 
 	const invalidate = async () => queryClient.invalidateQueries({ queryKey: listOptions.queryKey });
@@ -136,7 +180,15 @@ function AdminLoginProvidersPage() {
 			void invalidate();
 			toast.success("Login provider deleted");
 		},
-		onError: (error) => reportError(error, "We could not delete the login provider. Try again."),
+		onError: (error) => {
+			// The provider is deleted; only the journal copy is late.
+			if (isProblemType(error, "journal-pending")) {
+				void invalidate();
+				toast.info("Login provider deleted. The recovery copy is pending.");
+				return;
+			}
+			reportError(error, "We could not delete the login provider. Try again.");
+		},
 	});
 
 	const mutatingIds = usePendingMutationIds(PROVIDER_WRITE_MUTATION_KEY, (variables) =>
@@ -180,6 +232,12 @@ function AdminLoginProvidersPage() {
 				{...readRetry(listQuery)}
 				mutatingIds={mutatingIds}
 				onEdit={openEdit}
+				confirming={confirming}
+				onConfirmingChange={handleConfirmingChange}
+				dependentAccounts={panelState(dependentAccounts, ({ count }) => ({
+					status: "ready" as const,
+					count,
+				}))}
 				onToggleEnabled={handleToggleEnabled}
 				onDelete={handleDelete}
 				onAdd={openCreate}

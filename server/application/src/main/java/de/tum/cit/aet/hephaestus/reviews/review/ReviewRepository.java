@@ -114,13 +114,24 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
-    /** Whether a newer review of the same item, not a trial, has sealed complete or partial (RV3 V6). */
+    /**
+     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
+     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review. A newer review that
+     * reused the result writes no feedback about it, so it takes nothing over.
+     */
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
+        WITH newer AS (
+          SELECT r.id FROM review o JOIN review r ON r.workspace_id=o.workspace_id AND r.item_id=o.item_id
           WHERE o.workspace_id=:workspaceId AND o.id=:reviewId AND r.kind='ITEM' AND r.origin<>'TRIAL' AND r.id<>o.id
             AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
+        SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
+          SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
+            AND m.state='JUDGED' AND NOT EXISTS(
+              SELECT 1 FROM review_item n JOIN newer ON newer.id=n.review_id
+              WHERE n.workspace_id=:workspaceId AND n.item_id=m.item_id AND n.practice_id=m.practice_id
+                AND n.state='JUDGED'))
         """, nativeQuery = true)
-    boolean existsNewerSealedReview(long workspaceId, UUID reviewId);
+    boolean existNewerSealedReviewsOfEveryPractice(long workspaceId, UUID reviewId);
 
     /** The item's queued event reviews, oldest first: each one a newer occasion can replace before its claim. */
     @Query(value = """
@@ -197,10 +208,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
     @Query(
-            value = "SELECT * FROM review WHERE kind='SCAN' AND status IN ('QUEUED','RUNNING')"
+            value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"
+                    + " AND status IN ('QUEUED','RUNNING')"
                     + " ORDER BY created_at,id::text",
             nativeQuery = true)
-    List<Review> activeScans(Pageable page);
+    List<ActiveScanRow> activeScans(Pageable page);
+
+    interface ActiveScanRow {
+        UUID getReviewId();
+
+        long getWorkspaceId();
+    }
 
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """

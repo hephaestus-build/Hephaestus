@@ -264,6 +264,18 @@ public final class WorkPlaceScope {
                 copy.path("attempt").asInt());
     }
 
+    /** The handoff without the results that ended after the seal: feedback that cites one is withheld as a whole. */
+    static WorkPlaceHandoff without(WorkPlaceHandoff handoff, Set<UUID> ended) {
+        if (ended.isEmpty()) return handoff;
+        return new WorkPlaceHandoff(
+                handoff.files(),
+                handoff.results().stream()
+                        .filter(result -> !ended.contains(UUID.fromString(Evidence.text(result.path("resultId")))))
+                        .toList(),
+                handoff.notReached(),
+                handoff.onWorkCopyForms());
+    }
+
     /** The results the handoff holds, each of which may speak on the work. */
     static Set<UUID> resultIds(WorkPlaceHandoff handoff) {
         return handoff.results().stream()

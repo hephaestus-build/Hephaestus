@@ -29,7 +29,7 @@ export function RemoveTeamMemberDialog({
 			subject={removal}
 			title={({ team, member }) => `Remove ${member.displayName} from Team ${team.name}?`}
 			description={({ member }) =>
-				`${member.displayName} loses access to this team’s reviews, review discussions and decisions at once. The versions they sent stay with the team, and their notes on those versions are deleted. Their own messages stay under their name. If you add them again, they read the discussion only from that day.`
+				`${member.displayName} loses access to this team’s reviews, review discussions and decisions at once. The versions they sent stay with the team, and their notes on those versions are deleted. Their own messages stay under their name. If you add them again, they can read the whole discussion again.`
 			}
 			confirmLabel="Remove from team"
 			onConfirm={onConfirm}

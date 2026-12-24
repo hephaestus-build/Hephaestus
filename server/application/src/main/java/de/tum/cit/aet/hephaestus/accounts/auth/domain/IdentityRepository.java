@@ -147,6 +147,19 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
         """)
     int touchLastLogin(@Param("id") Long id, @Param("now") Instant now);
 
+    /** Moves the date of a stored identity up to a later one. The entity cannot: it writes the column once. */
+    @Modifying
+    @Query(value = """
+        UPDATE identity SET linked_at = :date
+         WHERE provider_id = :providerId AND provider_user_key = :subject AND provider_team_id = :providerTeamId
+           AND linked_at < :date
+        """, nativeQuery = true)
+    void raiseLinkedAt(
+            @Param("providerId") long providerId,
+            @Param("subject") String subject,
+            @Param("providerTeamId") String providerTeamId,
+            @Param("date") Instant date);
+
     /**
      * Active identity links in linking order, keeping the representative actor stable when another
      * is linked.
@@ -176,6 +189,19 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
     @Query("SELECT i FROM Identity i JOIN FETCH i.account WHERE i.account.id IN :accountIds ORDER BY i.id")
     List<Identity> findByAccountIds(@Param("accountIds") Collection<Long> accountIds);
 
+    /** The accounts with an enabled link in this provider's namespace and none in the other namespaces. */
+    @Query(value = """
+            SELECT DISTINCT i.account_id FROM identity i
+             WHERE i.provider_id = :providerId AND i.disabled_at IS NULL
+               AND NOT EXISTS (
+                   SELECT FROM identity other
+                    WHERE other.account_id = i.account_id AND other.disabled_at IS NULL
+                      AND other.provider_id = ANY(CAST(:otherProviderIds AS bigint[])))
+             ORDER BY i.account_id
+            """, nativeQuery = true)
+    List<Long> findAccountsSigningInOnlyThrough(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
+
     /** Whether an active account holds an enabled link in the provider's namespace. */
     @Query(value = """
             SELECT EXISTS (
@@ -185,6 +211,26 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             )
             """, nativeQuery = true)
     boolean existsActiveLinkOfActiveAccount(@Param("providerId") long providerId);
+
+    /**
+     * How many active accounts hold an enabled link in the provider's namespace and none in the namespaces of
+     * {@code otherProviderIds}.
+     */
+    @Query(value = """
+            SELECT count(*) FROM account a
+            WHERE a.status = 'ACTIVE'
+              AND EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL AND i.provider_id = :providerId
+              )
+              AND NOT EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL
+                  AND i.provider_id = ANY(CAST(:otherProviderIds AS bigint[]))
+              )
+            """, nativeQuery = true)
+    long countActiveAccountsLinkedOnlyTo(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
 
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """

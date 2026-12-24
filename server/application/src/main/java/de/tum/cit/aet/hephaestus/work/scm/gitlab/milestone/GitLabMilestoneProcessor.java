@@ -45,7 +45,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <b>Group milestone handling:</b>
  * Group milestones share a single global ID across all projects. To avoid
  * {@code (provider_id, native_id)} constraint violations, group milestones use
- * a deterministic negative nativeId based on (repositoryId, iid).
+ * a deterministic negative nativeId based on the repository and their GitLab id.
  */
 @Service
 public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
@@ -75,7 +75,8 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
     /**
      * Processes a GitLab milestone DTO and persists it as a Milestone entity.
      * <p>
-     * Lookup is always by (iid, repository_id) — the canonical unique key.
+     * Lookup is by (number, repository_id), with the number of {@link GitLabMilestoneDTO#storedNumber}: a project and
+     * its groups each count their milestones from 1, so the {@code iid} alone can name more than one.
      *
      * @param dto        the GitLab milestone DTO
      * @param repository the repository this milestone belongs to
@@ -97,32 +98,41 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             return null;
         }
 
+        int number = dto.storedNumber();
+        String htmlUrl = buildHtmlUrl(dto, repository);
         // The row lock makes the compare with the stored updated_at and the write after it one step.
-        milestoneRepository.lockByRepositoryIdAndNumber(repository.getId(), dto.iid());
-        Optional<Milestone> existingOpt =
-                milestoneRepository.findByNumberAndRepositoryId(dto.iid(), repository.getId());
+        milestoneRepository.lockByRepositoryIdAndNumber(repository.getId(), number);
+        Optional<Milestone> existingOpt = milestoneRepository.findByNumberAndRepositoryId(number, repository.getId());
         boolean isNew = existingOpt.isEmpty();
 
         Milestone milestone = existingOpt.orElseGet(Milestone::new);
 
-        // Group milestone ids must not collide with project milestone ids on the same provider.
+        // Another milestone holds the number: one that GitLab deleted before it gave the number again, or one of a
+        // group or of another project that an earlier version stored here. That version could leave this milestone's id
+        // on the other's content, so a sync compares the address too. Nothing of the other may stay, and its version
+        // says nothing about this one. A webhook does not compare it: a late one can carry the address from before a
+        // rename.
+        boolean replaces = !isNew
+                && !dto.groupMilestone()
+                && ((context.isSync() && !Objects.equals(milestone.getHtmlUrl(), htmlUrl))
+                        || (milestone.getNativeId() > 0 && milestone.getNativeId() != dto.nativeId()));
+        boolean fresh = isNew || replaces;
+        if (replaces) {
+            milestone.setClosedAt(null);
+            milestone.setState(Milestone.State.OPEN);
+        }
+
+        milestone.setNativeId(nativeIdOf(dto, repository));
+        milestone.setNumber(number);
         if (isNew) {
-            if (dto.groupMilestone()) {
-                milestone.setNativeId(generateDeterministicMilestoneId(repository.getId(), dto.iid()));
-            } else {
-                milestone.setNativeId(dto.nativeId());
-            }
             milestone.setProviderId(Objects.requireNonNull(context.providerId()));
-        } else if (!dto.groupMilestone() && milestone.getNativeId() < 0) {
-            // Existing milestone was stored with deterministic ID but now has real ID
-            milestone.setNativeId(dto.nativeId());
         }
 
         // A late webhook would restore an older title, state or due date (sync-lifecycle.mdx).
         Instant incomingUpdatedAt = ProviderStateVersion.atStoredPrecision(parseGitLabTimestamp(dto.updatedAt()));
         // A sync read that began after the last write may settle an equal version, because issue counts change
-        // without moving updated_at. Identity is not versioned: a refused webhook still records the real id above.
-        if (!isNew
+        // without moving updated_at. Identity is not versioned: a refused write still records the real id above.
+        if (!fresh
                 && ProviderStateVersion.refuses(
                         incomingUpdatedAt,
                         milestone.getUpdatedAt(),
@@ -137,17 +147,13 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             return milestone;
         }
 
-        milestone.setNumber(dto.iid());
-
         if (dto.title() != null) {
             milestone.setTitle(Objects.requireNonNullElse(sanitize(dto.title()), ""));
         }
-        if (isNew || dto.description() != null) {
+        if (fresh || dto.description() != null) {
             milestone.setDescription(sanitize(dto.description()));
         }
 
-        // Construct htmlUrl
-        String htmlUrl = buildHtmlUrl(dto, repository);
         if (htmlUrl != null) {
             milestone.setHtmlUrl(htmlUrl);
         } else if (isNew) {
@@ -160,21 +166,22 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
             Milestone.State oldState = milestone.getState();
             milestone.setState(newState);
 
-            // Approximate closedAt: set on close, clear on reopen
-            if (newState == Milestone.State.CLOSED && oldState != Milestone.State.CLOSED) {
+            // Approximate closedAt: set on close, clear on reopen. A row from the answer for an item has none yet.
+            if (newState == Milestone.State.CLOSED
+                    && (oldState != Milestone.State.CLOSED || milestone.getClosedAt() == null)) {
                 Instant updatedAt = parseGitLabTimestamp(dto.updatedAt());
                 milestone.setClosedAt(updatedAt != null ? updatedAt : Instant.now());
             } else if (newState == Milestone.State.OPEN && oldState == Milestone.State.CLOSED) {
                 milestone.setClosedAt(null);
             }
-        } else if (isNew) {
+        } else if (fresh) {
             milestone.setState(Milestone.State.OPEN);
         }
 
         // Due date parsing
         if (dto.dueDate() != null) {
             milestone.setDueOn(parseDateToInstant(dto.dueDate()));
-        } else if (isNew) {
+        } else if (fresh) {
             milestone.setDueOn(null);
         }
 
@@ -208,6 +215,56 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
         }
 
         return saved;
+    }
+
+    /**
+     * The milestone that the answer for an issue or a merge request names. One that is not stored yet is stored from
+     * that answer, because the item is not read again before it changes. The next listing of the milestones completes
+     * it: the row has no version yet, so each version replaces it.
+     */
+    @Transactional
+    @Nullable
+    public Milestone findOrCreate(@Nullable GitLabMilestoneDTO dto, Repository repository) {
+        if (dto == null || dto.iid() <= 0) {
+            return null;
+        }
+        Optional<Milestone> stored =
+                milestoneRepository.findByNumberAndRepositoryId(dto.storedNumber(), repository.getId());
+        if (stored.isPresent()) {
+            return stored.get();
+        }
+        // A webhook can store it at the same time; then its row stays.
+        milestoneRepository.insertIfAbsent(
+                nativeIdOf(dto, repository),
+                repository.getProviderId(),
+                dto.storedNumber(),
+                Objects.requireNonNullElse(sanitize(dto.title()), ""),
+                null,
+                parseState(Objects.requireNonNullElse(dto.state(), "active")).name(),
+                Objects.requireNonNullElse(buildHtmlUrl(dto, repository), ""),
+                null,
+                0,
+                0,
+                repository.getId(),
+                null,
+                null,
+                Instant.now());
+        return milestoneRepository
+                .findByNumberAndRepositoryId(dto.storedNumber(), repository.getId())
+                .orElse(null);
+    }
+
+    /**
+     * The repository's row of the milestone with this GitLab id. A webhook for an issue or a merge request names only the
+     * id, not whether a project or a group owns the milestone.
+     */
+    @Transactional(readOnly = true)
+    public Optional<Milestone> findByGitLabId(long gitLabId, Repository repository) {
+        return milestoneRepository
+                .findByNativeIdAndProviderId(gitLabId, repository.getProviderId())
+                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+                .or(() -> milestoneRepository.findByNumberAndRepositoryId(
+                        GitLabMilestoneDTO.groupNumber(gitLabId), repository.getId()));
     }
 
     /**
@@ -254,16 +311,20 @@ public class GitLabMilestoneProcessor extends BaseGitLabProcessor {
         };
     }
 
+    /** Group milestone ids must not collide with project milestone ids on the same provider. */
+    private static long nativeIdOf(GitLabMilestoneDTO dto, Repository repository) {
+        return dto.groupMilestone() ? deterministicNativeId(repository.getId(), dto.storedNumber()) : dto.nativeId();
+    }
+
     /**
-     * Generates a deterministic negative nativeId for group milestones.
+     * The negative nativeId of a group milestone in one repository.
      * <p>
      * Group milestones share a single global ID across all projects in the group.
      * Using the real global ID would cause {@code (provider_id, native_id)} constraint
      * violations when the same group milestone is stored for multiple projects.
      */
-    private static long generateDeterministicMilestoneId(long repositoryId, int iid) {
-        long combined = (repositoryId << 32) | (iid & 0xFFFFFFFFL);
-        return -combined;
+    private static long deterministicNativeId(long repositoryId, int number) {
+        return -((repositoryId << 32) | (number & 0xFFFFFFFFL));
     }
 
     @Nullable

@@ -193,7 +193,10 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         }
 
         try {
-            int synced = reconcileWorkspaceMembers(sync.get(), event.organizationId(), event.rosterComplete());
+            int synced = event.rosterComplete()
+                    ? reconcileWorkspaceMembers(sync.get(), event.organizationId())
+                    : workspaceMembershipService.ensureMemberships(
+                            sync.get(), grantedUsers(event.organizationId()), event.listedUserIds());
             log.info(
                     "Synced workspace members after scheduled org sync: workspaceId={},"
                             + " organizationId={}, memberCount={}",
@@ -292,8 +295,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     }
 
     private Set<Long> teamMembers(Organization organization) {
-        return teamMembershipRepository.findDistinctUserIdsOfTeams(
-                organization.getLogin(), organization.getProviderId());
+        return teamMembershipRepository.findDistinctUserIdsOfTeams(organization.getId());
     }
 
     // Disconnected or re-bound organization events cannot grant workspace membership.
@@ -319,21 +321,17 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
      * Sets the workspace's members to what the provider currently grants: the organization roster's
      * roles, and MEMBER for anyone only a team of the organization lists, since a team grants no
      * administration. No role is carried over from the workspace itself except OWNER, which is kept
-     * for anyone who holds it. A roster that is not complete only adds people: whoever it omits can still be a member,
-     * and it may name no roles. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
+     * for anyone who holds it. Only a sync that read the whole roster calls it: whoever an incomplete one omits can still
+     * be a member. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
      *
      * @param sync the sync's hold on the workspace and on the people of {@link #grantedUsers}, read before it
      * @param organizationId the organization ID to sync members from
-     * @param rosterComplete whether the provider listed the whole roster
      * @return the number of members synced
      */
-    int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId, boolean rosterComplete) {
+    int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId) {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
         Map<Long, Membership.WorkspaceRole> desiredRoles = desiredRoles(organizationId, orgMemberships);
-        if (!rosterComplete) {
-            return workspaceMembershipService.ensureMemberships(sync, desiredRoles.keySet());
-        }
         // An owner stays owner whether or not the provider still lists them.
         workspaceMembershipService.syncWorkspaceMembers(sync, desiredRoles);
 
@@ -352,12 +350,9 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
         for (OrganizationMembership orgMembership : orgMemberships) {
             desiredRoles.put(orgMembership.getUserId(), mapOrgRoleToWorkspaceRole(orgMembership.getRole()));
         }
-        organizationRepository.findById(organizationId).ifPresent(organization -> {
-            for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(
-                    organization.getLogin(), organization.getProviderId())) {
-                desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
-            }
-        });
+        for (Long userId : teamMembershipRepository.findDistinctUserIdsOfTeams(organizationId)) {
+            desiredRoles.putIfAbsent(userId, Membership.WorkspaceRole.MEMBER);
+        }
         return desiredRoles;
     }
 

@@ -119,7 +119,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -291,7 +290,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private DefaultReviewExecutionHandler handler(ReviewJob job, boolean available, Set<String> paths) {
         var assignment = assignments.load(job).getFirst();
-        var snapshot = mock(ItemSnapshot.class);
+        var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
+                .version(assignment.version())
+                .build();
         when(source.supports(assignment.item())).thenReturn(true);
         when(source.pin(assignment.item(), assignment.version())).thenReturn(snapshot);
         SourceCaptureState state = available

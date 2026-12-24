@@ -177,19 +177,7 @@ class GitLabOrganizationLinkServiceTest extends BaseUnitTest {
         var order = inOrder(workspaces, locks, organizations);
         order.verify(workspaces).renameAccount(OWNER, "course/renamed");
         order.verify(locks).share(OWNER, FENCING_TOKEN);
-        order.verify(organizations).follow(42L, GROUP, "course/renamed", PROVIDER_ID);
-    }
-
-    @Test
-    void shouldLeaveTheTeamsAtTheEarlierPathWhenAnotherWorkspaceHasItsGroupThere() {
-        when(locks.share(OWNER, FENCING_TOKEN)).thenReturn(true);
-        when(sources.findActive(OWNER, IntegrationKind.GITLAB))
-                .thenReturn(Optional.of(gitLab(7L, 42L, "https://gitlab.example.com")));
-        when(workspaceLookup.findByAccountLogin(GROUP)).thenReturn(List.of(workspace(SECOND)));
-
-        service.storeGroupPath(OWNER, FENCING_TOKEN, "course/renamed");
-
-        verify(organizations).follow(42L, "course/renamed", "course/renamed", PROVIDER_ID);
+        order.verify(organizations).upsertIdentity(42L, "course/renamed", PROVIDER_ID);
     }
 
     @Test

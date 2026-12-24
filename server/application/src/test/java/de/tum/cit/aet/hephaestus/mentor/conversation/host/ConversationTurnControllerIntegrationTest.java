@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxOwnerFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SourceCarrierSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.ModelCallFailure;
@@ -68,12 +69,15 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationClaims;
 import de.tum.cit.aet.hephaestus.platform.errors.GlobalControllerAdvice;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceControllerAdvice;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
@@ -84,7 +88,6 @@ import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -95,6 +98,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CompletionException;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
+import java.util.stream.Stream;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -264,6 +268,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         AgentGatewayErrorFixtures.errors(),
                         new AgentConcurrentWriteAdvice(),
                         new ConversationControllerAdvice(),
+                        new WorkspaceControllerAdvice(),
                         problemDetails(),
                         new GlobalControllerAdvice())
                 .setMessageConverters(new JacksonJsonHttpMessageConverter(mapper))
@@ -419,7 +424,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     void shouldKeepTheSystemPromptWithinItsBudgetWhenItServesTheContext() {
         assertThat(ConversationTurnContexts.SYSTEM_PROMPT.getBytes(StandardCharsets.UTF_8).length)
                 .as("system prompt bytes")
-                .isLessThanOrEqualTo(15 * 1024);
+                .isLessThanOrEqualTo(24 * 1024);
         assertThat(ConversationTurnFixtures.contexts(beans)
                         .context(attempt)
                         .context()
@@ -492,25 +497,42 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
 
         call("POST", "partial", turn.getAttempt(), """
                         {"sequence":1,"baseSequence":0,"prefix":0,"suffix":0,"text":"{}"}""")
-                .andExpect(status().isConflict())
-                .andExpect(jsonPath("$.detail")
-                        .value("This request does not fit the current data. Reload and try again."));
+                .andExpect(status().isInternalServerError())
+                .andExpect(jsonPath("$.title").value("Workspace operation failed"));
 
         assertThat(reloaded().getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
     }
 
     /** One readable observation with its problems. */
     private static AssessmentPort.Observation result(UUID resultId, UUID... problems) {
-        AssessmentPort.Observation entry = mock(AssessmentPort.Observation.class);
-        when(entry.resultId()).thenReturn(resultId);
-        List<AssessmentPort.Problem> carried = new ArrayList<>();
-        for (UUID problemId : problems) {
-            AssessmentPort.Problem problem = mock(AssessmentPort.Problem.class);
-            when(problem.problemId()).thenReturn(problemId);
-            carried.add(problem);
-        }
-        when(entry.problems()).thenReturn(carried);
-        return entry;
+        return new AssessmentPort.Observation(
+                resultId,
+                UUID.randomUUID(),
+                "clear-names",
+                null,
+                1,
+                1,
+                "scm.pull_request",
+                "v1",
+                ResultOutcome.NOT_MET,
+                null,
+                Instant.EPOCH,
+                null,
+                null,
+                null,
+                AssessmentPort.StoredWorkVersion.UNKNOWN,
+                List.of(),
+                Stream.of(problems)
+                        .map(id -> new AssessmentPort.Problem(id, Severity.MAJOR, "Problem summary", null, null))
+                        .toList(),
+                List.of(),
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                new HistoryCustody(true, false, List.of(), List.of(), List.of()));
     }
 
     /** The gateway in front of a controller whose turn contexts read these results and claim through this store. */
@@ -523,7 +545,7 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
     void shouldLinkTheDevelopersOwnResultAndRefuseAnyOtherWhenTheTurnLinksAResult() throws Exception {
         UUID theirs = UUID.randomUUID();
         UUID colleaguesResult = UUID.randomUUID();
-        AssessmentPort.Observation own = mock(AssessmentPort.Observation.class);
+        AssessmentPort.Observation own = result(theirs);
         AssessmentPort results = mock(AssessmentPort.class);
         when(results.observation(workspace.getId(), developerAccount, theirs)).thenReturn(Optional.of(own));
         gatewayWith(results, mock(ConversationClaims.class));

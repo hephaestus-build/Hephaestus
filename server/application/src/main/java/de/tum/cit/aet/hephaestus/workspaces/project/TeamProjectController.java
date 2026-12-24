@@ -37,8 +37,9 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 
 /**
- * A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
- * answers 404 while team mentoring is off in the workspace.
+ * A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
+ * team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and read and
+ * revoke a join link. Nobody can join through the link then, and every other route answers 404.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -55,10 +56,6 @@ public class TeamProjectController {
     @GetMapping
     @Operation(operationId = "listTeamProjects", summary = "List the workspace's team projects by name")
     @ApiResponse(responseCode = "200", description = "One page of team projects")
-    @ApiResponse(
-            responseCode = "404",
-            description = "Team mentoring is off in the workspace",
-            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public OffsetPageDTO<TeamProjectDTO> list(
             WorkspaceContext workspace,
             @RequestParam(defaultValue = "0") @Min(0) int page,
@@ -97,7 +94,7 @@ public class TeamProjectController {
     @ApiResponse(responseCode = "204", description = "The team project is removed, now or earlier")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no such team project, or team mentoring is off",
+            description = "The workspace has no such team project",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
@@ -144,7 +141,7 @@ public class TeamProjectController {
     @ApiResponse(responseCode = "204", description = "The account is not a member of the team project")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no such team project, or team mentoring is off",
+            description = "The workspace has no such team project",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
@@ -170,7 +167,7 @@ public class TeamProjectController {
             content = @Content(schema = @Schema(implementation = TeamProjectJoinLinkDTO.class)))
     @ApiResponse(
             responseCode = "404",
-            description = "The team project has no working join link or does not exist, or team mentoring is off",
+            description = "The team project has no join link, its link expired, or it does not exist",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     public TeamProjectJoinLinkDTO joinLink(WorkspaceContext workspace, @PathVariable UUID teamId) {
         return teamProjects.joinLink(workspace.id(), teamId);
@@ -217,7 +214,7 @@ public class TeamProjectController {
     @ApiResponse(responseCode = "204", description = "The team project has no join link, now or earlier")
     @ApiResponse(
             responseCode = "404",
-            description = "The workspace has no such team project, or team mentoring is off",
+            description = "The workspace has no such team project",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",

@@ -34,10 +34,12 @@ export function practicesLabel(saw: ReviewSaw): string {
 }
 
 /**
- * Each outcome the review recorded, in the registry's order, with its count: "5 met", "2 not
+ * Each outcome the review, or one practice of it, recorded, in the registry's order, with its count: "5 met", "2 not
  * met". An outcome with none is left out.
  */
-export function outcomeCounts(saw: ReviewSaw): { outcome: Outcome; n: number; text: string }[] {
+export function outcomeCounts(
+	saw: Pick<ReviewSaw, "results">,
+): { outcome: Outcome; n: number; text: string }[] {
 	return statusValues(OUTCOME_DEFS)
 		.map((outcome) => {
 			const n = saw.results[OUTCOME_COUNT_KEYS[outcome]];

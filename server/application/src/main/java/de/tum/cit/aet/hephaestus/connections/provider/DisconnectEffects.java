@@ -42,7 +42,7 @@ public record DisconnectEffects(List<Erased> erased, List<Kept> kept, List<Provi
         COLLECTIONS,
         /** The results of practice reviews whose subject is this data. */
         PRACTICE_RESULTS,
-        /** The feedback and the practice advice written from those results. */
+        /** The feedback written from those results. */
         FEEDBACK,
         /** The answers in Hephaestus that used the erased data. */
         ANSWERS

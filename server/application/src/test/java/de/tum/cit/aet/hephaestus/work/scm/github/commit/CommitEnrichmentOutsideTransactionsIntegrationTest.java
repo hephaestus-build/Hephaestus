@@ -28,12 +28,14 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -84,6 +86,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private final ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
     // Whether a transaction was open each time GitHub was asked.
     private final List<Boolean> askedInTransaction = new ArrayList<>();
+    // GitHub's answer for each commit, by its SHA: the service asks for commits in the order the database returns them.
+    private final Map<String, ClientResponseField> answers = new HashMap<>();
+    private String request = "";
     private CommitMetadataEnrichmentService service;
     private Repository repository;
 
@@ -105,12 +110,17 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
         when(clients.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         var spec = mock(RequestSpec.class);
-        when(client.document(anyString())).thenReturn(spec);
+        when(client.document(anyString())).thenAnswer(invocation -> {
+            request = invocation.getArgument(0);
+            return spec;
+        });
         when(spec.execute()).thenAnswer(invocation -> {
             askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
             return Mono.just(response);
         });
         when(response.isValid()).thenReturn(true);
+        when(response.field(anyString()))
+                .thenAnswer(invocation -> answers.get(requestedSha(invocation.getArgument(0))));
         service = new CommitMetadataEnrichmentService(
                 commits,
                 context.getBean(CommitContributorRepository.class),
@@ -126,7 +136,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
         long commitId = commit(sha);
-        answer(0, commitData(sha, "VALID"));
+        answer(sha, commitData(sha, "VALID"));
         var listener = transactional(new CommitEnrichmentEventListener(service));
 
         listener.onCommitCreated(pushed(commitId, sha));
@@ -138,8 +148,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /**
-     * A commit whose write fails keeps no contributor row, so the next run enriches it again. The commit before it
-     * in the same batch is stored whole.
+     * A commit whose write fails keeps no contributor row, so the next run enriches it again. The other commit
+     * of the same batch is stored whole.
      */
     @Test
     void shouldLeaveACommitForTheNextRunWhenItsWriteFails() {
@@ -147,9 +157,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String refused = sha();
         long storedId = commit(stored);
         long refusedId = commit(refused);
-        answer(0, commitData(stored, "VALID"));
+        answer(stored, commitData(stored, "VALID"));
         // A signature state longer than its column: the metadata update of this commit fails.
-        answer(1, commitData(refused, "X".repeat(40)));
+        answer(refused, commitData(refused, "X".repeat(40)));
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
@@ -159,6 +169,76 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 .isZero();
         assertThat(commits.findShasWithoutContributorsByRepositoryId(repository.getId()))
                 .containsExactly(refused);
+    }
+
+    /** GitHub names an erased author on a commit without a link: their part goes, and the committer's row is stored. */
+    @Test
+    void shouldRemoveTheErasedAuthorsPartAndStoreTheCommitterWhenGitHubNamesTheAuthor() {
+        String sha = sha();
+        long commitId = commit(sha);
+        jdbc.update(
+                "INSERT INTO commit_file_change(commit_id,filename,change_type,additions,deletions,changes)"
+                        + " VALUES (?,'secret-plan.md','ADDED',1,0,1)",
+                commitId);
+        long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        var answer = new HashMap<>(commitData(sha, "VALID"));
+        answer.put(
+                "authors",
+                Map.of(
+                        "nodes",
+                        List.of(Map.of(
+                                "name", "Gone", "email", "author@example.com", "user", Map.of("databaseId", erased)))));
+        answer.put("committer", Map.of("name", "Committer", "email", "committer@example.com"));
+        answer(sha, answer);
+
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+
+        assertThat(jdbc.queryForMap(
+                        "SELECT message, author_email, additions, author_erased, committer_erased FROM git_commit WHERE id = ?",
+                        commitId))
+                .containsEntry("message", "")
+                .containsEntry("author_email", null)
+                .containsEntry("additions", 10)
+                .containsEntry("author_erased", true)
+                .containsEntry("committer_erased", false);
+        assertThat(jdbc.queryForList(
+                        "SELECT role || ' ' || email FROM commit_contributor WHERE commit_id = ?",
+                        String.class,
+                        commitId))
+                .containsExactly("COMMITTER committer@example.com");
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_file_change WHERE commit_id = ?", Long.class, commitId))
+                .isZero();
+    }
+
+    /**
+     * No contributor row can ever be stored for a commit whose only person is erased, so a missing row must not make
+     * each push and each sync ask GitHub again. The first question stays: its answer brings the pull request links.
+     */
+    @Test
+    void shouldAskGitHubOnlyOnceAboutACommitWhoseOnlyPersonIsErased() {
+        String sha = sha();
+        long commitId = commit(sha);
+        commits.markErased(commitId, true, false, true);
+        long erased = ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
+        databaseTestUtils.erase(Objects.requireNonNull(repository.getProviderId()), Long.toString(erased), null);
+        Map<String, Object> person =
+                Map.of("name", "Gone", "email", "gone@example.com", "user", Map.of("databaseId", erased));
+        var answer = new HashMap<>(commitData(sha, "VALID"));
+        answer.put("authors", Map.of("nodes", List.of(person)));
+        answer.put("committer", person);
+        answer.put("parents", Map.of("totalCount", 0, "nodes", List.of()));
+        answer(sha, answer);
+
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+        assertThat(askedInTransaction).as("the first question").hasSize(1);
+        service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
+
+        assertThat(askedInTransaction).as("no second question").hasSize(1);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM commit_contributor WHERE commit_id = ?", Long.class, commitId))
+                .isZero();
     }
 
     /** Applies the listener's own {@code @Transactional}, as its Spring proxy does. */
@@ -188,11 +268,20 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @SuppressWarnings("unchecked")
-    private void answer(int index, Map<String, Object> commitData) {
+    private void answer(String sha, Map<String, Object> commitData) {
         var field = mock(ClientResponseField.class);
         when(field.getValue()).thenReturn(commitData);
         when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(commitData);
-        when(response.field("repository.commit" + index)).thenReturn(field);
+        answers.put(sha, field);
+    }
+
+    /** The SHA that the request names under the alias of {@code path}, such as {@code repository.commit0}. */
+    private String requestedSha(String path) {
+        String alias = path.substring(path.lastIndexOf('.') + 1);
+        var named =
+                Pattern.compile("\\b" + alias + ": object\\(oid: \"(\\w+)\"").matcher(request);
+        assertThat(named.find()).as("%s in the request", alias).isTrue();
+        return named.group(1);
     }
 
     private static Map<String, Object> commitData(String sha, String signatureState) {
@@ -225,7 +314,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 null,
                 null,
                 "author@example.com",
-                "author@example.com",
+                "committer@example.com",
                 null,
                 false);
         return Objects.requireNonNull(commits.findByShaAndRepositoryId(sha, repository.getId())

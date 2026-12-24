@@ -20,7 +20,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
 | A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
-| Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
+| Your conversation with Hephaestus | No | No | No | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
 | Activity: your work in workspace repositories | Yes, in repositories that Hephaestus can confirm every member may read. For open work, it is enough that the person who looks may read the repository | The same | The same | Only if you choose to show on a public activity page |
 | Feedback posted on GitHub or GitLab | Everyone who can see that work | The same | The same | The same |
@@ -62,7 +62,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 - **Your own settings are private.**
   Workspace admins do not see your AI choice, or whether you turned off **Comments on your work**.
   If your work never gets a review, a reader can still guess that a setting is the cause.
-- **Instance admins** cannot open your pages, your Practice profile or your conversation. They see a question of your conversation only when you [share it with support](#share-a-question-with-support).
+- **Instance admins** cannot open your pages, your Practice profile or your conversation.
 - **The security log** lists sign-ins and other security events.
   Instance admins can read and export it, so that they can check who did what.
   An event can show your name, email address, IP address and browser. The log keeps events for 12 months, and removes them one month at a time.
@@ -99,12 +99,16 @@ Workspace admins choose the connected sources:
 A practice review can read every workspace area and repository that it is allowed to use.
 This includes Slack threads and the earlier observations and feedback about the same person.
 For private feedback, it reads up to the 30 newest earlier pieces of feedback that match.
-Other reads have their own limits, and no review reads a record after Hephaestus deletes it, as [How long data stays](#how-long-data-stays) describes.
+
+Other reads have their own limits, as [How long data stays](#how-long-data-stays) describes.
+A new review does not read a record that Hephaestus deleted.
+A review that already runs can still use its copy of the record.
+Earlier observations and feedback can still quote the record.
 Some sources, such as monitored repositories, have no age limit while they stay connected.
 
 From these sources, Hephaestus records:
 
-- **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work.
+- **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work. It can also quote what other people wrote in that work.
 - **Activity:** your pull requests, reviews, issues, and comments in workspace repositories, and your open work, such as review requests.
 - **Your account:** sign-in details, connected accounts, memberships, preferences, your conversation, and your reactions to feedback.
 - **Product feedback reports**, with the Hephaestus release and, when available, the page route. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
@@ -223,26 +227,15 @@ Hephaestus can use such an answer when it answers your later questions.
 If Hephaestus is still answering at that moment, it does not finish that answer from the removed work.
 To erase such an answer, delete your question or the whole conversation.
 
-## Share a question with support
+## Get help with an answer
 
-When Hephaestus did not answer as you expected, you can show one of your questions and its answers to an instance admin.
+No admin can open your conversation in Hephaestus, and you cannot share it with one.
+When Hephaestus did not answer as you expected, describe the problem to your instance admin.
+Copy only the text that you want them to read.
+An answer can quote work, messages or documents that the admin cannot open on GitHub, GitLab, Slack or Outline.
 
-1. In your conversation, select **Share with support** on the question or its answer.
-2. Choose whether the share includes the messages.
-   Without them, the admin sees only how Hephaestus handled the question.
-   That is its state, its times and the kind of a failure.
-3. Check the preview. It shows exactly what the admin will read.
-4. Choose the instance admin who gets the share.
-5. Select **Share with support**.
-
-The share names you, so that the admin knows whom to help.
-It holds nothing else about you: no other question, no tool results and nothing from your Practice profile.
-Hephaestus’s answer can quote work that the admin cannot open on GitHub or GitLab.
-Check the preview, and share without the messages if you are unsure.
-
-The admin can read the share for 7 days.
-If you delete one of its messages, or the message is erased, the admin no longer sees the messages.
-[Support shares in User settings](./user-settings.mdx#support-shares) shows how often the admin read each share and when, and lets you revoke it.
+Earlier versions let you share a question with an instance admin.
+Nobody can open those shares now, and Hephaestus deletes each one 90 days after it ended.
 
 ## Get a copy of your data
 
@@ -257,6 +250,7 @@ For the records that the export leaves out, ask the privacy contact of your inst
 - Observations of other reviews, the text of withdrawn feedback, and feedback never delivered.
 - Activity records and copies of source content.
 - Product feedback reports.
+- Earlier shares of a question with an instance admin, and how often the admin read each one.
 - Other kept copies.
 
 The instance admin delivers those records to your own settings, under **Records for your access request**.
@@ -300,6 +294,8 @@ If Slack does not let Hephaestus delete an answer, or never confirmed that it ha
 An answer that nobody can find can stay in Slack. So can an answer from before version 1.0.
 
 Removal of feedback that Hephaestus posted on GitHub or GitLab is a separate operator step, with no guarantee of success.
+Sometimes Hephaestus cannot check whether a comment was posted, for example after the app was removed.
+The operator can then finish the erasure, and that comment can still be on the work.
 
 ## How long data stays
 
@@ -319,7 +315,9 @@ An erasure can end this earlier:
 
 Other data follows its source:
 
-- **GitHub and GitLab work:** while a workspace monitors the repository.
+- **GitHub and GitLab work:** Hephaestus keeps a copy while a workspace monitors the repository. A change or a deletion on GitHub usually arrives within seconds. GitLab does not report a deletion, so Hephaestus notices it only at a later sync. A change or a deletion can also arrive late or not at all. To have a copy removed, [request wider erasure](#delete-your-account-or-request-wider-erasure).
+  When GitHub reports a deleted comment, Hephaestus deletes the stored comment. For GitLab, a later sync does this, once GitLab confirms that the comment is gone.
+  The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
 - **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
 - **Outline documents:** while their collection and connection stay active.
 - **Memberships:** until account deletion, workspace removal, or erasure.

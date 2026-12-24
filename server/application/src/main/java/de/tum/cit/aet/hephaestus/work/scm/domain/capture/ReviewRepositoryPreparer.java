@@ -170,14 +170,32 @@ public class ReviewRepositoryPreparer {
      * is not on this server, as after an eviction, does not hold the range.
      */
     public PreparedReview prepare(ScmCaptureContext capture) {
-        var key = authorized(capture.pinned(), capture.work()).key();
-        var range = range(capture.work());
-        if (!git.isRepositoryCloned(key)
-                || !git.commitExists(key, range.head())
-                || !git.commitExists(key, range.target()))
-            throw new ItemCaptureException(
-                    ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable");
-        return new PreparedReview(key, range.head(), range.target());
+        return inMirror(authorized(capture.pinned(), capture.work())).orElseThrow(ReviewRepositoryPreparer::noRange);
+    }
+
+    /**
+     * The range that {@link #prepare} reads, before a capture. It fetches only when the mirror does not hold the range:
+     * commits are content-addressed, so a held range reads as a fetch would read it.
+     */
+    public PreparedReview prepareNow(Remote remote) {
+        var held = inMirror(remote);
+        if (held.isPresent()) return held.orElseThrow();
+        fetch(remote);
+        return inMirror(remote).orElseThrow(ReviewRepositoryPreparer::noRange);
+    }
+
+    private Optional<PreparedReview> inMirror(Remote remote) {
+        var key = remote.key();
+        var range = range(remote.work());
+        return git.isRepositoryCloned(key)
+                        && git.commitExists(key, range.head())
+                        && git.commitExists(key, range.target())
+                ? Optional.of(new PreparedReview(key, range.head(), range.target()))
+                : Optional.empty();
+    }
+
+    private static ItemCaptureException noRange() {
+        return new ItemCaptureException(ItemCaptureCode.VERSION_UNAVAILABLE, "Pinned review diff range is unavailable");
     }
 
     private record Range(String head, String target) {}

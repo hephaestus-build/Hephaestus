@@ -46,7 +46,7 @@ import org.springframework.transaction.annotation.Transactional;
  * 2026-12-08). Any other review of an issue or a pull request review gets only its observations. A scan, a backfill,
  * and a review of a file, a repository, a chat thread or a document get only their observations (ADR 0160, amendment of
  * 2026-12-14). Every other review of a person's work stays LEGACY until its route ships. That person qualifies with a
- * linked, active account that made an explicit AI choice, a current, visible membership, and a write fence that admits
+ * linked, active account that did not choose No AI, a current, visible membership, and a write fence that admits
  * them. Comments on the work do not count: the feedback gate applies them to the mentor's copy on the work.
  *
  * <p>Team work never takes a producer of ADR 0160 (ADR 0165). The team mentor produces only for a requested review for

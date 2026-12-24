@@ -15,6 +15,7 @@ import {
 	createContext,
 	lazy,
 	type ReactNode,
+	type Ref,
 	Suspense,
 	use,
 	useEffect,
@@ -23,7 +24,10 @@ import {
 	useState,
 } from "react";
 
-import { getIntegrationCatalogOptions } from "@/api/@tanstack/react-query.gen";
+import {
+	getIntegrationCatalogOptions,
+	getMemberOnboardingOptions,
+} from "@/api/@tanstack/react-query.gen";
 import { LoginDialog } from "@/areas/accounts/auth/LoginDialog";
 import { useLoginNavigation } from "@/areas/accounts/hooks/use-login-navigation";
 import { useSignInProviders } from "@/areas/accounts/hooks/use-sign-in-providers";
@@ -33,9 +37,9 @@ import { useWaitingProductFeedback } from "@/areas/operations/hooks/use-waiting-
 import { ProductFeedbackButton } from "@/areas/operations/product-feedback/ProductFeedbackButton";
 import type { ProductFeedbackComposerView } from "@/areas/operations/product-feedback/ProductFeedbackDialog";
 import { useWorkspaceCreation } from "@/areas/workspaces/hooks/use-workspace-creation";
-import { useGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
 import { CommandPaletteButton } from "@/components/command-palette/CommandPaletteButton";
 import { PageError } from "@/components/common/PageError";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import Footer from "@/components/layout/Footer";
 import Header, { HeaderButtonSlot } from "@/components/layout/Header";
 import { RouteAnnouncer } from "@/components/layout/RouteAnnouncer";
@@ -73,7 +77,7 @@ import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conver
 import { showConversationUnavailable } from "./-conversation-unavailable";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
-/** Get started loads only for a member whose list can show; a member who hid or finished it never downloads it. */
+/** Get started loads only for a member whose list can show; a member who hid it never downloads it. */
 const GetStartedOfferContainer = lazy(async () => import("./-GetStartedOfferContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */
 const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
@@ -120,6 +124,8 @@ function setupOwed(context: unknown): boolean {
 
 function RootLayout() {
 	const { pathname } = useLocation();
+	// A step between a sign-in page and the app replaces the main content, which can hold focus.
+	const keepFocusInMain = useFocusOnLeave("main-content");
 	const surface = useMatches({
 		select: (matches) => {
 			for (let index = matches.length - 1; index >= 0; index -= 1) {
@@ -141,11 +147,11 @@ function RootLayout() {
 			<HeadContent />
 			<SkipToContent />
 			{surface === "auth" ? (
-				<main id="main-content" tabIndex={-1}>
+				<main ref={keepFocusInMain} id="main-content" tabIndex={-1}>
 					<Outlet />
 				</main>
 			) : (
-				<AppLayout surface={surface} pathname={pathname} />
+				<AppLayout surface={surface} pathname={pathname} mainRef={keepFocusInMain} />
 			)}
 			<ToastHost />
 		</>
@@ -156,9 +162,11 @@ function RootLayout() {
 function AppLayout({
 	surface,
 	pathname,
+	mainRef,
 }: {
 	surface: "standard" | "bleed" | "fullscreen";
 	pathname: string;
+	mainRef: Ref<HTMLElement>;
 }) {
 	const getStarted = useGetStartedOffer(pathname);
 	const publicUsagePublished = usePublicUsagePublished();
@@ -186,7 +194,12 @@ function AppLayout({
 							)}
 						>
 							<HeaderContainer />
-							<main id="main-content" tabIndex={-1} className="flex min-h-0 flex-1 flex-col">
+							<main
+								ref={mainRef}
+								id="main-content"
+								tabIndex={-1}
+								className="flex min-h-0 flex-1 flex-col"
+							>
 								{isAuthenticated && <RestoreNotice showBanner={!isAdminConsoleRoute(pathname)} />}
 								{getStarted.mount?.variant === "entry" && (
 									// On a narrow window the offer is a line in the page's flow, never over it.
@@ -266,7 +279,7 @@ function GetStartedOffer({ mount }: { mount: GetStartedMount }) {
 			errorComponent={GetStartedOfferUnavailable}
 		>
 			<Suspense fallback={null}>
-				<GetStartedOfferContainer key={`${mount.accountId}:${mount.workspaceSlug}`} {...mount} />
+				<GetStartedOfferContainer key={mount.workspaceSlug} {...mount} />
 			</Suspense>
 		</CatchBoundary>
 	);
@@ -276,7 +289,6 @@ function GetStartedOffer({ mount }: { mount: GetStartedMount }) {
 const GetStartedPageContext = createContext(false);
 
 interface GetStartedMount {
-	accountId: string;
 	workspaceSlug: string;
 	variant: "sidebar" | "entry";
 }
@@ -291,29 +303,31 @@ function useGetStartedOffer(pathname: string): {
 	available: boolean;
 	mount: GetStartedMount | undefined;
 } {
-	const { isAuthenticated, isLoading, getUserId } = useAuth();
+	const { isAuthenticated, isLoading } = useAuth();
 	const { workspaceSlug } = useActiveWorkspaceSlug();
 	const { role } = useWorkspaceAccess();
-	const accountId = getUserId();
-	const record = useGetStartedRecord(accountId, workspaceSlug);
 	const narrow = useIsMobile();
 	const available =
 		!isLoading &&
 		isAuthenticated &&
-		accountId !== undefined &&
 		workspaceSlug !== undefined &&
 		role !== undefined &&
 		pathname.startsWith(`/w/${workspaceSlug}`) &&
 		!isConversationPanelExcludedRoute(pathname);
+	// The workspace layout holds this read already.
+	const onboarding = useQuery({
+		...getMemberOnboardingOptions({ path: { workspaceSlug: workspaceSlug ?? "" } }),
+		enabled: available,
+	});
 	return {
 		available,
 		mount:
 			// Not on the pages that Get started itself leads to: its own page and the example.
 			available &&
-			record !== "hidden" &&
+			onboarding.data?.getStartedHidden === false &&
 			pathname !== `/w/${workspaceSlug}/onboarding` &&
 			pathname !== `/w/${workspaceSlug}/example`
-				? { accountId, workspaceSlug, variant: narrow ? "entry" : "sidebar" }
+				? { workspaceSlug, variant: narrow ? "entry" : "sidebar" }
 				: undefined,
 	};
 }

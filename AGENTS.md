@@ -84,7 +84,7 @@ In your report, also name what you left out and why.
 - **Both admin consoles.** Instance-wide and per-workspace administration share components.
   A scope-specific field in a shared component silently breaks the other console.
   See `webapp/AGENTS.md` § Which admin console a component belongs to.
-- **UI states.** Every component ships stories for its empty, loading, and error states.
+- **UI states.** A component ships one story for each empty, loading, or error state in its props.
 - **Observability.** A new failure mode ships its signal, its alert or SLO, and its runbook row (`docs/contributor/observability-principles.mdx`).
 - **Docs by audience.** Put each fact in the guide of the reader who acts on it (`docs/contributor/documentation-guide.mdx`).
   New vocabulary goes in the two glossaries.
@@ -127,18 +127,18 @@ Look for these defects in the final diff.
   If you change a stored shape, read a row that the last release wrote.
 - **Another writer runs at the same time.** Run `git grep` for the table and the entity that you write.
   Find each other writer, also syncs, jobs, and erasure, and follow the lock order (`docs/contributor/transactions.mdx`).
-- **A test cannot fail.** For each new test, break the line that it protects, see it fail, and restore the line.
+- **A test cannot fail, or repeats one.** Break the line that the new test protects, run the tests of that code, and restore it.
+  If the new test passes, correct it. If an old test of the same behavior fails too, keep one: `testing.mdx` § Delete a test.
   For a new gate, write the violation in a second form and see the gate refuse it.
 
 ## Verifying
 
-- When the change is complete, run the tests for what you changed, once.
-  Do not repeat a test or a gate that passed, unless its inputs changed. This limits repeats, not coverage.
-  A race, authorization, or erasure needs as many tests as its risk.
-  `docs/contributor/testing.mdx` and `database-migration.mdx` name the tests that a new read path and a migration must have.
-- Test observable behavior: `docs/contributor/testing.mdx` § What a test protects.
-- Backend behavior changes ship with focused tests in the right tier, asserting on the rows they
-  created (`server/AGENTS.md` § Test tiers).
+- When the change is complete, run its tests once.
+  Do not repeat a passed test or gate, unless its inputs changed.
+  A race, access, erasure, or migration needs as many tests as its risk, even if two fail together.
+  `testing.mdx` and `database-migration.mdx` name the tests that a new read path and a migration must have.
+- Ship a change of behavior with its test, in the cheapest tier that catches its bug.
+  First extend the test that owns it: `docs/contributor/testing.mdx` § What a test protects.
 - Before you push, run `vp run format`.
   The pre-push hook then runs only checks that take seconds: format and lint of the changed files, and text checks.
   It compiles nothing and runs no test. Pull request CI does both, also for a draft.
@@ -213,7 +213,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 
 | Change | Edit | Then run | Owning doc |
 |---|---|---|---|
-| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit the spec and the three clients. | `server/AGENTS.md` § API and security conventions |
+| HTTP endpoint or DTO | The controller | `vp run generate:api`. Commit both specs and the three clients. | `server/AGENTS.md` § API and security conventions |
 | Entity or column | The entity | `vp run db:draft-changelog`, which also refreshes the ERD | `docs/contributor/database-migration.mdx` |
 | Configuration property | The properties class | `vp run generate:configuration-reference` | `docs/admin/configuration-reference.mdx` |
 | Route | `webapp/src/routes/**` | `vp run dev:webapp` regenerates the route tree | `webapp/AGENTS.md` § Routing |
@@ -223,7 +223,7 @@ Issues follow `CONTRIBUTING.md` § Issues.
 | Docs page | `docs/**` | `vp run docs:build` and `gate:prose` | `docs/contributor/simplified-technical-english.mdx` |
 | Screen that a user page shows | The route or component | The capture in the pinned browser image that the owning doc gives. Commit the images. | `docs/contributor/add-a-user-guide-screenshot.mdx` |
 
-Never hand-edit a generated file: the spec, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
+Never hand-edit a generated file: both specs, `webapp/src/api/**`, `extension/src/api/**`, `figma-plugin/src/api/**`, `routeTree.gen.ts`, the ERD, the configuration reference, or the user-guide screenshots.
 
 A branch has one changelog, written by `db:draft-changelog`.
 Never edit, rename, or delete a file under `db/changelog/` that reached `main`, and keep `master.xml` fixed (`docs/contributor/database-migration.mdx`).

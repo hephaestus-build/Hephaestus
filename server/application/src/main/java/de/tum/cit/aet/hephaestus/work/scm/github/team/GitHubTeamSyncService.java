@@ -52,6 +52,7 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -128,19 +129,19 @@ public class GitHubTeamSyncService {
      *
      * @param scopeId       the scope ID for authentication
      * @param organizationLogin the GitHub organization login to sync teams for
-     * @return number of teams synced
+     * @return the number of teams synced; empty when GitHub did not list every team, also if the listed ones are stored
      */
-    public int syncTeamsForOrganization(Long scopeId, String organizationLogin) {
+    public OptionalInt syncTeamsForOrganization(Long scopeId, String organizationLogin) {
         if (organizationLogin == null || organizationLogin.isBlank()) {
             log.warn("Skipped team sync: reason=missingOrgLogin, scopeId={}", scopeId);
-            return 0;
+            return OptionalInt.empty();
         }
         String logScopeId = scopeId.toString();
 
         Organization organization = teamProcessor.findOrganization(organizationLogin);
         if (organization == null) {
             log.warn("Skipped team sync: reason=organizationNotFound, scopeId={}", logScopeId);
-            return 0;
+            return OptionalInt.empty();
         }
         Long organizationId = organization.getId();
         Long organizationNativeId = organization.getNativeId();
@@ -240,7 +241,7 @@ public class GitHubTeamSyncService {
                             scopeId);
                     if (members != null && members.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=memberPageTeamChanged, scopeId={}", logScopeId);
-                        return 0;
+                        return OptionalInt.empty();
                     }
                     var repositories = repositoryEdges(
                             client,
@@ -250,7 +251,7 @@ public class GitHubTeamSyncService {
                             scopeId);
                     if (repositories != null && repositories.status() == Listing.TEAM_CHANGED) {
                         log.warn("Discarded team listing: reason=repositoryPageTeamChanged, scopeId={}", logScopeId);
-                        return 0;
+                        return OptionalInt.empty();
                     }
                     fetched.add(new FetchedTeam(graphQlTeam, members, repositories));
                 }
@@ -280,9 +281,9 @@ public class GitHubTeamSyncService {
             ClassificationResult classification = exceptionClassifier.classifyWithDetails(e);
             if (!graphQlSyncHelper.handleGraphQlClassification(new GraphQlClassificationContext(
                     classification, 0, MAX_RETRY_ATTEMPTS, "team sync", "scopeId", logScopeId, log))) {
-                return 0;
+                return OptionalInt.empty();
             }
-            return 0;
+            return OptionalInt.empty();
         }
 
         if (!complete) {
@@ -294,8 +295,8 @@ public class GitHubTeamSyncService {
         // GitHub has answered for every team. Each team's members and repositories take their own transaction: a
         // disconnect waits for the write that holds the connection, and one write of a large organization outlasts
         // its lock bound. A database failure propagates, so the caller's retry gets a fresh transaction.
-        List<StoredTeam> stored = sourceWrites.write(
-                grant, () -> storeTeams(organizationId, organizationLogin, scopeId, fetched, complete, logScopeId));
+        List<StoredTeam> stored =
+                sourceWrites.write(grant, () -> storeTeams(organizationId, scopeId, fetched, complete, logScopeId));
         int permissions = 0;
         for (StoredTeam team : stored) {
             permissions += sourceWrites.write(grant, () -> storeAccess(team));
@@ -306,7 +307,7 @@ public class GitHubTeamSyncService {
                 stored.size(),
                 permissions,
                 complete);
-        return stored.size();
+        return complete ? OptionalInt.of(stored.size()) : OptionalInt.empty();
     }
 
     /** One team as GitHub listed it, with its member and repository edges; null where GitHub sent none. */
@@ -334,12 +335,7 @@ public class GitHubTeamSyncService {
 
     /** Stores the teams that GitHub listed, resolves parent teams, and removes deleted teams if the listing is complete. */
     private List<StoredTeam> storeTeams(
-            Long organizationId,
-            String organizationLogin,
-            Long scopeId,
-            List<FetchedTeam> fetched,
-            boolean complete,
-            String logScopeId) {
+            Long organizationId, Long scopeId, List<FetchedTeam> fetched, boolean complete, String logScopeId) {
         Organization organization =
                 organizationRepository.findById(organizationId).orElse(null);
         if (organization == null) {
@@ -356,7 +352,7 @@ public class GitHubTeamSyncService {
         List<StoredTeam> stored = new ArrayList<>();
         for (FetchedTeam entry : fetched) {
             GHTeam graphQlTeam = entry.team();
-            Team team = processTeam(graphQlTeam, organizationLogin, context);
+            Team team = processTeam(graphQlTeam, organization, context);
             if (team == null) {
                 continue;
             }
@@ -377,7 +373,7 @@ public class GitHubTeamSyncService {
         // Only a complete listing removes stale teams: an aborted one (rate limit, error, pagination limit,
         // another organization on the login) would delete teams that still exist.
         if (complete) {
-            removeDeletedTeams(organizationLogin, syncedTeamIds, context);
+            removeDeletedTeams(organization, syncedTeamIds, context);
         }
         return stored;
     }
@@ -399,14 +395,13 @@ public class GitHubTeamSyncService {
      * Processes a single GraphQL team and persists it.
      *
      * @param graphQlTeam       the GraphQL team object
-     * @param organizationLogin the organization login
+     * @param organization      the organization that lists the team
      * @param context           the processing context
      * @return the persisted Team entity, or null if processing failed
      */
-    private @Nullable Team processTeam(GHTeam graphQlTeam, String organizationLogin, ProcessingContext context) {
+    private @Nullable Team processTeam(GHTeam graphQlTeam, Organization organization, ProcessingContext context) {
         GitHubTeamEventDTO.GitHubTeamDTO dto = convertToDTO(graphQlTeam);
-        Team team = teamProcessor.process(
-                dto, organizationLogin, Objects.requireNonNull(context.providerId()), EventContext.from(context));
+        Team team = teamProcessor.process(dto, organization, EventContext.from(context));
 
         if (team != null) {
             // NOTE: parentId resolution is deferred to resolveParentReferences()
@@ -695,6 +690,12 @@ public class GitHubTeamSyncService {
         return new Edges<>(allRepoEdges, rest.status());
     }
 
+    private static boolean isPageOf(GHTeam team, ClientGraphQlResponse page) {
+        Integer teamId = team.getDatabaseId();
+        return GitHubListedPage.belongsTo(
+                page, "organization.team.databaseId", teamId == null ? null : teamId.longValue());
+    }
+
     /**
      * Fetches all remaining team member edges (with roles) using pagination.
      *
@@ -757,9 +758,7 @@ public class GitHubTeamSyncService {
             }
 
             // The follow-up query resolves a slug, which may now identify a different team.
-            Integer pageTeamId =
-                    graphQlResponse.field("organization.team.databaseId").getValue();
-            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+            if (!isPageOf(team, graphQlResponse)) {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
 
@@ -866,9 +865,7 @@ public class GitHubTeamSyncService {
             }
 
             // The follow-up query resolves a slug, which may now identify a different team.
-            Integer pageTeamId =
-                    graphQlResponse.field("organization.team.databaseId").getValue();
-            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+            if (!isPageOf(team, graphQlResponse)) {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
 
@@ -937,15 +934,14 @@ public class GitHubTeamSyncService {
     /**
      * Removes teams that no longer exist in the organization.
      *
-     * @param organizationLogin the organization login
+     * @param organization      the organization that was listed
      * @param syncedTeamIds     the set of team IDs that were synced
      * @param context           the processing context
      */
-    private void removeDeletedTeams(String organizationLogin, Set<Long> syncedTeamIds, ProcessingContext context) {
-        // Only teams on this provider: a same-login GitLab group must not be swept by a GitHub sync.
+    private void removeDeletedTeams(Organization organization, Set<Long> syncedTeamIds, ProcessingContext context) {
         long providerId = Objects.requireNonNull(context.providerId());
-        List<Team> existingTeams =
-                teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(organizationLogin, providerId);
+        List<Team> existingTeams = teamRepository.findAllByOrganizationIdAndProviderId(
+                Objects.requireNonNull(organization.getId()), providerId);
         int removed = 0;
 
         for (Team team : existingTeams) {

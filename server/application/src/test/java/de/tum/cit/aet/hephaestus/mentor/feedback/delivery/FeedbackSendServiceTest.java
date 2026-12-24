@@ -44,6 +44,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
@@ -277,6 +279,20 @@ class FeedbackSendServiceTest {
         verify(transactions, never()).claim(anyLong(), any(), any());
     }
 
+    /** A repeated check names no earlier send when the outbox no longer keeps that one. */
+    @Test
+    void shouldNeedCurrentSourcesOnlyForASendThatWritesACopy() {
+        attempt(FeedbackCopyState.WRITE_STARTED);
+        var unavailable = new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "Unavailable");
+        doThrow(unavailable).when(gate).syncSources(1L, id);
+
+        sender.send(owner);
+        verify(transactions).claim(1L, id, owner);
+
+        payload.put(FeedbackSendQueue.COPY_LANE, "work:7:3");
+        assertThatThrownBy(() -> sender.send(owner)).isSameAs(unavailable);
+    }
+
     @Test
     void shouldEndAStartedIssueCopyUnconfirmedAtOnceWithoutAProviderCall() {
         attempt(FeedbackCopyState.WRITE_STARTED);
@@ -490,6 +506,29 @@ class FeedbackSendServiceTest {
         verify(targets, never()).resolveExisting(any());
         verify(notes, never()).findPosted(any(), any());
         verify(transactions, never()).finish(anyLong(), any(), any());
+    }
+
+    @Test
+    void shouldKeepTheMarkOfAStartedWriteWhenItsReadbackWaits() {
+        var attempt = started();
+        var silent = mock(SilentModeQuery.class);
+        when(silent.isSilentModeEngaged()).thenReturn(true);
+        when(transactions.claim(eq(1L), eq(id), eq(attempt)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.EDIT, List.of(copy(FeedbackCopyState.WRITE_STARTED)), 1));
+        var sender = new FeedbackSendService(
+                transactions,
+                targets,
+                List.of(),
+                mock(PostedCopyCorrector.class),
+                new FeedbackReadbackMeters(meters),
+                mock(FeedbackProviderReadback.class),
+                mock(FeedbackOwnCopyEditor.class),
+                gate,
+                silent,
+                Clock.systemUTC());
+
+        assertThat(sender.send(attempt)).isEqualTo(new ActionResult.Unreadable(FeedbackSendService.SILENCED));
     }
 
     @Test

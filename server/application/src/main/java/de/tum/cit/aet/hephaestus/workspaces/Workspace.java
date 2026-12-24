@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import de.tum.cit.aet.hephaestus.platform.runtime.Lifecycle;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewSettings;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceResumeBlockedException;
 import de.tum.cit.aet.hephaestus.workspaces.validation.WorkspaceSlug;
 import jakarta.persistence.CascadeType;
@@ -161,6 +163,13 @@ public class Workspace {
     @Setter(AccessLevel.NONE)
     private @Nullable Instant eraseAfter;
 
+    /**
+     * When an owner deleted the workspace. It is set until the workspace is erased, so a deletion that failed or whose
+     * server stopped is found and finished.
+     */
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant deletionRequestedAt;
+
     /** Fixed at creation: the database refuses a change of kind or owner. */
     @Enumerated(EnumType.STRING)
     @Column(name = "kind", nullable = false, length = 16, updatable = false)
@@ -205,8 +214,8 @@ public class Workspace {
     private @Nullable Instant namespaceErasedAt;
 
     /**
-     * When a person erasure found the namespace still in use and left its erasure to this workspace's purge. Cleared
-     * when the namespace is erased.
+     * When a person erasure found the namespace still in use and left its erasure to this workspace's purge, or when the
+     * workspace was bound to the account of a person who was erased before. Cleared when the namespace is erased.
      */
     @Column(name = "namespace_erasure_pending_at")
     private @Nullable Instant namespaceErasurePendingAt;
@@ -241,13 +250,26 @@ public class Workspace {
 
     // AI configuration
 
-    // Only instance admins set the cap on instance-funded spend; null is uncapped.
+    // Only instance admins set the cap on instance-funded spend. Null with an origin is no limit; null without one is
+    // no choice yet.
     @Column(name = "monthly_llm_budget_usd", precision = 10, scale = 2)
+    @Setter(AccessLevel.NONE)
     private @Nullable BigDecimal monthlyLlmBudgetUsd;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "monthly_llm_budget_unlimited_origin", length = 16)
+    @Setter(AccessLevel.NONE)
+    private @Nullable LlmBudgetOrigin monthlyLlmBudgetUnlimitedOrigin;
 
     // Workspace admins control own-provider spend; its cap is separate from the instance-funded cap.
     @Column(name = "monthly_byo_llm_budget_usd", precision = 10, scale = 2)
+    @Setter(AccessLevel.NONE)
     private @Nullable BigDecimal monthlyByoLlmBudgetUsd;
+
+    @Enumerated(EnumType.STRING)
+    @Column(name = "monthly_byo_llm_budget_unlimited_origin", length = 16)
+    @Setter(AccessLevel.NONE)
+    private @Nullable LlmBudgetOrigin monthlyByoLlmBudgetUnlimitedOrigin;
 
     @Embedded
     @Valid
@@ -268,16 +290,41 @@ public class Workspace {
     }
 
     /**
-     * The one way to build a team workspace: active, and with public activity off until an admin turns it on.
+     * The one way to build a team workspace: active, with public activity off until an admin turns it on, and with the
+     * instance's default shared-model budget. Without a default, nobody has chosen that budget yet. The budget of the
+     * workspace's own provider always starts without a choice: its admins choose it.
      */
-    public static Workspace create(String slug, String displayName, String accountLogin, AccountType accountType) {
+    public static Workspace create(
+            String slug,
+            String displayName,
+            String accountLogin,
+            AccountType accountType,
+            NewWorkspaceBudget sharedModelBudget) {
         var workspace = new Workspace();
         workspace.workspaceSlug = slug;
         workspace.displayName = displayName;
         workspace.publicActivityEnabled = false;
         workspace.accountLogin = accountLogin;
         workspace.accountType = accountType;
+        if (sharedModelBudget.isSet()) {
+            workspace.chooseInstanceLlmBudget(sharedModelBudget.amountUsd());
+        }
         return workspace;
+    }
+
+    /**
+     * A person's choice for the shared-model budget: a monthly amount in USD, zero pausing paid calls, or no limit when
+     * {@code amountUsd} is null.
+     */
+    public void chooseInstanceLlmBudget(@Nullable BigDecimal amountUsd) {
+        monthlyLlmBudgetUsd = amountUsd;
+        monthlyLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
+    }
+
+    /** {@link #chooseInstanceLlmBudget} for the budget of the workspace's own provider. */
+    public void chooseOwnProviderLlmBudget(@Nullable BigDecimal amountUsd) {
+        monthlyByoLlmBudgetUsd = amountUsd;
+        monthlyByoLlmBudgetUnlimitedOrigin = amountUsd == null ? LlmBudgetOrigin.ADMIN : null;
     }
 
     /** Records the admin pause even if the provider already paused the workspace. Returns whether status changed. */
@@ -287,8 +334,13 @@ public class Workspace {
         return changed;
     }
 
-    /** Clears only the admin pause. Returns whether status changed. */
+    /**
+     * Clears only the admin pause. Returns whether status changed.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs
+     */
     public boolean resume() {
+        refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
@@ -336,8 +388,11 @@ public class Workspace {
     /**
      * An owner confirms that the closed workspace may be erased {@link #ERASURE_GRACE} later. A repeated confirmation
      * keeps the first date. Returns whether this call set the date.
+     *
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed, or an owner's deletion runs
      */
     public boolean scheduleErasure(Instant now) {
+        refuseWhileDeletionRuns();
         if (closingAt == null)
             throw new WorkspaceLifecycleViolationException(
                     "Only a closed workspace can be erased this way. Delete it in its settings instead.");
@@ -346,8 +401,13 @@ public class Workspace {
         return true;
     }
 
-    /** An owner keeps the closed workspace after all. Returns whether an erasure date was set. */
+    /**
+     * An owner keeps the closed workspace after all. Returns whether an erasure date was set.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs: it may have removed connections already
+     */
     public boolean cancelErasure() {
+        refuseWhileDeletionRuns();
         if (eraseAfter == null) return false;
         eraseAfter = null;
         return true;
@@ -359,6 +419,29 @@ public class Workspace {
                 && closingAt != null
                 && eraseAfter != null
                 && !eraseAfter.isAfter(now);
+    }
+
+    private void refuseWhileDeletionRuns() {
+        if (deletionRequestedAt != null)
+            throw new WorkspaceLifecycleViolationException(
+                    "An owner deleted this workspace, and Hephaestus is finishing the deletion. You cannot stop it.");
+    }
+
+    /**
+     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor the provider
+     * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
+     */
+    boolean requestDeletion(Instant now) {
+        if (deletionRequestedAt != null) return false;
+        suspend();
+        deletionRequestedAt = now;
+        return true;
+    }
+
+    /** Whether an owner's deletion that started before {@code time} never ended. */
+    boolean deletionStartedBefore(Instant time) {
+        return status != WorkspaceStatus.PURGED && deletionRequestedAt != null && deletionRequestedAt.isBefore(time);
     }
 
     private boolean activateIfUnpaused() {
@@ -374,6 +457,7 @@ public class Workspace {
         suspendedByProviderAt = null;
         closingAt = null;
         eraseAfter = null;
+        deletionRequestedAt = null;
         return moveTo(WorkspaceStatus.PURGED, "purge");
     }
 
@@ -411,7 +495,7 @@ public class Workspace {
         ACTIVE,
         /** Workspace is temporarily disabled (billing, maintenance, etc.) */
         SUSPENDED,
-        /** Workspace is soft-deleted and pending permanent removal */
+        /** The workspace has lost its data. */
         PURGED;
 
         private static final Map<WorkspaceStatus, Set<WorkspaceStatus>> LEGAL = Map.of(

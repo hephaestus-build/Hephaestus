@@ -29,9 +29,9 @@ import org.springframework.web.server.ResponseStatusException;
  * Whether privacy lets a capture export a person's content. A person refuses it who chose No AI, whose identity or
  * account is suppressed, whose account is being or was deleted, or whose identity links conflict. A refusing subject of
  * the work refuses the capture; the refusal of anyone else leaves out their own words only. A blocked account keeps its
- * own work from review, but it is no choice about AI, so the words of that person in the work of others stay. A person
- * who is only named has no words, so their AI choice decides nothing. Their erasure refuses, and so does a conflict of
- * their identity links, because no copy receipt could then lead a later erasure to their name.
+ * own work from review, but it is no choice about AI, so the words of that person in the work of others stay. A merger,
+ * an assignee and a thread resolver have no words, so their AI choice decides nothing. Their erasure refuses, and so
+ * does a conflict of their identity links, because no copy receipt could then lead a later erasure to their name.
  */
 @Component
 @ConditionalOnServerRole
@@ -70,6 +70,11 @@ public class ScmCaptureConsent {
                     new PersonIdentity(provider.id(), key, null),
                     new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
         }
+
+        /** The same person, who wrote none of the words and changes that the capture holds. */
+        Contributor named() {
+            return new Contributor(identity, copy.named());
+        }
     }
 
     /** Names {@code users} as contributors, with one read of their providers. */
@@ -86,7 +91,10 @@ public class ScmCaptureConsent {
         requireContributors(subjects.stream().map(contributorsFor(subjects)).toList());
     }
 
-    /** Refuses the whole capture when one of these subjects, current or retained, refuses. */
+    /**
+     * Refuses the whole capture when one of these subjects, current or retained, refuses. The first of several entries for
+     * one person says whether the capture only names them.
+     */
     public void requireContributors(Collection<Contributor> subjects) {
         for (Contributor subject : distinct(subjects)) {
             if (decision(subject) != Decision.PERMITTED) throw withheld();
@@ -103,7 +111,7 @@ public class ScmCaptureConsent {
         for (Contributor person : distinct(named)) {
             var decision = decision(person);
             if (decision == Decision.ERASED || decision == Decision.CONFLICTED) throw withheld();
-            copies.recordIdentity(person.copy());
+            copies.recordIdentity(person.copy().named());
         }
     }
 

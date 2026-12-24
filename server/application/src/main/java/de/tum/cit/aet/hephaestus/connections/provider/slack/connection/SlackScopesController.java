@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackCalls.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.credential.SlackGrants;
@@ -53,6 +55,7 @@ public class SlackScopesController {
         this.slack = slack;
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping
     @Operation(
             operationId = "getSlackScopes",

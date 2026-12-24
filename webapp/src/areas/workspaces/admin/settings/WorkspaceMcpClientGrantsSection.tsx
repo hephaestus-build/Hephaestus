@@ -37,6 +37,23 @@ export interface WorkspaceMcpClientGrantsSectionProps {
 	onRevoke: (grantId: string) => void;
 }
 
+/** What the scopes let a client do. Changing practices includes reading them; drafting plans does not. */
+function allowedWords(scopes: string[]) {
+	const words = [];
+	if (scopes.includes("practices:write")) {
+		words.push("Reads and changes the practice configuration");
+	} else if (scopes.includes("practices:read")) {
+		words.push("Reads the practice configuration");
+	}
+	if (scopes.includes("plans:read")) {
+		words.push("Reads plans");
+	}
+	if (scopes.includes("plans:draft")) {
+		words.push("Drafts plans");
+	}
+	return words.join(". ");
+}
+
 /** The MCP clients that admins connected to this workspace, which an admin can disconnect (ADR 0110). */
 export function WorkspaceMcpClientGrantsSection({
 	grants,
@@ -55,8 +72,8 @@ export function WorkspaceMcpClientGrantsSection({
 				Connected MCP clients
 			</h2>
 			<p className="mb-4 max-w-2xl text-sm text-muted-foreground">
-				Programs such as Claude Code that an admin allowed to read, or to change, this workspace’s
-				practice configuration. Disconnecting one ends its access at once.
+				Programs such as Claude Code that an admin connected to this workspace. Disconnecting one
+				ends its access at once.
 			</p>
 			<div className="space-y-3">
 				{loading && (
@@ -93,11 +110,7 @@ export function WorkspaceMcpClientGrantsSection({
 								<ItemContent>
 									<ItemTitle>{grant.clientHost}</ItemTitle>
 									{/* Outside the clamped description, so a long name never hides what the client may do. */}
-									<p className="text-sm font-medium">
-										{grant.scopes.includes("practices:write")
-											? "Reads and changes the practice configuration"
-											: "Reads the practice configuration"}
-									</p>
+									<p className="text-sm font-medium">{allowedWords(grant.scopes)}</p>
 									<ItemDescription>
 										Calls itself {grant.clientName}. Allowed by {grant.approvedBy}
 										{grant.approvedAt === undefined ? "" : ` on ${formatDate(grant.approvedAt)}`}.

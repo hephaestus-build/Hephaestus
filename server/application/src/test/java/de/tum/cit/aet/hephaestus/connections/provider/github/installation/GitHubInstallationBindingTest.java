@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
@@ -69,6 +70,9 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
+    private WorkspaceProviderAccounts accounts;
+
+    @Mock
     private InstallationConnector connector;
 
     @Mock
@@ -95,6 +99,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                 copies,
                 gitHubInstallations,
                 workspaces,
+                accounts,
                 connector,
                 scopeFilter,
                 connections,
@@ -128,12 +133,20 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldChangeNothingWhileTheInstallationIsMarkedSuspended() {
-        when(appTokens.isInstallationMarkedSuspended(INSTALLATION)).thenReturn(true);
-
-        assertThat(report(AccountType.ORGANIZATION).workspaceId()).isNull();
+    void shouldBindNothingWhenGitHubSuspendsTheReportedInstallation() {
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
 
         verifyNoInteractions(gitHubInstallations, work, connector, connections, workspaces);
+    }
+
+    @Test
+    void shouldRecordTheFilterWhenGitHubSuspendsAnInstallationOfAFilteredOrganization() {
+        when(scopeFilter.isOrganizationAllowed("acme")).thenReturn(false);
+
+        binding.reportSuspended(installation(AccountType.ORGANIZATION));
+
+        verify(gitHubInstallations).recordFiltered(INSTALLATION, ACCOUNT, "acme", AccountType.ORGANIZATION);
+        verifyNoInteractions(work, connector, connections, workspaces);
     }
 
     /**
@@ -309,12 +322,65 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         new VerifiedInstallation(installation, RepositorySelection.ALL), WORKSPACE, connection))
                 .isEqualTo("stored");
 
-        var order = inOrder(gitHubInstallations, work, connection);
+        var order = inOrder(gitHubInstallations, workspaces, connections, work, connection);
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION);
+        order.verify(workspaces).findStateForUpdate(WORKSPACE);
+        order.verify(connections).findAll(WORKSPACE, IntegrationKind.GITHUB);
         order.verify(work).provision(installation, RepositorySelection.ALL, WORKSPACE, null);
         order.verify(connection).get();
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))
                 .recordBound(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION, WORKSPACE);
+    }
+
+    /** The erasure can have missed the workspace, so each way to bind an erased person's account leaves it to the purge. */
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenTheAccountBelongsToAnErasedPerson() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        report(AccountType.USER);
+
+        var order = inOrder(connector);
+        order.verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+        assertNothingRecorded();
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeWhenAnErasedPersonsConnectionWaitsForAPerson() {
+        known("ACTIVE");
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        when(gitHubInstallations.awaitsPerson(WORKSPACE, INSTALLATION)).thenReturn(true);
+
+        report(AccountType.USER);
+
+        verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveTheLoginToThePurgeAfterTheConnectionRowWhenAPersonConnectsAnErasedPersonsAccount() {
+        when(gitHubInstallations.hold(INSTALLATION, ACCOUNT, AccountType.USER)).thenReturn(false);
+        Supplier<String> connection = mock();
+        when(connection.get()).thenReturn("stored");
+
+        binding.connect(
+                new VerifiedInstallation(installation(AccountType.USER), RepositorySelection.ALL),
+                WORKSPACE,
+                connection);
+
+        var order = inOrder(connection, connector);
+        order.verify(connection).get();
+        order.verify(connector).leaveLoginToPurge(WORKSPACE);
+    }
+
+    @Test
+    void shouldLeaveNothingToThePurgeWhenTheReportDoesNotNameTheAccountById() {
+        when(work.provision(any(), any(), any(), any())).thenReturn(Optional.of(WORKSPACE));
+
+        binding.report(new InstallationData(INSTALLATION, null, "acme", AccountType.USER, null, List.of()), null);
+
+        verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
+        verify(connector, never()).leaveLoginToPurge(anyLong());
     }
 
     @Test
@@ -355,6 +421,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
         binding.reportSuspension(INSTALLATION, suspended);
 
         verify(recorder).report(CONNECTION, WORKSPACE, ConnectionProblemType.PROVIDER_SUSPENDED, !suspended);
+        verify(appTokens).forget(INSTALLATION);
     }
 
     @ParameterizedTest

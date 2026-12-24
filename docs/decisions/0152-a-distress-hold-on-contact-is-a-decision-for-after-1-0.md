@@ -12,13 +12,13 @@
 > **1.0 does not build this.**
 >
 > - 1.0 has no distress hold. The person's own controls stop contact: Pause, the Only when agreed level and mutes.
-> - When a message shows distress, Hephaestus gives a fixed reply with the support resources that the operator set. It points to human support and is not a crisis service.
+> - When a message shows that a person may hurt themselves, Hephaestus points to human support. In a Slack direct message, clear English words get a fixed reply with the support resources that the operator set. When the model answers instead, it gives the help lines in its instructions. Hephaestus is not a crisis service.
 > - 1.0 reserves nothing for a hold: no table, column, state or contact rule.
 
 ## Context
 
-A person can write that they are stressed or overwhelmed.
-Hephaestus then gives a fixed reply with the support resources of the instance, and no practice feedback in the same reply.
+A person can write that they are stressed or overwhelmed, or that they may hurt themselves.
+When they may hurt themselves, Hephaestus points to human support and gives no practice feedback in the same reply.
 
 A distress hold would go further: code would stop unprompted contact for a time after such a message.
 Someone or something must set that hold.

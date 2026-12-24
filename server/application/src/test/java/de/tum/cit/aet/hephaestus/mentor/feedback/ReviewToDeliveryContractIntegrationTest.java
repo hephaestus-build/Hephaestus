@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
@@ -90,6 +89,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
+import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -163,6 +164,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -306,6 +308,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String CHANGE_RECORD = "context/change.json";
 
     @Autowired
+    private ReviewAssignmentQuery reviewAssignments;
+
+    @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
@@ -343,6 +348,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkPlaceCompositions workPlaces;
+
+    @Autowired
+    private PracticePageCompositions practicePages;
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;
@@ -1080,7 +1088,16 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(workPlaces.call(
                             PlaceKind.WORK_PLACE, sealed, prompt, "check_package", raise(resultIds, "Ask <@U0123>.")))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, List.of("MENTION in summary")));
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                            List.of(
+                                    "The summary has an @-mention or Slack mention. Mention no one, and put code such as"
+                                            + " `@Override` in backticks.")));
+            var repeatsAKey = raise(resultIds, "Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.");
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", repeatsAKey))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                            List.of("The summary repeats a key, token or password (GitHub token). Leave its value out."
+                                    + " Name its kind, and write its place in backticks, such as `Config.java:12`.")));
             var stale = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -1477,6 +1494,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldRecordThePeopleOfItsJobsOnThePrivateFeedbackOfTheReviewsOwnComposer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             acceptsQuestions(review.work().reviewed().workspace());
+            // A note waits only for a person whom Hephaestus can answer.
+            mayHaveMentor(review);
             var response = admitStaged(review.identity(), request(review));
             var result = response.admitted().getFirst();
             var support = List.of(new FeedbackCompositionTrace.Support(
@@ -2121,8 +2140,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             mayHaveMentor(review);
             long account = review.developerId();
             var cases = List.of(
-                    Map.entry(
-                            "UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET ai_choice='NO_AI' WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET status='UNCLAIMED' WHERE id=?", "AUTHOR_INACTIVE"),
                     Map.entry("UPDATE account SET status='BLOCKED' WHERE id=?", "OWNER_REFUSED"),
@@ -2199,20 +2216,33 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** Only No AI keeps a person's feedback from the mentor: a missing choice does not (ADR 0160, 2026-12-23). */
+    @Test
+    void shouldPinTheMentorWhenTheAuthorMadeNoAiChoice() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(mentorEvents(review)).hasSize(1);
+            assertThat(workPlaceEvents(review)).isEmpty();
+        }
+    }
+
     /**
      * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
      * reviewed item's work place, with no account, and no row that an account owns.
      */
     @Test
-    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorMadeNoAiChoice() {
+    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorHasNotSignedIn() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> {
                 seal(review);
                 seal(review);
             });
-            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
+            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_INACTIVE", "WORK_PLACE");
             assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
@@ -2295,7 +2325,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             unpinnedAndStaged(review);
             // Another admission's event of the review already exists, so the work place's insert meets it.
             assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> seal(review));
             assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
             assertThat(workPlaceEvents(review)).isEmpty();
@@ -2317,6 +2347,44 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId()))
                     .as("no composition starts")
                     .isZero();
+        }
+    }
+
+    /** No AI stops a work place's review too: a person whom it is about can choose it after the seal. */
+    @Test
+    void shouldStopAWorkPlacesReviewWhenItsAuthorChoosesNoAiAfterTheSeal() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            workPlaceSealed(review);
+            var place = new ReviewScope.WorkPlace(
+                    review.workspaceId(), review.item().itemId());
+            assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
+            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
+            jdbc.update(
+                    "UPDATE account SET status='ACTIVE', ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
+                    review.developerId());
+
+            assertThat(placeAttempts.prepare(lease))
+                    .isEqualTo(new PrepareResult.Refused(
+                            MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+            assertThat(onWorkFeedback(review)).isEmpty();
+        }
+    }
+
+    /** Planning can withhold a practice about somebody whom the review then never reads. Their choice stops nothing. */
+    @Test
+    void shouldAskNobodyForAnAiChoiceWhosePracticePlanningWithheld() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .containsExactly(review.developerId());
+            jdbc.update(
+                    "UPDATE review_item SET state='WITHHELD', reason='ROLE_UNAVAILABLE', job_id=NULL"
+                            + " WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .isEmpty();
         }
     }
 
@@ -2513,8 +2581,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * Intake records an expired reference and opens nothing, and the control pass expires a request whose deadline
-     * passed, with the work outcome not run.
+     * Intake records an expired reference when its review has ended and opens nothing, and the control pass expires a
+     * request whose deadline passed, with the work outcome not run.
      */
     @Test
     void shouldRecordAnExpiredReferenceAndExpireAnOverdueWorkPlaceRequest() {
@@ -2527,6 +2595,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id=?",
                     review.reviewId());
 
+            assertThat(placeAttempts.admit(place, 20))
+                    .as("it waits for the running review")
+                    .isZero();
+            assertThat(workPlaceEvents(review))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.get("disposition")).isEqualTo("PENDING"));
+
+            reviewEnded(review);
             assertThat(placeAttempts.admit(place, 20)).isOne();
 
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
@@ -2611,8 +2687,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The mentor's work-place decision runs with no personal context: a canary in the author's advice, mentor memory,
-     * goal and conversation is absent from its input, the prompt that is the whole of the provider request. The review
+     * The mentor's work-place decision runs with no personal context: a canary in the author's mentor memory, goal
+     * and conversation is absent from its input, the prompt that is the whole of the provider request. The review
      * has a Not met public result, so the mentor has something to say.
      */
     @Test
@@ -2643,14 +2719,55 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A review sealed for its work place: the author made no AI choice, so the seal pins the work place. */
+    /**
+     * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
+     * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
+     * conversations with Hephaestus know: no memory, no goal and no message.
+     */
+    @Test
+    void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            String canary = "practice-page-canary-" + UUID.randomUUID();
+            seedPrivateContext(review, canary);
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).first().isEqualTo("MENTOR");
+            String digest = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT admission_digest FROM review_job WHERE id=?",
+                    String.class,
+                    review.identity().jobId()));
+
+            var session = practicePages.prompt(
+                    new SealedReviewRef(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.identity().jobId(),
+                            digest),
+                    review.developerId());
+
+            assertThat(session).get().isInstanceOfSatisfying(PracticePageCompositions.Session.Open.class, open -> {
+                var prompt = open.prompt();
+                assertThat(prompt.input()).contains("The failure cause is dropped");
+                assertThat(List.of(
+                                prompt.system(),
+                                prompt.input(),
+                                prompt.toolName(),
+                                prompt.toolDescription(),
+                                prompt.toolParameters()))
+                        .noneMatch(text -> text.contains(canary));
+            });
+        }
+    }
+
+    /** A review sealed for its work place: the author has not signed in, so the seal pins the work place. */
     private SealedReviewRef workPlaceSealed(ClaimedReview review) {
         return workPlaceSealed(review, request(review));
     }
 
     private SealedReviewRef workPlaceSealed(ClaimedReview review, AdmissionRequestDTO staged) {
         unpinnedAndStaged(review, staged);
-        jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
         withMentorSelected(review, () -> seal(review));
         assertThat(producer(review)).first().isEqualTo("WORK_PLACE");
         String digest = Objects.requireNonNull(jdbc.queryForObject(
@@ -2755,8 +2872,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A canary in the author's advice, mentor memory, goal and conversation, written as the table owner, which
-     * row-level security does not limit.
+     * A canary in the author's mentor memory, goal and conversation, written as the table owner, which row-level
+     * security does not limit.
      */
     private void seedPrivateContext(ClaimedReview review, String canary) {
         var owner = PostgreSQLTestContainer.ownerJdbc();
@@ -2766,19 +2883,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)
                 ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words
                 """, account, UUID.randomUUID(), canary + "-goal");
-        long practice = Objects.requireNonNull(owner.queryForObject(
-                "SELECT id FROM practice WHERE workspace_id=? ORDER BY id LIMIT 1", Long.class, workspace));
-        UUID advice = UUID.randomUUID();
-        owner.update("""
-                INSERT INTO practice_advice (id, workspace_id, person_account_id, practice_id, state, version,
-                    latest_revision, created_at)
-                VALUES (?, ?, ?, ?, 'CURRENT', 1, 1, now())
-                """, advice, workspace, account, practice);
-        owner.update("""
-                INSERT INTO practice_advice_revision (id, workspace_id, person_account_id, advice_id, number, text,
-                    review_id, cited_count, source_count, written_at)
-                VALUES (?, ?, ?, ?, 1, ?, ?, 1, 1, now())
-                """, UUID.randomUUID(), workspace, account, advice, canary + "-advice", review.reviewId());
         UUID conversation = UUID.randomUUID();
         owner.update("""
                 INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)
@@ -2966,7 +3070,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return Arrays.asList((String) job.get("feedback_producer"), (String) job.get("feedback_producer_reason"), pin);
     }
 
-    /** An active, visible member who made an explicit AI choice and keeps practice feedback delivery on. */
+    /** An active, visible member who chose Cloud and keeps practice feedback delivery on. */
     private void mayHaveMentor(ClaimedReview review) {
         jdbc.update(
                 "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(), feedback_delivery_enabled=true"
@@ -3347,7 +3451,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
      * recovery itself; this one leaves it to the production sweep, on a lease that really expires.
      *
      * <p>The killed server leases for {@link #KILLED_SERVER_LEASE} instead of the production five minutes, so the lease ends
-     * within the test; the sweep and its renewal interval are the production ones.
+     * within the test; the sweep is the production one.
      */
     @Test
     @Timeout(value = 8, unit = TimeUnit.MINUTES)
@@ -3362,6 +3466,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // It lives for seconds, too short for the optimizing compiler to pay off.
+                            "-XX:TieredStopAtLevel=1",
                             "-cp",
                             System.getProperty("java.class.path"),
                             LostServer.class.getName(),
@@ -3375,7 +3481,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             builder.environment().put("LOST_SERVER_JDBC_USER", database.username());
             builder.environment().put("LOST_SERVER_JDBC_PASSWORD", database.password());
             Process lost = builder.start();
-            Duration renewEvery = agentRuns.capacity().leaseRenewal();
             try {
                 // A reader thread drains the output, so the lost server never blocks on a full pipe and a stalled
                 // server
@@ -3392,15 +3497,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 awaitLine(lines, LostServer.STAGED, Duration.ofMinutes(3));
                 awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
                 Instant renewedOnce = leasedUntil(jobId);
-                awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
-                assertThat(leasedUntil(jobId))
-                        .as("the server process renews its lease with the heartbeat's statement")
-                        .isAfter(renewedOnce);
+                await("the server process renews its lease with the heartbeat's statement")
+                        .atMost(Duration.ofSeconds(30))
+                        .until(() -> leasedUntil(jobId).isAfter(renewedOnce));
 
-                // Without its renewals the lease would run out and be taken within the sweep's quiet time after a
-                // start plus its one-interval cutoff; the attempt stays the lost server's for longer than both.
-                Instant alive = Instant.now().plus(renewEvery.multipliedBy(2)).plusSeconds(5);
-                while (Instant.now().isBefore(alive)) {
+                // Without more renewals this lease would run out, and the next sweep would take it. The attempt stays
+                // the lost server's also in a sweep that starts one more lease after that.
+                Instant outlived = leasedUntil(jobId).plus(KILLED_SERVER_LEASE).plusSeconds(1);
+                boolean last = false;
+                while (!last) {
+                    // PostgreSQL's clock, as the lease and the sweep use it.
+                    last = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Instant.class))
+                            .isAfter(outlived);
                     reaper.reap();
                     assertThat(lost.isAlive()).isTrue();
                     assertThat(jobs.findById(jobId).orElseThrow().getStatus())
@@ -3424,10 +3532,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(staged -> assertThat(staged.attempt()).isZero());
 
-            Instant deadline = Instant.now()
-                    .plus(KILLED_SERVER_LEASE)
-                    .plus(renewEvery.multipliedBy(2))
-                    .plusSeconds(30);
+            Instant deadline = Instant.now().plus(KILLED_SERVER_LEASE).plusSeconds(30);
             while (jobs.findById(jobId).orElseThrow().getStatus() == ReviewJobStatus.RUNNING
                     && Instant.now().isBefore(deadline)) {
                 reaper.reap();
@@ -4215,8 +4320,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldStoreNoFeedbackWhenTheComposedTextLinksBeyondTheCompositionInput() {
+    @ParameterizedTest
+    @ValueSource(strings = {"LINK", "CREDENTIAL"})
+    void shouldStoreNoFeedbackWhenTheComposedTextBreaksATextRule(String rule) {
+        String broken = rule.equals("LINK")
+                ? " See [the fix](https://other.example.net/fix)."
+                : " Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.";
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
             var context = compositionAdmissions
@@ -4224,10 +4333,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .publicationContext();
 
             assertThatThrownBy(() -> compositionAdmissions.publishPackage(
-                            review.identity(),
-                            composition(response, SUMMARY + " See [the fix](https://other.example.net/fix).", context)))
+                            review.identity(), composition(response, SUMMARY + broken, context)))
                     .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
-                        assertThat(refused.rule()).isEqualTo("LINK");
+                        assertThat(refused.rule()).isEqualTo(rule);
                         assertThat(refused.field()).isEqualTo("summary");
                     });
 
@@ -4683,8 +4791,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var ended = completedCompositionAwaitingReadback(review);
             // An ended run's attempt is final, so the release reads a limit that even a first attempt exceeds.
-            var capacity = spy(context.getBean(AgentCapacityProperties.class));
-            when(capacity.reviewRetries()).thenReturn(-1);
+            var limits = context.getBean(AgentCapacityProperties.class);
+            var capacity = new AgentCapacityProperties(
+                    limits.leaseTtl(),
+                    limits.turnLeaseTtl(),
+                    limits.turns(),
+                    limits.leaseRenewal(),
+                    -1,
+                    limits.bandAging(),
+                    limits.permitAging(),
+                    limits.sandboxStart(),
+                    limits.sandboxIdle(),
+                    limits.conversationSandboxIdle(),
+                    limits.modelOutageWindow());
             var release = new CompositionInputsRelease(
                     jobs,
                     new ReviewCompositionContinuation(

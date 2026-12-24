@@ -2,8 +2,6 @@ import { writeFile } from "node:fs/promises";
 
 import type { Frame, Locator, Page, Request } from "@playwright/test";
 
-import { required } from "~/testing/required";
-
 import {
 	acceptNotice,
 	expect,
@@ -13,7 +11,6 @@ import {
 	OPTIONS_URL,
 	providerPage,
 	removeSite,
-	reportFrame,
 	sendAs,
 	SERVER_URL,
 	serverAvailable,
@@ -466,37 +463,6 @@ test.describe("a developer who is not an admin", () => {
 		await expect(otherFrame.getByRole("button", { name: "Request review" })).toHaveCount(0);
 		await expect(otherFrame.getByRole("link", { name: /^Review details/u })).toHaveCount(0);
 	});
-});
-
-test("a list reads only the pressed row, and shows its preview at once without a second click", async ({
-	context,
-}) => {
-	await acceptNotice("e2e", { admin: true });
-	await signIn(context, "e2e", { admin: true });
-	const reads: string[] = [];
-	context.on("request", recordServerReads(reads));
-	const page = await providerPage(context);
-	await page.goto("https://gitlab.example.test/ext/demo/-/merge_requests");
-	await expect(page.locator("hephaestus-inspect")).toHaveCount(2);
-	await expect(page.locator("hephaestus-report")).toHaveCount(0);
-	expect(reads).toStrictEqual([]);
-	await page.locator("hephaestus-inspect").first().getByRole("button").click();
-	const frame = await reportFrame(page);
-	// One line, filled at once: nothing in it opens, and it offers no request.
-	await expect(frame.getByRole("status")).toContainText("3 comments for you");
-	await expect(frame.locator("[aria-expanded]")).toHaveCount(0);
-	await expect(frame.getByRole("button", { name: "Request review" })).toHaveCount(0);
-	await expect(frame.locator("body")).not.toContainText("E2E_");
-	expect(reads.some((url) => new URL(url).pathname.endsWith("/feedback/on-work"))).toBe(true);
-	expect(reads.some((url) => new URL(url).pathname.endsWith("/practices/results"))).toBe(false);
-	expect(reads.some((url) => new URL(url).pathname.includes("/practices/reviews/"))).toBe(false);
-	expect(readsOf(reads, PRACTICE_PAGE_FEEDBACK)).toStrictEqual([]);
-	// A comment link takes the tab to that comment on the work.
-	const first = frame.getByRole("link").first();
-	const href = await first.getAttribute("href");
-	expect(href?.startsWith(`${GITLAB_MR}#note_`)).toBe(true);
-	await first.click();
-	await expect(page).toHaveURL(required(href, "the comment link"));
 });
 
 test.describe("site access", () => {

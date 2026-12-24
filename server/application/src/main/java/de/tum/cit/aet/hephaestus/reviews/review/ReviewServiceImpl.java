@@ -64,9 +64,9 @@ public class ReviewServiceImpl implements ReviewService {
     private final ItemEventService events;
 
     /**
-     * Admits the request without a lock. Then it pins the item, judges the item's results and reads the sources that
-     * the plan queues with no transaction, since each can fetch from the provider. It records the review under the
-     * workspace lock, which admits and plans the request again. A replay returns its review without a pin.
+     * Admits the request without a lock. Then it pins the item, judges the item's results, reads the sources that the
+     * plan queues and asks the source for a hold, with no transaction, since each can fetch from the provider. It records
+     * the review under the workspace lock, which admits and plans the request again. A replay returns its review without a pin.
      *
      * <p>That last step also shares the workspace's context fence, which every erasure of reviewed work holds. The
      * erasure thus sees the review, or the review reads what the erasure left and is refused.
@@ -81,6 +81,7 @@ public class ReviewServiceImpl implements ReviewService {
             case ReviewRequestAdmission.Admission.Admitted admitted -> {
                 var pinned = pin(request, admitted.item());
                 var unlocked = unlockedRead(request, admitted.item(), pinned);
+                requireNoHold(request, pinned);
                 yield new RetryTemplate(ERASURE_WAIT)
                         .invoke(() -> transactions.write(() -> {
                             var workspace = lockWorkspace(request.workspaceId()).orElseThrow();
@@ -262,6 +263,19 @@ public class ReviewServiceImpl implements ReviewService {
                     ReviewRequestReason.OCCASION_EVIDENCE_UNAVAILABLE,
                     unavailable);
         }
+    }
+
+    /** After the plan, so that a refusal of the request itself comes before a wait that can pass. */
+    private void requireNoHold(ReviewRequest request, ItemSnapshot pinned) {
+        if (request.kind() != ReviewKind.ITEM) return;
+        items.hold(pinned, occasion(request)).ifPresent(reason -> {
+            throw new ReviewRequestRejected(
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    reason == ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN
+                            ? ReviewRefusal.COMMIT_AUTHOR_UNKNOWN
+                            : ReviewRefusal.COMMITS_UNREADABLE,
+                    reason);
+        });
     }
 
     private ReviewSourceReads.UnlockedRead unlockedRead(ReviewRequest request, ItemRef ref, ItemSnapshot pinned) {

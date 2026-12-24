@@ -97,7 +97,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 
 | Job                                                                     | Checks                                                                                                                                                                                                    | Local command                                                            |
 | ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
+| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. [The inputs of the promise tests](./e2e-testing.mdx#promises). Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
 | Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
@@ -111,17 +111,17 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
-| Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                        | `vp run test:extension:e2e`                                              |
+| Browser tests → Extension                                                  | Playwright with the extension's `e2e` build — not the production zip — against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run. Then the [promise tests](./e2e-testing.mdx#promises) run on the same server | `vp run test:extension:e2e`                                              |
 | Server tests → Unit, Architecture, Integration | the package job's compiled classes, without compiling again                                                                                                                                               | `vp run test:server:verification`, `test:server:integration`             |
 | Dependency review → New dependency risk                                          | informational dependency review. Pull requests that change a dependency input. Independent of CI Status Gate                                                                                                                                                           | —                                                                        |
 | Security → Dependencies, secrets and policy                            | Trivy filesystem scan, dependency vulnerability gate, TruffleHog, changelog immutability and compatibility guards, legacy-reference guards                                                            | —                                                                        |
 | Changesets → Verify changesets                                          | policy tests, verified-revert detection, release-note presence, `MIGRATION.md` freeze, [public contract](#public-contract-gate)                                                                                                                     | `vp run gate:changesets`, `gate:public-contract`                                                 |
 | Images → linux/amd64, linux/arm64, Manifest, Tag unchanged images                                   | One build job per platform builds every image of the run and scans it. The Dockerfile images use `docker buildx bake`. The Server image uses `pack build` from the packaged JAR. One manifest job merges, attests and signs them. Aliases for unchanged images           | —                                                                        |
-| Server image startup (linux/amd64), Server image startup (linux/arm64) | Merge groups that change the server image, its build or the chart. One job for each platform of the image index runs on a runner of that architecture (`ubuntu-latest`, `ubuntu-24.04-arm`). Thus each platform's image and AOT cache start before a release can tag them. A job on a runner of another architecture fails before it starts an image. `scripts/server-image-startup.ts` starts the image with the small profile's JVM options and limits. The migrate run mode and the server run with `-XX:AOTMode=on`, so a rejected AOT cache fails the job. The job also starts the image that `main` last published, on the same runner, with a database that this image migrated. A missing `main` image fails the job. The two images alternate, two starts each. The fastest start of the image must stay within 1.25 times the fastest start of the `main` image. Hosted runners differ in speed by more than 1.25 times, so a fixed number of seconds is not a usable bound. On 2026-11-18, 32 runs gave the same image on both sides. They ran four at a time on a shared host. Their ratio was 0.77 to 1.06, with a standard deviation of 0.074. The limit is the 99.5th percentile of that spread plus a margin, or about one false failure in 2,500 merge groups. Then a run without the cache gets a warm-up. Its class count times 1.2 must stay within the image's `BPL_JVM_LOADED_CLASS_COUNT`. The run has an empty database. On 2026-11-17, staging loaded 44,905 classes and this run about 38,250 (×1.17). Its Metaspace use must stay within 85 % of the cap. These limits come from amd64 runs, and the arm64 job uses the same limits | `node scripts/server-image-startup.ts <server-image> <postgres-image>`, on Linux with Docker and Helm |
+| Server image startup (linux/amd64), Server image startup (linux/arm64) | Merge groups that change the server image, its build or the chart, without the content of its dashboards and alert rules. The amd64 job runs for each of them. The arm64 job runs for those that are a release candidate, change a path that no leg names, or change a path of the `server-image-platform` filter. The filter names the image definition, the JDK, the AOT cache's training run and options, the dependencies, the PostgreSQL image and the check itself. It leaves out the Java sources. Both images hold the class files of one JAR. The native code comes from the JDK and the dependencies, and no source loads a library or calls an epoll class. Each job runs on a runner of its architecture (`ubuntu-latest`, `ubuntu-24.04-arm`). A job on a runner of another architecture fails before it starts an image. `scripts/server-image-startup.ts` starts the image with the small profile's JVM options and limits. The migrate run mode and the server run with `-XX:AOTMode=on`, so a rejected AOT cache fails the job. The job also starts the image that `main` last published, on the same runner, with a database that this image migrated. A missing `main` image fails the job. The two images alternate, two starts each. The fastest start of the image must stay within 1.25 times the fastest start of the `main` image. Hosted runners differ in speed by more than 1.25 times, so a fixed number of seconds is not a usable bound. On 2026-11-18, 32 runs gave the same image on both sides. They ran four at a time on a shared host. Their ratio was 0.77 to 1.06, with a standard deviation of 0.074. The limit is the 99.5th percentile of that spread plus a margin, or about one false failure in 2,500 merge groups. A run without the cache starts first and serves a few requests. It then stays up while all timed starts run, so each has the same neighbor. Its metrics endpoint must still answer after an idle minute, and again after the last timed start. Its class count times 1.2 must stay within the image's `BPL_JVM_LOADED_CLASS_COUNT`. The run has an empty database. On 2026-11-17, staging loaded 44,905 classes and this run about 38,250 (×1.17). Its Metaspace use must stay within 85 % of the cap. These limits come from amd64 runs, and the arm64 job uses the same limits | `node scripts/server-image-startup.ts <server-image> <postgres-image>`, on Linux with Docker and Helm |
 | Workflow lint                                                      | workflow lint with ShellCheck warnings. No run script turns errexit or pipefail off. Zizmor at medium confidence                                                                                                                                       | —                                                                        |
 | Feedback eval gate | The deterministic checks of the [feedback eval gate](./feedback-quality-evals.mdx#feedback-eval-gate): valid fixtures and case lists, literal checks, practice occasions, practice-script snapshots and the call ceiling. Keeps the `feedback-eval-gate` artifact. The model panel and the prompt-safety subset run in `feedback-eval-panel.yml` | `node scripts/feedback-eval-gate.ts` |
 | PR → Validate PR                                                        | Conventional Commit title. Every commit’s primary author resolves to the PR author’s GitHub account (including bot accounts) or a listed review-policy maintainer. The title, body, and every commit message contain no `Claude-Session:` trailer, "Generated with" line, or session link (a `Co-authored-by:` trailer is allowed) | —                                                                        |
@@ -197,21 +197,47 @@ Open the quality job and its **Quality gates** step to read the task output.
 The quality step keeps its native failure verdict.
 The report also exits nonzero for unpassed tasks.
 
-A leg runs when the change
-detection in `cicd.yml` says its scope changed. The Windows leg uses the tooling scope.
-Both it and the tooling leg prove the Git hooks on rejected and accepted commits.
+A leg runs when the change detection in `cicd.yml` says that its scope changed.
+Both the Windows leg and the tooling leg prove the Git hooks on rejected and accepted commits.
 
-A pull request that changes only server files, documentation, changesets or `AGENTS.md` and `CLAUDE.md` files usually defers the Windows leg.
-This includes the practice catalog and guidance.
-Changes to workflow or tooling files still select Windows through its path filter.
-The queue tier and `ci:full` also select it.
-Other paths select it when the tooling scope runs.
-A draft skips it until it is ready for review ([Draft tier](#draft-tier)).
+### Windows leg
 
-The merge group keeps the complete Windows leg for that scope.
-The `ci:full` label also runs it on the pull request.
-An unreadable label or a missing selection output runs it too.
-A Windows failure first found in the merge group removes the entry from the queue.
+The Windows leg repeats gates that the Linux legs also run.
+It proves that the scripts, the tool settings and the packages work on Windows.
+Thus, it runs only when a change can behave differently there.
+A pull request and a merge group use the same selection.
+
+The `windows` filter leaves out the server, the app sources, the chart, the images, the docs, the load tests, changesets and Markdown files.
+It also leaves out `security/**`, the agent skills and the workflows.
+A `.js` or `.ts` file below these trees still selects the leg, except in the app sources.
+A `package.json` of the docs or of an image selects it too.
+Each path of the tooling scope that the filter does not leave out selects the leg, also a new one.
+
+A change to `cicd.yml`, `ci-quality-gates.yml` or the shared setup selects it too.
+A version bump on `main`, a manual run, a path that no leg names and a missing selection output run it.
+The light tier and the [draft tier](#draft-tier) skip it.
+
+The checkout on Windows refuses a file name that Windows does not accept.
+`gate:no-legacy` refuses such a name in the push hook and in the server, web app, extension and tooling legs.
+
+### Clean install
+
+**Clean install** runs when a package manifest, the lockfile, a pnpm setting, a patch or one of its two scripts changes.
+A change to `vite.config.ts`, or to a file that it loads, runs it too.
+The runs that select every leg also run it.
+`gate:toolchain` runs in the tooling leg for each change of that scope.
+
+### Alert rule cases
+
+`test:alerts` runs the `promtool` cases of the alert rules. Each case evaluates every rule, so the cases take minutes on every core.
+Only the rules, their cases and `scripts/check-alert-rules.ts`, which also pins the Prometheus image, can change their verdict.
+Thus, on a pull request and in a merge group, the `Tooling and docs` leg runs them for a change of these files or of the quality configuration.
+A run that does not select by path also runs them, such as a version bump on `main` or a manual run.
+So does a missing selection output.
+
+A merge group compares with `main`, so it also sees such a change of a pull request ahead of it.
+
+`scripts/check-alert-rules.test.ts` checks on each tooling run that every alert has its cases, its runbook row and the reason for its threshold.
 
 ### Story plays in a plain frame
 
@@ -225,7 +251,7 @@ The story tests take the preview's annotations through the Vitest plugin and hav
 `Webapp story plays` runs when the [`story-plays` filter](#path-filters) selects it, in a pull request or a merge group.
 A pull request in the [light tier](#light-tier-for-stacked-layers) or the [draft tier](#draft-tier) skips it.
 A change outside the filter, such as a component or a dependency, can still break a play in a plain frame.
-`CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure opens or updates its [scheduled-failure issue](#scheduled-failures).
+`CI / Story plays nightly` therefore runs the same job on `main` each night, and a failure shows in the [main status](#main-status) issue.
 
 Each shard builds Storybook, then opens its quarter of the stories at their own viewport, or at 1440 × 900.
 The step runs under `scripts/ci-deadline.ts` with a deadline of 900 s. This leaves room above the slowest shard and stays under the job limit of 20 minutes.
@@ -246,7 +272,7 @@ To check one story, build Storybook and run `node scripts/ci-browser.ts node scr
 
 `vp run gate:public-contract` protects what the [compatibility policy](/admin/compatibility-policy#the-public-contract) promises outside the REST API.
 The `Verify changesets` job runs it for each pull request.
-It compares the checkout with the highest stable `vX.Y.Z` tag on `origin`, as [API compatibility](#api-compatibility) does.
+It compares the checkout with the highest stable `vX.Y.Z` tag on `origin`.
 
 Below `v1.0.0` the gate refuses nothing.
 It only warns about a file that it can no longer find.
@@ -274,7 +300,7 @@ Otherwise, the gate warns below `v1.0.0` and fails from `v1.0.0`.
 
 ### Generated file drift
 
-`Build → Generated API` regenerates `server/openapi.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
+`Build → Generated API` regenerates `server/openapi.yaml`, `server/agent-gateway.yaml`, `webapp/src/api/`, `extension/src/api/` and `figma-plugin/src/api/` from the packaged JAR.
 It also regenerates the configuration reference in `docs/admin/` and the diagrams in `docs/contributor/erd/`.
 If they differ from the commit, the job fails.
 
@@ -317,13 +343,25 @@ You can also run the generator where you can build the server: `vp run generate:
 
 ### API compatibility
 
+From `v1.0.0`, `server/openapi.yaml` must stay compatible with the previous stable release.
 A browser tab can run the SPA of one release against the server of the next release for days.
 The Chrome extension can be older.
-Thus, `server/openapi.yaml` must stay compatible with the previous stable release.
 `vp run gate:api-compatibility` compares the two specs with
 [`oasdiff breaking`](https://github.com/oasdiff/oasdiff/blob/main/docs/BREAKING-CHANGES.md).
 It fails on each change at the `ERR` level.
 It shows `WARN` changes, but they do not fail it.
+
+Before `v1.0.0`, the gate compares only the operations of the Chrome extension, with the newest release candidate.
+[1.0 keeps nothing for a 0.x client](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), so a break of any other operation needs no accepted entry.
+
+The extension is the exception, because each release ships its package and an installed one does not update itself.
+The script reads its operations from the imports of its generated client, in the code of that release.
+Thus, a new call through a generated function is covered from the next release candidate on.
+Call an API operation only through its generated function: the script does not see a request that names its address.
+
+In this comparison, a removed optional response property is no break.
+A removed operation, parameter or request property is one, also after a deprecation.
+At any version, the gate fails on a `null` type in a schema that a public operation's responses reach.
 
 - **Where it runs.** `Build → Generated API` runs it on the spec that the job generates from the packaged JAR.
   The job runs for each pull request and merge group that changes the contracts.
@@ -331,9 +369,9 @@ It shows `WARN` changes, but they do not fail it.
   The release workflow does not run the check again.
 - **The base.** The base is the highest `vX.Y.Z` tag on `origin`.
   A release creates its tag only when it is published.
-  The pattern does not select a pre-release tag such as `v0.10.0-rc.1`.
+  Before `v1.0.0`, the base is the newest tag with the release candidates included.
   The CI checkout has one commit and no tags, so the script fetches the base tag with `--depth=1`.
-  To compare with a different release, add `--base vX.Y.Z`.
+  To compare every operation with a different release or release candidate, add `--base vX.Y.Z` or `--base vX.Y.Z-rc.N`.
 - **The tool.** The script downloads oasdiff from its GitHub release into a cache directory that Git ignores.
   Before each use, it verifies the archive against the SHA-256 that `scripts/check-api-compatibility.ts` pins for each platform.
   To update oasdiff, change the version and all checksums together.
@@ -358,14 +396,13 @@ The gate changes the level of some oasdiff rules. `scripts/check-api-compatibili
   From 1.0.0, the web app also shows an unknown value without a route error.
   It offers a reload after an upgrade and keeps the current page until the reader chooses it.
   A public operation's open enums carry no `enum` in the spec, so a new value changes only their `examples`.
-- From a base of `v1.0.0`, the gate fails on a public response enum that changes against the rules of
+- From `v1.0.0`, the gate fails on a public response enum that changes against the rules of
   [ADR 0103](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md).
   The gate fails when a closed enum gains a value or becomes open.
   It also fails when an open enum becomes closed or drops a known value.
-- For any base, the gate fails on a `null` type in a schema that a public operation's responses reach.
-- From a base of `v1.0.0`, a removed optional response property is an `ERR` change.
+- From `v1.0.0`, a removed optional response property is an `ERR` change.
   A changed response media type is an `ERR` change too.
-- From a base of `v1.0.0`, the gate fails on a removed operation or parameter.
+- From `v1.0.0`, the gate fails on a removed operation or parameter.
   It also fails when the base release marks that operation or parameter `deprecated`.
   oasdiff alone accepts these removals, and the [deprecation policy](/admin/compatibility-policy#deprecation-policy) does not.
 
@@ -373,8 +410,9 @@ oasdiff does not compare operation IDs or tags. The policy does not promise them
 
 #### Accept a deliberate break
 
-A break of the API needs a major release.
-When the base is `v1.0.0` or later, the gate fails on an entry that accepts a break, unless the change heads for a major release.
+From `v1.0.0`, a break of the API needs a major release.
+The gate then fails on an entry that accepts a break, unless the change heads for a major release.
+Before `v1.0.0`, a break of an operation of the extension needs only the accepted entry.
 
 Before the Version PR, a pending changeset with `"hephaestus": major` marks the major release.
 From the Version PR on, the major of the `package.json` version is higher than the major of the base.
@@ -398,8 +436,6 @@ The diff of each new file shows its accepted break in review.
 The gate reads all `.txt` files in the directory as one set.
 It joins them into a temporary ignore file for oasdiff.
 A duplicate entry accepts no additional break.
-The existing `legacy-*` filenames stay fixed.
-New entries do not continue their sequence.
 
 An entry is obsolete when no break against the current base has that line.
 This occurs when the release that contains the break is published, because that release becomes the base.
@@ -701,7 +737,7 @@ The queue removes an entry when a required check fails or does not report within
 `CI Status Gate` needs every leg, so it cannot fail before the slowest leg ends.
 Two rules end a failed merge group early and free its runners.
 Pull requests keep independent legs running after failure.
-A failed `Security` scan blocks the image builds, everything that installs an image, and `Visual review`.
+A failed `Security` scan blocks the image builds and everything that installs an image.
 
 **A failed stage cancels the run.**
 Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
@@ -739,7 +775,7 @@ A fork's token cannot write statuses, so a fork's run publishes no `All CI Passe
 Its `CI Status Gate` job ends in the verdict instead.
 
 **Only what publishes waits for Security.**
-`Images` and `Visual review` start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
+`Images` starts only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
 `Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup`, the seeded upgrade and `Release evidence preflight` wait through `Images`.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
@@ -861,7 +897,7 @@ Retries and compaction send more requests, and the job caps none.
 The label builds images only.
 
 On a same-repository pull request, the label makes CI build, scan and publish every image at the head commit.
-Without it, CI builds a pull request's images only for the Kubernetes cluster jobs, release evidence or a new [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot).
+Without it, CI builds a pull request's images only for the Kubernetes cluster jobs, release evidence, the seeded upgrade or a new [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot).
 The merge group builds every other changed image before it lands.
 Thus, the label shows an image build or scan failure on the pull request, before the merge queue finds it.
 `Changes` reads the label live, as for `ci:full` ([Two verification tiers](#two-verification-tiers)).
@@ -894,7 +930,7 @@ The required checks are job names, so a display name does not change them.
 | `pull-request.yml`                    | PR opened, edited, synchronized, reopened, ready for review                   | Records the pull request number and event action as an artifact, with read access only. Checks out and runs only the upload action, from the default branch                                                                                                               |
 | `pull-request-policy.yml`             | `pull-request.yml` completed successfully                                     | From the default branch: validates the title against the exported policy in `commitlint.config.ts`, applies the commit identity and attribution policies, and posts the `Validate PR` check. Approves a listed maintainer's pull request. Assigns the author when the pull request opens |
 | `ci-quality-gates.yml`                | Called by cicd.yml                                                            | Selects quality legs, clean-install verification and story tests                                                                                                                                                                 |
-| `ci-visual-review.yml` | Called by cicd.yml on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
+| `ci-visual-review.yml` | `visual-review` label on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
 | `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
@@ -915,8 +951,8 @@ The required checks are job names, so a display name does not change them.
 | `figma-rest-oracle.yml` | Manual, on main | Compares the Figma plugin's recorded captures with Figma's REST API for the fixture file. Without `FIGMA_TOKEN`, `FIGMA_FIXTURE_FILE_KEY` or a recording, it checks nothing and fails. The pull request that commits the first recordings adds a weekly schedule (`figma-plugin/test-fixtures/README.md`) |
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
-| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
-| `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart or the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
+| `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. The [main status](#main-status) issue shows a failure |
+| `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart, except its alert rules, or to the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
 | `feedback-eval-decision.yml` | Manual, and adding `eval:decide` to a PR from this repository | Composes all 72 cases of the composition set with main's composer and the PR's, one replicate after another, and lets Ichnaea [decide](./feedback-quality-evals.mdx#decision-on-the-composition-set) the change. A later push starts nothing. Never runs on a path change or a schedule, and never a required check. Inactive without the [CI model connection](#ci-model-connection) |
 | `pi-live-review.yml` | Manual, before a Pi upgrade merges, on a branch or tag of this repository | Runs one practice review by the agent image's Pi runner against the [CI model connection](#ci-model-connection) with `PracticeRunnerLiveLlmTest`, on the commit it was dispatched on. Uses the agent image that CI published for the commit, or builds one. Never runs on a path change or a schedule, and never a required check. Has its own concurrency group per ref, so it never replaces a waiting evaluation job. Inactive without the CI model connection |
@@ -925,7 +961,7 @@ The required checks are job names, so a display name does not change them.
 | `rescan-images.yml`                   | Daily, manual                                                                | Rescans main's published images against the release vulnerability policy and keeps one tracking issue in step with the findings. A second job rescans the supported release's images and reports drift on the vulnerability response issue|
 | `ci-diagnostics.yml`                  | Completed CI/CD runs                                                          | Reports exact-attempt job and step timings without changing the required CI verdict                                                                                                                                              |
 | `full-integration-fork.yml` | Completed CI/CD runs of fork pull requests | From the default branch: publishes the fork run's `Report full integration` conclusion as the `Full integration` status on its head commit. Never checks out or runs fork code |
-| `scheduled-failures.yml` | Completed scheduled workflows | Notifies maintainers once per failed attempt and covers unavailable specific reporters |
+| `main-status.yml` | Completed runs of CI/CD on `main`, of each scheduled workflow, and of release and promotion. Manual | Keeps the one issue that says whether `main` is healthy. See [Main status](#main-status) |
 | `ci-profile.yml`                      | Weekly, manual                                                                | Reports advisory performance budgets and profiles server test tiers                                                                                                                                                              |
 | `delivery-metrics.yml`                | Weekly, manual                                                                | Reports lead time, deployment frequency, and change fail, recovery and rework proxies. See [Delivery Metrics](./delivery-metrics.mdx)                                                                                                 |
 | `ci-server-clean-reference.yml`       | Weekly, manual                                                                | Records cold server phases and compares generated JARs                                                                                                                                                                           |
@@ -933,7 +969,7 @@ The required checks are job names, so a display name does not change them.
 | `cd-docs.yml` | `docs/**` on push to `main` and in a pull request. A published release | In a pull request, builds the docs at `/next/`. On `main`, publishes the docs site, the latest release at `/` and `main` at `/next/` ([Versions](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/README.md#versions)) |
 | `version-pr.yml`                      | Successful CI/CD push run on main                                             | Maintains the accumulating Version PR from the newest validated main commit, and tracks failures on one issue. Its own pull-request CI/CD run, release evidence preflight included, validates it                                |
 | `release.yml`                         | Successful CI/CD push on `main`                                               | Requires empty architecture ratchets for the planned stable version before publication, then promotes the moving series and latest image tags                                                                                                                                                       |
-| `release-upgrade.yml`                 | Called by `release.yml` and by CI/CD for selected merge groups and pushes to `main`. Also runs weekly and on manual dispatch | Boots the previous release with seeded data, then the candidate against the same database. Upgrades a seeded PostgreSQL 18 cluster to 19. See [Seeded release upgrade](./database-migration#ci-validation) |
+| `release-upgrade.yml`                 | Called by `release.yml` and by CI/CD for selected merge groups, pushes to `main` and pull requests with `ci:full`. Also runs weekly and on manual dispatch | Boots the previous release with seeded data, then the candidate against the same database. Upgrades a seeded PostgreSQL 18 cluster to 19. See [Seeded release upgrade](./database-migration#ci-validation) |
 | `promote.yml`                         | Manual dispatch, or automatically for staging                                 | Records the GitHub deployment of the promoted source and signs the channel a host follows. Hosts pull and apply it themselves                                                                                                    |
 
 ### Commits a workflow makes
@@ -958,7 +994,7 @@ credential is still `GITHUB_TOKEN`, so these commits start no further workflow r
 | ---------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
 | `setup-toolchain`              | Installs the Node.js version pinned in `package.json`, from a cache that `main` fills. With `install` set to `none`, it installs nothing else, so `node scripts/…` jobs reach no package registry. `frozen` adds pinned pnpm and restores its store cache. It caches the pnpm executable by platform and version, with two download retries on a miss. After the frozen install, it checks that the installed `vite-plus` is the version that `package.json` pins. Then it puts the lockfile's `vp` on `PATH`. With `directory`, a frozen install installs a second checkout of the same job from its own lockfile, and leaves the workspace's `vp` on `PATH`. Only the clean-install job installs the global launcher |
 | `setup-caches`                 | Sets up the JDK from `.java-version`, validates the wrapper and uses the official Gradle action for dependency and build caches. The trusted package job publishes caches. Consumers are read-only                                                                                                                                                                                                                                                     |
-| `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. Outputs the executable JAR path without recompiling or installing local artifacts                                                                                                                                                                                                                                                                                             |
+| `restore-server-build`         | Downloads and validates the packaged JARs, compiled tests and resources. `start` runs right after checkout and downloads in the background, beside the setup. `wait` fails as the download failed, validates the build and outputs the path of the executable JAR                                                                                                                                                                                                                                                                                             |
 | `download-artifact-retry` | Downloads one artifact by name or ID in up to three attempts, with a minimum speed and a time limit for each. Checks the digest that GitHub recorded |
 | `postgres-image` | Makes the database image available under a local tag. It pulls the image published for the base commit. In a merge group, that is the commit where the group leaves `main`. It builds `docker/postgres` when the run changed it or no image is published. The PostgreSQL drills job also builds it when the run changed this action or another input of the drills. `start` runs right after checkout, in the background, so the pull overlaps the setup steps. `wait` runs before the first database step and fails if the resolution failed |
 | `setup-browsers`               | Pulls the digest-pinned Playwright image that matches the package version                                                                                                                                                                                                                                                                                                                                                                |
@@ -1106,8 +1142,13 @@ Database tests, drills and browser suites have their own path conditions.
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
 The `kubernetes` path filter selects the cluster legs for chart, platform, sandbox, gateway and agent-image changes.
-It also selects them for the code that stops and erases a running conversation, because the removal drill proves that erasure.
+It also selects them for the model proxy (`aimodels/proxy`), because each turn of the drills calls the model through it.
+It selects them for `operations/release/kubernetes` too, because the release history drill proves the revisions that this package reads.
+The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
 That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
+
+The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
+
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
 It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
 
@@ -1123,10 +1164,10 @@ The qualification cluster owns chart lint, upgrade checks, adapter probes, recov
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
-Use `ci:full` to reproduce the queue legs on a PR, including the separate roll job, lowest-minor k3s and Calico.
+Use `ci:full` to reproduce the queue legs on a PR: the separate roll job, and lowest-minor k3s and Calico when the `cluster-variants` filter selects them.
 
 The nightly run adds arm64 and eviction. A failed nightly eviction fails the Kubernetes stage.
-Its existing `Report a failure` job opens or updates the issue "The nightly Kubernetes run failed" and links the run.
+The [main status](#main-status) issue then names the job and links the run.
 The release evidence preflight also requires that the newest nightly run on `main` passed its cluster legs and the chart upgrade within 48 hours (`scripts/check-nightly-kubernetes.ts`).
 
 The nightly run also upgrades the chart of the latest published release to the newest main build (`chart-upgrade.yml`, `scripts/chart-upgrade-drill.ts`).
@@ -1308,7 +1349,7 @@ Each check has a path filter in `detect-changes`. In a merge group, the filter r
 
 | Check | Job | Runs for a change to | Pull request | Merge group |
 |---|---|---|---|---|
-| Chart upgrade | `Chart upgrade` (`chart-upgrade.yml`) | The chart, the upgrade drill and its libraries | Yes | Yes |
+| Chart upgrade | `Chart upgrade` (`chart-upgrade.yml`) | The chart without its alert rules, the upgrade drill and its libraries | Yes | Yes |
 | Sandbox qualification | `Sandbox qualification` | The agent runtime, the agent images, the server's sandbox and gateway, the qualification and its corpus | Yes | Yes |
 | Release evidence | `Release evidence preflight` | The image build, the SBOM configuration, and the evidence and SBOM scripts | No | Yes |
 
@@ -1365,6 +1406,8 @@ It enables the whole queue tier but keeps path selection: the browser suites, th
 It is not the default for a workflow or migration change. Remove the label after the reproduction.
 Then push, or use **Re-run all jobs** on the latest CI/CD run.
 
+The seeded upgrade runs too if an upgrade input changed. A draft also needs `ci:images`, because the upgrade starts the images of the pull request.
+
 **Re-run failed jobs** keeps the earlier `Changes` result, so it does not see the label.
 `Changes` reads the label from the pull request when it runs, not from the event.
 If the `full` label output is missing, the queue tier runs.
@@ -1407,7 +1450,7 @@ A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
 Its summary says that they did not run and that the merge group runs them.
-The [Visual review](#visual-review) job still publishes the preview of the layer, its review of record.
+A [Visual review](#visual-review) on request publishes the preview of the layer.
 The layer runs no Architecture, integration or database suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
@@ -1418,6 +1461,8 @@ An unreadable pull request also runs the full tier.
 
 When the layer below merges and the layer is retargeted to the default branch, `CI / Retarget` runs the head's CI/CD run again.
 The new attempt reads the new base and runs the ordinary pull-request tier.
+If that run verifies the queue tier (`ci:full`) and goes on, passed or failed, `CI / Retarget` starts nothing.
+A new attempt would test the same commit again.
 A push to the retargeted pull request runs the ordinary pull-request tier as well.
 
 A push can follow the retarget within seconds, for example when a stack tool rebases the layer.
@@ -1437,7 +1482,6 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
   These are format, lint, types, prose and the quality legs' own tests.
 - The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
 - For a server change, `Server package`, Unit, Architecture and the generated-artifact checks.
-- The [Visual review](#visual-review), which gives the reviewer a preview and is not a gate.
 
 Unlike the light tier, a draft also runs Architecture and the generated-artifact checks.
 A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
@@ -1504,7 +1548,6 @@ These legs always run in the ready run:
 - `Server package`, because `review` and the image builds need its artifact.
 - `Webapp stories`, because a draft skips its browser checks.
 - Every leg that a draft does not run, for example `review` and Windows.
-- The [Visual review](#visual-review).
 
 Every leg runs when the lookup fails or finds no such run.
 A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** also run every leg.
@@ -1534,7 +1577,8 @@ A new top-level folder is such a path. The `Changes` job prints it.
 Add the path to a filter, and its next change runs only that leg.
 
 The seeded upgrade still reads the push diff. It runs when that diff changes an upgrade input, such as a migration, seed, or fixture.
-The CI gate requires the upgrade to succeed when selected. [The failure reporter](#scheduled-failures) alerts maintainers if the job fails or times out.
+The drill also creates a workspace and checks a token, so the code that does this for GitHub and GitLab is an upgrade input too.
+The CI gate requires the upgrade to succeed when selected. The [main status](#main-status) issue alerts maintainers if the job fails or times out.
 
 Selection does not override outer event guards.
 Ordinary main pushes omit Quality, Server tests, Security and Workflow lint.
@@ -1554,12 +1598,13 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Swift format and iOS | Only `ios/**`. Both jobs use the Swift toolchain directly. Shared task changes and the `unfiltered` flag do not select them. |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
 | Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Windows | The Tooling and docs paths without the trees that the [Windows leg](#windows-leg) section names |
+| Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
 | Quality → Webapp story plays | `webapp/.storybook/**`, `webapp/vite.config.ts`, `scripts/check-story-plays.ts`, `.github/playwright-image.json`, `ci-quality-gates.yml`. Never on a push to `main`: its merge group ran the plays, and `CI / Story plays nightly` repeats them ([Story plays in a plain frame](#story-plays-in-a-plain-frame)) |
 | Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the `mentor/composer` and `reviews/composer` packages, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
-| Visual review              | `webapp/**`, `cicd.yml`, `ci-visual-review.yml`, `setup-toolchain`, `setup-browsers`, and the visual review, comment and publication scripts with their shared library and tests |
-| Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
+| Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
 
@@ -1818,9 +1863,9 @@ A commit from before an image was renamed or added published nothing under that 
   uploads its artifact. `Quality` and `Server package` start after `Changes`, beside `Security`:
   [Network access in a merge group](#network-access-in-a-merge-group).
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
-  The unit tier runs in two test JVMs, which is the cap that `org.gradle.workers.max` sets.
-  In one job, its JVMs would share those two servers with the architecture tier.
-  `Architecture` also runs `vp run test:server:selection`.
+  The unit tier runs in four test JVMs, one for each core of the runner.
+  Locally, `org.gradle.workers.max` allows two.
+  `Architecture` checks the test selection (`vp run test:server:selection`) in the same Gradle start as its tests.
 - `Integration` has the `review` shard and numbered shards. [Integration shards](#integration-shards) says how the classes are split.
   Each shard runs in its own JVM and Testcontainers database. The static shard jobs run independently. No matrix cancels a sibling.
   A failed merge-group server calls the isolated cancel helper. `CI Status Gate` requires the aggregate result.
@@ -1856,12 +1901,18 @@ A commit from before an image was renamed or added published nothing under that 
   Thus, `scripts/prepare-image-scan-runner.ts` gives the scans' temporary files the volume with the most free space.
   It removes the same unused SDKs only if that volume has less than 40 GiB free.
 - A pull request that matches the `kubernetes` filter runs the latest k3s on amd64. Its server first lints the chart and validates its schemas.
-  The merge queue also runs the lowest supported minor on amd64 and `kind 1.35 Calico`.
+  The merge queue also runs the drill job.
+  A change that matches the `cluster-variants` filter also runs the lowest supported minor on amd64 and `kind 1.35 Calico`.
+  This filter names what decides the network policies, the sandbox Pods and the start of the two clusters.
+  It also names what decides the port of the sandbox gateway.
+  The isolation gate opens that port, calls no route of it, and replaces the agent's command.
+  Thus the filter leaves out the agent's programs and the routes outside the gateway packages.
+  Each of its paths also selects the `kubernetes` filter. If the selection is missing, both clusters run.
   Only the nightly run adds the lowest supported minor on arm64.
   Runners limit the merge queue, so the queue does not wait for an arm64 runner.
   The kind leg removes kind's bind mounts over `/sys/devices/virtual/dmi/id` on each
   node, because with them no sandbox Pod with `hostUsers: false` can start. It tests the commit that `main` receives, so a pull request does not repeat
-  them. A dispatch runs the same legs as the queue.
+  them. A dispatch that starts this stage runs the drill job and both clusters.
   On the latest minor on amd64, the separate queue/nightly drill job runs `kubernetes-cluster.ts turn-roll`.
   In this drill, a conversation turn runs `bash` in its conversation sandbox while the servers roll.
   The sandbox driver keeps the run lease and uses the gateway of the replacement server.
@@ -1884,7 +1935,7 @@ A commit from before an image was renamed or added published nothing under that 
   `kubernetes-nightly.yml` runs every leg each night on the newest `main` build that passed CI.
   It catches a change that the `kubernetes` filter does not select.
   Such a change reaches staging, and can reach a release, up to a day before the nightly run tests it.
-  A failed nightly run updates one tracking issue.
+  The [main status](#main-status) issue shows a failed nightly run.
 - The same workflow's `Sandbox footprint` job measures the review sandbox's memory.
   `ReviewFootprintStagingLiveTest` stages a review of a large repository at a pinned change: SwiftFormat, 37 practices.
   `scripts/sandbox-footprint.ts` then runs two reviews at once on the agent image that the tested `main` build published.
@@ -1898,7 +1949,7 @@ A commit from before an image was renamed or added published nothing under that 
   The two reviews start together. The concurrent peak sums their samples per tick, so drift between them lowers it.
   A busy merge queue skips the night with a notice, because a busy queue is not a defect in `main`.
   The job waits for the queue for up to 45 minutes. Then it works for about 15–20 minutes, inside a 90-minute limit.
-  A failed run updates its own tracking issue, "The nightly sandbox footprint run failed".
+  The [main status](#main-status) issue names a failed run.
 - To read a footprint failure, open the run's `sandbox-footprint` artifact:
   1. Read `verdict.reasons` in `footprint.json`. Each reason names the review, counted from 0, and the check that failed.
   2. A runtime exit of 137 means that the kernel killed the container. Usually it reached its memory limit.
@@ -2018,28 +2069,27 @@ The [tier and path rules](#two-verification-tiers) select the `review` shard and
 
 The numbered shards split every other integration class by the seconds that it took.
 Classes with the same Spring test context use one boot of that context in a JVM.
-Thus, Gradle keeps the classes of one context in one group, which costs their seconds and one boot.
+Thus, Gradle keeps the classes of one recorded context in one group, which costs their seconds and one boot.
 Gradle splits a group that is larger than half of the mean shard by class.
 Each shard that holds a part of that group pays its boot one time.
 
-A class that closes its context with `@DirtiesContext` is a group of its own, as is a class without a recorded context.
+A class that the file records as closing its context with `@DirtiesContext` is a group of its own, as is a class without a recorded context.
 Gradle sorts the groups from the longest to the shortest and puts each group on the shard with the least total so far.
 A class without recorded seconds, such as a new class, goes to shard `hash(class) mod n + 1`.
 A `@Nested` class stays with its top-level class.
 This is the idea of Develocity's [Test Distribution](https://docs.develocity.ai/test-distribution/), which balances partitions with historical test times, without its server.
 
 The number of shards and the default seconds live in `server/application/integration-test-durations.json`.
-The file also records the context of each class and the mean seconds of one boot of each context.
+The file also has a recorded context for most classes, the seconds of one boot of each recorded context, and the classes that close theirs.
 The seconds of a class with a context do not include its boot.
 
-In the integration tier, `TestContextKeyReporter` writes the context of each class into its JUnit report.
-The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
-Thus, the key is the same in each JVM of one commit.
+No run reports the context of a class, because a run would have to read every test class for that.
+A refresh keeps the recorded contexts, boot seconds and closing classes for the classes that still run.
+Thus, an entry can be older than the class.
 
-The first class of each JVM does this grouping for all test classes, after the class ends, so the class's time does not include it.
-The boot of the first class of each JVM also includes the warm-up of the JVM, which every shard pays once.
-Thus, that boot counts in the measured seconds of its shard, but not in the boot of its context.
-The report line also tells if the class booted its context, so a full run can show that each boot matches a new key.
+Such an entry never leaves out a test of a merge group. It can put a class on another shard, or boot a context one more time.
+It can also raise the estimate of `scripts/affected-integration-tests.ts`. A pull request then leaves more of its affected classes to the merge group.
+To correct an entry, change `contexts` or `dirties` in the file.
 
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
 To change the number of shards, change `shards` in the file and the three matrices.
@@ -2057,7 +2107,6 @@ A test that relies on a row of an earlier test would then fail in some unrelated
 When a shard drifts towards its timeout, refresh the seconds from a recent merge group with
 `node scripts/integration-test-durations.ts refresh <run-id>`.
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
-It does the same for the boot of each context.
 
 A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
 The command measures the last ten green merge groups that kept the reports of every numbered shard.
@@ -2066,9 +2115,6 @@ It also exits with code 3 when the slowest numbered shard, boots included, takes
 For shard balance, it counts only the runs that started after the file last changed.
 
 With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
-A report from before `TestContextKeyReporter` has no context line.
-For such a report, the rebuild takes the context of the class from a newer run or from the committed file.
-It then removes the boot from the seconds of the class.
 
 The job then opens a pull request with the file.
 When selected, the Architecture check verifies the partition on the pull request.
@@ -2096,7 +2142,7 @@ It preserves the cluster configuration and Secrets. It does not rehearse recover
 ## Release history drill
 
 The latest-minor `amd64` leg runs `scripts/release-history-drill.ts` nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
-The `release-history` path filter owns those inputs: the server template of the chart and the drill.
+The `release-history` path filter owns those inputs: the server template of the chart, the drill, and the server package `operations/release/kubernetes`.
 
 After the install and the upgrade, each recorded revision must be one that the cluster rolled out. The newest must be the running one.
 Then it deletes a server Pod, runs `helm rollback` to the install, and runs `kubectl rollout undo`.
@@ -2104,7 +2150,7 @@ It requires that the restart adds no entry and that each rollback adds its new r
 
 The Helm leg runs before the kubectl leg. `kubectl rollout undo` takes over fields, and a later Helm change to them conflicts.
 The drill is the last step of the leg for the same reason.
-A change to `operations/release` alone does not start the Kubernetes legs. Its integration tests and the nightly run cover it.
+A change elsewhere in `operations/release` does not select the drill. Its integration tests and the nightly run cover it.
 
 ## Workflow validation
 
@@ -2167,23 +2213,109 @@ Missing timestamps remain unavailable.
 A reporting failure cannot change CI, Version PR maintenance, or release eligibility.
 JUnit results appear as `Test Results - …` check runs.
 
-### Scheduled failures
+### Main status
 
-`CI / Scheduled failures` reports failed scheduled workflows from trusted run metadata.
-It executes no upstream source or artifacts and installs no dependencies.
-One issue per workflow notifies the maintainer team. Each later failed attempt adds one comment.
-Replays of an already reported attempt add no notification.
+One issue says whether `main` is healthy or broken.
+It watches the pushes to `main`, the scheduled checks and the releases. It does not watch a job that runs only in merge groups: the pull request that left the queue shows that failure.
 
-`CI / Story plays nightly` reports this way too. It has no reporter of its own, so all its failed nights go to one issue.
+Its title is "Main is healthy", "Main is broken" or "The state of main is unknown". A [drill](#main-status-drill) has its own title.
+`CI / Main status` writes it with `scripts/main-status.ts`. Do not close the issue: closed does not mean healthy.
 
-The reporter also opens an issue when the seeded upgrade on a push to `main` fails or times out.
-Later failed attempts of the same run add a comment to that issue.
+For each fault, the issue gives the job or the check, what happened, since when, and the link.
+For a job that fails on a push to `main`, it also gives the changes of the push with which the job first failed.
+If the pushes before did not run the job, an older change can be the cause.
+It names no person and no suspect, and it repeats no line of a log. To find the cause, open the link.
+The issue is public, so for a security check too it gives only the name and the link.
 
-The Kubernetes nightly and image rescan workflows keep their specific reports and notify the same team.
-The shared reporter checks those attempts and reports a failure only when the specific owner did not notify maintainers.
-This also covers job timeouts, which can prevent an in-job report step from running.
-A test checks that every scheduled workflow has a report owner.
-Manual runs and pull request runs do not enter the shared reporter.
+#### What to do when it says broken
+
+1. Do not start new work on top of `main`.
+2. Open the link. If your change is the cause, repair it or revert it.
+3. If your pull request failed in a job that the issue names, read your own run first. The reasons can differ.
+4. After the repair, wait for a run that passes the job. The next pass of the writer then ends the fault.
+
+#### What counts as a fault
+
+| What GitHub shows | What the issue says |
+| --- | --- |
+| A job of CI/CD fails on a push to `main`, or the run fails without a failed job | Main is broken |
+| A listing has as many runs as GitHub gives, so a failure can be missing | The state of main is unknown |
+| GitHub shows no finished deployment to Staging or to Production | The state of main is unknown |
+| The writer cannot read the pushes, a check or a deployment | The state of main is unknown |
+| A job fails in a merge group | Nothing. The comment on the pull request reports it |
+| A scheduled check that tests `main` fails or is silent | Main is broken |
+| Another scheduled check, a release or a promotion fails, or such a scheduled check is silent | Main is healthy, and the check needs attention |
+
+A replay of the runs of December 1 and 2 and December 19 to 23, 2026, supports the choice to leave out the merge groups.
+In these seven days, the merge queue stopped three times. During each stop, the issue would have said that `main` is broken.
+
+A failure on a push ends when a later push passes the same job. A merge group never ends it, because it can test less.
+When somebody starts a run again, the run keeps its last finished result until the new attempt passes or fails. A new attempt that somebody cancels changes nothing.
+A run or a new attempt that skipped or cancelled the job proves nothing.
+
+Each check outside CI/CD counts by its newest finished run on `main`. A green run is healthy, also when one of its jobs was skipped.
+The runs count in the order in which they began. A late new attempt of an older run does not replace the result of a newer run.
+
+For a scheduled check, a manual run that passes also counts, and a manual run that fails does not.
+A promotion counts by the newest deployment to its environment. If it fails before it records a deployment, the issue does not show it.
+Each environment has deployments. Thus, an answer without one means that the writer could not read them. The log of the writer gives the number that it read.
+
+A manual run of `release-upgrade.yml` with other inputs tests something else. Its title says so, and the writer ignores it.
+`CHECKS` in `scripts/lib/status-faults.ts` lists each such workflow, whether it tests `main`, and the time by which it must report.
+A test refuses a scheduled workflow that is not in this list.
+
+If you add a check that tests `main`, start it once by hand after the merge. Without a result, the title is "The state of main is unknown", unless something else breaks `main`.
+When GitHub knows the check and its time to report is over, it counts as silent, and `main` as broken.
+
+For another check without a result, the issue says so and calls nobody. Its failure calls the maintainers only after it passed once.
+
+#### When it notifies
+
+Each pass edits the issue, and an edit notifies nobody. A comment calls the maintainers only in these cases:
+
+- A job or a check that tests `main` turns red.
+- Another check needs attention, and it did not in the last pass.
+
+A state that is already known gets no second comment.
+If the issue has no memory, only a red `main` calls the maintainers. The other faults then count as known.
+
+When a fault ends for which the issue called them, one comment says so and mentions nobody.
+An unknown state calls nobody. It also ends no fault, because the failure can still be there.
+If another check fails in such a pass, the next pass that reads everything calls the maintainers.
+The comment in `updateStatus` is the one place for another channel, such as a webhook.
+
+If the time under **Checked at** is more than two hours ago, the writer itself is broken. Read its runs.
+
+#### Known limits
+
+- If somebody starts a run again while the writer reads, one pass can miss its failure. The next pass shows it again.
+- If GitHub accepts a comment and then refuses the edit after it, the next pass can call the maintainers again. A lost call is worse.
+- The writer reads two weeks. If a job fails for longer, the issue shows the oldest failure in that time as the first one.
+- While the state is unknown, a fault that ends counts as open. If it starts again before the next complete pass, it has no new comment.
+- If the writer cannot read an older run, the state is unknown, also when a newer run failed. The next complete pass shows the failure.
+- If a job passes and fails again between two passes, the new failure has no comment of its own. The title and the text still show it.
+- After a newer run of a check passed, a retry of an older run can fail. That failure does not count. The issue can then say "Main is healthy" until the next scheduled run.
+
+#### How the writer stays correct
+
+- It uses the end of a run only as a signal, and reads the state from GitHub each time. Thus, the next pass repairs a lost event.
+- `Release / Host watch` runs several times each hour, so it is also the clock for silence.
+- A concurrency group permits one writer at a time. A run from a fork cannot enter the group.
+- `workflow_run` gives it a write token, so it runs only the script of the default branch. It prints each name as inline code, without control characters and with a limit.
+- The first line of the issue identifies it. Do not change that line.
+- The last line is an HTML comment. It remembers only which faults were open in the last pass, and whether a comment called the maintainers.
+- It reads the pushes of two weeks. An older failure is no longer reported.
+- The option `--dry-run` of the script shows the next text and changes nothing on GitHub. The script needs `GITHUB_REPOSITORY`.
+
+#### Main status drill
+
+Do this drill after a change to the writer, and before a check leaves the merge queue.
+It changes nothing on `main` and writes no comment. A `main` that is broken or unknown always wins over the drill.
+
+1. Make sure that the issue says "Main is healthy".
+2. Start `CI / Main status` on `main` with the input `drill`.
+3. Make sure that the issue says "Drill: main is broken" and shows the newest push as the example.
+4. Start `CI / Main status` without the input, or wait for the next run. Make sure that the issue says "Main is healthy".
 
 ### Full-verification latency
 
@@ -2307,7 +2439,7 @@ A failed dependency and platform scan opens or updates the issue "Scheduled secu
 The next passing scan closes that issue.
 
 The rescan also fails when the advisory snapshot is 14 days old.
-The issue "Scheduled check failed: Security / Rescan images" then names the run.
+The [main status](#main-status) issue then names the run.
 
 The merge queue keeps the full vulnerability policy, including findings against unchanged dependencies.
 A pull request and a merge group read the [advisory snapshot](./vulnerability-remediation.mdx#advisory-snapshot), so a newer advisory first appears in the daily rescan.
@@ -2550,10 +2682,18 @@ A render or interaction error fails this required job.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
 Pixel differences, preview publication and service failures do not change the result.
 
-The **Visual review** job renders affected stories from the pull request and from the base branch it merges into.
+The **Visual review** job starts when a person adds the `visual-review` label.
+`/land-pr` § Upload visual evidence says which changes need it.
+The job reviews the head at that moment. To review a later head, remove the label and add it again.
+Any other label starts no review.
+
+The same workflow first scans that commit for secrets, because the review publishes a build of it.
+A failed scan stops the review.
+
+The job renders affected stories from the pull request and from the base branch it merges into.
 It follows imports to find stories that a shared component affects.
 The job builds the Storybook of the merge commit and of its first parent, the tip of the base branch, for each run.
-It runs beside the required jobs and is not part of **CI Status Gate**, so it does not delay a merge.
+It runs in a workflow of its own and is not part of **CI Status Gate**, so it does not delay a merge.
 
 It renders up to 150 stories in four variants.
 It uses light and dark themes at 1440 × 900 and 320 × 568 pixels.

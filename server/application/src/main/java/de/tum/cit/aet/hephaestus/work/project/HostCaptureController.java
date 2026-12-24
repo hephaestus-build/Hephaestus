@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.project;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCaptureDraftDTO;
@@ -57,6 +59,7 @@ public class HostCaptureController {
 
     private final MemberCaptures captures;
 
+    @RateLimited(RateLimit.HOST_SUBMISSION)
     @PostMapping("/previews")
     @Operation(
             operationId = "previewHostCapture",
@@ -99,6 +102,7 @@ public class HostCaptureController {
                 captures.preview(PersonAct.fromPrincipal(), workspace.id(), draft(session, request)));
     }
 
+    @RateLimited(RateLimit.HOST_SUBMISSION)
     @PostMapping("/submissions")
     @Operation(
             operationId = "submitHostCapture",

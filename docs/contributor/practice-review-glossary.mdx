@@ -131,6 +131,7 @@ The **erased-text mark** (`authored_text_erased`) records that an erasure remove
 It is on issues, pull requests, milestones, comments, reviews and review comments.
 A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
 The title of a marked issue, pull request or milestone is “Erased work”.
+A commit has the same mark for its message, and one mark each for its author (`author_erased`) and its committer (`committer_erased`).
 [Person data requests](/admin/person-data-requests) states the effect for operators.
 
 **Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.
@@ -200,7 +201,6 @@ A person cannot ask for the feedback yet.
 
 A practice can inherit feedback mode from its group, then from its workspace.
 A null setting means inherit. It does not mean Off.
-Changing a setting does not approve an older proposal.
 Delivery pause and the person's external-feedback preference remain separate checks.
 The [user guide](/user/practice-reviews) owns their scope and controls.
 
@@ -221,6 +221,9 @@ The composer's **guardrails** check the destination, the observation references,
 ## Admission reasons
 
 `ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
+The refusal quotes the claim. When searches do not count, it names the first three with the reason for each. For a claim about a whole category it names no search.
+
+`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
 
 `ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
 
@@ -272,7 +275,7 @@ A **review batch skip reason** tells why a scheduled review batch or a backfill 
 | `PRACTICES_DISABLED` | The workspace has practice reviews off. |
 | `REF_UNSUPPORTED` | The request names a ref other than the default branch for a scan. |
 | `REQUEST_CONFLICT` | A conflict stops the review request. |
-| `SOURCE_UNAVAILABLE` | The request could not read the scan source. |
+| `SOURCE_UNAVAILABLE` | The request could not read the scan source, or the commits of the pull request. |
 
 ## Readiness reasons
 
@@ -286,6 +289,8 @@ An item event that waits has one of these reasons:
 - `QUIET_WINDOW`: the event waits in its item's quiet window.
 - `REVIEW_IN_PROGRESS`: an earlier review of the item still measures a practice that the window selects. An earlier event review that has not started also holds the window. If its sources moved, the window replaces it instead. The window closes again one window later, until that review starts, ends, or its claim replaces it.
 - `CONSENT_WITHHELD`: the source does not have active consent to let Hephaestus read the work. A review at a newer occasion in the window coalesces this event. The event keeps this reason if it expires. Staff read it as `NO_ACTIVE_PRACTICE`.
+- `COMMIT_AUTHOR_UNKNOWN`: a commit of the pinned range names a person who is no known user of the provider. It says nothing about any person's AI choice. The event keeps this reason if it expires.
+- `COMMITS_UNREADABLE`: the server could not read the commits of the pinned range. The event keeps this reason if it expires.
 
 A practice with the withheld membership reason `REPLACED` was in a review that a newer review of the item replaces.
 A queued review that a newer event stopped at claim writes it. A claim also writes it for each practice of a queued event review when a newer review takes over every practice. A practice start writes it only when a newer review of the item measured the practice or can still measure it.
@@ -560,7 +565,7 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Fixed wording** | A workspace mode in which a fixed renderer writes every copy on the work from the eligible set, with no model. ADRs 0121 and 0149 call it graded work. No product surface shows this mode yet. | ADR 0121 |
 | **Typed command** | The person's confirmed act from a card that changes a shared place. It carries IDs and enumerated values only, never a reason or free text. Its confirmation binds the facts of its preview. | ADR 0121 |
 | **The composer's guardrails** | The composer's checks on each tool call and at commit: destination rules, observation reference validation, required Critical and Major problems and Markdown sanitization. | ADR 0121 |
-| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A copy that waits for approval has no deadline yet, and neither has a send that a person starts. | ADR 0122 |
+| **Copy deadline** | Two hours after the seal. A copy on the work that the seal sends on its own must start its first write by then. Otherwise it is withheld with `DEADLINE_PASSED`, and nothing is posted in its place. After its first write starts, it settles as before. A send that a person starts does not have this deadline. When a person posts a copy that was withheld with `DEADLINE_PASSED`, its new deadline is two hours after they confirm. | ADR 0122 |
 | **Citation token** | A reference in an entry to a result at a version. The server renders the outcome from current rows, so the model never writes it. | ADR 0150 |
 | **Counts as** | What an item kind is for a claim about work. Its adapter declares it. `WORK` is reviewed work. `ACCOUNT` is the person's own account of work elsewhere. `CONTEXT` is never reviewed and never gets an observation. | ADR 0124 |
 | **Authorization recheck** | A check of current access before a consequential read or write: at context read, at model request and at each send outside the app. | ADR 0134 |
@@ -576,15 +581,14 @@ The conversation agent, the composer and the review agent are agents. Hephaestus
 | **Run fingerprint** | The configuration digest of one run, with its runtime fingerprint. The digest covers the practice versions, feedback modes, destinations, help defaults, model assignment and prompt digest. | ADR 0149 |
 | **Period lock** | A lock that freezes the settings behind the run fingerprint for one workspace, until an admin unlocks it | ADR 0149 |
 | **Experiment pseudonym** | One pseudonym for each person and delivery experiment. Its key is stored encrypted. Closing the experiment destroys the key for good. | ADR 0141 |
-| **Release evaluation cases** | 20 to 50 cases from real failures that run on the reference local model before each release, scored pass^k. | ADR 0142 |
-| **Contact simulation** | The offline run of simulated people over weeks that counts breaches of the contact rules. It checks timing and frequency only. | ADR 0142 |
+| **Release evaluation cases** | 20 to 50 cases from real failures that run before each release on the model that the release plan names, scored pass^k. | ADR 0142 |
 | **Release check** | The manual checklist that a maintainer runs and signs on the packaged artifact of a release candidate. | ADR 0142 |
 | **Scenario replay** | A research tool that replays a pseudonymized past project in time order, with recorded or frozen reactions and switches for goals, memory and history. It is not an evaluation layer and not a release gate. | ADR 0142 |
-| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The must-pass scenarios, the release cases, the contact simulation and scenario replay share its format. | ADR 0142 |
+| **Scenario** | The world and the timeline that Hephaestus holds inside an Ichnaea case, for the packaged server. The scenarios of the design, the release cases and scenario replay share its format. | ADR 0142 |
 | **Settle barrier** | The server's signal that a scenario step is done: no work of the scenario can run at the current virtual time. Every observation up to the step's watermark has arrived. Future due times and declared blocked states come back to the driver. Unexplained active work past a bound is a capture failure. | ADR 0142 |
 | **Observation stream** | The ordered events that the server emitted during a scenario, and what reached each fake. Scorers read only this stream. | ADR 0142 |
 | **Page tools** | The one UI SDK `createAgent` instance on the person's current page, with the allow list of ADR 0170. For a browser assistant, `browser-tools.ts` registers `snapshot`, `query` and `act` through `toolsOnPage`, plus `open_page`. They change values on the page and never press a control. The code keeps the name `agent`. | ADR 0170 |
-| **Page snapshot** | What the page tools read for one question or one call: the controls of the page. Each control comes with its label, value, nearby row text, title and description text, item labels and section names. Hidden content is left out, and secrets are redacted. The server stores a note in its place. | ADR 0170 |
+| **Page snapshot** | What the page tools read for one call of a browser assistant: the controls of the page. Each control comes with its label, value, nearby row text, title and description text, item labels and section names. Hidden content is left out, and secrets are redacted. | ADR 0170 |
 | **Consequential control** | A control whose press or committed change writes to the server or sends a message. It has `data-agent-confirm`, and only the person presses it. | ADR 0170 |
 
 [Conversation core](./conversation-core.mdx) owns the mechanics of routes and of the copy on the work.

@@ -84,6 +84,10 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
+    /** The ones among {@code ids} that ended. */
+    @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids AND r.endedAt IS NOT NULL")
+    List<UUID> findEndedIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
+
     @Modifying
     @Query(value = """
         DELETE FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[])) AND NOT EXISTS(
@@ -294,14 +298,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     @Query("SELECT r FROM Result r WHERE r.id = :id AND r.workspaceId = :workspaceId")
     Optional<Result> lockByIdAndWorkspaceId(@Param("id") UUID id, @Param("workspaceId") long workspaceId);
 
-    /** Locks the results in id order, the order every advice redaction and advice write takes them in. */
+    /** Locks the results in id order, the order every deletion of results takes them in. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
                     + " ORDER BY r.id FOR UPDATE",
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Shares the key lock of each result in id order, so a deletion of one waits for the advice write that cites it. */
+    /** Shares the key lock of each result in id order, so a deletion of one waits for the feedback write that cites it. */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
                     + " ORDER BY r.id FOR KEY SHARE",

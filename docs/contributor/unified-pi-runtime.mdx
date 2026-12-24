@@ -797,7 +797,7 @@ Nothing about a conversation stays in the loop after the turn.
 The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
-   `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 15 KiB or less, because each model call sends them again.
+   `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
 2. The tools. Only app turns have `load_context`.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
@@ -874,16 +874,6 @@ A withdrawal that deletes practice results does the same for the answers that sh
 Retention does not: an entry whose retention ends leaves the entries derived from it to their own retention.
 A Slack edit keeps the derived entries, and it erases only the copies of the earlier words.
 
-A basis can also read an advice revision (`basis_advice_edge`).
-The read that hands advice to an attempt binds the exact revision ID with `ConversationBasis.bindAdvice` before the advice leaves.
-It locks the revisions first (`AdviceRevisionTexts.lockWithText`), then the tree, in the order that the erasure locks them.
-
-When an erasure or a withdrawal deletes the results behind the advice, `AdviceRedaction` removes the advice text and calls `ConversationAdviceErasure` in the same transaction.
-It locks the trees of the turns that read the revision, then erases each entry whose basis read it, and what derives from those.
-An attempt that ends after the revision lost its text stores nothing that the advice could shape (`lostSource`).
-A retention removes the advice text and keeps the answers.
-A row of `basis_advice_edge` holds ids only, and it goes with the revision.
-
 When an attempt ends, it checks whether an entry of its basis was erased since it read it (`ConversationBasis.lostSource`).
 In that case, the attempt stores only skeletons and fails with `context_changed`.
 
@@ -914,8 +904,8 @@ The handoff of `GET …/context` binds each one to the basis in `basis_source_ed
 The server sees only the calls.
 So an attempt read a file if it called `read` with a path that names the file, called `read` without a path, or ran `bash`.
 
-A tombstone, a collection removal or a disconnect publishes `OutlineDocumentsErasedEvent` after it holds the document rows.
-`ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
+A tombstone, a collection removal or a disconnect calls `ItemErasure` after it holds the document rows.
+The call gives the reason. `ConversationSourceErasure` then takes the workspace's context fence and erases the entries of each attempt that read the file, with what derives from them.
 It then revokes the sandboxes of the accounts whose turns still read the document or whose entries it erased.
 
 For a tombstone or a collection removal, every other turn of the workspace runs on.

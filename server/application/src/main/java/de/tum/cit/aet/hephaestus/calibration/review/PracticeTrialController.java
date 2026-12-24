@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
@@ -37,6 +39,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class PracticeTrialController {
     private final PracticeTrialService trials;
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @AuditExempt(reason = "A trial records its requester on its review row and changes no configuration")
     @Operation(
@@ -62,7 +65,8 @@ public class PracticeTrialController {
                     + " review.refused.version-ended, review.refused.workspace-inactive,"
                     + " review.refused.practices-disabled, review.refused.requested-reviews-disabled,"
                     + " review.refused.practices-not-eligible, review.refused.out-of-review-scope,"
-                    + " review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which"
+                    + " review.refused.bot-work, review.refused.commit-author-unknown,"
+                    + " review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which"
                     + " carries withheldReason. work-unreadable: work-unreadable.item-removed,"
                     + " work-unreadable.item-not-visible, work-unreadable.version-unavailable,"
                     + " work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the"

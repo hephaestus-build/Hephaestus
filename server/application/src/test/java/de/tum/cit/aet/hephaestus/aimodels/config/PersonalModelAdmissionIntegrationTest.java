@@ -146,7 +146,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
         assignments.deleteAll();
         cloud = model(LlmDataOperator.PROVIDER);
         assignments.save(new PersonalModelAssignment(DataHandlingTier.CLOUD, cloud, Instant.now()));
-        // The test cleanup truncates the seeded singleton, so the test writes the whole row.
+        // The test cleanup deletes the seeded singleton, so the test writes the whole row.
         jdbc.update("INSERT INTO instance_llm_settings (id, allow_workspace_connections, personal_monthly_budget_usd,"
                 + " personal_account_monthly_budget_usd) VALUES (1, true, 100, 5) ON CONFLICT (id) DO UPDATE SET"
                 + " personal_monthly_budget_usd = 100, personal_account_monthly_budget_usd = 5");
@@ -192,7 +192,7 @@ class PersonalModelAdmissionIntegrationTest extends AbstractWorkspaceIntegration
 
     @Test
     void shouldAskForConfirmationAgainWhenTheChoiceChangesWithoutOne() {
-        accounts.setAiChoice(account, AiChoice.CLOUD);
+        accounts.setAiChoice(account, AiChoice.CLOUD, "2026-12-23");
 
         assertThat(admission.status(account)).isEqualTo(PersonalReadiness.CONFIRM_SCOPE);
 

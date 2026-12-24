@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -62,15 +63,18 @@ class SlackConsentAdapter implements ActionAdapter {
                 Objects.requireNonNull(workspaceId), mapper.treeToValue(body, SlackConsentAnnouncement.class));
     }
 
+    /** An end would fail the activation of the channel, so the announcement stays due. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WAITS;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         long workspace = Objects.requireNonNull(attempt.workspaceId());
         var request = mapper.treeToValue(attempt.payload(), SlackConsentAnnouncement.class);
         if (!activation.isCurrent(workspace, request))
             return SlackPostAdapter.unavailable(attempt, ActionStopReason.WITHDRAWN);
-        // An end would fail the activation of the channel, and a wait spends no attempt. A write without an answer does
-        // not wait: Defer clears its write marker, and the next attempt could post again without a read back.
-        if (!attempt.writeStarted() && !posts.workspaceActive(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var client = clients.getIfAvailable();
         if (client == null) return SlackPostAdapter.unavailable(attempt, ActionStopReason.NOT_CONFIGURED);
         var lookup = client.lookupConversationDetailed(workspace, request.channelId());

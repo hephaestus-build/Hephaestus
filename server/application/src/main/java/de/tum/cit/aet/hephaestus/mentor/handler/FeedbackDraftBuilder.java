@@ -91,7 +91,7 @@ public final class FeedbackDraftBuilder {
                         refusal.rule(),
                         refusal.field());
                 throw new FeedbackTextRefusedException(
-                        piece.destination(), refusal.rule().name(), refusal.field());
+                        piece.destination(), refusal.rule().name(), refusal.field(), refusal.kind());
             }
             var support = piece.resultIds().stream()
                     .filter(byId::containsKey)
@@ -213,7 +213,8 @@ public final class FeedbackDraftBuilder {
                             : new FeedbackDraft.Page(
                                     piece.page().title(),
                                     piece.page().body(),
-                                    piece.page().nextStep()),
+                                    piece.page().nextStep(),
+                                    historyById.keySet()),
                     job.composerModel(),
                     null,
                     null));

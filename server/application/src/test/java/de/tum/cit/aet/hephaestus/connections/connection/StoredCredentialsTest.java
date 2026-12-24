@@ -37,8 +37,22 @@ class StoredCredentialsTest extends BaseUnitTest {
         assertThat(workspaces.tokenReads()).isZero();
     }
 
+    /** A source is still asked whether a write that already left reached it, and nothing else. */
+    @Test
+    void shouldGiveASourceItsTokenInAWorkspaceThatIsNotActiveOnlyForAStartedWrite() {
+        workspaces.connect(17L, gitLab(1L, 41L, SERVER), "stored");
+        workspaces.suspend(17L);
+
+        assertThat(workspaces.find(17L, IntegrationKind.GITLAB, ConnectionPurpose.STARTED_WRITE))
+                .isPresent();
+        assertThat(workspaces
+                        .follow(17L, IntegrationKind.GITLAB, 1L, 0L, ConnectionPurpose.STARTED_WRITE)
+                        .token())
+                .isNotNull();
+    }
+
     @ParameterizedTest
-    @EnumSource(ConnectionPurpose.class)
+    @EnumSource(value = ConnectionPurpose.class, names = "STARTED_WRITE", mode = EnumSource.Mode.EXCLUDE)
     void shouldGiveASourceNothingInAWorkspaceThatIsNotActive(ConnectionPurpose purpose) {
         workspaces.connect(17L, gitLab(1L, 41L, SERVER), "stored");
         workspaces.suspend(17L);
@@ -52,7 +66,7 @@ class StoredCredentialsTest extends BaseUnitTest {
 
     /** Slack is still asked for what a person is owed and for what a restore must know. */
     @ParameterizedTest
-    @EnumSource(ConnectionPurpose.class)
+    @EnumSource(value = ConnectionPurpose.class, names = "STARTED_WRITE", mode = EnumSource.Mode.EXCLUDE)
     void shouldAskSlackInAWorkspaceThatIsNotActiveForAnythingButWork(ConnectionPurpose purpose) {
         var fence = new ConnectionFencingToken(1L, IntegrationKind.SLACK, 3L, 1L);
         workspaces.connect(17L, new Row(fence, new SlackConfig("T1", null, null), STORED));

@@ -3,7 +3,7 @@ title: Testing Guide
 description: Choose the right test type and integrate with the Gradle-powered pipeline.
 ---
 
-Choose the tier by the behavior under test. [Gradle recipes](#gradle-recipes) lists the commands.
+Choose the cheapest tier that can catch the bug. [Gradle recipes](#gradle-recipes) lists the commands.
 JUnit tags select tests independently of filenames. Use descriptive `*Test` and `*IntegrationTest`
 names for readers.
 
@@ -19,6 +19,7 @@ Apply two checks to each test that you add or change:
   A test that no bug can break is a tautology. A deliberate break shows it.
   For security-boundary classes, a [mutation run](./security-mutation-testing.mdx) shows it too.
 
+First extend the test that owns the behavior, as a row of its table when the case has the same shape.
 Test through the surface that callers use:
 
 | Subject | Surface | Assert |
@@ -29,6 +30,9 @@ Test through the surface that callers use:
 | SPA wire contract | The real router, in a route test | The request that it sends |
 | Chart | Values, through `helm template` | The rendered fields that the test name states |
 | Policy over configuration | Every workflow or every manifest | A property that holds for each one |
+
+A test makes its own workspace and people, and asserts only on them.
+It passes whatever other tests left behind.
 
 Use the real collaborator. Use a test double only at a process boundary, or for time and randomness.
 Assert the resulting state, not the calls that produced it.
@@ -70,10 +74,15 @@ A safety rule, such as the rule that quoted instructions are data, gets labelled
 
 ### Delete a test
 
-Delete a test with the same care as you add one.
-The pull request states the behavior that the test protected.
-It names the test that protects that behavior now, or says why no test needs to protect it.
-Improve a test that guards trust, tenancy or the verifiable release. Never weaken it.
+Delete a test when other tests catch the same faults, or when nobody depends on its behavior.
+To show that nothing is lost, list each behavior that the test protects.
+Break the product code for each one that still matters, and run the other tests of that code: each break must fail one of them.
+The pull request names the test that protects each behavior now, or says why none needs to.
+Coverage alone does not show this.
+
+Never weaken a test of feedback trust, a race, access, tenancy, erasure or the verifiable release.
+Before you delete one, someone who did not write the change chooses the breaks.
+The [migration guide](./database-migration.mdx) says when a migration test can go.
 A flaky test is a broken test ([Flaky tests](#flaky-tests)).
 
 ### Test-value review
@@ -89,7 +98,6 @@ Maintainers run the report each month. They apply the two checks to the top entr
 ## Unit tests
 
 - Extend `BaseUnitTest` for isolated component tests.
-- Use the real collaborator. Use a Mockito double (`@Mock`) only at a process boundary, or for time and randomness.
 - Keep unit tests independent of Spring contexts and Testcontainers.
 
 ## Integration tests
@@ -99,15 +107,20 @@ Maintainers run the report each month. They apply the two checks to the top entr
   The application connects as `hephaestus_app`, and Liquibase migrates as `hephaestus_owner`, as in production ([Database roles](../admin/helm-chart#database-roles)).
   The application role cannot change the schema. A fixture that changes it uses `PostgreSQLTestContainer.ownerJdbc()`.
 - For webhook tests, deserialize recorded fixtures into the handler's event DTO.
+- In this tier, Mockito makes each mock as a subclass. Thus it refuses a record, an enum, a final class and a static method.
+  Use a real object with the values that the test needs. The JDK's clock is final too: `SpiedClock` stands in for it.
 
 The `test` profile starts no background work: no scheduled task, provider-event claimer, startup thread or `LISTEN` subscriber that acts on its own.
 `hephaestus.background-work.enabled` is false there, as in the `specs` and `cds-training` profiles.
-Thus no background write races a test or the cleanup that truncates its tables.
+Thus no background write races a test or the cleanup of its tables.
 
 A `LISTEN` connection that wakes the waits and streams of requests still runs, since the tests of those requests need it.
-Each cached test context keeps its own connection, and its reads can run while the cleanup truncates the tables.
+Each cached test context keeps its own connections, and one of them can hold a table for a write when the cleanup starts.
 Thus the cleanup takes every table lock without waiting, or starts again.
-Then it cannot deadlock with a reader.
+Then it cannot deadlock with a writer. A reader does not stop it.
+
+The cleanup asks which tables hold a row, and deletes from those alone.
+`TestDatabaseEraser` says why it does not truncate.
 
 A test runs the work by calling it, for example `ProviderEventConsumer#claimAndHandle` or a sweeper's method.
 A test that receives over HTTP and needs claimer threads starts them with `StoredEventHandling.runningClaimers` and stops them after the test.
@@ -364,24 +377,19 @@ The test database starts with silent mode engaged, as a new instance does.
 A test that asserts a posted copy turns silent mode off and restores it afterwards.
 
 The shared integration PostgreSQL container keeps its ephemeral data directory on tmpfs. Database
-cleanup still truncates every application table transactionally. SQL constraints and isolation checks
-remain enabled. This container does not prove storage durability across container restarts.
+cleanup empties every application table in one transaction, in a superuser session that no row policy,
+foreign key or ordinary trigger stops. Those checks stay on for the sessions of the application. This container does not prove storage durability across container restarts.
 
 `vp run test:server:selection` runs dedicated Gradle/JUnit inventory tasks without executing tests.
 They use the same tier and shard selectors as the execution tasks.
 The command proves that non-live tests belong to a required tier and that integration shards are disjoint and complete.
-Required PR verification and `vp run verify` run this proof before the real suites. Discovery writes
-only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
-
-Those discovery reports are not evidence that tests passed.
+`vp run verify` runs this proof before the real suites, and the CI job `Architecture` runs it beside its tests.
+Discovery writes only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
 
 A dry run does not expand a `@ParameterizedClass`, so the inventory counts the whole class as one test.
 The inventory finds the class by its name. Do not put `@DisplayName` on such a class.
 Put the annotation on the class itself, not on a base class.
 The inventory refuses two top-level classes of this kind with the same name.
-
-Execution tasks do not accept the removed `-PtestSelection` property.
-Use the selection command for discovery.
 
 ## Web app requests
 
@@ -418,12 +426,10 @@ A test waits for the event that it needs, not for a fixed time.
 ## Web app coverage
 
 `vp run test:webapp` measures the unit coverage of `webapp/src` and writes a summary beside the unit test reports.
-CI keeps the summary with those reports.
 The `coverage.thresholds` in `webapp/vite.config.ts` set a floor for statements, branches, functions and lines.
 The run fails when coverage falls below a floor.
 
 In CI, each of the three test shards runs without the floors, and the `Webapp test report` job checks them on the merged coverage of all three.
-When coverage rises, raise the floors to the new values, rounded down to whole percent.
 The floors are set by hand: Vitest's `autoUpdate` would rewrite the config on every local run.
 
 ## Flaky tests
@@ -810,7 +816,7 @@ The run prints the GitHub artifacts it provisions. Clean-up is handled automatic
 
 1. Extend `AbstractGitHubLiveSyncIntegrationTest` (or fall back to `BaseGitHubLiveIntegrationTest` when repositories are not needed). These bases set up credential checks, provide the `workspaceRepository`, and expose helpers such as `createEphemeralRepository`, `registerRepositoryToMonitor`, `createEphemeralTeam`, and `seedOrganizationMembers`.
 2. Use the supplied helpers to create and track temporary GitHub artifacts. They automatically register clean-up handlers through `@AfterEach`, so add new resources to the provided lists instead of implementing manual deletion logic.
-3. Keep tests deterministic. Rely on `databaseTestUtils.cleanDatabase()` in `@BeforeEach`, which the base already invokes.
+3. Keep tests deterministic.
    Generate unique slugs through `nextEphemeralSlug("suffix")` for repositories, branches, or teams.
 4. If a scenario needs extra Spring configuration, extend `application-live-local.yml` in `server/application/src/test/resources/`. The checked-in `.example` file documents every property. Copy it on demand and keep secrets out of version control.
 

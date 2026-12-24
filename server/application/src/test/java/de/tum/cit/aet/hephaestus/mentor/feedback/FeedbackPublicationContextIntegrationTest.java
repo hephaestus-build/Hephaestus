@@ -933,6 +933,12 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             }
 
             @Override
+            public List<FeedbackHistoryEntry> privateForDeveloper(
+                    long workspaceId, long developer, Instant since, int limit) {
+                return history.privateForDeveloper(workspaceId, developer, since, limit);
+            }
+
+            @Override
             public Optional<FeedbackHistoryEntry> find(long workspaceId, UUID feedbackId, long developer) {
                 return history.find(workspaceId, feedbackId, developer);
             }
@@ -959,6 +965,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             public Optional<FeedbackStopReason> publicationRefusal(
                     long workspaceId, long item, UUID review, long developer, @Nullable String context) {
                 return history.publicationRefusal(workspaceId, item, review, developer, context);
+            }
+
+            @Override
+            public boolean repeatsLastSummary(long workspaceId, long item, long developer, String summary) {
+                return history.repeatsLastSummary(workspaceId, item, developer, summary);
             }
 
             @Override

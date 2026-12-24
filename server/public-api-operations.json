@@ -8,6 +8,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/login-providers/{registrationId}",
 		"access": "internal"
 	},
@@ -57,10 +61,6 @@
 	},
 	{
 		"operation": "DELETE /user/sessions/{sessionId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /user/support-shares/{shareId}",
 		"access": "internal"
 	},
 	{
@@ -319,6 +319,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/personal",
 		"access": "internal"
 	},
@@ -332,6 +336,10 @@
 	},
 	{
 		"operation": "GET /admin/login-providers",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /admin/login-providers/{registrationId}/dependent-accounts",
 		"access": "internal"
 	},
 	{
@@ -387,6 +395,13 @@
 		]
 	},
 	{
+		"operation": "GET /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
 		"operation": "GET /admin/restore-barrier",
 		"access": "public",
 		"callers": [
@@ -423,14 +438,6 @@
 			"webapp",
 			"operator"
 		]
-	},
-	{
-		"operation": "GET /admin/support-shares",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/support-shares/{shareId}",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /admin/users",
@@ -618,10 +625,6 @@
 	},
 	{
 		"operation": "GET /user/slack/preferences",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/support-shares",
 		"access": "internal"
 	},
 	{
@@ -929,6 +932,20 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days/narrowing",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
@@ -1876,14 +1893,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
@@ -1908,6 +1917,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/new-workspace-budget",
 		"access": "internal"
 	},
 	{
@@ -2086,6 +2099,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/dismissal",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
 		"access": "internal"
 	},
 	{

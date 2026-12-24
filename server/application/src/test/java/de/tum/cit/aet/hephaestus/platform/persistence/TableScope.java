@@ -7,7 +7,7 @@ import java.util.stream.Stream;
 /**
  * Ownership of physical tables, including join tables and tables that Hibernate does not map.
  * A mirror is shared by the instance. Its monitored read scope is a separate check (ADR 0084).
- * ADVICE is person scope with the existing person_account_id spelling. TEAM is a workspace audience.
+ * TEAM is a workspace audience.
  * Mixed forms name the possible owners of one row. The usage ledger also records personal calls.
  */
 enum TableScope {
@@ -15,7 +15,6 @@ enum TableScope {
     WORKSPACE,
     TEAM,
     PERSON,
-    ADVICE,
     INSTANCE_OR_WORKSPACE,
     INSTANCE_WORKSPACE_OR_PERSON,
     PERSON_OR_AUDIENCE;
@@ -103,7 +102,6 @@ enum TableScope {
                 Set.of(
                         "activity_automation",
                         "activity_event",
-                        "basis_advice_edge",
                         "basis_edge",
                         "basis_source_edge",
                         "card_command",
@@ -233,12 +231,6 @@ enum TableScope {
                         "reply_coverage",
                         "slack_personal_context_grant",
                         "support_share");
-            case ADVICE ->
-                Set.of(
-                        "practice_advice",
-                        "practice_advice_receipt",
-                        "practice_advice_revision",
-                        "practice_advice_source");
             case INSTANCE_OR_WORKSPACE ->
                 Set.of(
                         "agent_action",

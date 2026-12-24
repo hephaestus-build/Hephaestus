@@ -44,6 +44,17 @@ scope their operations to the supplied workspace.
 | `@RequireWorkspaceAdminMembership` | Requires an ADMIN or OWNER membership, not elevation    |
 | `@RequireWorkspaceOwner`           | Requires OWNER role only                                |
 
+## IDs of shared provider rows
+
+Workspaces share the provider's rows, such as teams, repositories and labels.
+Such an ID from a path, a query or a body does not prove that the workspace may use the row.
+Resolve it with `WorkspaceMirror` before any other use. If the result is empty, answer 404.
+
+`MirrorRowLookupArchTest` refuses a lookup of a shared row that takes no workspace, if its method has no line for that lookup.
+It passes over the provider adapters.
+If no request supplies the key, add the lookup to `mirror-row-lookups.txt` with the origin of the key.
+[ADR 0084](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0084-every-statement-on-workspace-data-binds-its-workspace.md) rule 6 owns this rule.
+
 ## Row security for new tables
 
 Declare the [scope of each table](./database-migration.mdx#table-scope) in `TableScope`.
@@ -106,7 +117,7 @@ Declare member-only features, such as Hephaestus, with `@PreAuthorize("@workspac
 
 Declare staff reads of review records about a person's work with `@RequireWorkspaceAdminMembership`.
 It admits only an ADMIN or OWNER membership.
-Elevation keeps configuration, membership repair and the review queue ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md), amendment of 2026-12-06).
+Elevation keeps configuration, membership repair and the review queue ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
 An instance admin whose own membership is MEMBER does not pass it either.
 
 `WorkspaceContextFilter` reads the route's `@PreAuthorize` before it elevates, as Spring Security reads it: the method's own, else the class's.
@@ -209,7 +220,16 @@ A source mirror upsert does not itself grant a workspace role.
 Membership joins workspace and account, with role, hidden preference and review selection.
 Logical removal sets leftAt rather than deleting the row.
 A former member loses authorization while historical identity remains recorded.
-A role change applies only to an account that has a membership row in the workspace.
+
+An admin can hide a contributor who never was a member.
+The choice needs a row, so this row has `never_joined` set.
+It grants nothing, and the member list and a role change do not see it.
+If the person joins, a trigger clears `never_joined`.
+
+A query that shows or counts former members must exclude this row with `NOT never_joined`.
+A query that reads the hidden preference must keep it. The export of a person's data, erasure and the merge of two accounts must also keep it.
+
+A role change applies only to a current or former member.
 If that membership ended, the change reactivates it after the normal admin and last-owner checks.
 The hidden preference remains on that membership.
 
@@ -273,6 +293,16 @@ When the check fails, do the same: the client opens a new stream, and the filter
   It asks for no passkey and writes no elevation audit row.
   In `SyncEventHub`, the streams of one account that an event or a heartbeat reaches share a check for one coalescing window. A stream that is later checks again.
 - For a stream of a person's own conversation, use the authority stamp, as `ConversationLiveHub` does.
+
+## Values kept in memory
+
+A cache or a shared map outlives the request that filled it, and no tenancy check reads it.
+Put the workspace in its key: a record with a `workspaceId`.
+A UUID key is also right, because it is the ID of one thing.
+`SharedStoreKeyArchTest` checks Caffeine caches, Spring `@Cacheable` methods, and the map fields of a class that creates a `ConcurrentHashMap`.
+It fails on such a store with another key type, until its list gives the reason. It does not see a set, or a map in a class that creates no `ConcurrentHashMap` and no Caffeine cache.
+
+The test reads the type of the key only. Review the value that the caller passes.
 
 ## Global Routes
 

@@ -26,6 +26,8 @@ public enum ReviewRefusal {
     FEEDBACK_MODE_OFF,
     ALREADY_CURRENT,
     OCCASION_EVIDENCE_UNAVAILABLE,
+    COMMIT_AUTHOR_UNKNOWN,
+    COMMITS_UNREADABLE,
     CANNOT_TRY,
     OWN_AI_CHOICE,
     /** For a private review: the person who asks has not chosen yet which AI may work with them. */

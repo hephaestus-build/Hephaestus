@@ -769,6 +769,9 @@ jobs:
           # with a passing 5xx. Signing again is safe, because verification accepts any valid signature.
           sign() {
             local name=$1 digest attempt
+            # Processes that share cosign's trust metadata replace each other's files, and cosign can then fail.
+            TUF_ROOT=$(mktemp -d "$RUNNER_TEMP/trust.XXXXXX")
+            export TUF_ROOT
             digest=$(jq -er --arg name "$name" '.[$name]' <<< "$DIGESTS")
             for attempt in 1 2 3; do
               cosign sign --yes --recursive "$INPUTS_REGISTRY/hephaestus-build/$name@$digest" && break
@@ -797,7 +800,10 @@ jobs:
         run: |
           set -euo pipefail
           verify() {
-            local reference
+            local reference trust
+            # As in the signature step. gh keeps the same metadata in its own cache.
+            trust=$(mktemp -d "$RUNNER_TEMP/trust.XXXXXX")
+            export TUF_ROOT="$trust/cosign" XDG_CACHE_HOME="$trust/gh"
             reference="$INPUTS_REGISTRY/hephaestus-build/$1@$(jq -er --arg name "$1" '.[$name]' <<< "$DIGESTS")"
             cosign verify "$reference" \
               --certificate-identity-regexp '^https://github\.com/${{ github.repository }}/\.github/workflows/reusable-docker-build\.yml@' \

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -12,13 +11,10 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional(readOnly = true)
 class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
     private final WorkspaceRepository workspaces;
-    private final RepositoryToMonitorRepository monitors;
     private final WorkspaceScopeFilter scopeFilter;
 
-    WorkspaceEventScopeAdapter(
-            WorkspaceRepository workspaces, RepositoryToMonitorRepository monitors, WorkspaceScopeFilter scopeFilter) {
+    WorkspaceEventScopeAdapter(WorkspaceRepository workspaces, WorkspaceScopeFilter scopeFilter) {
         this.workspaces = workspaces;
-        this.monitors = monitors;
         this.scopeFilter = scopeFilter;
     }
 
@@ -27,11 +23,6 @@ class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
         return workspaces.findAllByAccountLoginIgnoreCase(login).stream()
                 .map(Workspace::getId)
                 .toList();
-    }
-
-    @Override
-    public List<Long> monitoring(String nameWithOwner) {
-        return monitors.findWorkspaceIdsByNameWithOwner(nameWithOwner);
     }
 
     @Override
@@ -50,14 +41,5 @@ class WorkspaceEventScopeAdapter implements WorkspaceEventScope {
                 .filter(workspace -> statuses.contains(workspace.getStatus()))
                 .filter(scopeFilter::isWorkspaceAllowed)
                 .map(workspace -> new Admitted(workspaceId, workspace.getAccountLogin()));
-    }
-
-    @Override
-    public Set<String> monitoredRepositories(long workspaceId) {
-        return workspaces.findById(workspaceId).stream()
-                .flatMap(workspace -> workspace.getRepositoriesToMonitor().stream())
-                .map(RepositoryToMonitor::getNameWithOwner)
-                .filter(scopeFilter::isRepositoryAllowed)
-                .collect(Collectors.toUnmodifiableSet());
     }
 }

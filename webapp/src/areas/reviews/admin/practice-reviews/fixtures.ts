@@ -958,7 +958,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				composedAt: "2026-07-28T13:42:00Z",
 				deliveredAt: "2026-07-28T13:43:00Z",
 				from: ["55555555-5555-5555-5555-555555555555"],
-				decisions: [{ action: "APPROVE", by: reviewAccounts.grace, at: "2026-07-28T13:42:40Z" }],
 			},
 			LONG_FEEDBACK,
 			{
@@ -1035,15 +1034,6 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				state: "REJECTED",
 				composedAt: "2026-07-28T13:41:20Z",
 				from: ["77777777-7777-7777-7777-777777777777"],
-				decisions: [
-					{
-						action: "REJECT",
-						by: reviewAccounts.grace,
-						at: "2026-07-28T14:05:00Z",
-						reasonCode: "UNHELPFUL",
-						note: "The long comment already covers the test names.",
-					},
-				],
 			},
 			{
 				id: "eeeeeeee-3333-3333-3333-333333333333",
@@ -2158,9 +2148,6 @@ function checksOf(spec: FeedbackSpec): FeedbackCheck[] {
 		return checks;
 	}
 	checks.push(check("AUTOMATIC", 5));
-	if (spec.decisions?.some((decision) => decision.action === "APPROVE") === true) {
-		checks.push(check("APPROVED", 40));
-	}
 	if (spec.state !== "READY" && spec.state !== "REJECTED") {
 		checks.push(check("EGRESS", 50, null, { writeStarted: true }));
 	}
@@ -2254,7 +2241,7 @@ export const uncertainWriteFeedbackDetail: ReviewFeedbackDetail = feedbackDetail
 	"bbbbbbbb-6666-6666-6666-666666666666",
 );
 
-export const approvedFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
+export const deliveredFeedbackDetail: ReviewFeedbackDetail = feedbackDetail(
 	"33333333-3333-3333-3333-333333333333",
 );
 

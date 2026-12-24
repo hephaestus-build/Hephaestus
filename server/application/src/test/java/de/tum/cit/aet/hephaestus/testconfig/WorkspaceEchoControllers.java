@@ -6,9 +6,13 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import jakarta.servlet.http.HttpServletRequest;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
@@ -19,6 +23,8 @@ import org.springframework.web.bind.annotation.RestController;
  * (a fresh Testcontainers boot). The routes are inert unless a test calls them.
  */
 public final class WorkspaceEchoControllers {
+
+    private static final Logger log = LoggerFactory.getLogger(WorkspaceEchoControllers.class);
 
     private WorkspaceEchoControllers() {}
 
@@ -74,6 +80,7 @@ public final class WorkspaceEchoControllers {
         @GetMapping
         ResponseEntity<WorkspaceContextSnapshot> echo(
                 @PathVariable String workspaceSlug, WorkspaceContext workspaceContext) {
+            log.info("Echoed the workspace context");
             WorkspaceContextSnapshot snapshot;
             if (workspaceContext == null) {
                 snapshot = new WorkspaceContextSnapshot(workspaceSlug, null, null, List.of());
@@ -85,6 +92,12 @@ public final class WorkspaceEchoControllers {
                         workspaceContext.roles().stream().map(Enum::name).toList());
             }
             return ResponseEntity.ok(snapshot);
+        }
+
+        /** Fails with the request's text in the exception, as a parser or a driver does. */
+        @PostMapping
+        void fail(WorkspaceContext workspaceContext, @RequestBody String body) {
+            throw new UnsupportedOperationException(workspaceContext.slug() + ": " + body);
         }
     }
 }

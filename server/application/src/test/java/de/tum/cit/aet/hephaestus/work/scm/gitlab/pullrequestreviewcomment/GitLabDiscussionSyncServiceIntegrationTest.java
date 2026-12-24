@@ -50,6 +50,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.sql.Timestamp;
 import java.time.Clock;
@@ -191,7 +192,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         entityManager,
                         Clock.fixed(Instant.EPOCH, ZoneOffset.UTC)),
                 reviewComments,
-                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)));
+                new GitLabReviewReconciler(reviews, pullRequests, publisher, mock(PersonProcessingSuppression.class)),
+                new SimpleMeterRegistry());
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             var pr = pullRequests.findById(prId).orElseThrow();
             var author = users.findById(authorId).orElseThrow();
@@ -248,8 +250,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             var pr = pullRequests.findById(prId).orElseThrow();
             var provider = pr.getProviderId();
             var editor = users.findById(editorId).orElseThrow();
-            var review = Objects.requireNonNull(
-                    reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
+            var review = Objects.requireNonNull(reconciler.findOrCreateCommentedReview(
+                    pr, editor, new GitLabReviewReconciler.Discussion(discussion, at, null), provider, null));
             for (long note : List.of(40L, 41L))
                 assertThat(comments.findOrCreateComment(
                                 diffNote(note),
@@ -317,8 +319,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             var other = reconciler.findOrCreateCommentedReview(
                     pr,
                     users.findById(editorId).orElseThrow(),
-                    "gid://gitlab/Discussion/fedcba0987654321",
-                    at,
+                    new GitLabReviewReconciler.Discussion("gid://gitlab/Discussion/fedcba0987654321", at, null),
                     pr.getProviderId(),
                     null);
             return Objects.requireNonNull(other).getId();
@@ -455,6 +456,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         false,
                         false,
                         Map.of("new_path", "file.java", "new_line", 1),
+                        null,
                         "create",
                         "https://example.com/note",
                         createdAt.toString(),
@@ -477,6 +479,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
                         "https://example.com/mr",
                         at.toString(),
                         at.toString(),
+                        null,
                         null,
                         null,
                         null));
@@ -781,8 +784,8 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
             var pr = pullRequests.findById(prId).orElseThrow();
             var provider = pr.getProviderId();
             var editor = users.findById(editorId).orElseThrow();
-            var review = Objects.requireNonNull(
-                    reconciler.findOrCreateCommentedReview(pr, editor, discussion, at, provider, null));
+            var review = Objects.requireNonNull(reconciler.findOrCreateCommentedReview(
+                    pr, editor, new GitLabReviewReconciler.Discussion(discussion, at, null), provider, null));
             var thread = new GitLabPullRequestReviewThreadProcessor.ThreadData(
                     discussion, null, null, "file.java", 1, null, null, null, null, null, at, null);
             assertThat(comments.findOrCreateComment(
@@ -909,7 +912,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var nodes = mock(ClientResponseField.class);
         var page = mock(ClientResponseField.class);
         var responses = mock(GitLabGraphQlResponseHandler.class);
-        var properties = mock(GitLabSyncProperties.class);
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO);
         Map<String, Object> discussion = Map.of(
                 "id",
                 "gid://gitlab/Discussion/abcdef1234567890",
@@ -921,10 +924,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
-        when(responses.handle(eq(response), anyString(), any()))
-                .thenReturn(new GitLabGraphQlResponseHandler.HandleResult(
-                        GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));
+        when(response.isValid()).thenReturn(true);
         when(responses.isWholePage(response, "project.mergeRequest.discussions"))
                 .thenReturn(true);
         var parentId = mock(ClientResponseField.class);

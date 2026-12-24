@@ -191,6 +191,9 @@ tasks.withType<JavaCompile>().configureEach {
         // Crashes on a literal after a text block once the formatter joins the line:
         // google/error-prone#6103.
         disable("StringConcatToTextBlock")
+        // Since 2.54.0 it reports the usual guard here: an empty Map.of() for no input,
+        // and otherwise the map that the method filled.
+        disable("MixedMutabilityReturnType")
         error(
             "NullAway",
             "RequireExplicitNullMarking",
@@ -201,6 +204,11 @@ tasks.withType<JavaCompile>().configureEach {
         option("NullAway:JSpecifyMode", "true")
         option("NullAway:TreatGeneratedAsUnannotated", "true")
         option("NullAway:HandleTestAssertionLibraries", "true")
+        // Spring sets such a field, as it sets the @MockitoBean fields that NullAway knows.
+        option(
+            "NullAway:ExcludedFieldAnnotations",
+            "org.springframework.test.context.bean.override.convention.TestBean",
+        )
         excludedPaths.set(".*/build/generated/.*")
     }
 }
@@ -232,6 +240,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -503,9 +514,12 @@ fun Test.selectTestTier(tag: String) {
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
-    // two JVMs split it; org.gradle.workers.max caps forks at two anyway. A profile keeps one JVM:
-    // both forks would dump to the one recording file, and its history compares one JVM's runs.
-    maxParallelForks = if (profileTests.get()) 1 else 2
+    // four JVMs split it. org.gradle.workers.max caps them at two; the CI job raises it to its four
+    // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
+    // history compares one JVM's runs.
+    maxParallelForks = if (profileTests.get()) 1 else 4
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 
@@ -578,9 +592,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
-            // TestContextKeyReporter names each test context for the shards. For that, it scans
-            // every test class in each JVM.
-            systemProperty("hephaestus.test.context-keys", "true")
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms
@@ -1020,6 +1031,9 @@ for ((taskName, command) in
                 // Pending contractions are listed in docs/contributor/database-migration.mdx.
                 // event_publication is the JDBC registry.
                 // reply_coverage is the JDBC store for Slack delivery receipts.
+                // support_share keeps earlier shares until their age limit (ADR 0197).
+                // After the last share is deleted, one release can remove its hourly job and its
+                // person-data stores. A later release can then drop the table and this exclusion.
                 // INCLUDE columns are native index metadata; database contracts verify the covering
                 // index. Partial successor uniqueness is also native;
                 // ClientSessionMigratedSchemaTest
@@ -1030,7 +1044,7 @@ for ((taskName, command) in
                 // other modules.
                 // workspace_standing is the view that Workspaces offers to the SQL of other
                 // modules.
-                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
+                "--exclude-objects=view:workspace_source_provider,view:workspace_standing,table:shedlock,table:restore_barrier,table:account_public_activity_hidden_by_default,table:event_publication,table:reply_coverage,table:support_share,table:auth_rate_limit_bucket,table:auth_event_default,table:auth_event_p\\d+,foreignkey:sfk_.*,index:idx_activity_event_workspace_covering,index:uq_issued_jwt_live_successor,index:uk_mentor_source_app,index:uk_mentor_request_review,index:uk_mentor_attempt_team_version",
             )
         }
     }
@@ -1056,6 +1070,14 @@ if (packagedServer.get()) {
             classDirectories.setFrom(layout.buildDirectory.dir("classes/java/main"))
         }
     }
+}
+
+// Mockito's inline maker rewrites the mocked class and each class above it, java.lang.Object
+// included, and each rewrite stops all threads. So the mocks of this tier are subclasses
+// (src/integrationTest). Without an agent, a test that selects the inline maker fails.
+tasks.named<Test>("integrationTest") {
+    classpath += files("src/integrationTest/resources")
+    jvmArgs("-XX:-EnableDynamicAgentLoading")
 }
 
 // Separate reports let one invocation prove tier coverage and disjoint shards without overwriting

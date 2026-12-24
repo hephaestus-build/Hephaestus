@@ -128,7 +128,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A composer cites two results of a Slack channel in the reverse of their id order, and the real channel
-     * erasure locks them in id order ({@code DerivedResultEraser}, {@code AdviceRedaction}). The composer side runs the
+     * erasure locks them in id order ({@code DerivedResultEraser}). The composer side runs the
      * real {@code FeedbackPreparationStore} as far as its writes: the draft names no developer, so the store refuses it
      * after it locked the review and shared the cited keys. Then the side takes by hand the key shares that the basis
      * rows' foreign keys take, in ordinal order. Without the shares first, the composer would hold the later result

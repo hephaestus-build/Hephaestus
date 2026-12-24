@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls.Session.PRAC
 import static de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls.Session.WORK_PLACE;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -79,6 +80,9 @@ import tools.jackson.databind.json.JsonMapper;
  */
 class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(5);
+    /** How long the answer may take: its listener runs after the commit, on its own thread. */
+    private static final Duration ANSWER_WAIT = Duration.ofSeconds(30);
+
     private static final Outcome SILENT = new Outcome.Reviewed(ReviewDecision.silent(ReviewOutcome.NOT_ENABLED));
 
     @Autowired
@@ -667,7 +671,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 lease.workClass(),
                 lease.leaseEpoch(),
                 lease.leaseToken(),
-                lease.leasedUntil());
+                lease.leasedUntil(),
+                lease.last());
 
         assertThat(prepare(wrong)).isEqualTo(new PrepareResult.Lost());
         assertThat(commit(wrong, SILENT)).isEqualTo(new CommitResult.Lost());
@@ -1391,7 +1396,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                                 late.requestVersion(),
                                 late.leaseEpoch() - 1,
                                 late.leaseToken(),
-                                late.leasedUntil()),
+                                late.leasedUntil(),
+                                late.last()),
                         11L,
                         12L))
                 .as("an earlier epoch")
@@ -1480,6 +1486,128 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                         sent::incrementAndGet))
                 .isEqualTo(MentorDispatchFence.Admission.ENDED);
         assertThat(sent).hasValue(0);
+    }
+
+    /** A work place has no private feedback, so its review still opens nothing two hours after the seal. */
+    @Test
+    void shouldOpenNothingForAWorkPlacesReviewAfterTheCopyDeadline() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        var place = seeds.placeEvent(sealed);
+        owner.update(
+                "UPDATE mentor_event SET occurred_at = now() - interval '3 hours' WHERE review_id = ?",
+                sealed.review());
+
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        assertThat(owner.queryForList(
+                        "SELECT disposition || ' ' || reason FROM mentor_event WHERE review_id = ?",
+                        String.class,
+                        sealed.review()))
+                .containsExactly("RECORDED EXPIRED");
+    }
+
+    /** An outage spends no claim of a work place either: each returned claim keeps its lease until it lapses. */
+    @Test
+    void shouldClaimAWorkPlacesReviewAgainAfterMoreOutagesThanItHasClaims() {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        for (int outage = 0; outage <= MentorAttempt.MAX_CLAIMS; outage++) {
+            WorkPlaceAttemptLease lease = placeClaim(place);
+            new TransactionTemplate(transactions).executeWithoutResult(status -> places.returnClaim(lease));
+
+            assertThat(attemptRow(lease.attemptId()))
+                    .containsEntry("state", "LEASED")
+                    .containsEntry("claims", 0);
+            assertThat(inTransaction(() -> places.claim(place, LEASE))).isEmpty();
+            lapse(lease.attemptId());
+            assertThat(inTransaction(() -> places.control(place, 20))).isZero();
+        }
+
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            var lease = placeClaim(place);
+            assertThat(attemptRow(lease.attemptId())).containsEntry("claims", claim);
+            assertThat(lease.last()).as("claim " + claim).isEqualTo(claim == MentorAttempt.MAX_CLAIMS);
+            lapse(lease.attemptId());
+        }
+    }
+
+    /**
+     * However a person's request ends without feedback for the work, the comment that requested the review gets its
+     * answer then, and not before. A blocked person's request too: the answer writes nothing of the person.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"answered", "kept", "refused", "overdue", "blocked"})
+    void shouldAnswerTheRequestingCommentOnceTheMentorPostsNothing(String end) {
+        AttemptLease lease = leased();
+        UUID review = (UUID) Objects.requireNonNull(request(lease).get("review_id"));
+        seeds.requestedByComment(review);
+        if (end.equals("refused")) {
+            owner.update("UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?", seeds.account());
+            assertThat(prepare(lease)).isInstanceOf(PrepareResult.Refused.class);
+        } else {
+            assertThat(prepare(lease)).isInstanceOf(PrepareResult.Prepared.class);
+            assertThat(seeds.commentAnswers()).isZero();
+            switch (end) {
+                case "answered" -> assertThat(commit(lease, SILENT)).isInstanceOf(CommitResult.Settled.class);
+                case "kept" ->
+                    assertThat(inTransaction(() -> reviews.keepWork(
+                                    lease,
+                                    new Outcome.Reviewed(
+                                            new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, null, null)))))
+                            .isEqualTo(new CommitResult.WorkKept());
+                default -> {
+                    if (end.equals("blocked"))
+                        owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", seeds.account());
+                    exhaust(lease.attemptId());
+                    assertThat(inTransaction(() -> reviews.control(seeds.account(), MentorRequest.Kind.REVIEW, 20)))
+                            .isOne();
+                }
+            }
+        }
+
+        await().atMost(ANSWER_WAIT).until(() -> seeds.commentAnswers() == 1);
+    }
+
+    /** The same for a work place's request. */
+    @ParameterizedTest
+    @ValueSource(strings = {"answered", "refused", "overdue"})
+    void shouldAnswerTheRequestingCommentOnceAWorkPlacePostsNothing(String end) {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.requestedByComment(sealed.review());
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        WorkPlaceAttemptLease lease = placeClaim(place);
+        assertThat(seeds.commentAnswers()).isZero();
+        if (end.equals("refused")) {
+            teamAiPermits = false;
+            assertThat(placePrepare(lease)).isInstanceOf(PrepareResult.Refused.class);
+        } else {
+            assertThat(placePrepare(lease)).isInstanceOf(PrepareResult.Prepared.class);
+            if (end.equals("answered")) {
+                assertThat(placeCommit(
+                                lease,
+                                new Outcome.Reviewed(
+                                        new ReviewDecision(ReviewOutcome.NOTHING_TO_SAY, null, null, null))))
+                        .isInstanceOf(CommitResult.Settled.class);
+            } else {
+                exhaust(lease.attemptId());
+                assertThat(inTransaction(() -> places.control(place, 20))).isOne();
+            }
+        }
+
+        await().atMost(ANSWER_WAIT).until(() -> seeds.commentAnswers() == 1);
+    }
+
+    /** The attempt's lease lapsed on its last claim. */
+    private void exhaust(UUID attempt) {
+        lapse(attempt);
+        owner.update("UPDATE mentor_attempt SET claims = ? WHERE id = ?", MentorAttempt.MAX_CLAIMS, attempt);
     }
 
     /**

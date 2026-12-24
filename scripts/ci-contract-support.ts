@@ -313,6 +313,8 @@ export interface TierRun {
 	readonly filter?: Readonly<Record<string, string>>;
 	readonly pullRequest?: Readonly<Record<string, unknown>>;
 	readonly releaseCandidate?: string;
+	/** Whether a changed path belongs to no leg. */
+	readonly unnamedPath?: string;
 	/** The opt-in step's light-tier decision for a layer of a stack. */
 	readonly light?: string;
 	/** The live draft read; undefined is a read that failed before it wrote the output. */
@@ -341,6 +343,7 @@ export function evaluateTierOutput(source: string, event: string, run: TierRun =
 				opt_in: { outputs: optIn },
 				filter: { outputs: run.filter ?? {} },
 				release_candidate: { outputs: { "release-candidate": run.releaseCandidate ?? "false" } },
+				unnamed_paths: { outputs: { found: run.unnamedPath ?? "false" } },
 			},
 		}),
 		data.reviver,
@@ -733,7 +736,7 @@ export const usesHelm = (item: unknown) =>
 export const installsHelm = (item: unknown) =>
 	isMap(item) && item.get("uses") === "./.github/actions/setup-helm";
 
-export function clusterMatrix(queue: boolean, arm64 = false) {
+export function clusterMatrix(queue: boolean, arm64 = false, variants = true) {
 	const workflow = parseDocument(readFileSync(".github/workflows/ci-kubernetes.yml", "utf8"));
 	const include = ["k3d-1-35-amd64", "k3d-1-35-arm64", "k3d", "k3d-drills", "calico"].flatMap(
 		(key) => {
@@ -741,6 +744,7 @@ export function clusterMatrix(queue: boolean, arm64 = false) {
 				!jobRuns(workflow, key, "pull_request", { schema: { result: "success" } }, false, {
 					queue,
 					arm64,
+					variants,
 				})
 			) {
 				return [];
@@ -765,8 +769,10 @@ export function clusterMatrix(queue: boolean, arm64 = false) {
 }
 
 /** Names each leg of the cluster matrix as its distribution, minor and architecture. */
-export function clusterLegs(queued: boolean, arm64 = false) {
-	return clusterMatrix(queued, arm64).include.map((leg) => `${leg.leg} ${leg.minor} ${leg.arch}`);
+export function clusterLegs(queued: boolean, arm64 = false, variants = true) {
+	return clusterMatrix(queued, arm64, variants).include.map(
+		(leg) => `${leg.leg} ${leg.minor} ${leg.arch}`,
+	);
 }
 
 /** Evaluates a `ci-kubernetes.yml` expression for one leg and one value of the `queue` input. */

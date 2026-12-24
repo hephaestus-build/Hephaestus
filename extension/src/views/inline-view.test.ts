@@ -17,7 +17,6 @@ import type { RpcRequest, RpcResult } from "~/shared/rpc";
 import { required } from "~/testing/required";
 import { createQueryClient } from "~/ui/worker-state";
 import { InlineView } from "~/views/InlineView";
-import { EXTENSION_QUERY_KEYS } from "~/views/query-keys";
 
 /** What the worker answers each command with; a test swaps one to make a refresh fail. */
 const answers = new Map<RpcRequest["type"], () => RpcResult<unknown>>();
@@ -50,14 +49,6 @@ function inertObserver() {
 let container: HTMLDivElement;
 let root: Root;
 let client: ReturnType<typeof createQueryClient>;
-
-/** What a list row's preview reads, and what only the work's own page may ask for. */
-const ROW_READS = new Set<RpcRequest["type"]>(["get-context", "get-work-feedback"]);
-function subjectOf(request: RpcRequest): unknown {
-	return "subject" in request ? request.subject : undefined;
-}
-
-const PAGE_ONLY = new Set<RpcRequest["type"]>(["list-results", "open-action", "get-report-view"]);
 
 beforeEach(() => {
 	notifyManager.setNotifyFunction((notify) => act(notify));
@@ -212,50 +203,6 @@ it("asks for the reader's results only once the report is open", async () => {
 	});
 	await vi.waitFor(() => expect(container.textContent).toContain(NOT_MET_ROW.summary));
 	expect(sent.filter((request) => request.type === "list-results")).toHaveLength(1);
-});
-
-it("reads about a list row only as that row, and keeps no preference for it", async () => {
-	const row = "https://github.com/HephaestusTest/lifecycle-validation/pull/1";
-	vi.stubGlobal("location", { ancestorOrigins: [], search: `?work=${encodeURIComponent(row)}` });
-	await act(async () => {
-		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
-	});
-	await vi.waitFor(() =>
-		expect(sent.some((request) => request.type === "get-work-feedback")).toBe(true),
-	);
-	const reads = sent.filter((request) => ROW_READS.has(request.type));
-	expect(reads.length).toBeGreaterThanOrEqual(2);
-	expect(new Set(reads.map((request) => JSON.stringify(subjectOf(request))))).toStrictEqual(
-		new Set([JSON.stringify({ kind: "list-row", url: row })]),
-	);
-	expect(sent.some((request) => request.type === "get-report-view")).toBe(false);
-	// The preview is its one line, shown at once: nothing to open, nothing more to ask for.
-	await vi.waitFor(() => expect(container.textContent).toContain("3 comments for you"));
-	expect(container.querySelector("[aria-expanded]")).toBeNull();
-	expect(sent.filter((request) => PAGE_ONLY.has(request.type))).toStrictEqual([]);
-});
-
-it("says a list row's preview is not current when its refresh fails, and keeps the retry on the line", async () => {
-	const row = "https://github.com/HephaestusTest/lifecycle-validation/pull/1";
-	vi.stubGlobal("location", { ancestorOrigins: [], search: `?work=${encodeURIComponent(row)}` });
-	await act(async () => {
-		root.render(createElement(QueryClientProvider, { client }, createElement(InlineView)));
-	});
-	await vi.waitFor(() => expect(container.textContent).toContain("3 comments for you"));
-	answers.set("get-context", () => ({
-		ok: false,
-		error: { code: "network", message: "We could not reach Hephaestus." },
-		generation: 3,
-	}));
-	await act(async () => {
-		await client.refetchQueries({ queryKey: EXTENSION_QUERY_KEYS.anyContext });
-	});
-	await vi.waitFor(() => expect(container.textContent).toContain("Not refreshed"));
-	// What it knew stays, marked, and the one way on is on the line.
-	expect(container.textContent).toContain("3 comments for you");
-	expect(
-		[...container.querySelectorAll("button")].map((button) => button.textContent),
-	).toStrictEqual(["Retry"]);
 });
 
 it("refreshes new and repaired results while the report stays open", async () => {

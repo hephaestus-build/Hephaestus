@@ -1,6 +1,6 @@
 import { useMutation, useQuery } from "@tanstack/react-query";
 import { createFileRoute, useLocation, useRouter } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { startTransition, useEffect, useOptimistic, useState } from "react";
 
 import {
 	approveMcpConsentRequestMutation,
@@ -18,6 +18,7 @@ import environment from "@/environment";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageTitle } from "@/lib/page-title";
 import { problemDetailOf, problemStatusOf, stepUpChallengeOf } from "@/lib/problem-detail";
+import { multiValue, nonEmpty } from "@/lib/search-params";
 
 const AUTHORIZATION_ERRORS: readonly McpAuthorizationError[] = [
 	"INVALID_CLIENT",
@@ -30,6 +31,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/iu;
 interface McpAuthorizeSearch {
 	request?: string;
 	error?: McpAuthorizationError;
+	/** The scopes that the account left out. In the address, so that a reload or a new sign-in keeps the choice. */
+	leftOut?: string[];
 }
 
 /**
@@ -49,12 +52,16 @@ export const Route = createFileRoute("/_authenticated/mcp/authorize")({
 		request:
 			typeof search.request === "string" && UUID.test(search.request) ? search.request : undefined,
 		error: AUTHORIZATION_ERRORS.find((reason) => reason === search.error),
+		leftOut: multiValue.parse(search.leftOut),
 	}),
 	component: McpAuthorizeRoute,
 });
 
 function McpAuthorizeRoute() {
-	const { request, error } = Route.useSearch();
+	const { request, error, leftOut: savedLeftOut = [] } = Route.useSearch();
+	const navigate = Route.useNavigate();
+	// The box changes at once: the address follows a moment later.
+	const [leftOut, showLeftOut] = useOptimistic(savedLeftOut);
 	const resumesAuthorization = request === undefined && error === undefined;
 
 	useEffect(() => {
@@ -71,6 +78,7 @@ function McpAuthorizeRoute() {
 		enabled: request !== undefined,
 		retry: false,
 	});
+	const chosenScopes = (consent.data?.scopes ?? []).filter((scope) => !leftOut.includes(scope));
 	const [unsafeLocation, setUnsafeLocation] = useState(false);
 	// The server checked the client's redirect; a scheme other than HTTP(S) still never runs here.
 	const leave = (location: string) => {
@@ -88,12 +96,12 @@ function McpAuthorizeRoute() {
 	// every admin change uses, and the approval follows once the server accepted it. The grant then
 	// holds that confirmation until it is revoked or goes unused for 90 days.
 	const router = useRouter();
-	const location = useLocation();
+	const { href: returnTo } = useLocation();
 	const passkeys = usePasskeySettings({
-		signInReturnTo: location.href,
+		signInReturnTo: returnTo,
 		onVerified: () => {
 			if (request !== undefined) {
-				approve.mutate({ path: { requestId: request } });
+				approve.mutate({ path: { requestId: request }, body: { scopes: chosenScopes } });
 			}
 		},
 	});
@@ -105,7 +113,7 @@ function McpAuthorizeRoute() {
 	// Approving grants access, so the server may ask for a recent sign-in. Signing in again returns here,
 	// to the same request, which waits 10 minutes.
 	const challenge = approve.isError ? stepUpChallengeOf(approve.error) : undefined;
-	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const confirmAccess = useConfirmAccess(challenge !== undefined, returnTo);
 
 	let state: McpConsentState;
 	if (error !== undefined) {
@@ -170,9 +178,23 @@ function McpAuthorizeRoute() {
 		state = {
 			status: "ready",
 			request: consent.data,
+			chosenScopes,
+			onScopeChange: (scope, chosen) => {
+				const next = chosen ? leftOut.filter((other) => other !== scope) : [...leftOut, scope];
+				startTransition(async () => {
+					showLeftOut(next);
+					await navigate({
+						search: { request, leftOut: nonEmpty(next) },
+						replace: true,
+						resetScroll: false,
+					});
+				});
+			},
 			passkey,
 			pending,
-			onApprove: needsPasskey ? passkeys.section.onVerify : () => approve.mutate({ path }),
+			onApprove: needsPasskey
+				? passkeys.section.onVerify
+				: () => approve.mutate({ path, body: { scopes: chosenScopes } }),
 			onRefuse: () => refuse.mutate({ path }),
 		};
 	}

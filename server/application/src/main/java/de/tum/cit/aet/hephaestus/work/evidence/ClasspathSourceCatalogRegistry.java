@@ -157,13 +157,6 @@ public final class ClasspathSourceCatalogRegistry {
                 .anyMatch(decision -> decision.permitsAt(clock.instant(), purpose));
     }
 
-    public Set<SourceKind> requireSourcesFor(String itemKind) {
-        Set<SourceKind> sources = catalog.sourcesFor(itemKind);
-        if (sources.isEmpty())
-            throw new IllegalArgumentException("No evidence source applies to item kind: " + itemKind);
-        return sources;
-    }
-
     public SourceUseDecision requireUseDecision(String decisionId) {
         SourceUseDecision decision = useDecisions.get(decisionId);
         if (decision == null) throw new IllegalArgumentException("Unknown source-use decision: " + decisionId);

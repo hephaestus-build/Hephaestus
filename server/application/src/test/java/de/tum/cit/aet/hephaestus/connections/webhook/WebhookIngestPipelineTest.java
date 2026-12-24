@@ -441,7 +441,7 @@ class WebhookIngestPipelineTest extends BaseUnitTest {
         var event = new VerifiedEvent(subject, null, false, true, Map.of());
         var pipeline = pipeline(List.of(stubVerifier(
                 IntegrationKind.SLACK,
-                new VerificationResult.Verified(() -> "click", payload -> event, content, true))));
+                new VerificationResult.Verified(() -> "click", payload -> event, () -> content, true))));
         byte[] form = "payload=x".getBytes(StandardCharsets.UTF_8);
 
         when(publisher.receive(IntegrationKind.SLACK, event, "click", content))

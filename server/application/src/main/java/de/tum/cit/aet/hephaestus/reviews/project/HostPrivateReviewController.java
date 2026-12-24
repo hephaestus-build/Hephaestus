@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.project;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostLatestPrivateReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.project.dto.HostLatestPrivateReviewDTO.HostPrivateReviewSummaryDTO;
@@ -51,6 +53,7 @@ public class HostPrivateReviewController {
     private final PrivateReviewRequestService requests;
     private final PrivateReviewReads reads;
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/practices")
     @Operation(
             operationId = "listHostPractices",
@@ -76,6 +79,7 @@ public class HostPrivateReviewController {
                 .toList();
     }
 
+    @RateLimited(RateLimit.REVIEW_REQUEST)
     @PostMapping("/reviews")
     @Operation(
             operationId = "requestHostPrivateReview",
@@ -124,6 +128,7 @@ public class HostPrivateReviewController {
                 requests.request(PersonAct.fromPrincipal(), workspace.id(), body.versionId(), body.practiceIds()));
     }
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/reviews/{reviewId}")
     @Operation(
             operationId = "getHostPrivateReview",
@@ -151,6 +156,7 @@ public class HostPrivateReviewController {
                         new ResponseStatusException(HttpStatus.NOT_FOUND, "You have no private review with this id."));
     }
 
+    @RateLimited(RateLimit.HOST_REVIEW_READ)
     @GetMapping("/latest-review")
     @Operation(
             operationId = "getHostLatestPrivateReview",

@@ -12,4 +12,9 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
  * @param target the model that the assignment routes to now
  */
 public record ModelRoute(
-        long workspaceId, long assignmentId, UsageFundingSource funding, DataHandlingTier tier, ModelTarget target) {}
+        long workspaceId, long assignmentId, UsageFundingSource funding, DataHandlingTier tier, ModelTarget target) {
+    /** This route as its admission resolved it: the purse that the frozen price charges, and the model it froze. */
+    public ModelRoute admittedAs(AdmittedRunModel admitted) {
+        return new ModelRoute(workspaceId, assignmentId, admitted.funding(), tier, admitted.target());
+    }
+}

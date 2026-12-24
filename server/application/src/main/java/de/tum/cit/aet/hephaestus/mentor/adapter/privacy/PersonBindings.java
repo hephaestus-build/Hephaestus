@@ -15,6 +15,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.TreeSet;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.ObjectMapper;
@@ -24,11 +25,13 @@ import tools.jackson.databind.ObjectMapper;
  * provider identities that {@link CopiedIdentityMatch} compares. {@code :activeWorkspaces} holds the workspaces where
  * the person has a membership, also one that they left, and the workspaces that hold an item of their sources. Each
  * source owner declares the item kinds of its sources. {@code :privateReviews} holds the private reviews that the person
- * asked for.
+ * asked for. {@code :names} holds a pattern for each name of the person, which finds it in the text of a JSON row.
  */
 @Component
 @ConditionalOnServerRole
 public class PersonBindings {
+    private static final Pattern METACHARACTER = Pattern.compile("[\\\\^$.|?*+()\\[\\]{}]");
+
     private final PersonIdentityResolver identities;
     private final AccountMembershipWorkspaces memberships;
     private final ItemIndexService items;
@@ -63,6 +66,13 @@ public class PersonBindings {
         bindings.put(
                 "privateReviews",
                 new SqlArrayValue("uuid", privateReviews(person).toArray()));
+        bindings.put(
+                "names",
+                new SqlArrayValue(
+                        "text",
+                        person.names().stream()
+                                .map(name -> asWord(name, mapper))
+                                .toArray()));
         return bindings;
     }
 
@@ -70,6 +80,16 @@ public class PersonBindings {
     List<UUID> privateReviews(PersonScope person) {
         Long account = person.accountId();
         return account == null ? List.of() : privateReviews.reviewsOf(account);
+    }
+
+    /**
+     * The name as a word, also with the {@code s} of a genitive. Only an ASCII letter or digit beside it makes it a part
+     * of a longer word: some scripts write no spaces, and Markdown puts an underscore beside a word.
+     */
+    private static String asWord(String name, ObjectMapper mapper) {
+        String quoted = mapper.writeValueAsString(name);
+        String inJson = quoted.substring(1, quoted.length() - 1);
+        return "(^|[^a-z0-9])" + METACHARACTER.matcher(inJson).replaceAll("\\\\$0") + "s?($|[^a-z0-9])";
     }
 
     private List<Long> activeWorkspaces(PersonScope person) {

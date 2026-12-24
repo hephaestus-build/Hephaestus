@@ -15,13 +15,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmPullRequestItems;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubEventAction;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issue.dto.GitHubIssueDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO.GitHubCommentDTO;
-import java.util.Objects;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
@@ -36,8 +36,8 @@ import org.springframework.stereotype.Component;
  * <p>
  * <b>Key Design Decision:</b> For Issues, we always process the parent entity first
  * to ensure it exists. For PRs, we rely on the comment processor to create a stub
- * PR entity if needed, since the PR webhook may not have arrived yet. This prevents
- * the 769+ ParentEntityNotFoundException errors that occurred due to message ordering.
+ * PR entity if needed, since the PR webhook may not have arrived yet, so message ordering
+ * cannot leave a comment without its parent.
  *
  * @see GitHubIssueCommentProcessor#processWithParentCreation
  */
@@ -54,6 +54,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
     private final PullRequestRepository pullRequests;
     private final ScmPullRequestItems pullRequestItems;
     private final ApplicationEventPublisher eventPublisher;
+    private final GitHubWaitingEvents waitingEvents;
 
     GitHubIssueCommentEventHandler(
             ProcessingContextFactory contextFactory,
@@ -61,13 +62,15 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
             GitHubIssueCommentProcessor commentProcessor,
             PullRequestRepository pullRequests,
             ScmPullRequestItems pullRequestItems,
-            ApplicationEventPublisher eventPublisher) {
+            ApplicationEventPublisher eventPublisher,
+            GitHubWaitingEvents waitingEvents) {
         this.contextFactory = contextFactory;
         this.issueProcessor = issueProcessor;
         this.commentProcessor = commentProcessor;
         this.pullRequests = pullRequests;
         this.pullRequestItems = pullRequestItems;
         this.eventPublisher = eventPublisher;
+        this.waitingEvents = waitingEvents;
     }
 
     @Override
@@ -82,6 +85,7 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
 
     @Override
     public void handle(GitHubIssueCommentEventDTO event, EventAttempt attempt) {
+        event.deletedItem().ifPresent(item -> waitingEvents.end(item, attempt));
         attempt.once(() -> handleEvent(event, attempt));
     }
 
@@ -92,13 +96,13 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
         var action = event.actionType();
 
         if (commentDto == null || issueDto == null) {
-            log.warn("Received issue_comment event with missing data: action={}", event.action());
+            log.warn("Received issue_comment event with missing data: action={}", action);
             return;
         }
 
         log.debug(
                 "Received issue_comment event: action={}, issueNumber={}, commentId={}, repoName={}, isPullRequest={}",
-                event.action(),
+                action,
                 issueDto.number(),
                 commentDto.id(),
                 repository != null ? sanitizeForLog(repository.fullName()) : "unknown",
@@ -106,6 +110,12 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
 
         ProcessingContext context = contextFactory.forWebhookEvent(event).orElse(null);
         if (context == null) {
+            return;
+        }
+
+        // A deletion stores nothing, not even the issue of its payload.
+        if (action == GitHubEventAction.IssueComment.DELETED) {
+            commentProcessor.delete(commentDto.id(), context);
             return;
         }
 
@@ -120,17 +130,12 @@ public class GitHubIssueCommentEventHandler implements ProviderEventHandler<GitH
         // ordering, the comment may arrive first. The comment processor will handle
         // creating a stub PR if needed.
 
-        // Handle comment action
-        if (action == GitHubEventAction.IssueComment.DELETED) {
-            commentProcessor.delete(Objects.requireNonNull(commentDto.id()), context);
-        } else {
-            // Use processWithParentCreation to handle the case where the parent
-            // entity (Issue or PR) doesn't exist yet. This creates a minimal
-            // entity from the webhook data instead of failing.
-            commentProcessor.processWithParentCreation(commentDto, issueDto, context);
-            if (action == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
-                publishReviewCommand(commentDto, issueDto, context, attempt);
-            }
+        // Use processWithParentCreation to handle the case where the parent
+        // entity (Issue or PR) doesn't exist yet. This creates a minimal
+        // entity from the webhook data instead of failing.
+        commentProcessor.processWithParentCreation(commentDto, issueDto, context);
+        if (action == GitHubEventAction.IssueComment.CREATED && issueDto.isPullRequest()) {
+            publishReviewCommand(commentDto, issueDto, context, attempt);
         }
     }
 

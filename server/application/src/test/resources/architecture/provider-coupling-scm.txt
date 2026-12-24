@@ -58,8 +58,6 @@ de/tum/cit/aet/hephaestus/work/scm/domain/workurl/ReviewedWorkUrls.java GITHUB x
 de/tum/cit/aet/hephaestus/work/scm/domain/workurl/ReviewedWorkUrls.java GITLAB x14 | Each provider has its own web addresses and note IDs.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITHUB x2 | Event listeners ask which provider sent the event.
 de/tum/cit/aet/hephaestus/work/scm/events/EventContext.java GITLAB x2 | Event listeners ask which provider sent the event.
-de/tum/cit/aet/hephaestus/work/scm/identity/AuthenticatedGitProviderUserService.java GITHUB x1 | The sign-in links are filtered to the source-control providers.
-de/tum/cit/aet/hephaestus/work/scm/identity/AuthenticatedGitProviderUserService.java GITLAB x1 | The sign-in links are filtered to the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonDataCatalog.java GITHUB x1 | The export lists the column of the signature field that only GitHub fills.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITHUB x1 | The privacy lookup lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITLAB x1 | The privacy lookup lists the source-control providers.

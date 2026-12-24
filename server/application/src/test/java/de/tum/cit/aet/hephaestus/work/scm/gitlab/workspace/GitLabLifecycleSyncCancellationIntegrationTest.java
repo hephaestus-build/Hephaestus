@@ -799,7 +799,18 @@ class GitLabLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 new ConcurrentTaskExecutor(new SyncTaskExecutor()));
         projects = mock(GitLabProjectSyncService.class);
         for (Repository repository : List.of(first, second)) {
-            var metadata = mock(GitLabProjectResponse.class);
+            var metadata = new GitLabProjectResponse(
+                    "gid://gitlab/Project/" + repository.getNativeId(),
+                    repository.getNameWithOwner(),
+                    repository.getName(),
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
             when(projects.fetchProjectById(anyLong(), eq(repository.getNativeId())))
                     .thenReturn(Optional.of(metadata));
             when(projects.persistProject(eq(metadata), anyLong(), any()))

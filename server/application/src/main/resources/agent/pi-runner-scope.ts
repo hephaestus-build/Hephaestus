@@ -950,6 +950,7 @@ export async function runScope(
 				...notReachedOutcome(program, "unavailable"),
 				status: "failed",
 				error: `the review's inputs are not valid: ${read.error}`,
+				startedAt: performance.now(),
 				durationMs: 0,
 			});
 			return;
@@ -962,6 +963,7 @@ export async function runScope(
 			executions.set(slug, {
 				...notReachedOutcome(program, "unavailable"),
 				status: "withheld",
+				startedAt: performance.now(),
 				durationMs: 0,
 			});
 			return;

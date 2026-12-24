@@ -56,6 +56,9 @@ public interface SealedReviewReads {
      */
     List<AdmittedResultSnapshot> forOwner(long workspaceId, UUID reviewId, long accountId);
 
+    /** Whether no admitted result of the review is about another person, or about nobody. */
+    boolean onlyAbout(long workspaceId, UUID reviewId, long accountId);
+
     /**
      * @param teamItemId the team item whose version the result read
      * @param versionId the submitted version that the result read

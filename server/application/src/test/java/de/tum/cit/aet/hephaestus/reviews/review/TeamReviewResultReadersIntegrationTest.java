@@ -405,6 +405,14 @@ class TeamReviewResultReadersIntegrationTest extends BaseIntegrationTest {
         for (var path : List.of(
                 "/practices/reviews/results/" + ofTeam.getId(), "/practices/reviews/problems/" + teamProblem.getId()))
             get(path).expectStatus().isOk().expectBody(Void.class);
+        get("/practices/reviews/" + ofTeam.getReviewId())
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.results.notMet")
+                .isEqualTo(1)
+                .jsonPath("$.practices[0].results.notMet")
+                .isEqualTo(1);
         assertThat(body("/practices/reviews/results/" + ofTeam.getId() + "/marks"))
                 .contains(mark.getId().toString());
         readsAsUnknown("/practices/results/%s", ofTeam.getId());

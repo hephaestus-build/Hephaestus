@@ -33,6 +33,8 @@ erDiagram
         TIMESTAMPTZ joined_at "NOT NULL"
         TIMESTAMPTZ left_at
         VARCHAR(16) role_source "NOT NULL"
+        BOOLEAN never_joined "NOT NULL"
+        TIMESTAMPTZ get_started_hidden_at
     }
 
     ProjectTeam {
@@ -239,6 +241,9 @@ erDiagram
         TEXT recovered_research_periods
         TIMESTAMPTZ closing_at
         TIMESTAMPTZ erase_after
+        VARCHAR(16) monthly_llm_budget_unlimited_origin
+        VARCHAR(16) monthly_byo_llm_budget_unlimited_origin
+        TIMESTAMPTZ deletion_requested_at
     }
 
     WorkspaceOnboardingSetting {

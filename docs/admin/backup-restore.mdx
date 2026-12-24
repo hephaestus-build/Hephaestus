@@ -384,7 +384,7 @@ If you took a final logical archive during a stopped upgrade, follow [Restore th
 
 If `v1.0.0-rc.31` or an earlier release made the backup, read [Restore a backup of an earlier release](#restore-a-backup-of-an-earlier-release) first.
 
-A restore also reverses account suspensions, session revocations, recipient consent, repository removals, membership ends and deletions after the backup.
+A restore also reverses account suspensions, session revocations, recipient consent, narrower AI choices, repository removals, membership ends and deletions after the backup.
 Sessions issued after the backup must sign in again. Sessions revoked after it can become valid again.
 
 PostgreSQL loses the delivery history after the backup.
@@ -434,13 +434,15 @@ An account that you create after the restore sees no banner.
    If you return to the release that made the backup, use only that release.
 
    If you change to a later release here, use the chart of that release.
-   If the backup is then from before `v1.0.0-rc.26`, do this step with `v1.0.0-rc.26` first, as the [upgrade path](./compatibility-policy#upgrade-path) requires.
+   If the backup is then from before `v1.0.0-rc.31`, first do this step with each release that the [upgrade path](./compatibility-policy#upgrade-path) names, in that order.
 
    Before any server Pod starts, turn off Hephaestus in numbers, and check that it reads `f`. Run the statements as in step 5:
    `UPDATE instance_settings SET public_usage_allowed = FALSE WHERE id = 1;` and `SELECT public_usage_allowed FROM instance_settings WHERE id = 1;`.
    A release that is older than Hephaestus in numbers has no such column, and the statements fail.
    Then skip them, and set `config.publicUsage.enabled: false` before you upgrade to a release that has it.
    A backup can be older than a withdrawal, and no Pod may show a withdrawn figure again.
+
+   Before any server Pod starts, also do steps 1 to 3 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 7. Reapply the erasures after the recovery point, as [Reapply erasures after a restore](./erasure-recovery) describes.
    Keep the other servers stopped.
    Run the `erasure-recovery` profile even if the manifest declares no later facts.
@@ -470,7 +472,7 @@ An account that you create after the restore sees no banner.
    Correct the cause and repeat step 7.
 
    Check the manifest against the restricted incident record.
-   It must list each account suspension, session revocation, consent withdrawal, repository removal and membership end after the backup.
+   It must list each account suspension, session revocation, deleted login provider, consent withdrawal, narrower AI choice, repository removal and membership end after the backup.
    The recovery replays them as version 6 facts.
    If a fact is missing, add it, set `noLaterFacts` to `false` and repeat step 7.
 8. Keep the address limit of step 1, silent mode and the restore barrier in place.
@@ -505,6 +507,8 @@ An account that you create after the restore sees no banner.
 
    If the recovery point predates default project end facts, [replay the default project end changes](./erasure-recovery#replay-the-default-project-end-changes).
    Do this also if the recovery manifest has a gap in its default project end evidence.
+
+   Do steps 4 to 6 of [Close again what admins closed after the backup](#close-again-what-admins-closed-after-the-backup).
 10. Remove the limit of step 1 from the public address.
     Keep silent mode on.
     Recover Hephaestus in numbers before you turn on its page, as [Recover after a restore or a rollback](./public-usage#recover-after-a-restore-or-a-rollback) describes.
@@ -534,6 +538,57 @@ An account that you create after the restore sees no banner.
 14. Resume reconciliation only after its release and apply mode match the recovered deployment.
 
 Restore with the signed release lock of the backup, then upgrade. Do not restore into an older release.
+
+### Close again what admins closed after the backup
+
+A restore brings back the settings that an admin deleted or turned off after the backup, with their stored credentials.
+The erasure recovery of step 7 turns off each login provider that the manifest names as deleted, and ends the sessions that depend on it.
+It does not repeat the other changes, and an earlier release recorded no fact for a deleted login provider.
+A restored login provider lets people sign in through it again.
+A restored AI connection can receive work from reviews, also while silent mode is on.
+
+The restored audit log ends at the recovery point, so it does not show these changes. Use these sources:
+
+- Ask each instance admin and workspace admin what they deleted or turned off after the recovery point.
+- If the copy of the failed data from step 2 still starts, read its audit logs.
+- Read the server logs, if you keep them outside the cluster. For a deleted login provider, they have a record with the text `auth.login-provider: admin deleted`.
+
+If you cannot find out whether a login provider or an AI connection was closed, turn it off until an admin confirms it.
+Leave on one login provider that you know, so that an instance admin can sign in.
+
+1. List the login providers and the AI connections. Run these statements as in step 5 of [Recover the live installation](#recover-the-live-installation):
+
+   ```sql
+   SELECT id, registration_id, type, base_url, enabled FROM login_provider ORDER BY registration_id;
+   SELECT id, slug, base_url, enabled FROM llm_connection ORDER BY id;
+   SELECT c.id, w.slug AS workspace, c.slug, c.base_url, c.enabled
+   FROM workspace_llm_connection c JOIN workspace w ON w.id = c.workspace_id ORDER BY c.id;
+   ```
+
+2. Turn off each login provider that an admin turned off, or that an admin deleted without a `LOGIN_PROVIDER_DELETED` fact:
+
+   ```sql
+   UPDATE login_provider SET enabled = FALSE WHERE registration_id = '<registration id>';
+   ```
+
+   This statement ends no session.
+   For a deleted login provider, you can add a `LOGIN_PROVIDER_DELETED` fact with its `id` to the manifest of step 7 instead.
+   The recovery then also ends the sessions.
+
+3. Turn off each AI connection that an admin deleted or turned off:
+
+   ```sql
+   UPDATE llm_connection SET enabled = FALSE WHERE id = <id>;
+   UPDATE workspace_llm_connection SET enabled = FALSE WHERE id = <id>;
+   ```
+
+   Then run the statements of step 1 again, and check the `enabled` column.
+4. After you sign in as an instance admin, delete the login providers and the AI connections that were deleted before.
+   If your site values configure a login provider, leave it turned off. The server adds a deleted one again at its next start.
+   If the server had already added it again before the failure, people used that new one. Then turn on the restored one.
+5. Tell the admins of each workspace the recovery point.
+   Ask them to delete again each practice and each draft that they deleted after it.
+6. In **Workspace settings**, ask an admin to check the text under **Support resources**. The text can be older than the last change.
 
 ### Restore a backup of an earlier release
 

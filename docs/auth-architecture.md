@@ -40,7 +40,12 @@ The full issuer and subject identify the account ([ADR 0187, rule 4](decisions/0
 
 Each [`identity`](./auth-glossary.md) row keys an account to one provider user by
 `(provider_id, provider_user_key, provider_team_id)`. Roster sync creates an unclaimed account for each new
-provider user, and sign-in claims it. Slack identity resolution and account erasure use
+provider user, and sign-in claims it.
+For GitHub and GitLab, every sign-in and link first passes the
+[check of the provider account](./admin/instance-admin.mdx#check-of-the-provider-account), before it writes anything.
+`AccountProvisioningService` owns the check. It first locks the identity's key until its transaction ends, so that no
+roster sync or other sign-in can store or claim the identity in between. When a sign-in or a link stores the identity
+itself, `linked_at` is the later of the server's time and the provider's date. Slack identity resolution and account erasure use
 this key rather than comparing login names.
 
 An active link to a claimed account prevents another account from linking the same identity.
@@ -82,8 +87,8 @@ author must agree with any remaining account binding for that DM.
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
   two are separate.
 - **Nobody reads as another account.** No staff route returns a person's private content, and View as
-  user is removed (ADR 0164). A person shares one conversation turn with one instance admin — see
-  [support shares](./contributor/instance-admin.mdx#support-shares).
+  user is removed (ADR 0197). A conversation cannot be shared with an admin — see
+  [private content](./contributor/instance-admin.mdx#private-content).
 - **GDPR.** `auth_event` is an append-only, monthly RANGE-partitioned (self-managed in-app by
   `pg_partman`, 12-month retention; see ADR 0018)
   audit log. Account deletion purges the account as soon as the deletion commits: the purge keeps an

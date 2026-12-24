@@ -174,7 +174,16 @@ public final class ScmDomainEvent {
         ScmEventPayload.ReviewData review();
     }
 
-    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) implements ReviewEvent {}
+    /**
+     * @param repeated whether an earlier report of this submission stored the review. This one can come long after the
+     *     submission, so an item event that it records has no version.
+     */
+    public record ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context, boolean repeated)
+            implements ReviewEvent {
+        public ReviewSubmitted(ScmEventPayload.ReviewData review, EventContext context) {
+            this(review, context, false);
+        }
+    }
 
     public record ReviewEdited(ScmEventPayload.ReviewData review, Set<String> changedFields, EventContext context)
             implements ReviewEvent {}

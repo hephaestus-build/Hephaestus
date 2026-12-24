@@ -81,6 +81,12 @@ Sync, provider and webhook failures log the class with the operation, the status
 The subject, which names an owner and a repository, stays out of the record.
 Workspaces are identified by `workspace.id`. The workspace slug is not a log field.
 
+The records of a workspace request carry `workspace.id` from the point where the server has found the workspace, also when it then refuses the caller.
+Earlier records have none, such as a failed check of the sign-in (`auth.jwt: revocation lookup failed`).
+The answer to a signed-in caller who is neither a member nor an instance admin does not say that the workspace exists.
+When the database fails before the server has admitted the caller, the web server's own error record has none either.
+The application's records of a live update stream carry `workspace.id` too.
+
 Provider-event failures identify `integration.operation` and `integration.event.id`.
 When a database failure supplies a valid five-character SQLSTATE, the records of a failed attempt and of a failed event include it as `db.response.status_code`.
 
@@ -160,7 +166,15 @@ No log level writes it.
 For a next-day investigation, use the server's bounded debug session transcripts ([retention decision](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)).
 
 The formatter masks secret field names (for example `token`, `authorization`, `PRIVATE-TOKEN`, `X-Gitlab-Token` and `privateKey`) and known credential formats.
-These formats are bearer and basic credentials, GitHub, GitLab and Slack tokens (including `xoxe-` and `xapp-`), JWTs, credentials in a URL, and signed or token query parameters.
+These formats are:
+
+- bearer and basic credentials
+- GitHub, GitLab and Slack tokens, including `xoxe-` and `xapp-`
+- JWTs
+- credentials in a URL, and signed or token query parameters
+- private keys
+- keys of AI providers that start with `sk-`, and access keys of AWS, Google and Stripe
+
 This masking is defense in depth, not redaction.
 It does not detect names, email addresses or private text that a call site writes into a message.
 
@@ -246,6 +260,8 @@ A mentor request with no remaining seal omits the workspace, review and job IDs.
 | --- | --- | --- |
 | `practice_review.stage.ended` | A stage of a review attempt ends | `review.stage.name`, `review.stage.outcome`, `duration.ms` |
 | `practice_review.ended` | A review reaches its terminal status | `review.id`, `review.kind`, `review.status`, `review.reason` |
+| `practice_review.item_removed` | A repository review ended because Hephaestus found its repository removed from the workspace. The review ends as `CANCELLED`, as when a person cancels it, so this record tells the two apart. It is information. It never names the repository | `workspace.id`, `review.id` |
+| `practice_review.scan_load_failed` | A repository review could not be read, or a review whose repository was removed could not be ended. The other repository reviews go on, and a later pass tries this one again. It is a warning | `workspace.id`, `review.id`, `error.type` |
 | `review.producer.chosen` | A seal chose the producer of a review, after the seal commits | `job.id`, `review.id`, `feedback.producer`, `feedback.producer.reason` |
 | `practice_review.result.withheld` | A seal ended a practice without an admitted result, after the seal commits. Admission refused the result, or the practice stopped before it had one. Each such practice has its own record. The record never holds the text of a result | `review.id`, `job.id`, `job.attempt`, `practice.id`, `review.withheld.reason` (the reason code that the admission answer also carries: a refusal, such as `quote_unverified` or `COPY_AUTHORITY_UNAVAILABLE`, or a stop, such as `BUDGET` or `VERSION_UNAVAILABLE`) |
 | `mentoring.review.event.taken` | The mentor's intake opened a request for a sealed review, or recorded why it opened none | `job.id`, `review.id`, `mentor.event.disposition`, `mentor.event.reason` |
@@ -299,6 +315,7 @@ These are fields, not metric labels.
 | `agent.run.requeued` | The reaper takes back an expired lease, and the run has retries left | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind` |
 | `agent.run.ended` | The reaper ends a run: its lease expired at its retry limit, or it passed its deadline | The same, and `run.stop_reason` |
 | `agent.run.reaper.failed` | The reaper cannot take back one run. It tries the run again on the next pass | The same, and `error.type` |
+| `event.publication.unreadable` | This release cannot read a stored event, because an upgrade or a rollback removed or changed its type. The attempt is spent, and the work is not done. [Replay exhausted durable work](./production-operations-runbook#replay-exhausted-durable-work) has the steps | `event.publication.id`, `event.publication.type`, `event.publication.listener`, `error.type` |
 | `action.attempt.failed` | An outbox attempt threw | `action.id`, `action.kind`, `action.attempt`, `error.type`, and `workspace.id` when the action has a workspace |
 | `action.result.late` | An attempt ended after another claim took its action, or after an erasure deleted it. Its result changes nothing | `action.id`, `action.kind`, `action.attempt`, and `workspace.id` when the action has a workspace |
 | `action.ended.uncertain` | An action ended `UNCERTAIN`: its write may have reached the provider, and nothing confirms it | `action.id`, `action.kind`, `action.reason`, and `workspace.id` when the action has a workspace |

@@ -68,10 +68,12 @@ jobs:
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
-      windows: ${{ steps.filter.outputs.windows }}
+      alert-rules: ${{ steps.filter.outputs.alert-rules }}
+      windows: ${{ steps.filter.outputs.windows != 'false' || steps.filter.outputs.windows-scripts != 'false' }}
+      clean-install: ${{ steps.filter.outputs.clean-install }}
       evals: ${{ steps.filter.outputs.evals }}
-      # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
-      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || (github.event_name == 'merge_group' && steps.filter.outputs.database-upgrade == 'true') }}
+      # The seeded upgrade installs the run's candidate image, even for a drill-only change.
+      server-image: ${{ steps.filter.outputs.server-image == 'true' || steps.filter.outputs.docker-config == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.image-scan == 'true' || ((github.event_name == 'merge_group' || (github.event_name == 'pull_request' && steps.opt_in.outputs.full == 'true')) && steps.filter.outputs.database-upgrade == 'true') }}
       e2e: ${{ steps.filter.outputs.e2e }}
       extension-e2e: ${{ steps.filter.outputs.extension-e2e }}
       api-clients: ${{ steps.filter.outputs.api-clients }}
@@ -82,10 +84,18 @@ jobs:
       postgres-image: ${{ steps.filter.outputs.postgres-image }}
       postgres-drill: ${{ steps.filter.outputs.postgres-drill }}
       # Main checks the merged commit again against the releases available at the time of the push.
-      seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && steps.filter.outputs.database-upgrade == 'true' }}
+      # `ci:full` runs it on a pull request that builds its images: one of this repository, and ready
+      # for review or with `ci:images`. `images` below has the same condition.
+      seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push' || (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.full == 'true' && (github.event.pull_request.draft != true || steps.opt_in.outputs.images == 'true'))) && steps.filter.outputs.database-upgrade == 'true' }}
+      # Whether `ci:full` selects the PostgreSQL build of that upgrade, so no job aliases the image.
+      upgrade-postgres: ${{ (github.event_name != 'push' && steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true') }}
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
+      # The platforms whose server image starts when `queue-server-image` is true: always amd64, and arm64 too when
+      # `server-image-platform` selects it, a path is one that no leg names, or the group is a release candidate.
+      startup-platforms: ${{ (steps.filter.outputs.server-image-platform != 'false' || steps.unnamed_paths.outputs.found == 'true' || steps.release_candidate.outputs.release-candidate == 'true') && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]' }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
+      cluster-variants: ${{ steps.filter.outputs.cluster-variants }}
       kubernetes-recovery: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.kubernetes-recovery == 'true' }}
       release-history: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.release-history == 'true' }}
       # Checks that a release runs, selected when a change touches what they guard, so the change
@@ -95,7 +105,6 @@ jobs:
       sandbox-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.sandbox-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
       quality-config: ${{ steps.filter.outputs.quality-config }}
-      visual-review-config: ${{ steps.filter.outputs.visual-review-config }}
       build-config: ${{ steps.filter.outputs.build-config }}
       test-config: ${{ steps.filter.outputs.test-config }}
       security-config: ${{ steps.filter.outputs.security-config }}
@@ -177,9 +186,10 @@ jobs:
       # except on a draft.
       head-images: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true'))) }}
       # Whether this run builds images at all: every event except a pull request, unless that pull
-      # request is a release candidate, needs head images or moves the advisory snapshot. The merge
-      # group builds every other changed image before it lands. ci-cd.mdx § The `ci:images` label.
-      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true')))) }}
+      # request is a release candidate, needs head images, moves the advisory snapshot or runs the
+      # seeded upgrade. The merge group builds every other changed image before it lands. ci-cd.mdx
+      # § The `ci:images` label.
+      images: ${{ github.event_name != 'pull_request' || steps.release_candidate.outputs.release-candidate == 'true' || (github.event.pull_request.head.repo.full_name == github.repository && steps.opt_in.outputs.light != 'true' && (steps.opt_in.outputs.images == 'true' || (github.event.pull_request.draft != true && (steps.opt_in.outputs.images != 'false' || steps.filter.outputs.kubernetes == 'true' || steps.filter.outputs.chart-upgrade == 'true' || steps.filter.outputs.sandbox-qualification == 'true' || steps.filter.outputs.advisory-snapshot == 'true' || (steps.opt_in.outputs.full == 'true' && steps.filter.outputs.database-upgrade == 'true'))))) }}
       # A head that only moved `next/` migrations to later names after the last green head of this pull
       # request (scripts/detect-rename-only.ts). It runs Security, which holds the order guard, the server
       # package and the Generated API replay; the rest of the fast tier is reduced, not empty.
@@ -188,9 +198,11 @@ jobs:
       should_skip: ${{ steps.rename_only.outputs.rename-only == 'true' && steps.opt_in.outputs.light == 'false' && steps.opt_in.outputs.full == 'false' && steps.opt_in.outputs.images == 'false' && steps.release_candidate.outputs.release-candidate != 'true' }}
     timeout-minutes: 15
     steps:
+      # The steps below compare paths over the whole history and read few old files, which Git then fetches.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
+          filter: blob:none
           persist-credentials: false
 
       # GitHub sets a merge group's base_sha to its parent commit. Behind another group, that parent
@@ -294,7 +306,8 @@ jobs:
           current=$(jq -r .version package.json)
           changed=true
           if [ -n "$PUSH_BEFORE" ] && git cat-file -e "$PUSH_BEFORE^{commit}" 2>/dev/null; then
-            previous=$(git show "$PUSH_BEFORE:package.json" | jq -r .version)
+            manifest=$(git show "$PUSH_BEFORE:package.json")
+            previous=$(jq -er .version <<< "$manifest")
             [ "$current" != "$previous" ] || changed=false
           fi
           echo "changed=$changed" >> "$GITHUB_OUTPUT"
@@ -422,6 +435,7 @@ jobs:
               # The shared brand exporter also owns the extension's generated icons.
               - 'extension/public/icon/**'
               - 'docs/public/img/brand/chrome-extension-promo-440x280.png'
+              - 'docs/public/img/brand/figma-plugin-icon-128.png'
               - '.oxlintrc.json'
               - 'oxlint.react.jsonc'
               - 'oxlint.app.jsonc'
@@ -464,8 +478,10 @@ jobs:
             extension:
               - 'extension/**'
               - 'patches/**'
-              - 'webapp/brand/hephaestus-mark.svg'
+              - 'webapp/brand/hephaestus-mark.webp'
               - 'webapp/src/components/brand/HephaestusLogo.tsx'
+              - 'webapp/src/components/brand/HephaestusMark.module.css'
+              - 'webapp/src/components/brand/HephaestusMark.tsx'
               - 'webapp/src/components/common/status-def.ts'
               - 'webapp/src/components/common/FacetMultiSelect.tsx'
               - 'webapp/src/components/icons/brand.tsx'
@@ -570,8 +586,8 @@ jobs:
               # test:agents runs on this leg, and these files are what it tests.
               - 'server/application/src/main/resources/agent/**'
               - 'server/application/src/test/resources/agent/**'
-              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows, and
-              # test:alerts runs promtool on the alert rules in its files/ on this leg.
+              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows. For a
+              # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
               # k3s-platform.test.ts renders the chart with these values and reads these files, and
               # gate:config-format checks them.
@@ -588,9 +604,25 @@ jobs:
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
+              # ci-windows-selection.test.ts names files of these packages, so a move of one runs that test.
+              - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
+              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release,Slack}Properties.java'
+              # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
+              - 'server/application/{project.toml,build.gradle.kts,gradle.lockfile}'
+              - 'server/application/src/main/resources/application-cds-training.yml'
+              - 'server/{build,settings}.gradle.kts'
+              - 'server/{settings,buildscript}-gradle.lockfile'
+              - 'server/gradle.properties'
+              - 'server/gradle/**'
+              - 'server/gradlew*'
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
+              # vite.config.ts loads this file through webapp/tools/jsonc.ts.
+              - 'webapp/src/lib/is-record.ts'
               # Node runs these files of the two apps, and only the Windows leg shows that they run there too.
               - '{webapp,extension}/*.{ts,json,jsonc}'
               - '{webapp,extension}/.storybook/**'
@@ -628,17 +660,60 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
+            # What decides the verdict of promtool: the rules, their cases, and the script with the pinned image.
+            alert-rules:
+              - 'deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
+              - 'scripts/check-alert-rules.ts'
             evals:
               - 'evals/**'
-            # Select Windows early for paths outside the excluded trees and instruction files.
-            # The merge queue retains the full tooling leg.
+            # What can behave differently on Windows: scripts, tool settings and packages. A path that no line
+            # names selects the leg. The trees below are data or product code that the Linux legs judge.
             windows:
               - '**'
               - '!server/**'
+              - '!{webapp,extension}/src/**'
+              - '!{android,ios}/**'
+              - '!deploy/**'
+              - '!docker/**'
               - '!docs/**'
+              - '!load-tests/**'
+              - '!security/**'
               - '!.changeset/**'
+              - '!.migration/**'
+              - '!{.claude,.agents}/**'
+              # quality-config selects the leg for the workflows that define it.
+              - '!.github/workflows/**'
+              - '!*.md'
               - '!**/AGENTS.md'
               - '!**/CLAUDE.md'
+            # The scripts and packages below the trees that `windows` leaves out.
+            windows-scripts:
+              - '**/*.{js,ts}'
+              - '{docs,docker}/**/package.json'
+              - '!{webapp,extension}/src/**'
+            # What a first install reads: the packages, their patches, and the two scripts that the job runs
+            # with their imports. quality-config selects the job for vite.config.ts, which the second one loads.
+            clean-install:
+              - 'package.json'
+              - '{webapp,docs,extension,figma-plugin,evals}/package.json'
+              - 'scripts/api-generator/package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - '**/.npmrc'
+              - '**/.pnpmfile.{js,cjs,mjs}'
+              - 'patches/**'
+              - 'scripts/enable-hooks.ts'
+              - 'scripts/check-toolchain.ts'
+              - 'scripts/lib/buildpack-descriptor.ts'
+              - 'scripts/lib/json.ts'
+              - 'scripts/lib/optional-runtime-peer.ts'
+              - 'scripts/lib/process.ts'
+              - 'scripts/lib/task-graph.ts'
+              - 'scripts/lib/toolchain-pins.ts'
+              # check-toolchain.ts loads vite.config.ts, and these are what that file loads.
+              - '.oxfmtrc.json'
+              - 'webapp/tools/jsonc.ts'
+              - 'webapp/src/lib/is-record.ts'
             server-image:
               # The server packages the built web app (ADR 0100).
               - '.vale/**'
@@ -670,6 +745,7 @@ jobs:
               - 'scripts/summarize-buildpack-log.ts'
               # The startup check of the image: a change to it runs it.
               - 'scripts/server-image-startup.ts'
+              - '.github/actions/setup-helm/**'
               - 'scripts/lib/buildpack-descriptor.ts'
               - 'scripts/lib/postgres-container.ts'
               - 'scripts/lib/prometheus-text.ts'
@@ -688,6 +764,43 @@ jobs:
               - 'server/gradle.properties'
               - 'server/gradle/**'
               - 'server/gradlew*'
+            # What can break the start of the server image on one platform alone: the image definition, the JDK,
+            # the AOT cache's training run and options, the dependencies, the PostgreSQL image and the check.
+            # A Java source is not one of them. Both images hold the same class files from one JAR. The native code
+            # comes from the JDK and the dependencies: Netty's epoll library exists for amd64 only, so arm64 uses
+            # NIO. No source loads a library or calls an epoll class. The JVM rejects a cache for another JVM,
+            # class path, module set or option, and a source sets none of them. The arm64 image build still
+            # starts the application in its training run.
+            server-image-platform:
+              - '.java-version'
+              - '.github/ci-tools/pack.json'
+              - '.github/ci-tools/buildpack-*.json'
+              - '.github/workflows/reusable-docker-build.yml'
+              - 'scripts/buildpack-dependencies.ts'
+              - 'server/application/project.toml'
+              - 'server/application/src/main/resources/application-cds-training.yml'
+              - 'server/application/build.gradle.kts'
+              - 'server/application/gradle.lockfile'
+              - 'server/build.gradle.kts'
+              - 'server/settings.gradle.kts'
+              - 'server/settings-gradle.lockfile'
+              - 'server/buildscript-gradle.lockfile'
+              - 'server/gradle.properties'
+              - 'server/gradle/**'
+              - 'server/gradlew*'
+              # The chart's JVM options decide whether the cache loads.
+              - 'deploy/chart/hephaestus/{values.yaml,profiles/small.yaml}'
+              - 'deploy/chart/hephaestus/templates/{_helpers.tpl,migration.yaml,server.yaml}'
+              # The check starts the group's PostgreSQL image of the same platform.
+              - 'docker/postgres/**'
+              - 'docker/docker-bake.hcl'
+              # The job itself, with its runner and its tools.
+              - '.github/workflows/cicd.yml'
+              - '.github/actions/setup-{helm,toolchain}/**'
+              - '.github/ci-tools/helm.json'
+              - 'scripts/server-image-startup.ts'
+              - 'scripts/kubernetes-chart-render-support.ts'
+              - 'scripts/lib/{buildpack-descriptor,postgres-container,prometheus-text}.ts'
             e2e:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -727,12 +840,19 @@ jobs:
             extension-e2e:
               - 'scripts/ci-browser.ts'
               - 'scripts/e2e-server-watch.ts'
+              - 'scripts/promises/**'
+              - 'server/openapi.yaml'
+              - 'scripts/lib/e2e-llm.ts'
+              - 'scripts/lib/json.ts'
+              - 'scripts/lib/research-consent.ts'
               - '.github/playwright-image.json'
               - '.java-version'
               - 'extension/**'
               - 'patches/**'
-              - 'webapp/brand/hephaestus-mark.svg'
+              - 'webapp/brand/hephaestus-mark.webp'
               - 'webapp/src/components/brand/HephaestusLogo.tsx'
+              - 'webapp/src/components/brand/HephaestusMark.module.css'
+              - 'webapp/src/components/brand/HephaestusMark.tsx'
               - 'webapp/src/components/common/status-def.ts'
               - 'webapp/src/components/common/FacetMultiSelect.tsx'
               - 'webapp/src/components/icons/brand.tsx'
@@ -862,7 +982,9 @@ jobs:
               - 'scripts/lib/process.ts'
               - 'scripts/lib/restore-probe.ts'
               - '.github/actions/postgres-image/**'
-            # The drill, the changelog and the fixtures it reads.
+            # The drill, the changelog and the fixtures it reads. The candidate also creates a workspace and
+            # checks a token against the drill's stand-in for GitHub and GitLab (release-upgrade-recorder.ts).
+            # So a new question to a provider on that path can fail the drill too.
             database-upgrade:
               - '.github/workflows/release-upgrade.yml'
               - '.migration/**'
@@ -887,6 +1009,13 @@ jobs:
               - 'server/application/src/test/resources/db/cutover-seeds/**'
               - 'server/application/src/test/resources/db/practice-native/assert-migrated.sql'
               - 'server/application/src/test/resources/db/practice-native/result-parent.sql'
+              - 'server/application/src/main/java/**/workspaces/WorkspaceCreationService.java'
+              - 'server/application/src/main/java/**/workspaces/WorkspaceRegistryController.java'
+              - 'server/application/src/main/java/**/workspaces/dto/CreateWorkspaceRequestDTO.java'
+              - 'server/application/src/main/java/**/workspaces/spi/FirstSource*.java'
+              - 'server/application/src/main/java/**/connections/connection/ConnectedFirstSource.java'
+              - 'server/application/src/main/java/**/connections/provider/calls/**'
+              - 'server/application/src/main/java/**/connections/provider/{github,gitlab}/{client,connection}/**'
             # What a cluster install of the chart exercises: the chart, its scripts, the server's sandbox
             # runtime and what it binds, and the agent image that its sandboxes run. A change to the
             # one-host platform files runs it too; the k3s smoke itself runs only at a release or by
@@ -899,6 +1028,10 @@ jobs:
               - '.github/workflows/ci-build.yml'
               - '.github/workflows/ci-browser-tests.yml'
               - 'deploy/chart/**'
+              # No cluster of this stage installs the dashboards or the alert rules. test:tooling renders the
+              # chart with both. The templates that load these files still start the clusters.
+              - '!deploy/chart/hephaestus/files/dashboards/**'
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
               - 'deploy/platform/**'
               - 'scripts/kubernetes-cluster.ts'
               - 'scripts/kubernetes-memory-drill.ts'
@@ -907,6 +1040,11 @@ jobs:
               - 'scripts/lib/slack-turn.ts'
               - 'server/application/src/main/java/**/slack/**'
               - 'scripts/sandbox-isolation*.ts'
+              # The isolation gate imports these two, and each k3s node loads the ICMP table of the host firewall.
+              - 'scripts/lib/{json,process}.ts'
+              - 'scripts/host-firewall.ts'
+              # kubernetes-cluster.ts reads the pinned Gateway API through these two.
+              - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
               - 'scripts/sandbox-prepull-drill.ts'
               - 'scripts/release-history-drill.ts'
               - 'scripts/crd-schemas.ts'
@@ -917,6 +1055,10 @@ jobs:
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
+              # Each turn of the drills calls the model from its sandbox through this proxy.
+              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              # The release history drill proves which revision each restart and rollback records.
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
               - 'server/application/src/main/java/**/mentor/conversation/**'
@@ -933,9 +1075,39 @@ jobs:
               # The cluster's runner sets up Docker through this action.
               - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
+            # What the lowest minor and Calico can judge differently from the latest k3s: the chart, the platform
+            # files, the network policies, the sandbox Pods, the port of the sandbox gateway, the isolation gate,
+            # and how these two clusters start. They open the gateway's port but call no route of it, and they
+            # replace the agent's command, so its programs are not here. Each path also selects `kubernetes`.
+            cluster-variants:
+              - 'docker/**'
+              - 'deploy/chart/**'
+              # Neither cluster installs the dashboards or the alert rules.
+              - '!deploy/chart/hephaestus/files/dashboards/**'
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
+              - 'deploy/platform/**'
+              - 'scripts/kubernetes-cluster.ts'
+              - 'scripts/sandbox-isolation*.ts'
+              - 'scripts/lib/{json,process}.ts'
+              - 'scripts/host-firewall.ts'
+              - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
+              - 'scripts/prepare-kubernetes-runner.ts'
+              - 'scripts/lib/runner-disk.ts'
+              - 'server/application/src/main/java/**/agentruns/sandbox/**'
+              - 'server/application/src/main/java/**/agentruns/gateway/**'
+              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/resources/application*.yml'
+              # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release}Properties.java'
+              - '.github/workflows/ci-kubernetes.yml'
+              - '.github/actions/setup-kubernetes-tools/**'
+              - '.github/actions/docker-hub-mirror/**'
+              - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
             # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
             chart-upgrade:
               - 'deploy/chart/**'
+              # The drill installs no alert rules. test:alerts proves them on the tooling leg.
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
               - 'scripts/chart-upgrade-drill.ts'
               - 'scripts/lib/chart-*.ts'
               - 'scripts/kubernetes-cluster.ts'
@@ -974,10 +1146,12 @@ jobs:
               - 'scripts/kubernetes-cluster.ts'
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
-            # The release history drill runs only where the Kubernetes legs run, so only its script also selects them.
+            # The release history drill runs only where the Kubernetes legs run, so each path here also selects `kubernetes`.
             release-history:
               - 'deploy/chart/hephaestus/templates/server.yaml'
               - 'scripts/release-history-drill.ts'
+              # The drill reads the revisions that this package takes from the cluster.
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
             migrations:
               - 'server/application/src/main/resources/db/**'
             # Release notes and generated schema docs accompany a migration without changing Java behavior.
@@ -1005,18 +1179,6 @@ jobs:
               - '.github/actions/setup-caches/**'
               - '.github/actions/setup-browsers/**'
               - '.github/actions/setup-helm/**'
-            visual-review-config:
-              - '.github/workflows/cicd.yml'
-              - '.github/workflows/ci-visual-review.yml'
-              - '.github/actions/setup-toolchain/**'
-              - '.github/actions/setup-browsers/**'
-              - 'scripts/lib/preview-comment.ts'
-              - 'scripts/visual-review.ts'
-              - 'scripts/visual-review.test.ts'
-              - 'scripts/render-preview-comment.ts'
-              - 'scripts/render-preview-comment.test.ts'
-              - 'scripts/publish-preview-comments.ts'
-              - 'scripts/publish-preview-comments.test.ts'
             build-config:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -1300,8 +1462,8 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker`, what
-  # follows it, and `Visual-review`. The other legs run beside it, so they get no secret and no right to
+  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker` and what
+  # follows it. The other legs run beside it, so they get no secret and no right to
   # write (ci-cd.mdx § Network access in a merge group).
   Security:
     uses: ./.github/workflows/ci-security-scan.yml
@@ -1464,8 +1626,10 @@ jobs:
       extension_changed: ${{ (needs.detect-changes.outputs.extension == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
-      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
+      windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      clean_install_changed: ${{ (needs.detect-changes.outputs.clean-install != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
@@ -1476,29 +1640,6 @@ jobs:
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
-
-  # Reviewer evidence, not a gate: CI Status Gate does not need this job, so it neither delays nor
-  # blocks a merge. A fork's pull request has no secrets, and a bot's branch gets no credentialed
-  # upload, so neither gets a preview. docs/contributor/ci-cd.mdx § Visual review.
-  Visual-review:
-    uses: ./.github/workflows/ci-visual-review.yml
-    needs: [detect-changes, Security]
-    if: |
-      !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.result == 'success' &&
-      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
-      needs.detect-changes.outputs.should_skip != 'true' && (
-        needs.detect-changes.outputs.webapp == 'true' ||
-        needs.detect-changes.outputs.visual-review-config == 'true' ||
-        needs.detect-changes.outputs.unfiltered == 'true'
-      ) &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/')
-    secrets:
-      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-    permissions:
-      contents: read
-      pull-requests: write
-      statuses: write
 
   # Package once; artifact checks, the image and the PostgreSQL drills independently consume the
   # same JAR. A run that publishes every image packages even when its diff holds no code, such as a
@@ -1578,7 +1719,8 @@ jobs:
           test -d application/build/classes/java/test
           mapfile -t jars < <(find application/build/libs -maxdepth 1 -name 'hephaestus-application-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
           mapfile -t clients < <(find generated-clients/build/libs -maxdepth 1 -name 'hephaestus-generated-clients-*.jar' ! -name '*-sources.jar' ! -name '*-javadoc.jar')
-          (( ${#jars[@]} == 1 )) && (( ${#clients[@]} == 1 ))
+          (( ${#jars[@]} == 1 ))
+          (( ${#clients[@]} == 1 ))
           unzip -p "${jars[0]}" META-INF/MANIFEST.MF | grep '^Main-Class: org.springframework.boot.loader' >/dev/null
           unzip -l "${jars[0]}" | grep -q ' BOOT-INF/classes/web-app/index\.html$'
       - name: Upload the packaged server
@@ -1701,9 +1843,9 @@ jobs:
       scan-images: ${{ needs.detect-changes.outputs.release-preflight != 'true' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server-image == 'true' || needs.detect-changes.outputs.kubernetes == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
       agent_images_changed: ${{ (needs.detect-changes.outputs.agent-images == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true') && 'true' || 'false' }}
-      # Image inputs decide whether a PR aliases PostgreSQL. The `postgres` input below selects the
-      # additional image builds needed for upgrade and startup checks.
-      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
+      # Decides whether a PR aliases PostgreSQL. A run that builds it, because its inputs changed or a
+      # check needs it, does not: both would write the tag of the head commit.
+      postgres_image_changed: ${{ (needs.detect-changes.outputs.postgres-image == 'true' || needs.detect-changes.outputs.docker-config == 'true' || needs.detect-changes.outputs.all-images == 'true' || needs.detect-changes.outputs.upgrade-postgres == 'true' || needs.detect-changes.outputs.queue-server-image == 'true') && 'true' || 'false' }}
       alias_base: ${{ needs.detect-changes.outputs.alias-base }}
       dockerfile_images: ${{ (needs.detect-changes.outputs.should_skip != 'true' && needs.detect-changes.outputs.draft != 'true' && needs.detect-changes.outputs.images == 'true' && (needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.head-images == 'true' || needs.detect-changes.outputs.any-code == 'true' || needs.detect-changes.outputs.ci-config == 'true' || needs.detect-changes.outputs.kubernetes == 'true')) && 'true' || 'false' }}
       application-artifact: server-build-${{ github.run_id }}
@@ -1744,6 +1886,8 @@ jobs:
       # kind and a parallel roll, using the commit that main receives. ci:full reproduces
       # those legs on a PR too. Only the nightly run adds arm64.
       queue: ${{ needs.detect-changes.outputs.queue-tier == 'true' }}
+      # A missing selection runs the floor and Calico.
+      variants: ${{ needs.detect-changes.outputs.cluster-variants != 'false' || needs.detect-changes.outputs.unfiltered == 'true' }}
       eviction-drill: ${{ github.event_name == 'workflow_dispatch' && inputs.eviction-drill }}
       backup-drill: ${{ needs.detect-changes.outputs.kubernetes-recovery == 'true' }}
       history-drill: ${{ needs.detect-changes.outputs.release-history == 'true' }}
@@ -1779,12 +1923,18 @@ jobs:
     permissions:
       contents: read
       packages: read
+    with:
+      # A pull request builds its images from the merge commit `github.sha`, and its head commit only
+      # tags them. The drill comes from the tree of the images.
+      candidate-sha: ${{ github.event.pull_request.head.sha || github.sha }}
+      candidate-source-sha: ${{ github.sha }}
 
   # The image's JVM settings rest on facts that a code or JDK change can break unseen: the AOT cache
   # loads under the chart's options, the memory calculator's class count covers a run without the
   # cache, and startup is no slower than main's image (ADR 0067, update "the image ships an AOT cache
-  # that every run mode loads"). Each platform of the group's image index starts on a runner of its own
-  # architecture, where a pull by digest resolves to that platform's image and its own AOT cache.
+  # that every run mode loads"). Each selected platform of the group's image index starts on a runner of its
+  # own architecture, where a pull by digest resolves to that platform's image and its own AOT cache. The
+  # `server-image-platform` filter owns the reason why most groups start amd64 alone.
   Server-image:
     name: "Server image startup"
     needs: [detect-changes, Docker]
@@ -1798,7 +1948,7 @@ jobs:
     # the whole job, stops the merge group at once.
     strategy:
       matrix:
-        platform: ${{ fromJSON(needs.detect-changes.outputs.platforms) }}
+        platform: ${{ fromJSON(needs.detect-changes.outputs.startup-platforms) }}
     permissions:
       contents: read
       packages: read

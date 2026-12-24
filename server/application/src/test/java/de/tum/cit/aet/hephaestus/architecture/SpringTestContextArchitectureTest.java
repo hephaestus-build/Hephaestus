@@ -47,6 +47,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("workspaces.GitLabWorkspaceCreationIntegrationTest", "gitlab-workspace-creation"),
             assignment("workspaces.WorkspacePurgeIntegrationTest", "gitlab-workspace-creation"),
             assignment("StartupBudgetIntegrationTest", "startup"),
+            assignment("connections.ConnectionsStartsAloneIntegrationTest", "connections-alone"),
             assignment("connections.SixthToolIntegrationTest", "sixth-tool"),
             assignment("connections.WithdrawnToolIntegrationTest", "withdrawn-tool"),
             assignment("AgentRuntimeOffIntegrationTest", "agent-off-e2e"),
@@ -433,6 +434,9 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                     "a test OpenID Connect issuer on one loopback port that the egress guard admits, and a bootstrap"
                             + " admin list, so a sign-in runs over real HTTP"),
             Map.entry("startup", "production main-method startup instrumentation"),
+            Map.entry(
+                    "connections-alone",
+                    "only the modules that Connections declares, with a stand-in for each question to a module above"),
             Map.entry("agent-off-e2e", "E2E profile precedence with agent jobs off and no Kubernetes Pod metadata"),
             Map.entry(
                     "recipient-row-security",
@@ -444,6 +448,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
                             + " controller"));
 
     private static final Set<String> SPRING_BOOT_TESTS = names(
+            "connections.ConnectionsStartsAloneIntegrationTest",
             "operations.evaluation.EvaluationIntegrationTest",
             "StartupBudgetIntegrationTest",
             "AgentRuntimeOffIntegrationTest",

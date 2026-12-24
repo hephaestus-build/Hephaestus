@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -59,6 +61,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -177,6 +180,79 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isFalse();
         assertThat(counter("mcp.auth.refusals", "reason", "insufficient_scope")).isEqualTo(refusedBefore + 1);
         assertThat(counter("mcp.tool.calls", "tool", "get_review_settings")).isEqualTo(readsBefore + 1);
+    }
+
+    /** The exact column values that the release before the plan scopes wrote. */
+    @ParameterizedTest
+    @CsvSource({
+        "practices:read, false",
+        "practices:write, true",
+        "practices:read practices:write, true",
+        "practices:write practices:read, true",
+    })
+    void shouldLetAnEarlierApprovalDoExactlyWhatItAllowed(String stored, boolean changes) {
+        UUID grant = grantOf(writeToken);
+        storeScopes(grant, stored);
+
+        assertThat(toolNames(writeToken))
+                .as("a client that only reads still finds the tools that it can ask for")
+                .contains("get_review_settings", "set_feedback_delivery", GET);
+        structured(call(writeToken, "get_review_settings", Map.of()));
+        String change = request("set_feedback_delivery", Map.of("etag", "\"stale\"", "deliveryStatus", "PAUSED"));
+        flow.callTool(writeToken, workspace.getWorkspaceSlug(), change)
+                .expectStatus()
+                .isEqualTo(changes ? HttpStatus.OK : HttpStatus.FORBIDDEN)
+                .expectBody(Void.class);
+        assertThat(grants.activeGrants(workspace.getId()))
+                .filteredOn(row -> row.id().equals(grant))
+                .singleElement()
+                .satisfies(row -> assertThat(String.join(" ", row.scopes())).isEqualTo(stored));
+    }
+
+    /** The other way round is in McpToolScopesTest, because no plan tool exists yet. */
+    @Test
+    void shouldReachNoPracticeToolWhenTheGrantIsOnlyForPlans() {
+        List<String> every = toolNames(writeToken);
+        assertThat(every).hasSizeGreaterThan(30);
+        storeScopes(grantOf(writeToken), "plans:read plans:draft");
+
+        assertThat(toolNames(writeToken)).isEmpty();
+        for (String tool : every) {
+            assertThat(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request(tool, Map.of()))
+                            .expectStatus()
+                            .isForbidden()
+                            .returnResult(Void.class)
+                            .getResponseHeaders()
+                            .getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                    .as(tool)
+                    .contains("error=\"insufficient_scope\"")
+                    .containsPattern("scope=\"practices:(read|write)\"");
+        }
+    }
+
+    private void storeScopes(UUID grant, String scopes) {
+        assertThat(jdbc.update(
+                        "UPDATE mcp_client_grant SET scopes = ? WHERE workspace_id = ? AND id = ?",
+                        scopes,
+                        workspace.getId(),
+                        grant))
+                .isOne();
+    }
+
+    private List<String> toolNames(String token) {
+        String body = flow.callTool(token, workspace.getWorkspaceSlug(), """
+                        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+                        """)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        return JSON.readTree(Objects.requireNonNull(body))
+                .at("/result/tools")
+                .valueStream()
+                .map(tool -> tool.path("name").asString())
+                .toList();
     }
 
     /** The SDK reads a malformed byte as a replacement character, so the scope check must read the body the same way. */
@@ -687,6 +763,25 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .hasSize(2)
                 .last()
                 .isEqualTo("UPDATED");
+
+        JsonNode kept = call(writeToken, "remove_practice", Map.of("slug", "mcp-listed"));
+        assertThat(text(kept)).contains("update_practice", "set_practice_feedback_mode");
+        assertProblem(kept, 409, ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
+        assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldNameEachProblemOfAnInvalidFolderAsTheWebApiDoes() {
+        JsonNode invalid = call(
+                writeToken,
+                "save_practice_draft",
+                Map.of("slug", "mcp-invalid", "files", Map.of("practice.md", "no front matter")));
+
+        assertProblem(invalid, 422, URI.create("about:blank"));
+        JsonNode first = problem(invalid).path("problems").path(0);
+        assertThat(first.path("file").asString()).isEqualTo("practice.md");
+        assertThat(first.path("code").asString()).isNotBlank();
+        assertThat(text(invalid)).contains(first.path("message").asString());
     }
 
     @Test
@@ -882,6 +977,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode inUse = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-in-use"));
         assertThat(inUse.path("isError").asBoolean()).isTrue();
         assertThat(text(inUse)).contains("This practice is in use, not a draft.");
+        assertProblem(inUse, 409, ProblemType.PRACTICE_NOT_A_DRAFT.uri());
         JsonNode unknown = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-no-such-draft"));
         assertThat(unknown.path("isError").asBoolean()).isTrue();
         assertThat(text(unknown)).doesNotContain("The tool failed");
@@ -958,6 +1054,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "definition", Map.of("criteria", "Second change from an old read.")));
         assertThat(stale.path("isError").asBoolean()).isTrue();
         assertThat(text(stale)).contains("The practice version changed");
+        assertProblem(stale, 409, ProblemType.PRACTICE_VERSION_CHANGED.uri());
+        assertThat(problem(stale).path("currentVersionId").asString())
+                .isEqualTo(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-stale")))
+                        .path("expectedVersionId")
+                        .asString());
+        assertProblem(call(writeToken, "create_practice", created), 409, ProblemType.PRACTICE_SLUG_CONFLICT.uri());
 
         JsonNode unknown = call(writeToken, "get_practice", Map.of("slug", "mcp-no-such-practice"));
         assertThat(unknown.path("isError").asBoolean()).isTrue();
@@ -1299,6 +1401,16 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .as("tool error: %s", text(result))
                 .isFalse();
         return result.path("structuredContent");
+    }
+
+    private static void assertProblem(JsonNode refusal, int status, URI type) {
+        assertThat(problem(refusal).path("status").asInt()).isEqualTo(status);
+        assertThat(problem(refusal).path("type").asString()).isEqualTo(type.toString());
+        assertThat(problem(refusal).path("detail").asString()).isEqualTo(text(refusal));
+    }
+
+    private static JsonNode problem(JsonNode refusal) {
+        return refusal.path("_meta").path("build.hephaestus/problem");
     }
 
     private static String text(JsonNode result) {

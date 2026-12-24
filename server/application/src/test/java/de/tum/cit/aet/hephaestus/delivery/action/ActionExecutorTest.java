@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleExce
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceSummaryFixtures;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -60,8 +61,9 @@ class ActionExecutorTest extends BaseUnitTest {
 
     @Test
     void shouldPassAdditionalProofToTheStoreAndLeaveTheAttemptUnfencedOnRefusal() {
-        BooleanSupplier proof = () -> false;
-        when(store.beginWrite(eq(claim(false)), any(), any(), eq(proof))).thenReturn(false);
+        BooleanSupplier proof = mock(BooleanSupplier.class);
+        when(store.beginWrite(eq(claim(false)), any(), any(), any()))
+                .thenAnswer(call -> call.<BooleanSupplier>getArgument(3).getAsBoolean());
 
         ActionResult result = executor(attempt -> {
                     assertThat(attempt.fence().beginWrite(proof)).isFalse();
@@ -70,7 +72,7 @@ class ActionExecutorTest extends BaseUnitTest {
                 .run(claim(false));
 
         assertThat(result).isEqualTo(new ActionResult.Retry(ActionExecutor.backoff(1)));
-        verify(store).beginWrite(eq(claim(false)), any(), any(), eq(proof));
+        verify(proof).getAsBoolean();
     }
 
     @Test
@@ -166,7 +168,11 @@ class ActionExecutorTest extends BaseUnitTest {
     void shouldShowEveryAlertedEndAtZeroFromTheStartSoItsFirstCountIsAnIncrease() {
         var meters = new SimpleMeterRegistry();
         new ActionExecutor(
-                store, JsonMapper.builder().build(), adapters(attempt -> new ActionResult.Done(null)), meters);
+                store,
+                JsonMapper.builder().build(),
+                WorkspaceSummaryFixtures.active(42L),
+                adapters(attempt -> new ActionResult.Done(null)),
+                meters);
 
         assertThat(meters.get(CoreMetrics.ACTION_ENDED).tag("kind", "EMAIL").counters())
                 .as("no series for an end that no alert reads")
@@ -412,7 +418,12 @@ class ActionExecutorTest extends BaseUnitTest {
     private ActionExecutor executor(Function<ActionAttempt, ActionResult> execute, Duration lease) {
         when(store.settle(any(), anyLong(), any(), any())).thenReturn(Optional.empty());
         return new ActionExecutor(
-                store, JsonMapper.builder().build(), adapters(execute), new SimpleMeterRegistry(), lease);
+                store,
+                JsonMapper.builder().build(),
+                WorkspaceSummaryFixtures.active(42L),
+                adapters(execute),
+                new SimpleMeterRegistry(),
+                lease);
     }
 
     private static List<ActionStore.Claim> claims(int count) {

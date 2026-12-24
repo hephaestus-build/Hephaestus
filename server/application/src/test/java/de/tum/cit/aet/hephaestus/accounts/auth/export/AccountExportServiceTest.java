@@ -132,7 +132,7 @@ class AccountExportServiceTest extends BaseUnitTest {
                 preferencesQuery,
                 gitProviderRegistry,
                 clock,
-                accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant()),
+                accountId -> new AccountAiChoiceExport.Choice("NO_AI", clock.instant(), "2026-12-23"),
                 accountId -> new NotificationPreferencesExportQuery.Preferences(false, false, true),
                 research,
                 passkeys,
@@ -168,6 +168,7 @@ class AccountExportServiceTest extends BaseUnitTest {
         var aiChoice = bundle.aiChoice();
         assertNotNull(aiChoice);
         assertThat(aiChoice.aiChoice()).isEqualTo("NO_AI");
+        assertThat(aiChoice.wordingVersion()).isEqualTo("2026-12-23");
         assertThat(bundle.notificationPreferences()).isNotNull();
 
         String json = new ObjectMapper().writeValueAsString(bundle);

@@ -425,6 +425,7 @@ process.exit(calls <= Number(process.env.FAILURES) ? 1 : 0);
 						IMAGES: JSON.stringify(["agent"]),
 						DIGESTS: JSON.stringify({ agent: digest }),
 						INPUTS_REGISTRY: "ghcr.io",
+						RUNNER_TEMP: directory,
 					},
 				},
 			);
@@ -487,6 +488,7 @@ case "\${0##*/} $*" in "$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;; esac
 						IMAGES: JSON.stringify(images),
 						DIGESTS: JSON.stringify(Object.fromEntries(images.map((entry) => [entry, digest]))),
 						INPUTS_REGISTRY: "ghcr.io",
+						RUNNER_TEMP: directory,
 					},
 				});
 				assert.equal(
@@ -500,6 +502,97 @@ case "\${0##*/} $*" in "$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;; esac
 					failed === "none" ? [] : [message(failed)],
 					result.stdout,
 				);
+			}
+		}
+	},
+);
+
+/** Every step of a workflow or an action that runs a script, with the file and the name of the step. */
+async function scriptSteps(): Promise<{ label: string; run: string }[]> {
+	const entries = await readdir(".github", { recursive: true, withFileTypes: true });
+	const files = entries
+		.filter((entry) => entry.isFile() && /\.ya?ml$/u.test(entry.name))
+		.map((entry) => path.join(entry.parentPath, entry.name));
+	const found: { label: string; run: string }[] = [];
+	const visit = (file: string, value: unknown) => {
+		if (typeof value !== "object" || value === null) {
+			return;
+		}
+		if ("run" in value && typeof value.run === "string") {
+			const name = "name" in value ? String(value.name) : "a step without a name";
+			found.push({ label: `${path.basename(file)}: ${name}`, run: value.run });
+		}
+		for (const child of Object.values(value)) {
+			visit(file, child);
+		}
+	};
+	for (const file of files) {
+		visit(file, parseDocument(await readFile(file, "utf8")).toJSON());
+	}
+	return found;
+}
+
+// cosign and gh read each trust metadata file back after they write it, and fail when another process wrote a
+// different version in between. The files sit in the home folder unless TUF_ROOT and XDG_CACHE_HOME name another one.
+void test(
+	"processes that verify or sign at the same time share no trust cache",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const steps = await scriptSteps();
+		const concurrent = steps.filter(
+			({ run }) =>
+				/\bcosign (?:sign|verify|attest)|\bgh attestation/u.test(run) &&
+				/(?<![&>|])&(?![&>\w=])|\bxargs\b.*(?:-P|--max-procs)|\bparallel\b|\bcoproc\b/u.test(
+					run.replaceAll(/^\s*#.*$/gmu, ""),
+				),
+		);
+		// A step that joins them has to join this test.
+		assert.deepEqual(
+			concurrent.map(({ label }) => label),
+			[
+				"reusable-docker-build.yml: Sign images with cosign",
+				"reusable-docker-build.yml: Verify signatures + attestations",
+			],
+		);
+		const directory = await mkdtemp(path.join(tmpdir(), "trust-cache-"));
+		t.after(async () => rm(directory, { recursive: true, force: true }));
+		const log = path.join(directory, "caches");
+		for (const [tool, cache] of [
+			["cosign", `\${TUF_ROOT:-$HOME/.sigstore/root}`],
+			["gh", `\${XDG_CACHE_HOME:-$HOME/.cache}/gh`],
+		] as const) {
+			await writeFile(
+				path.join(directory, tool),
+				`#!/bin/sh\nprintf '%s\\n' "${tool} ${cache}" >> "$CACHE_LOG"\n`,
+			);
+			await chmod(path.join(directory, tool), 0o755);
+		}
+		const images = ["server", "agent", "postgres"];
+		for (const { label, run } of concurrent) {
+			await writeFile(log, "");
+			const script = run
+				.replaceAll(`\${{ github.repository }}`, repository)
+				.replaceAll(`\${{ github.repository_owner }}`, owner);
+			const result = spawnSync("bash", ["-e", "-c", script], {
+				encoding: "utf8",
+				env: {
+					...process.env,
+					PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+					CACHE_LOG: log,
+					IMAGES: JSON.stringify(images),
+					DIGESTS: JSON.stringify(Object.fromEntries(images.map((entry) => [entry, digest]))),
+					INPUTS_REGISTRY: "ghcr.io",
+					RUNNER_TEMP: directory,
+				},
+			});
+			assert.equal(result.status, 0, `${label}: ${result.stderr}`);
+			const recorded = await readFile(log, "utf8");
+			const caches = recorded.trim().split("\n");
+			assert.equal(caches.length % images.length, 0, `${label}: ${caches.join(", ")}`);
+			assert.ok(caches.length > 0);
+			assert.equal(new Set(caches).size, caches.length, `${label}: ${caches.join(", ")}`);
+			for (const cache of caches) {
+				assert.ok(cache.includes(` ${directory}${path.sep}`), `${label}: ${cache}`);
 			}
 		}
 	},

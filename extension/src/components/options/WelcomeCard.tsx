@@ -1,7 +1,7 @@
 import { ShieldCheckIcon } from "lucide-react";
 import { useId } from "react";
 
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "~/components/common/Button";
 import { Disclosure } from "~/components/common/Disclosure";
@@ -54,7 +54,7 @@ export function WelcomeCard({
 			className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-8"
 		>
 			<div className="flex flex-col gap-3">
-				<HephaestusLogoMark className="size-12" />
+				<HephaestusMark size={48} />
 				<h2 id={titleId} className="text-2xl font-semibold tracking-display">
 					Practice reviews, in context
 				</h2>
@@ -93,8 +93,7 @@ export function WelcomeCard({
 				<p>
 					On the sites you allow, the extension sends the address of each pull request, merge
 					request or issue to your Hephaestus. It does this when you open the page, to find its
-					practice review. It sends the address of a list row only when you select its Hephaestus
-					button. It never sends the page’s content.{" "}
+					practice review. It never sends the page’s content.{" "}
 					<ExternalLink href={privacyUrl} allowedOrigin={docsOrigin}>
 						How the extension handles data
 					</ExternalLink>

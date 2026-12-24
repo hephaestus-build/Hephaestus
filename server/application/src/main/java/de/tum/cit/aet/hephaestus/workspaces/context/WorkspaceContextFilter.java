@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProf
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceElevationAudit;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountPrincipal;
 import de.tum.cit.aet.hephaestus.platform.errors.RefusalProblem;
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.ProblemResponse;
@@ -40,6 +41,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpHeaders;
@@ -145,7 +147,7 @@ public class WorkspaceContextFilter implements Filter {
         String method = httpRequest.getMethod();
         String remainingPath = matcher.group(2) != null ? matcher.group(2) : "";
         boolean isBasePath = remainingPath.isBlank() || "/".equals(remainingPath);
-        boolean isStatusPath = remainingPath.startsWith("/status");
+        boolean isStatusPath = "/status".equals(remainingPath) || remainingPath.startsWith("/status/");
 
         try {
             var workspaceOpt = workspaceRepository.findAnyKindByWorkspaceSlug(slug);
@@ -173,6 +175,9 @@ public class WorkspaceContextFilter implements Filter {
             }
 
             var workspace = workspaceOpt.get();
+            // The filter's own records name the workspace too, such as a refusal. Only the operator reads them: the
+            // answer to a caller who is neither a member nor an instance admin stays the one for an unknown workspace.
+            MDC.put(StructuredLogKeys.WORKSPACE_ID, String.valueOf(workspace.getId()));
 
             boolean isReadRequest = "GET".equalsIgnoreCase(method) || "HEAD".equalsIgnoreCase(method);
             boolean allowLifecycleDelete = isBasePath && "DELETE".equalsIgnoreCase(method);
@@ -339,6 +344,9 @@ public class WorkspaceContextFilter implements Filter {
         }
 
         var history = historyOpt.get();
+        MDC.put(
+                StructuredLogKeys.WORKSPACE_ID,
+                String.valueOf(history.getWorkspace().getId()));
         var workspace =
                 workspaceRepository.findById(history.getWorkspace().getId()).orElse(null);
 
