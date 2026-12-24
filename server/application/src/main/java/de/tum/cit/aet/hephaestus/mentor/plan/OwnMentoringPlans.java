@@ -48,6 +48,22 @@ class OwnMentoringPlans {
     /** The plans by their start, their name and their ID. The order depends on nothing that a member does not see. */
     @Transactional(readOnly = true)
     public List<OwnMentoringPlanDTO> list(long workspaceId, long accountId) {
+        return visible(workspaceId, accountId);
+    }
+
+    /**
+     * One of the plans that {@link #list} gives. It does the same work for a plan that the member may not see and for one
+     * that is absent.
+     */
+    @Transactional(readOnly = true)
+    public OwnMentoringPlanDTO get(long workspaceId, UUID planId, long accountId) {
+        return visible(workspaceId, accountId).stream()
+                .filter(own -> own.id().equals(planId))
+                .findFirst()
+                .orElseThrow(OwnMentoringPlans::notFound);
+    }
+
+    private List<OwnMentoringPlanDTO> visible(long workspaceId, long accountId) {
         Instant joinedAt = joinDate.joinedAt(workspaceId, accountId).orElseThrow(OwnMentoringPlans::notFound);
         owners.ofWorkspaceJob(workspaceId);
         var named = people.findForMember(workspaceId, accountId);
@@ -77,15 +93,6 @@ class OwnMentoringPlans {
                         .thenComparing(own -> own.plan().name())
                         .thenComparing(OwnMentoringPlanDTO::id))
                 .toList();
-    }
-
-    /** One of {@link #list}. It does the same work for a plan that the member may not see and for one that is absent. */
-    @Transactional(readOnly = true)
-    public OwnMentoringPlanDTO get(long workspaceId, UUID planId, long accountId) {
-        return list(workspaceId, accountId).stream()
-                .filter(own -> own.id().equals(planId))
-                .findFirst()
-                .orElseThrow(OwnMentoringPlans::notFound);
     }
 
     /**

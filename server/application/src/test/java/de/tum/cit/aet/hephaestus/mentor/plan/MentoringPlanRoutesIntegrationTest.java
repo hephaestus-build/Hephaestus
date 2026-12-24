@@ -666,6 +666,15 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .isNotFound()
                     .expectBody(Void.class);
             ask(
+                            HttpMethod.DELETE,
+                            otherAdmin,
+                            other,
+                            "/admin/mentoring-plans/" + any + "/contact?revision=" + plan.revision(),
+                            null)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            ask(
                             HttpMethod.PUT,
                             otherAdmin,
                             other,

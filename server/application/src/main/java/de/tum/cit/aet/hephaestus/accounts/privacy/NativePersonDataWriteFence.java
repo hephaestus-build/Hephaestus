@@ -49,15 +49,19 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdBeforeAdmission(List<PersonIdentity> identities) {
-        if (identities.isEmpty()) return;
-        requireFreshControlReads();
-        lock(identities, true);
+        lockBeforeAdmission(identities);
     }
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void holdAccountsBeforeAdmission(Collection<Long> accountIds) {
-        holdBeforeAdmission(identitiesOf(accountIds));
+        lockBeforeAdmission(identitiesOf(accountIds));
+    }
+
+    private void lockBeforeAdmission(List<PersonIdentity> identities) {
+        if (identities.isEmpty()) return;
+        requireFreshControlReads();
+        lock(identities, true);
     }
 
     @Override

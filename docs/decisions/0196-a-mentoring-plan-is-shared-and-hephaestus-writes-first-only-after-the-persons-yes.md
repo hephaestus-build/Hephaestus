@@ -102,7 +102,7 @@ A message about a plan is a contact of its own kind. For it, the rules below rep
 - `SpeakFirstTest` fails when Hephaestus may write without a yes, during a pause, in quiet hours, too late, beside an unread message or twice a day.
 - `PlanPreviewTest` fails when the preview differs from that function.
 
-- `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a change by an admin adds a message, a task or an event to the tables where they start, or when an answer to a person names somebody else of the audience.
+- `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a change by an admin adds a message, a task or an unfinished event to the tables where they start, or when an answer to a person names somebody else of the audience.
 - `StoredRefusalDatabaseTest` fails when the database accepts a change of a published version (decision 3).
 
 Decision 3 is enforced. Of decision 5, the routes let only an admin publish, and no MCP tool for plans exists yet. Of decision 11, no route holds an answer or a change of a person yet.
