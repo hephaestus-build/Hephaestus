@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SearchWarrant;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.reviews.spi.WorsenedBasis;
 import jakarta.validation.Validator;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
@@ -216,17 +217,18 @@ public final class CandidateParser {
             throw refuse(CandidateRefusal.EXAMPLE_OUTCOME_MISMATCH, "a " + outcome + " result has no example");
         }
         if (problems != null) {
+            var outOfRange = new ArrayList<String>();
             for (int index = 0; index < problems.size(); index++) {
                 CandidateProblem problem = problems.get(index);
                 for (int at : basisIndices(problem.basis())) {
                     if (at >= problem.citations().size()) {
-                        throw refuse(
-                                CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
-                                "problem " + index + ": its basis names citation " + at + ", and it has "
-                                        + problem.citations().size());
+                        outOfRange.add("problem " + index + ": its basis names citation " + at + ", and it has "
+                                + problem.citations().size());
                     }
                 }
             }
+            if (!outOfRange.isEmpty())
+                throw refuse(CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE, String.join("; ", outOfRange));
             Set<String> keys = new HashSet<>();
             for (CandidateProblem problem : problems) {
                 if (problem.key() != null && !keys.add(problem.key())) {

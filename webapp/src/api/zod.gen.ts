@@ -5063,6 +5063,11 @@ export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
+	"REVIEWS_OFF",
+	"AUTOMATIC_REVIEWS_OFF",
+	"NO_MODEL",
+	"UNOFFERED_CAPABILITIES",
+	"UNCAPTURABLE_READS",
 	"DELIVERY_PAUSED",
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
@@ -6130,28 +6135,6 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zReviewHealthEvidence = z.union([
-	zQueueStallEvidence,
-	zQueueBudgetEvidence,
-	zDeliveryEvidence,
-	zFeedbackModeEvidence,
-	zScopeEvidence,
-]);
-
-export const zReviewHealthProblem = z.object({
-	code: zReviewHealthCode,
-	drillDown: z.string(),
-	evidence: zReviewHealthEvidence,
-	severity: zReviewHealthSeverity,
-});
-
-/**
- * Current problems with review operation or workspace configuration
- */
-export const zReviewHealth = z.object({
-	problems: z.array(zReviewHealthProblem),
-});
-
 export const zScriptKind = z.enum(["BUILTIN", "CUSTOM"]);
 
 export const zScriptNoResultCause = z.enum(["EVIDENCE_NOT_READ", "SESSION_ENDED"]);
@@ -6496,6 +6479,34 @@ export const zStateBasis = zClaimBasis.and(
 
 export const zStopRestoreChecksRequest = z.object({
 	heldSince: z.string(),
+});
+
+export const zStoppedPracticesEvidence = z.object({
+	practicesStopped: z.int(),
+	slugs: z.array(z.string()),
+});
+
+export const zReviewHealthEvidence = z.union([
+	zQueueStallEvidence,
+	zQueueBudgetEvidence,
+	zStoppedPracticesEvidence,
+	zDeliveryEvidence,
+	zFeedbackModeEvidence,
+	zScopeEvidence,
+]);
+
+export const zReviewHealthProblem = z.object({
+	code: zReviewHealthCode,
+	drillDown: z.string(),
+	evidence: zReviewHealthEvidence,
+	severity: zReviewHealthSeverity,
+});
+
+/**
+ * Current problems with review operation or workspace configuration
+ */
+export const zReviewHealth = z.object({
+	problems: z.array(zReviewHealthProblem),
 });
 
 /**

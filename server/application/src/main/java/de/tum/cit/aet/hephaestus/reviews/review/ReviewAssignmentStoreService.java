@@ -250,8 +250,9 @@ public class ReviewAssignmentStoreService
         if (terminalFailure && review.getStatus().isTerminal()) return;
         if (review.getStatus().isTerminal() || (!terminalFailure && review.isCancelRequested()))
             throw new IllegalStateException("This review no longer accepts withholding.");
-        if (message.length() > 1000)
-            throw new IllegalArgumentException("Use a withholding detail of at most 1000 characters.");
+        if (message.length() > MAX_WITHHOLDING_DETAIL)
+            throw new IllegalArgumentException(
+                    "Use a withholding detail of at most " + MAX_WITHHOLDING_DETAIL + " characters.");
         var listed = items.lockAssignment(workspaceId, id.reviewId(), id.practiceId(), id.itemId());
         // An erased result takes the membership that reused it, and the review still settles.
         if (terminalFailure && listed.isEmpty()) return;

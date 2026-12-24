@@ -13010,6 +13010,10 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
@@ -16928,6 +16932,11 @@ export const ReviewHealthCodeSchema = {
 	enum: [
 		"QUEUE_STALLED",
 		"QUEUE_HELD_FOR_BUDGET",
+		"REVIEWS_OFF",
+		"AUTOMATIC_REVIEWS_OFF",
+		"NO_MODEL",
+		"UNOFFERED_CAPABILITIES",
+		"UNCAPTURABLE_READS",
 		"DELIVERY_PAUSED",
 		"FEEDBACK_OFF",
 		"NOTHING_IN_SCOPE",
@@ -16941,6 +16950,9 @@ export const ReviewHealthEvidenceSchema = {
 		},
 		{
 			$ref: "#/components/schemas/QueueBudgetEvidence",
+		},
+		{
+			$ref: "#/components/schemas/StoppedPracticesEvidence",
 		},
 		{
 			$ref: "#/components/schemas/DeliveryEvidence",
@@ -20387,6 +20399,25 @@ export const StopRestoreChecksRequestSchema = {
 		},
 	},
 	required: ["heldSince"],
+} as const;
+
+export const StoppedPracticesEvidenceSchema = {
+	type: "object",
+	properties: {
+		practicesStopped: {
+			type: "integer",
+			format: "int64",
+			description: "How many practices the problem stops, of those that Hephaestus reviews",
+		},
+		slugs: {
+			type: "array",
+			description: "The slugs of the first 20 of them",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["practicesStopped", "slugs"],
 } as const;
 
 export const SubmittedVersionSchema = {
