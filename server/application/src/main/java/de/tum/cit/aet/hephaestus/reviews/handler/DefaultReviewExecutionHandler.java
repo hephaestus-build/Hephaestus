@@ -42,8 +42,6 @@ import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import java.time.Clock;
 import java.time.Instant;
@@ -57,6 +55,7 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -69,7 +68,7 @@ import tools.jackson.databind.node.ObjectNode;
 @RequiredArgsConstructor
 public class DefaultReviewExecutionHandler {
     private final ReviewJobAssignments assignments;
-    private final List<ItemSource> sources;
+    private final AttemptItems attemptItems;
     private final ItemEvidenceCapture evidenceCapture;
     private final JobEvidenceFiles files;
     private final ReviewAssignmentStore capture;
@@ -93,9 +92,7 @@ public class DefaultReviewExecutionHandler {
         var assigned = loaded.stream()
                 .filter(assignment -> !ended.contains(assignment.practice().practiceId()))
                 .toList();
-        var matching = sources.stream().filter(source -> source.supports(item)).toList();
-        if (matching.size() != 1) throw new IllegalStateException("The item needs exactly one capture source");
-        var source = matching.getFirst();
+        var source = attemptItems.source(item);
         // An admin stopped these practices while the review waited, so it starts without them.
         var stopped = assignments.stopped(job);
         // The capture boundary rejects the whole batch for one read it cannot capture, so such a practice is
@@ -142,20 +139,11 @@ public class DefaultReviewExecutionHandler {
                                                 .scan())
                                         .context()));
         }
-        // An event review captures what its occasion retained, never the work as it changed since.
         var occasion = review.occasion();
-        ItemSnapshot snapshot;
-        try {
-            snapshot = occasion == null
-                    ? source.pin(item, pinned.getFirst().version())
-                    : source.pinOccasion(item, pinned.getFirst().version(), occasion);
-        } catch (RuntimeException failure) {
-            if (ItemCaptureException.consentRefusalIn(failure) == null) throw failure;
-            // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
-            var decisions = new ArrayList<>(refused.values());
-            decisions.addAll(consentWithheld(pinned));
-            return withoutCapture(job, review.id(), decisions);
-        }
+        var readable = attemptItems.pin(job, source, item, pinned.getFirst().version(), occasion);
+        // The item itself cannot be read for a person who has not allowed it, so every open practice is affected.
+        if (readable.isEmpty()) return withoutCapture(job, review.id(), consentWithheld(refused.values(), pinned));
+        var snapshot = readable.orElseThrow();
         Set<String> scanPaths = null;
         if (level == PracticeLevel.MEMBER) {
             scanPaths = new HashSet<>();
@@ -277,6 +265,12 @@ public class DefaultReviewExecutionHandler {
     }
 
     /** The withheld decisions of practices that a person's consent kept capture from reading. */
+    private List<ReviewCaptureDecision> consentWithheld(
+            Collection<ReviewCaptureDecision> refused, List<ReviewAssignmentSnapshot> practices) {
+        return Stream.concat(refused.stream(), consentWithheld(practices).stream())
+                .toList();
+    }
+
     private List<ReviewCaptureDecision> consentWithheld(List<ReviewAssignmentSnapshot> practices) {
         return practices.stream()
                 .map(assignment -> withheld(

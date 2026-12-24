@@ -2,6 +2,7 @@ import { CheckIcon, LibraryIcon, LockIcon, SearchIcon } from "lucide-react";
 import { type ReactNode, useId, useState } from "react";
 
 import type { OutlineCollectionCandidate } from "@/api/types.gen";
+import { OUTLINE_COLLECTION_READERS } from "@/areas/connections/admin/integrations/outline/outline-collection-readers";
 import { OutlineCollectionIcon } from "@/areas/connections/admin/integrations/outline/OutlineCollectionIcon";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { Badge } from "@/components/ui/badge";
@@ -115,13 +116,16 @@ export function AddCollectionDialog({
 			<DialogContent className="sm:max-w-lg" showCloseButton={!submitting}>
 				<DialogHeader>
 					<DialogTitle>Add collections to mirror</DialogTitle>
-					<DialogDescription>
-						Select the Outline collections whose documents Hephaestus should mirror. Only the
-						collections you select here are read.
+					<DialogDescription render={<div className="space-y-2" />}>
+						<p>
+							Select the Outline collections that Hephaestus should mirror. It reads only these.
+						</p>
+						<p>{OUTLINE_COLLECTION_READERS}</p>
 					</DialogDescription>
 				</DialogHeader>
 
 				<form
+					className="min-w-0"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void submit();

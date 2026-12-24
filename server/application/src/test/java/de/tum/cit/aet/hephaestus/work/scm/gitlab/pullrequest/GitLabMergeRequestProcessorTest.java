@@ -131,7 +131,6 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 pullRequestRepository,
                 new PullRequestWriter(pullRequestRepository),
                 readiness,
-                milestoneRepository,
                 new GitLabMilestoneProcessor(
                         gitLabUserService,
                         userRepository,

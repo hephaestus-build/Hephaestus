@@ -7,10 +7,12 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorReviewFixture.Sealed;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.util.List;
@@ -76,6 +78,9 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
+
+    @Autowired
+    private MeterRegistry registry;
 
     private MentorReviewFixture seeds;
     private long account;
@@ -180,18 +185,18 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Follow-ups 5 and 11: an event that can open no request, past its deadline or of an author that the write fence
-     * refuses, is recorded without the review's key. A purge that holds the review then waits for nothing that this
-     * pass holds.
+     * refuses, still ends the review's feedback records. A deletion that holds the review takes those records with it,
+     * so the pass leaves the event to the next one instead of waiting.
      */
     @ParameterizedTest
     @ValueSource(strings = {"expired", "refused"})
-    void shouldRecordAnEventThatCanOpenNoRequestWithoutTakingItsReview(String why) throws Exception {
+    void shouldLeaveAnEventThatCanOpenNoRequestToTheNextPassWhileItsReviewIsHeld(String why) throws Exception {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, why.equals("expired") ? "now() - interval '25 hours'" : "now()");
         if (why.equals("refused")) owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var purge = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
+        var deletion = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
             owner.queryForList("SELECT 1 FROM review WHERE id = ? FOR UPDATE", Integer.class, review.review());
             locked.countDown();
             await(release);
@@ -201,15 +206,60 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         try {
             assertThat(CompletableFuture.supplyAsync(() -> intake.admit(account, LIMIT))
                             .get(30, TimeUnit.SECONDS))
-                    .isOne();
-            assertThat(row("mentor_event", event))
-                    .containsEntry("disposition", "RECORDED")
-                    .containsEntry("reason", why.equals("expired") ? "EXPIRED" : "OWNER_REFUSED");
+                    .isZero();
+            assertThat(row("mentor_event", event)).containsEntry("disposition", "PENDING");
+            assertThat(records(review)).isEmpty();
         } finally {
             release.countDown();
-            purge.join();
+            deletion.join();
         }
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "RECORDED")
+                .containsEntry("reason", why.equals("expired") ? "EXPIRED" : "OWNER_REFUSED");
         assertThat(requests(review)).isEmpty();
+        // The fence refuses a new record of a blocked author.
+        assertThat(records(review))
+                .containsExactlyElementsOf(
+                        why.equals("expired")
+                                ? List.of("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN")
+                                : List.of("WORK SILENT NO_FEEDBACK"));
+    }
+
+    /** The review ended before intake refused its event: nothing else would end the open records. */
+    @Test
+    void shouldEndTheOpenRecordsOfAReviewWhoseEventOpensNoRequest() {
+        Sealed review = seeds.sealed("MENTOR");
+        seeds.event(review, "now()");
+        open(review);
+        owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", account);
+        double work = notWritten("on_work");
+        double page = notWritten("practice_page");
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(records(review)).containsExactly("PERSON SILENT PERSON_NOT_ELIGIBLE", "WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).as("nothing failed").isEqualTo(work);
+        assertThat(notWritten("practice_page")).isEqualTo(page);
+    }
+
+    /** A newer review of the work that sealed says more than that nothing was written. */
+    @Test
+    void shouldSayThatANewerReviewTookOverWhenTheEventExpiredAfterIt() {
+        Sealed review = seeds.sealed("MENTOR");
+        seeds.event(review, "now() - interval '25 hours'");
+        owner.update(
+                "INSERT INTO review(id, workspace_id, item_id, kind, item_version, origin, ordered_at, version_kind,"
+                        + " audience, status, completed_at, sealed_at)"
+                        + " SELECT gen_random_uuid(), r.workspace_id, r.item_id, 'ITEM', 'v2', 'REQUEST',"
+                        + " r.ordered_at + interval '1 minute', 'ITEM_REVISION', 'PERSONAL', 'COMPLETE', now(), now()"
+                        + " FROM review r WHERE r.id = ?",
+                review.review());
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(records(review)).containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
     }
 
     @Test
@@ -325,6 +375,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("disposition", "RECORDED")
                 .containsEntry("reason", "AUTHOR_NOT_CONSENTING");
         assertThat(requests(review)).isEmpty();
+        assertThat(records(review)).containsExactly("PERSON SILENT PERSON_NOT_ELIGIBLE", "WORK SILENT NO_FEEDBACK");
     }
 
     /** Comments on the work govern only the copy on the work. An author who turned them off still gets a request. */
@@ -456,11 +507,35 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("contact_outcome", "NOT_RUN")
                 .containsEntry("post_outcome", null);
         assertThat(attemptEnds(request)).containsExactly("ENDED REQUEST_EXPIRED");
+        assertThat(recordsOf(request)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
+    }
+
+    /** No attempt asked the person after the change, so the end of the request asks: a private cause is no failure. */
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "UPDATE account SET ai_choice = 'NO_AI' WHERE id = ?",
+                "UPDATE account SET status = 'BLOCKED' WHERE id = ?",
+                "UPDATE membership SET left_at = now() WHERE account_id = ?"
+            })
+    void shouldNotCallItAFailureWhenTheRequestOfAPersonWhoMayNotReceiveRunsOut(String change) {
+        UUID request = opened();
+        overdue(request);
+        owner.update(change, account);
+        double work = notWritten("on_work");
+
+        assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
+
+        // The fence refuses a new record of a blocked author.
+        assertThat(recordsOf(request)).contains("WORK SILENT NO_FEEDBACK").doesNotContain("PERSON SILENT NOT_WRITTEN");
+        assertThat(notWritten("on_work")).isEqualTo(work);
     }
 
     /** A lapsed lease with no claim left fails the request; one with a claim left stays for a reclaim. */
     @Test
     void shouldFailAReviewRequestWhoseAttemptRanOutOfClaimsAndKeepOneThatCanBeReclaimed() {
+        double work = notWritten("on_work");
+        double page = notWritten("practice_page");
         UUID exhausted = opened();
         lease(exhausted, MentorAttempt.MAX_CLAIMS, "now() - interval '1 second'");
 
@@ -470,22 +545,33 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("work_outcome", "NOT_RUN");
         assertThat(attemptEnds(exhausted)).containsExactly("ENDED ATTEMPTS_EXHAUSTED");
+        assertThat(recordsOf(exhausted)).containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
+        assertThat(notWritten("on_work")).isEqualTo(work + 1);
+        assertThat(notWritten("practice_page")).isEqualTo(page + 1);
 
         UUID reclaimable = opened();
         lease(reclaimable, MentorAttempt.MAX_CLAIMS - 1, "now() - interval '1 second'");
         assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
         assertThat(row("mentor_request", reclaimable)).containsEntry("state", "RUNNING");
+        assertThat(recordsOf(reclaimable)).isEmpty();
     }
 
-    /** The control pass never waits: a held attempt keeps its request live until the next pass. */
-    @Test
-    void shouldLeaveARequestLiveWhileAnotherTransitionHoldsItsAttempt() throws Exception {
+    /** The control pass never waits: a held attempt, or a held review, keeps its request live until the next pass. */
+    @ParameterizedTest
+    @ValueSource(strings = {"mentor_attempt", "review"})
+    void shouldLeaveARequestLiveWhileAnotherTransitionHoldsItsRow(String held) throws Exception {
         UUID request = opened();
         overdue(request);
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var other = CompletableFuture.runAsync(() -> ownerTransaction().executeWithoutResult(status -> {
-            owner.queryForList("SELECT 1 FROM mentor_attempt WHERE request_id = ? FOR UPDATE", Integer.class, request);
+            owner.queryForList(
+                    held.equals("review")
+                            ? "SELECT 1 FROM review WHERE id = (SELECT review_id FROM mentor_request WHERE id = ?)"
+                                    + " FOR UPDATE"
+                            : "SELECT 1 FROM mentor_attempt WHERE request_id = ? FOR UPDATE",
+                    Integer.class,
+                    request);
             locked.countDown();
             await(release);
         }));
@@ -495,6 +581,7 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
             assertThat(attempts.control(account, MentorRequest.Kind.REVIEW, LIMIT))
                     .isZero();
             assertThat(row("mentor_request", request)).containsEntry("state", "OPEN");
+            assertThat(attemptEnds(request)).isEmpty();
         } finally {
             release.countDown();
             other.join();
@@ -559,6 +646,30 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 request);
     }
 
+    /** The records of a review whose mentor still writes, as the end of the review leaves them. */
+    private void open(Sealed review) {
+        owner.update("""
+                INSERT INTO review_feedback(id, workspace_id, review_id, audience, account_id, state)
+                VALUES (gen_random_uuid(), ?, ?, 'WORK', NULL, 'OPEN'), (gen_random_uuid(), ?, ?, 'PERSON', ?, 'OPEN')
+                """, workspace, review.review(), workspace, review.review(), account);
+    }
+
+    private List<@Nullable String> records(Sealed review) {
+        return records(review.review());
+    }
+
+    private List<@Nullable String> recordsOf(UUID request) {
+        return records(
+                (UUID) Objects.requireNonNull(row("mentor_request", request).get("review_id")));
+    }
+
+    private List<@Nullable String> records(UUID review) {
+        return owner.queryForList(
+                "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id = ? ORDER BY audience",
+                String.class,
+                review);
+    }
+
     private List<@Nullable UUID> requests(Sealed review) {
         return owner.queryForList("SELECT id FROM mentor_request WHERE review_id = ?", UUID.class, review.review());
     }
@@ -587,5 +698,12 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);
         }
+    }
+
+    private double notWritten(String destination) {
+        return registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
+                .tags("destination", destination, "state", "withheld", "reason", "not_written")
+                .counter()
+                .count();
     }
 }

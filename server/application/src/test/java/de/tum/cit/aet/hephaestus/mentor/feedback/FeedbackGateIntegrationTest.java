@@ -16,7 +16,9 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
@@ -65,6 +67,12 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
 
     @Autowired
     FeedbackDeliveryPolicy delivery;
+
+    @Autowired
+    ResultAdmissionPolicy admissionPolicy;
+
+    @Autowired
+    ReviewRepository reviews;
 
     @Autowired
     WebTestClient webTestClient;
@@ -753,10 +761,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     @Test
-    void shouldRefuseChangedRolloutWhenNativePolicyNoLongerMatchesAdmission() {
+    void shouldRefuseFeedbackOfAReviewFromBeforeSendingWasPaused() {
         jdbc.update("UPDATE workspace SET practice_rollout_revision=5 WHERE id=?", workspace.getId());
         var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
-        assertThat(check.reason()).isEqualTo(FeedbackStopReason.STALE_ROLLOUT_REVISION);
+        assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED);
         assertThat(check.facts().admittedRolloutRevision()).isEqualTo(4);
         assertThat(check.facts().evaluatedRolloutRevision()).isEqualTo(5);
     }
@@ -778,8 +786,64 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isEqualTo(FeedbackStopReason.OUTSIDE_CURRENT_SCOPE);
     }
 
+    /**
+     * Each review setting stops only what it is about. Generated paths need a monitored repository, so
+     * {@code PracticeReviewSettingsServiceTest} covers them.
+     */
+    @ParameterizedTest
+    @CsvSource(
+            delimiter = '|',
+            value = {
+                "{\"deliverToMerged\":true} | - | -",
+                "{\"defaultFeedbackMode\":\"ON_REQUEST\"} | - | FEEDBACK_ON_REQUEST",
+                "{\"workCopyEnabled\":false} | - | WORK_COPY_OFF",
+                "{\"deliveryStatus\":\"PAUSED\"} | - | WORKSPACE_DELIVERY_PAUSED",
+                "{\"reviewScope\":{\"repositories\":\"SELECTED\",\"people\":\"ALL\",\"selectedRepositories\":[],\"accountIds\":[]}}"
+                        + " | OUTSIDE_REVIEW_SCOPE | OUTSIDE_CURRENT_SCOPE"
+            })
+    void shouldStopOnlyWhatTheChangedReviewSettingIsAbout(String change, String admission, String sending) {
+        supportOnWorkFeedback();
+        inARepository();
+        // The practice follows the workspace, so that a changed default reaches it.
+        jdbc.update("UPDATE practice SET feedback_mode=NULL WHERE id=?", supportedPracticeId);
+        assertThat(check().reason()).isNull();
+
+        changeSettings(mapper.readTree(change));
+
+        var review = reviews.findByIdAndWorkspaceId(reviewId, workspace.getId()).orElseThrow();
+        assertThat(Objects.requireNonNullElse(
+                        admissionPolicy
+                                .assess(workspace.getId(), review, UUID.randomUUID())
+                                .scopeReason(),
+                        "-"))
+                .as("a running review")
+                .isEqualTo(admission);
+        var refusal = check().reason();
+        assertThat(refusal == null ? "-" : refusal.name())
+                .as("waiting feedback")
+                .isEqualTo(sending);
+    }
+
+    private void inARepository() {
+        // An item never changes its parent, so the test sets it past the guard.
+        new TransactionTemplate(transactionManager).executeWithoutResult(ignored -> {
+            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbc.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace.getId(), workspace.getId(), itemId);
+        });
+        // The work now names its repository, so the stubs of the work without one no longer match.
+        when(source.supports(any())).thenReturn(true);
+        when(source.pin(any(), any())).thenReturn(snapshot(supportedItem, "open", "v1"));
+        doReturn(new ProductItemQuery.FingerprintRead(CURRENT_SOURCES, null))
+                .when(productItems)
+                .read(any(), any(), any(), isNull());
+    }
+
     @Test
-    void shouldWithholdReadyFeedbackAndSendOnlyWorkAdmittedAfterTheResumeWhenDeliveryIsPausedThenResumed() {
+    void shouldSendAfterAResumeOnlyFeedbackOfReviewsFromAfterThePause() {
         Set<UUID> permitted = new HashSet<>();
         jdbc.update("""
             INSERT INTO instance_settings(id,silent_mode_engaged,version) VALUES(1,false,0)
@@ -802,24 +866,31 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         setDeliveryStatus("PAUSED");
         assertThat(workspaceRolloutRevision()).isEqualTo(5);
         Feedback duringPause = readyOnWorkAdmittedAt(5, permitted);
+        Feedback notAskedDuringPause = readyOnWorkAdmittedAt(4, permitted);
+        Feedback endedAfterResume = readyOnWorkAdmittedAt(5, permitted);
 
         prepare(beforePause);
         prepare(duringPause);
-        assertThat(deliveryOf(beforePause)).isEqualTo("WITHHELD:STALE_ROLLOUT_REVISION");
+        assertThat(deliveryOf(beforePause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
         assertThat(deliveryOf(duringPause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
 
         setDeliveryStatus("ACTIVE");
-        assertThat(workspaceRolloutRevision()).isEqualTo(6);
-        Feedback afterResume = readyOnWorkAdmittedAt(6, permitted);
+        assertThat(workspaceRolloutRevision()).isEqualTo(5);
+        Feedback afterResume = readyOnWorkAdmittedAt(5, permitted);
 
         prepare(beforePause);
         prepare(duringPause);
+        prepare(notAskedDuringPause);
+        prepare(endedAfterResume);
         prepare(afterResume);
-        assertThat(deliveryOf(beforePause)).isEqualTo("WITHHELD:STALE_ROLLOUT_REVISION");
+        assertThat(deliveryOf(beforePause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
+        assertThat(deliveryOf(notAskedDuringPause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
         assertThat(deliveryOf(duringPause)).isEqualTo("WITHHELD:WORKSPACE_DELIVERY_PAUSED");
         assertThat(deliveryOf(afterResume)).isEqualTo("READY:-");
         assertThat(sendsOf(beforePause)).isEmpty();
         assertThat(sendsOf(duringPause)).isEmpty();
+        assertThat(sendsOf(notAskedDuringPause)).isEmpty();
+        assertThat(sendsOf(endedAfterResume)).containsExactly("POST:PENDING");
         assertThat(sendsOf(afterResume)).containsExactly("POST:PENDING");
     }
 
@@ -867,6 +938,10 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     }
 
     private void setDeliveryStatus(String status) {
+        changeSettings(Map.of("deliveryStatus", status));
+    }
+
+    private void changeSettings(Object change) {
         String token = "mock-jwt-sub-" + developerId;
         String etag = Objects.requireNonNull(webTestClient
                 .get()
@@ -886,7 +961,7 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                     headers.setIfMatch(etag);
                 })
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("deliveryStatus", status))
+                .bodyValue(change)
                 .exchange()
                 .expectStatus()
                 .isOk()

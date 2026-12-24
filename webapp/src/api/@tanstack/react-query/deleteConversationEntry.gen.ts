@@ -13,7 +13,7 @@ import type {
 /**
  * Delete a message the developer wrote
  *
- * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered. A question asked in Slack stays there. Its answer is deleted from Slack when Hephaestus posted it less than 24 hours ago.
  */
 export const deleteConversationEntryMutation = (
 	options?: Partial<Options<DeleteConversationEntryData>>,

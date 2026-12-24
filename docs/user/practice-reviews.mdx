@@ -112,7 +112,8 @@ A new workspace starts with practice reviews off.
 Before you turn them on, tell the members of the workspace:
 
 - Reviews use the model that the workspace chose. Name the provider that runs it, and its terms.
-- Their AI choice does not select the review model. It covers their own questions to Hephaestus.
+- Their AI choice covers their own questions to Hephaestus.
+- **In-house** also covers the reviews of their work. If the review model is not **In-house**, their work gets no review.
 - **No AI** stops new reviews and feedback about them.
 
 1. Assign a review model on the **AI models** page, as [AI models and spending](./ai-models.mdx#assign-models) describes.
@@ -123,8 +124,12 @@ Before you turn them on, tell the members of the workspace:
 6. Select **Review changes**.
 7. If the change widens the scope, select **Widen review scope**.
 
+If you take a repository, a branch or a person out of the scope, unsent feedback about their work stops. Automatic reviews of that work that still wait stop too.
+Other reviews and feedback go on.
+
 The banner at the top of **Review settings** says **Reviews can start** when a review can run.
 No review runs for a developer who chose **No AI**.
+No review runs for a developer who chose **In-house** when the review model is not **In-house**.
 **Review scope** does not show what a developer chose.
 Thus, the work of a person in scope can get no review.
 
@@ -149,7 +154,8 @@ Older reviews can show skips with no recorded reason.
 3. Select **Request review**.
 
 Members can also request a review of their own work, as [Activity](./activity.mdx#request-a-review) describes.
-A request follows the review scope and the workspace budget. Hephaestus refuses it for a developer who chose **No AI**.
+A request follows the review scope and the workspace budget. Hephaestus refuses it if the person who asks chose **No AI**.
+It also refuses it if that person chose **In-house** for their own work and the workspace has no in-house review model.
 
 ## Feedback that waited for approval
 
@@ -383,6 +389,9 @@ Hephaestus sends your question to the AI model that the workspace uses, even if 
 A question can have up to 4,000 characters.
 
 Hephaestus answers in the same discussion.
+It answers from the observations of the team's reviews, the team's decisions and guidance, and this discussion.
+It does not read the submitted work itself or repositories.
+
 Until the answer is there, your question says that Hephaestus has not answered yet.
 If no answer comes, the question says so.
 Hephaestus answers only a few of your questions at a time.

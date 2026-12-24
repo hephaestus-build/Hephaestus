@@ -132,7 +132,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 - We maintain signing keys and token rotation. The signed cookie has no encryption. Its claims remain readable.
   `SameSite=Lax` permits cookies on some cross-site navigations. The stricter cookie recommendation below remains an open gap.
 - Browser sessions have no separate idle timeout. By default an access token lasts 24 hours and renewal stops at seven days.
-- One browser passkey verification covers ordinary protected admin reads until `adminMaxAge` expires. Sensitive operations use the shorter recent verification window.
+- One browser passkey verification covers ordinary protected admin reads until `adminMaxAge` expires. Sensitive operations use the shorter recent verification window. Turning silent mode on does not: it uses `adminMaxAge`.
 - A deletion can remain pending until an operator confirms removal of feedback copies on a provider.
 
 ## Confirmation

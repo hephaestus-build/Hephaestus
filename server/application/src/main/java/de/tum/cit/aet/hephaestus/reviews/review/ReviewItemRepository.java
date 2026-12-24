@@ -286,7 +286,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
      * Practices whose newest review of the item withheld them for one of {@code reasons}. A cancellation, for whatever
      * reason, decides nothing about a practice, so the review before it does. A practice that an older review handed
      * over as {@code REPLACED} stays owed when {@code reasons} carry {@code REPLACED} and the review that took it over
-     * withheld it for a failure, or because the review settings changed: that review never measured it, and those
+     * withheld it for a failure, or in an earlier version because the review settings changed: that review never measured it, and those
      * reasons are not carried on their own. A failure is any reason outside {@code deliberate}.
      */
     @Query(value = """
@@ -315,7 +315,7 @@ public interface ReviewItemRepository extends JpaRepository<ReviewItem, ReviewIt
     /**
      * Practices whose newest review of the item, cancellations and trials aside, is at {@code version} and withheld them for one
      * of {@code reasons}: what that version still owes. A practice handed over as {@code REPLACED} to a review at
-     * {@code version} that withheld it for a failure, or because the review settings changed, is owed as well, as in
+     * {@code version} that withheld it for a failure, or in an earlier version because the review settings changed, is owed as well, as in
      * {@link #lastWithheld(long, long, Collection, Collection)}.
      */
     @Query(value = """

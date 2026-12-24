@@ -689,9 +689,9 @@ The web API already gives it. **Review drafts** shows the outcome with its summa
 The AI choice of a person whose work the trial read does not change the result.
 This replaces the **Cloud** rule of the update of 2026-11-16 and the decision of the update of 2026-12-15.
 
-**Why the AI choice does not apply.** A choice of **In-house** or **Cloud** limits the models for a person's own questions.
-A practice review, and so a trial, uses the workspace's model for every person ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
-The result no longer depends on the choice, so it does not tell the admin what a person chose.
+**Why the AI choice does not apply.** The choice decides if a review model may read the work, before the trial starts ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md)).
+A trial that the choice refuses has no result. Its answer is the same for **In-house** and for **No AI**.
+A trial that runs gives the full result, and the result does not name the choice.
 
 **Data contract.** Trial output gains the `summary` and the `explanation` of the outcome.
 Each problem gains `explanation` and `workNextStep`, and each answer gains `workNextStep`.

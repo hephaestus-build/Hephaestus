@@ -13,9 +13,9 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventState;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionState;
 import de.tum.cit.aet.hephaestus.mentor.advice.AdviceState;
 import de.tum.cit.aet.hephaestus.mentor.conversation.TeamMessageStatus;
+import de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandState;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadResolutionState;
-import de.tum.cit.aet.hephaestus.mentor.review.TeamFeedbackState;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorCheckIn;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
@@ -44,9 +44,9 @@ class LifecycleContractTest extends HephaestusArchitectureTest {
     private static List<Contract<?>> contracts() {
         return List.of(
                 new Contract<>(
-                        TeamFeedbackState.class,
-                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD),
-                        Set.of(TeamFeedbackState.DELIVERED, TeamFeedbackState.WITHHELD)),
+                        ReviewFeedbackState.class,
+                        Set.of(ReviewFeedbackState.OPEN),
+                        Set.of(ReviewFeedbackState.FEEDBACK)),
                 new Contract<>(
                         TeamMessageStatus.class,
                         Set.of(TeamMessageStatus.COMPOSED, TeamMessageStatus.NOT_COMPOSED),

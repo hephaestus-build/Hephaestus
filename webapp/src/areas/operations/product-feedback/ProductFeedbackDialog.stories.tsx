@@ -62,10 +62,8 @@ export const Default = meta.story({ play: expectAdminsNamed });
 export const EscapeMinimizes = meta.story({
 	play: async ({ args, canvas }) => {
 		const dialog = within(await screen.findByRole("dialog", { name: "Send feedback" }));
-		await userEvent.type(
-			dialog.getByRole("textbox", { name: "Your feedback" }),
-			"The legend overlaps.",
-		);
+		await userEvent.click(dialog.getByRole("textbox", { name: "Your feedback" }));
+		await userEvent.paste("The legend overlaps.");
 		await userEvent.keyboard("{Escape}");
 		await expect(args.onViewChange).toHaveBeenLastCalledWith("minimized");
 		await userEvent.click(await canvas.findByRole("button", { name: "Feedback draft" }));
@@ -97,10 +95,8 @@ export const Closes = meta.story({
 export const SendsFeedbackWithoutContext = meta.story({
 	play: async () => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.type(
-			dialog.getByRole("textbox", { name: "Your feedback" }),
-			"The list jumps when I open it.",
-		);
+		await userEvent.click(dialog.getByRole("textbox", { name: "Your feedback" }));
+		await userEvent.paste("The list jumps when I open it.");
 		await expect(dialog.getByRole("button", { name: "Send" })).toHaveAttribute(
 			"data-agent-confirm",
 			"Sends your report about Hephaestus to the admins of this instance.",
@@ -163,10 +159,8 @@ export const FirstReport = meta.story({
 	play: async ({ args }) => {
 		await expectAdminsNamed();
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.type(
-			dialog.getByRole("textbox", { name: "Your feedback" }),
-			"Let me pin a practice.",
-		);
+		await userEvent.click(dialog.getByRole("textbox", { name: "Your feedback" }));
+		await userEvent.paste("Let me pin a practice.");
 		await expect(
 			dialog.getByRole("checkbox", { name: "Post as a public GitHub issue" }),
 		).not.toBeChecked();

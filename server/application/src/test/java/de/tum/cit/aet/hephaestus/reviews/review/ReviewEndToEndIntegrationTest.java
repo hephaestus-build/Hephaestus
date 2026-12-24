@@ -3,11 +3,16 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.delivery.spi.ReviewCommandReplies;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.tenancy.TenancyViolations;
@@ -23,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
@@ -95,6 +101,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
@@ -207,6 +214,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ReviewService reviews;
+
+    @Autowired
+    private ReviewRequestService requests;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -846,6 +856,171 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isZero();
         assertThat(runs(work)).isZero();
         assertNoResultAndNoFeedback(work, reviewId);
+    }
+
+    /**
+     * ADR 0125 decision 1: the answer is the same for In-house and No AI. The workspace has only a model that is not
+     * declared In-house. The author's choice also covers the practice that is about nobody.
+     */
+    @ParameterizedTest
+    @EnumSource(
+            value = AiChoice.class,
+            names = {"NO_AI", "IN_HOUSE_ONLY"})
+    void shouldAnswerAnotherRequesterAlikeWhenTheAuthorChoseNoAiOrInHouse(AiChoice choice) {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var nobody = practice(work.workspace(), "about-nobody", null, List.of(read("scm.pull-request.core")));
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(work.developer(), choice);
+
+        UUID reviewId = requestedBy(requester, work, author, nobody);
+
+        assertThat(reviewRow(reviewId))
+                .containsEntry("status", "PARTIAL")
+                .containsEntry("stop_reason", "READINESS_REFUSED");
+        assertThat(jdbc.queryForList(
+                        "SELECT state, reason, detail::text AS detail FROM review_item WHERE review_id = ?", reviewId))
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row)
+                        .containsEntry("state", "WITHHELD")
+                        .containsEntry("reason", "ROLE_UNAVAILABLE")
+                        .containsEntry("detail", "{\"developerId\": null}"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id = ?", Long.class, reviewId))
+                .isZero();
+        assertNoResultAndNoFeedback(work, reviewId);
+    }
+
+    /** An outage comes before anybody's choice, whichever kind of model is off and also when the budget is spent. */
+    @ParameterizedTest
+    @CsvSource({"NO_AI,UNDECLARED", "IN_HOUSE_ONLY,UNDECLARED", "NO_AI,IN_HOUSE", "IN_HOUSE_ONLY,IN_HOUSE"})
+    void shouldAnswerEverybodyAlikeWhenNoModelIsReady(AiChoice choice, String tier) {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(work.developer(), choice);
+        spendTheBudget(work);
+        assertThat(jdbc.update(
+                        "UPDATE workspace_model_assignment SET enabled = false, data_handling_tier = ?"
+                                + " WHERE workspace_id = ?",
+                        tier,
+                        work.workspace().getId()))
+                .isPositive();
+
+        for (User asking : List.of(requester, work.developer()))
+            assertThatThrownBy(() -> requestedBy(asking, work, author))
+                    .isInstanceOfSatisfying(
+                            ReviewRequestRejected.class,
+                            rejected -> assertThat(rejected.reason())
+                                    .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    /** The reply to a comment is public, so what else would stop the review must not tell the two choices apart. */
+    @ParameterizedTest
+    @CsvSource({"NO_AI,true", "IN_HOUSE_ONLY,true", "NO_AI,false", "IN_HOUSE_ONLY,false"})
+    void shouldReplyToTheAuthorAlikeWhenTheBudgetIsSpentOrNoPracticeIsInUse(AiChoice choice, boolean budgetSpent) {
+        var work = work(IdentityProviderType.GITHUB);
+        if (budgetSpent) {
+            practice(work.workspace(), Reads.THE_WORK);
+            spendTheBudget(work);
+        }
+        choose(work.developer(), choice);
+        // Only a person who has signed in can ask by a comment.
+        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", accountId(work.developer()));
+        var replies = mock(ReviewCommandReplies.class);
+        var commands = new ReviewCommandListener(
+                requests, replies, mock(ReviewRepository.class), mock(ReviewItemRepository.class), mock());
+
+        commands.on(new BotCommandReceivedEvent(
+                IntegrationKind.GITHUB,
+                work.workspace().getId(),
+                work.item().itemId(),
+                work.developer().getProviderId(),
+                work.developer().getNativeId(),
+                44L,
+                "address"));
+
+        verify(replies)
+                .reply(
+                        IntegrationKind.GITHUB,
+                        "44",
+                        work.workspace().getId(),
+                        work.item().itemId(),
+                        "address",
+                        "Hephaestus did not start a review: an AI review is not available for this pull request now.");
+    }
+
+    private void spendTheBudget(Work work) {
+        assertThat(jdbc.update(
+                        "UPDATE workspace SET monthly_llm_budget_usd = 0, monthly_byo_llm_budget_usd = 0 WHERE id = ?",
+                        work.workspace().getId()))
+                .isEqualTo(1);
+    }
+
+    @Test
+    void shouldTellAnInHouseAuthorThatTheirChoiceKeepsTheModelFromTheirWork() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var assignee = practice(
+                work.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        choose(work.developer(), AiChoice.IN_HOUSE_ONLY);
+
+        assertThatThrownBy(() -> requested(work, author, assignee))
+                .isInstanceOfSatisfying(ReviewRequestRejected.class, refusal -> {
+                    assertThat(refusal.reason()).isEqualTo(ReviewRequestRejected.Reason.MEMBER_AI_DECLINED);
+                    assertThat(refusal.getBody().getProperties())
+                            .containsEntry("label", ReviewRefusal.OWN_AI_CHOICE.label());
+                });
+    }
+
+    /** In-house limits the reviews of the person's own work. They can still ask for a review of a teammate's. */
+    @Test
+    void shouldReviewATeammatesWorkWhenThePersonWhoAsksChoseInHouse() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        User requester = member(work, "requester", Membership.WorkspaceRole.ADMIN);
+        choose(requester, AiChoice.IN_HOUSE_ONLY);
+
+        UUID reviewId = requestedBy(requester, work, author);
+
+        assertThat(membership(reviewId, author)).containsEntry("state", "LISTED");
+    }
+
+    /** The choice of a person who only holds a role covers the practice about them, and not the author's review. */
+    @Test
+    void shouldReviewTheAuthorsWorkWhenOnlyTheAssigneeChoseInHouse() {
+        var work = work(IdentityProviderType.GITHUB);
+        var author = practice(work.workspace(), Reads.THE_WORK);
+        var about = practice(
+                work.workspace(), "about-its-assignee", AboutRole.ASSIGNEE, List.of(read("scm.pull-request.core")));
+        User assignee = member(work, "assignee", Membership.WorkspaceRole.MEMBER);
+        jdbc.update(
+                "INSERT INTO issue_assignee(issue_id,user_id) VALUES (?,?)",
+                work.pull().getId(),
+                assignee.getId());
+        choose(assignee, AiChoice.IN_HOUSE_ONLY);
+
+        UUID reviewId = requested(work, author, about);
+
+        assertThat(membership(reviewId, author)).containsEntry("state", "LISTED");
+        assertThat(membership(reviewId, about))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "ROLE_UNAVAILABLE");
+    }
+
+    private User member(Work work, String name, Membership.WorkspaceRole role) {
+        User saved = persistUser(name + "-" + UUID.randomUUID());
+        saved.setProviderId(work.developer().getProviderId());
+        User member = users.saveAndFlush(saved);
+        ensureMembership(work.workspace(), member, role);
+        return member;
+    }
+
+    private void choose(User user, AiChoice choice) {
+        assertThat(jdbc.update(
+                        "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?",
+                        choice.name(),
+                        accountId(user)))
+                .isEqualTo(1);
     }
 
     @Test
@@ -1609,6 +1784,10 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID requested(Work work, Practice... practices) {
+        return requestedBy(work.developer(), work, practices);
+    }
+
+    private UUID requestedBy(User requester, Work work, Practice... practices) {
         var pinned = itemSources.stream()
                 .filter(source -> source.supports(work.item()))
                 .findFirst()
@@ -1621,7 +1800,7 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 pinned.version(),
                 ReviewOrigin.REQUEST,
                 null,
-                accountId(work.developer()),
+                accountId(requester),
                 null,
                 null,
                 null,
@@ -1784,14 +1963,15 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 new PracticeReadSource(PullRequestChecksRecord.KIND, ReadNeed.OPTIONAL)));
     }
 
-    private Practice practice(Workspace workspace, String slug, AboutRole about, List<PracticeReadSource> reads) {
+    private Practice practice(
+            Workspace workspace, String slug, @Nullable AboutRole about, List<PracticeReadSource> reads) {
         return practice(workspace, slug, about, reads, null);
     }
 
     private Practice practice(
             Workspace workspace,
             String slug,
-            AboutRole about,
+            @Nullable AboutRole about,
             List<PracticeReadSource> reads,
             @Nullable AppliesWhen appliesWhen) {
         var kind = new ItemKind("scm.pull_request");

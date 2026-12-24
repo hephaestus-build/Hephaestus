@@ -13,10 +13,12 @@ import org.jspecify.annotations.Nullable;
  * {@code SOURCES_MOVED} when its own sources moved and none does, and {@code READINESS_REFUSED} when they cannot be
  * verified. A replaced review writes {@code REPLACED}, or {@code SOURCES_MOVED} for a practice in feedback mode Off
  * that the newer push leaves out. A claim writes {@code REPLACED} for each practice of a queued event review that a
- * newer review takes over whole, and {@code STALE_ROLLOUT_REVISION} when the review settings changed while it waited. An attempt that ended writes {@code NOT_RUN} for each practice it never measured.
+ * newer review takes over whole, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no longer covers any of them. An
+ * attempt that ended writes {@code NOT_RUN} for each practice it never measured.
  * Staging and admission write {@code ROLE_UNAVAILABLE} when the developer is no longer eligible,
- * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code STALE_ROLLOUT_REVISION} when the workspace's
- * review settings changed while the review waited. A team review that no team AI rule lets a model read writes
+ * {@code WORKSPACE_INACTIVE} when the workspace is not active, and {@code OUTSIDE_REVIEW_SCOPE} when the review scope no
+ * longer covers the work or the developer. Only history holds {@code STALE_ROLLOUT_REVISION}: a review setting changed
+ * while the review waited or ran, whether or not it was about the review. A team review that no team AI rule lets a model read writes
  * {@code TEAM_AI_NOT_PERMITTED}. A seal after a submitted version ended writes {@code VERSION_UNAVAILABLE} for each
  * open or staged assignment, and the cleanup of that version for each that is still staged. Capture writes
  * {@code CONSENT_WITHHELD} for each open practice when a person whose work the capture reads has not allowed it, and

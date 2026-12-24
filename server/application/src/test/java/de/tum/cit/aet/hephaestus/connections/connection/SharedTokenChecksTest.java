@@ -27,7 +27,7 @@ class SharedTokenChecksTest extends BaseUnitTest {
     void shouldCompareTheKindWhoseTokenOrConnectionChanged() {
         stored(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
 
-        checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.GITLAB));
+        checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.GITLAB, null));
         checks.on(new ConnectionLifecycleEvent.Deactivated(5L, 7L, IntegrationKind.GITLAB));
 
         verify(sharedTokens, times(2)).compare(IntegrationKind.GITLAB);
@@ -38,7 +38,7 @@ class SharedTokenChecksTest extends BaseUnitTest {
     void shouldCompareNothingWhenHephaestusDoesNotRenewTheToken() {
         stored(IntegrationKind.OUTLINE, new OutlineConfig("https://outline.example.test", "team"));
 
-        checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.OUTLINE));
+        checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.OUTLINE, null));
         checks.on(new ConnectionLifecycleEvent.Deactivated(5L, 7L, IntegrationKind.OUTLINE));
 
         verifyNoInteractions(sharedTokens);
@@ -50,7 +50,7 @@ class SharedTokenChecksTest extends BaseUnitTest {
         stored(IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.com", 42L, null));
         when(sharedTokens.compare(any())).thenThrow(new IllegalStateException("database unavailable"));
 
-        assertThatCode(() -> checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.GITLAB)))
+        assertThatCode(() -> checks.on(new ConnectionCredentialsReplacedEvent(5L, 7L, IntegrationKind.GITLAB, null)))
                 .doesNotThrowAnyException();
     }
 

@@ -60,7 +60,8 @@ export const Saved = meta.story({
 		await expect(field).toHaveValue(WORDS);
 		const save = canvas.getByRole("button", { name: "Save changes" });
 		await expect(save).toBeDisabled();
-		await userEvent.type(field, " Ask for an example first.");
+		await userEvent.click(field);
+		await userEvent.paste(" Ask for an example first.");
 		await userEvent.click(save);
 		await expect(args.onSave).toHaveBeenCalledWith(3, `${WORDS} Ask for an example first.`);
 	},

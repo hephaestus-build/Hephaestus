@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.ProblemLineage;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
@@ -2401,6 +2402,26 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .contains("the occasion's own record");
     }
 
+    /** A stop ends what the reviews from before it owe, so none of them asks again, also after the resume. */
+    @ParameterizedTest
+    @EnumSource(
+            value = PracticeState.class,
+            names = {"STOPPED", "ACTIVE"})
+    void shouldAskForNoFollowUpOfAPracticeThatWasStoppedAfterItsReviewWasAskedFor(PracticeState now) {
+        String version = "item-version-" + UUID.randomUUID();
+        var owing = eventReviewOwing(version, occasionAt(version));
+        // The minute keeps the stop after the review when the clock of the database is behind.
+        jdbcTemplate.update(
+                "UPDATE practice SET state=?, stopped_at=now() + interval '1 minute' WHERE id IN"
+                        + " (SELECT practice_id FROM review_item WHERE review_id=? AND state='WITHHELD')",
+                now.name(),
+                owing.review().getId());
+
+        close(owing);
+
+        assertThat(followUps(version)).isEmpty();
+    }
+
     /**
      * A newer review that did not select the owed practice never measures it, so the follow-up still runs it. The last
      * review of the version to end asks for it.
@@ -2687,6 +2708,37 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEqualTo(itemEvents
                         .evidence(workspace, scenario.item().getId(), occasion)
                         .record());
+    }
+
+    /** The model has run and is paid, so only a scope that no longer covers the work or its author withholds a result. */
+    @ParameterizedTest
+    @CsvSource({"another setting, ''", "repository, OUTSIDE_REVIEW_SCOPE", "person, OUTSIDE_REVIEW_SCOPE"})
+    void shouldAdmitTheResultOfARunningReviewUnlessTheChangedReviewSettingForbidsIt(String changed, String reason) {
+        long workspace = scenario.workspace().getId();
+        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
+        // An item never changes its parent, so the test sets it past the guard.
+        new TransactionTemplate(transactions).executeWithoutResult(ignored -> {
+            jdbcTemplate.execute("SET LOCAL session_replication_role = 'replica'");
+            jdbcTemplate.update("""
+                WITH repository AS (INSERT INTO item(workspace_id,kind,source_id,created_at)
+                  VALUES (?,'scm.repository',4242,now()) RETURNING id)
+                UPDATE item SET parent_id=(SELECT id FROM repository) WHERE workspace_id=? AND id=?
+                """, workspace, workspace, scenario.item().getId());
+        });
+
+        jdbcTemplate.update(
+                switch (changed) {
+                    case "repository" -> "UPDATE workspace SET review_scope_repositories='SELECTED' WHERE id=?";
+                    case "person" -> "UPDATE workspace SET review_scope_people='SELECTED' WHERE id=?";
+                    default -> "UPDATE workspace SET practice_rollout_revision=practice_rollout_revision+1 WHERE id=?";
+                },
+                workspace);
+        var receipt = admit(pending, ResultOutcome.MET);
+
+        assertThat(receipt.resultIds()).hasSize(reason.isEmpty() ? 1 : 0);
+        assertThat(receipt.withheldItems())
+                .extracting(withheld -> withheld.reason())
+                .containsExactlyElementsOf(reason.isEmpty() ? List.of() : List.of(reason));
     }
 
     /** A third review that still selects the practice can measure it, so only the last review to end asks. */

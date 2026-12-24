@@ -363,11 +363,19 @@ export {
 	getActivityPersonWorkQueryKey,
 } from "./react-query/getActivityPersonWork.gen.js";
 export {
+	getActivityPersonWorkListOptions,
+	getActivityPersonWorkListQueryKey,
+} from "./react-query/getActivityPersonWorkList.gen.js";
+export {
 	getActivityWorkInfiniteOptions,
 	getActivityWorkInfiniteQueryKey,
 	getActivityWorkOptions,
 	getActivityWorkQueryKey,
 } from "./react-query/getActivityWork.gen.js";
+export {
+	getActivityWorkListOptions,
+	getActivityWorkListQueryKey,
+} from "./react-query/getActivityWorkList.gen.js";
 export { getAllTeamsOptions, getAllTeamsQueryKey } from "./react-query/getAllTeams.gen.js";
 export { getCardCommandOptions, getCardCommandQueryKey } from "./react-query/getCardCommand.gen.js";
 export {
@@ -496,6 +504,10 @@ export {
 	getOwnActivityWorkOptions,
 	getOwnActivityWorkQueryKey,
 } from "./react-query/getOwnActivityWork.gen.js";
+export {
+	getOwnActivityWorkListOptions,
+	getOwnActivityWorkListQueryKey,
+} from "./react-query/getOwnActivityWorkList.gen.js";
 export {
 	getOwnDeliveredWorkFeedbackOptions,
 	getOwnDeliveredWorkFeedbackQueryKey,
@@ -679,6 +691,7 @@ export {
 	getReviewTimingOptions,
 	getReviewTimingQueryKey,
 } from "./react-query/getReviewTiming.gen.js";
+export { getReviewTraceOptions, getReviewTraceQueryKey } from "./react-query/getReviewTrace.gen.js";
 export { getSlackScopesOptions, getSlackScopesQueryKey } from "./react-query/getSlackScopes.gen.js";
 export {
 	getSlackUserPreferencesOptions,

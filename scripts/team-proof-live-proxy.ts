@@ -71,6 +71,7 @@ if (import.meta.main) {
 			upstream: { type: "string" },
 			// The model calls of the pass; without it, the pass has no limit.
 			"max-calls": { type: "string" },
+			// 0 takes a free port. The line on stderr names the port in use.
 			port: { type: "string", default: "8080" },
 		},
 	});
@@ -82,8 +83,8 @@ if (import.meta.main) {
 	}
 	const maxCalls = limit === undefined ? Infinity : Number(limit);
 	const port = Number(values.port);
-	if (!Number.isSafeInteger(port) || port < 1 || port > 65_535) {
-		throw new Error("--port must be 1..65535");
+	if (!Number.isSafeInteger(port) || port < 0 || port > 65_535) {
+		throw new Error("--port must be 0..65535");
 	}
 	// Every model request of the pass, synthetic by contract, for the drill's canary scans. Only `/requests` serves them.
 	const records: {
@@ -200,7 +201,11 @@ if (import.meta.main) {
 		}
 	});
 	server.listen(port, "0.0.0.0", () => {
-		process.stderr.write(`team proof live forwarder listening on ${port}\n`);
+		const address = server.address();
+		if (address === null || typeof address === "string") {
+			throw new TypeError("no port");
+		}
+		process.stderr.write(`team proof live forwarder listening on ${address.port}\n`);
 	});
 	for (const signal of ["SIGTERM", "SIGINT"] as const) {
 		process.once(signal, () => {

@@ -2615,7 +2615,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
     }
 
     @Test
-    void shouldWithholdAnOccasionWhoseAiChoiceKeepsEveryReadyModelFromTheWork() {
+    void shouldStartNoJobForAnOccasionWhoseAuthorsAiChoiceKeepsEveryReadyModelFromTheWork() {
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspaceId = prepared.item().workspaceId();
         var occasion = waitingOccasion(prepared);
@@ -2625,11 +2625,18 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
 
         offerAgain(prepared, occasion);
 
-        var withheld = events.findById(occasion.getId()).orElseThrow();
-        assertThat(withheld.getState()).isEqualTo(ItemEventState.WITHHELD);
-        assertThat(withheld.getReason()).isEqualTo(ReviewRequestReason.MEMBER_AI_DECLINED);
-        assertThat(withheld.getRetryAt()).isNull();
-        assertThat(itemReviews(prepared)).isEmpty();
+        // The event gives no reason, so nobody can tell the choice from it.
+        var started = events.findById(occasion.getId()).orElseThrow();
+        assertThat(started.getState()).isEqualTo(ItemEventState.STARTED);
+        assertThat(started.getReason()).isNull();
+        var review = itemReviews(prepared).getFirst();
+        assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
+        assertThat(membersOf(workspaceId, Objects.requireNonNull(review.getId()))
+                        .values())
+                .extracting(ReviewItem::getState, ReviewItem::getReason)
+                .containsExactly(tuple(ReviewItemState.WITHHELD, ReviewWithholdings.ROLE_UNAVAILABLE));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM review_job WHERE review_id=?", Long.class, review.getId()))
+                .isZero();
     }
 
     @ParameterizedTest

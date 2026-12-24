@@ -202,12 +202,13 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("requested_by_id", course.account().getId());
         assertThat(jdbc.queryForObject(
                         "SELECT (SELECT count(*) FROM result WHERE review_id = ?)"
-                                + " + (SELECT count(*) FROM feedback WHERE review_id = ?)"
-                                + " + (SELECT count(*) FROM team_feedback WHERE review_id = ?)",
+                                + " + (SELECT count(*) FROM feedback WHERE review_id = ?)",
                         Long.class,
                         trial.id(),
-                        trial.id(),
                         trial.id()))
+                .isZero();
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM review_feedback WHERE review_id = ?", Long.class, trial.id()))
                 .isZero();
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_event WHERE review_id = ?", Long.class, trial.id()))

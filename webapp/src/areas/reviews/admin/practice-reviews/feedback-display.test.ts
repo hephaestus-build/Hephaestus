@@ -31,6 +31,16 @@ describe("feedbackDisplayMarkdown", () => {
 		);
 	});
 
+	it.each(["This feedback is AI-generated and can be inaccurate.", "AI-generated feedback."])(
+		"unwraps the footer of a line comment that says %j",
+		(words) => {
+			const footer = `${words} Answer or disagree in [Hephaestus](https://example.com/respond).`;
+			expect(feedbackDisplayMarkdown(`Keep it focused.\n\n<sub>${footer}</sub>\n`)).toBe(
+				`Keep it focused.\n\n${footer}\n`,
+			);
+		},
+	);
+
 	it("returns a body with neither as the same string", () => {
 		const body = "Keep it focused.\r\n\r\n  - one   \n\n<sub>authored aside</sub>\n";
 		expect(feedbackDisplayMarkdown(body)).toBe(body);

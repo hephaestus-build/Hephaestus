@@ -694,7 +694,7 @@ class TeamQuestionAnswerIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> feedback() {
         return owner.queryForList(
-                "SELECT state FROM team_feedback WHERE review_id = ? UNION ALL SELECT kind FROM team_message"
+                "SELECT state FROM review_feedback WHERE review_id = ? UNION ALL SELECT kind FROM team_message"
                         + " WHERE thread_id = ? AND kind = 'REVIEW_FEEDBACK'",
                 String.class,
                 review,

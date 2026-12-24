@@ -64,7 +64,7 @@ export function ConversationMenu({ status, onDelete }: ConversationMenuProps) {
 			<ConfirmDialog
 				subject={confirming}
 				title={() => "Delete this conversation?"}
-				description="Hephaestus deletes every message in it and the answers that used them. Messages in Slack stay in Slack. You cannot undo this."
+				description="Hephaestus deletes every message in it and the answers that used them. Your messages stay in Slack. Hephaestus’s answers leave Slack if they are less than 24 hours old. You cannot undo this."
 				confirmLabel="Delete conversation"
 				onConfirm={onDelete}
 				onClose={() => setConfirming(null)}
