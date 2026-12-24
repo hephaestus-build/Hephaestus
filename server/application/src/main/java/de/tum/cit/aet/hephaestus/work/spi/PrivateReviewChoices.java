@@ -5,6 +5,13 @@ package de.tum.cit.aet.hephaestus.work.spi;
  * review implements it, so a capture that no review may read is refused by the rule that would refuse the review.
  */
 public interface PrivateReviewChoices {
-    /** False when the member has not chosen, chose no AI, or allows only in-house AI and none is ready. */
-    boolean permitReview(long workspaceId, long accountId);
+    Answer forReview(long workspaceId, long accountId);
+
+    enum Answer {
+        PERMITTED,
+        /** The member has not chosen yet which AI may work with them. */
+        NOT_CHOSEN,
+        /** The member chose no AI, or allows only in-house AI while the only ready models are others. */
+        NOT_PERMITTED
+    }
 }

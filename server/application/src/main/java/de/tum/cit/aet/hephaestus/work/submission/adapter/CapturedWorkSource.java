@@ -46,6 +46,10 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
     /** The name of the one text and of its key in a citation. */
     static final String SNAPSHOT_KEY = "main";
 
+    /** The two uses that the source-use contract decides. It states that captured work has no other use. */
+    private static final Set<SourceUsePurpose> USES =
+            Set.of(SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+
     private final CapturedVersionFacts facts;
     private final CapturedContents contents;
     private final ObjectMapper mapper;
@@ -56,11 +60,15 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
         return Set.of(CapturedBoardDescriptor.BOARD);
     }
 
-    /** Whether the work still stands. The reader's check decides which person may read it: only its owner. */
+    /**
+     * Whether the work has this use and still stands. The reader's check decides which person may read it: only its
+     * owner.
+     */
     @Override
     public boolean permits(ItemRef item, SourceUsePurpose purpose) {
         Long sourceId = item.sourceId();
-        return supports(item)
+        return USES.contains(purpose)
+                && supports(item)
                 && sourceId != null
                 && facts.ofWorks(item.workspaceId(), List.of(sourceId)).stream()
                         .anyMatch(fact -> fact.kind().equals(item.kind().value()));

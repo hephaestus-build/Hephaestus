@@ -9,8 +9,8 @@ import org.jspecify.annotations.NonNull;
 
 /**
  * An editor host asks for the private review of a version that its member captured, with the practices that the member
- * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns the
- * same review.
+ * chose. It needs no request key: each version has one review for each set of practice versions, so a repeat returns
+ * the same review.
  */
 public record HostPrivateReviewRequestDTO(
         @NotNull @NonNull UUID versionId,

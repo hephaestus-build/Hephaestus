@@ -9,7 +9,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Whether the submitted versions that reviews read still exist (ADR 0165): the versions of a team's work, and the
  * versions that one member captured. {@link #states}, {@link #numbers}, {@link #hold} and {@link #lockWorkspace} answer
- * for both, and every other method for a team's work alone. The module that stores submitted work implements it. An end is permanent: a version that has ended never becomes available again.
+ * for both, and every other method for a team's work alone. The module that stores submitted work implements it. An end
+ * is permanent: a version that has ended never becomes available again.
  */
 public interface SubmittedVersions {
 

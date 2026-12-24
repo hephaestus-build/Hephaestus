@@ -96,6 +96,7 @@
   "problem.llm-model-slug-conflict": "Ein anderes Modell nutzt diese Adresse. Wähle eine andere Adresse.",
   "problem.llm-model-upstream-id-conflict": "Diese Verbindung enthält bereits ein Modell mit dieser ID.",
   "problem.model-assignment-slot-mismatch": "Wähle ein Modell, das zu dieser Zuweisung passt.",
+  "problem.no-ai-choice": "Du hast noch nicht gewählt, welche KI mit dir arbeiten darf. Deshalb speichert Hephaestus das Board nicht. Wähle sie unter „Deine KI-Auswahl“ in den Benutzereinstellungen und versuche es dann noch einmal.",
   "problem.no-model": "Dafür gibt es noch kein KI-Modell. Bitte einen Workspace-Admin, eines einzurichten.",
   "problem.notice-required": "Lies zuerst den aktuellen Transparenzhinweis und bestätige ihn.",
   "problem.oauth-callback-failed": "Wir konnten dich nicht anmelden. Versuche es noch einmal.",

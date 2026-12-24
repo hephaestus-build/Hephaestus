@@ -6,8 +6,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 
 /**
  * A review of work that one member captured for a private review (ADR 0165). It is the only personal review of a
- * submitted version, so these two marks name it. Its results name no person: they count nowhere, and only the member who
- * asked reads them.
+ * submitted version, so these two marks name it. Its results name no person: they count nowhere, and only the member
+ * who asked reads them.
  */
 public final class PrivateReviews {
     /** Native SQL on review alias {@code v}. */

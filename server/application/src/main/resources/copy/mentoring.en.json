@@ -96,6 +96,7 @@
   "problem.llm-model-slug-conflict": "Another model uses this address. Choose a different address.",
   "problem.llm-model-upstream-id-conflict": "This connection already has a model with that ID.",
   "problem.model-assignment-slot-mismatch": "Select a model that fits this assignment.",
+  "problem.no-ai-choice": "You have not chosen yet which AI may work with you, so Hephaestus does not store the board. Choose it under Your AI choice in User settings, then try again.",
   "problem.no-model": "There is no AI model for this yet. Ask a workspace admin to set one up.",
   "problem.notice-required": "Read and confirm the current transparency notice first.",
   "problem.oauth-callback-failed": "We could not finish signing you in. Try again.",

@@ -247,7 +247,9 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         settle(reviewId);
     }
 
-    /** Settles the review, and runs {@code during} while the model works on its first practice, before a result exists. */
+    /**
+     * Settles the review, and runs {@code during} while the model works on its first practice, before a result exists.
+     */
     public void settleWith(UUID reviewId, Runnable during) {
         duringModelCall.set(during);
         settle(reviewId);

@@ -22,8 +22,8 @@ import tools.jackson.databind.ObjectMapper;
  * the documents and an erasure deletes every row. The rows answer to the owner that the person-data job binds, also
  * those of a workspace that the person left.
  *
- * <p>The stores are live: a version captured between the preview and the erasure goes too. They run before the stores of
- * reviews and results, so a review that still runs finds its version gone and writes no further result.
+ * <p>The stores are live: a version captured between the preview and the erasure goes too. They run before the stores
+ * of reviews and results, so a review that still runs finds its version gone and writes no further result.
  */
 @Component
 @ConditionalOnServerRole

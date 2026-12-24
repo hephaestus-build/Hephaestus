@@ -24,8 +24,9 @@ import tools.jackson.databind.ObjectMapper;
  * The parameters that a copying store binds beyond those of every store. {@code :copies} holds the person's exact
  * provider identities that {@link CopiedIdentityMatch} compares. {@code :activeWorkspaces} holds the workspaces where
  * the person has a membership, also one that they left, and the workspaces that hold an item of their sources. Each
- * source owner declares the item kinds of its sources. {@code :privateReviews} holds the private reviews that the person
- * asked for. {@code :names} holds a pattern for each name of the person, which finds it in the text of a JSON row.
+ * source owner declares the item kinds of its sources. {@code :privateReviews} holds the private reviews that the
+ * person asked for. {@code :names} holds a pattern for each name of the person, which finds it in the text of a JSON
+ * row.
  */
 @Component
 @ConditionalOnServerRole

@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient.sta
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
@@ -21,12 +22,15 @@ import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.MemberCaptures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -60,6 +64,9 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.jwt.Jwt;
+import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -104,6 +111,12 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
+
+    @Autowired
+    private MemberCaptures captures;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
@@ -456,16 +469,17 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     @CsvSource(
             nullValues = "none",
             value = {
-                "none, review.refused.no-ai-choice",
-                "NO_AI, review.refused.own-ai-choice",
-                "IN_HOUSE_ONLY, review.refused.no-in-house-ai"
+                "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in User settings",
+                "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no review",
+                "IN_HOUSE_ONLY, review.refused.no-in-house-ai, OWN_AI_CHOICE, Your AI choice allows no review"
             })
-    void shouldStartNothingWhenTheRequestersChoiceAllowsNoModelOfTheWorkspace(@Nullable String choice, String reason) {
+    void shouldStartNothingWhenTheRequestersChoiceAllowsNoModelOfTheWorkspace(
+            @Nullable String choice, String reason, ProblemType captureRefusal, String captureText) {
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         choose(asker, choice);
 
-        assertTakesNoBoard(ProblemType.OWN_AI_CHOICE);
+        assertTakesNoBoard(captureRefusal, captureText);
         assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo(reason);
         assertThat(reviews()).isEmpty();
 
@@ -497,7 +511,7 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         new TeamProjectRows(jdbc).teamMentoring(workspace(), false);
 
-        assertTakesNoBoard(ProblemType.SHARED_WORK_AI_OFF);
+        assertTakesNoBoard(ProblemType.SHARED_WORK_AI_OFF, "does not let AI read shared work");
         assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.team-ai-not-permitted");
         assertThat(reviews()).isEmpty();
         assertThat(rows.versions(workspace())).isEqualTo(1);
@@ -514,7 +528,7 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                         .path("privateReviews")
                         .asBoolean())
                 .isFalse();
-        assertTakesNoBoard(ProblemType.PRIVATE_REVIEWS_OFF);
+        assertTakesNoBoard(ProblemType.PRIVATE_REVIEWS_OFF, "does not take private reviews");
         assertThat(rows.works(workspace())).isZero();
     }
 
@@ -550,6 +564,13 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                             detail -> assertThat(String.valueOf(detail)).contains("Delete a board"));
         post(asker, PREVIEWS, stored).expectStatus().isOk().expectBody(Void.class);
         submitted(asker, stored, UUID.randomUUID(), HttpStatus.OK);
+        // The same bytes as a part of the page are a new version, which needs space of its own.
+        var asPart = new HashMap<>(stored);
+        asPart.put("extent", CapturedExtent.PART_OF_PAGE.name());
+        for (var answer : List.of(post(asker, PREVIEWS, asPart), submit(asker, asPart, UUID.randomUUID())))
+            assertThat(problem(answer, HttpStatus.CONFLICT))
+                    .containsEntry(
+                            "type", ProblemType.CAPTURE_STORAGE_FULL.uri().toString());
 
         delete(asker, (UUID) Objects.requireNonNull(stored.get("sourceKey")));
         submitted(asker, refused, UUID.randomUUID(), HttpStatus.CREATED);
@@ -597,6 +618,50 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
 
         delete(asker, source);
 
+        assertThat(rows.versions(workspace())).isZero();
+        assertThat(rows.works(workspace())).isZero();
+    }
+
+    @Test
+    void shouldDeleteTheSameBoardInEachWorkspaceThatHoldsItAndNoOtherBoard() {
+        UUID source = UUID.randomUUID();
+        long elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
+        rows.stored(source, elsewhere, asker.account(), 100);
+        rows.stored(elsewhere, asker.account(), 100);
+        submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+
+        delete(asker, source);
+
+        assertThat(rows.versions(workspace())).isZero();
+        assertThat(rows.works(workspace())).isZero();
+        assertThat(rows.versions(elsewhere)).as("the other board stays").isEqualTo(1);
+        assertThat(rows.works(elsewhere)).isEqualTo(1);
+    }
+
+    /**
+     * The purge holds the workspace and has deleted the board, and it still has to change the account when it deletes
+     * the membership. A delete that held the account while it waited for the board would stop both.
+     */
+    @Test
+    void shouldWaitForAPurgeOfTheWorkspaceBeforeADeleteLocksTheAccount() {
+        UUID source = UUID.randomUUID();
+        submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        var act = actOf(asker);
+
+        var met = meetings.meet(
+                Tx.stopping(
+                        () -> lifecycle
+                                .purgeWorkspace(course.getWorkspaceSlug())
+                                .getStatus(),
+                        "person_row_sweep('WORKSPACE_PURGE'"),
+                Tx.running(() -> {
+                    captures.delete(act, source);
+                    return "deleted";
+                }));
+
+        assertThat(met.secondWaited()).isTrue();
+        assertThat(met.first()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+        assertThat(met.second()).isEqualTo("deleted");
         assertThat(rows.versions(workspace())).isZero();
         assertThat(rows.works(workspace())).isZero();
     }
@@ -659,6 +724,22 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
         long account = McpAuthorizationFlow.accountId(cookie);
         memberships.createMembership(course, account, role);
         return new Person(account, host.pair(cookie).accessToken());
+    }
+
+    /** The person's own act, for a call that a test makes without a request. */
+    private static PersonAct actOf(Person person) {
+        var context = SecurityContextHolder.createEmptyContext();
+        context.setAuthentication(new JwtAuthenticationToken(Jwt.withTokenValue("test")
+                .header("alg", "none")
+                .subject(Long.toString(person.account()))
+                .jti(UUID.randomUUID().toString())
+                .build()));
+        SecurityContextHolder.setContext(context);
+        try {
+            return PersonAct.fromPrincipal();
+        } finally {
+            SecurityContextHolder.clearContext();
+        }
     }
 
     private void choose(Person person, @Nullable String choice) {
@@ -750,13 +831,20 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                 .expectBody(Void.class);
     }
 
-    /** Neither a preview nor a submission takes a board now, for {@code reason}, and nothing more is stored. */
-    private void assertTakesNoBoard(ProblemType reason) {
+    /**
+     * Neither a preview nor a submission takes a board now, for {@code reason} and with a text that says {@code text},
+     * and nothing more is stored.
+     */
+    private void assertTakesNoBoard(ProblemType reason, String text) {
         long before = rows.versions(workspace());
         var next = draft(UUID.randomUUID(), "Another board");
         for (var refused : List.of(post(asker, PREVIEWS, next), submit(asker, next, UUID.randomUUID())))
             assertThat(problem(refused, HttpStatus.CONFLICT))
-                    .containsEntry("type", reason.uri().toString());
+                    .containsEntry("type", reason.uri().toString())
+                    .containsEntry("reason", reason.name())
+                    .hasEntrySatisfying(
+                            "detail",
+                            detail -> assertThat(String.valueOf(detail)).contains(text));
         assertThat(rows.versions(workspace())).isEqualTo(before);
     }
 

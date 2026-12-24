@@ -59,8 +59,9 @@ public class HostCaptureController {
 
     private static final String NOT_TAKEN =
             "the workspace lets no AI read shared work (shared-work-ai-off), the workspace"
-                    + " takes no private reviews (private-reviews-off), the account's own AI choice allows no review here"
-                    + " (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room"
+                    + " takes no private reviews (private-reviews-off), the account has not chosen yet which AI may work"
+                    + " with it (no-ai-choice), its own AI choice allows no review here (own-ai-choice), or the"
+                    + " account's stored boards reached the limit, and deleting one makes room"
                     + " (capture-storage-full)";
 
     private final MemberCaptures captures;
@@ -104,7 +105,7 @@ public class HostCaptureController {
             @AuthenticationPrincipal AccountPrincipal session,
             @Valid @RequestBody HostCaptureDraftDTO request) {
         return HostCapturePreviewDTO.from(
-                captures.preview(PersonAct.fromPrincipal(), workspace.id(), draft(session, request)));
+                captures.preview(PersonAct.fromPrincipal(), workspace.id(), draft(session, request), request.extent()));
     }
 
     @RateLimited(RateLimit.HOST_SUBMISSION)

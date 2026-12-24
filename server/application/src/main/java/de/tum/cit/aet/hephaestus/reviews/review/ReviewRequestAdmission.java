@@ -59,10 +59,9 @@ class ReviewRequestAdmission {
             boolean captured = items.find(request.workspaceId(), request.itemId())
                     .filter(item -> item.kind().isCapturedWork())
                     .isPresent();
-            // Captured work belongs to one member. A request for any other audience is answered as for unknown work.
-            // Only
-            // PrivateReviewRequestService makes a personal request for it, and it has checked that the work is the
-            // requester's own.
+            // Captured work belongs to one member, so a request for any other audience is answered as for unknown work.
+            // Only PrivateReviewRequestService makes a personal request for it, and it has checked that the work is
+            // the requester's own.
             if (captured && request.audience() != ReviewAudience.PERSONAL)
                 throw new EntityNotFoundException("Item", Long.toString(request.itemId()));
             // One review of each version and set of practices replaces the cooldown and the duplicate check, as for a

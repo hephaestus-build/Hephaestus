@@ -21,10 +21,10 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Checks a host's session at each request (ADR 0175 rule 5). A token that is not a live editor-host token, or whose
- * account is not active, is {@link Outcome.Invalid} (401). On a route that names a team or a workspace, an account that is
- * no longer a current member of it, or a workspace that is not active, is {@link Outcome.NotMember}, which answers like
- * an unknown one (404).
- * Leaving a team therefore cuts access to that team at once and leaves the session and the other teams alone.
+ * account is not active, is {@link Outcome.Invalid} (401). On a route that names a team or a workspace, an account that
+ * is no longer a current member of it, or a workspace that is not active, is {@link Outcome.NotMember}, which answers
+ * like an unknown one (404). Leaving a team therefore cuts access to that team at once and leaves the session and the
+ * other teams alone.
  */
 @Service
 @ConditionalOnServerRole

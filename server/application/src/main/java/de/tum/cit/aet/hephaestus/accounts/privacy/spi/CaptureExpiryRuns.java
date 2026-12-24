@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
-/** Takes the result of each run that deletes the captured work past its expiry date, so that its alert covers the run. */
+/**
+ * Takes the result of each run that deletes the captured work past its expiry date, so that its alert covers the run.
+ */
 public interface CaptureExpiryRuns {
 
     /**

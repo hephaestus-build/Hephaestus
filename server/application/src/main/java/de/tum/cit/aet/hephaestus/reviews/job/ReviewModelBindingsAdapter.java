@@ -54,8 +54,12 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateR
 
     @Override
     @Transactional(readOnly = true)
-    public boolean permitReview(long workspaceId, long accountId) {
-        return requesterRefusal(workspaceId, accountId).isEmpty();
+    public PrivateReviewChoices.Answer forReview(long workspaceId, long accountId) {
+        return requesterRefusal(workspaceId, accountId)
+                .map(refusal -> refusal == RequesterAiRefusal.NO_CHOICE
+                        ? PrivateReviewChoices.Answer.NOT_CHOSEN
+                        : PrivateReviewChoices.Answer.NOT_PERMITTED)
+                .orElse(PrivateReviewChoices.Answer.PERMITTED);
     }
 
     private List<BoundModelSlot> slots(Optional<ModelRoute> review) {

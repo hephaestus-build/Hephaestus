@@ -11,9 +11,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * A board that a member captured, and its closed private review with one observation, written with SQL as the host routes
- * and a run would write them. The owner rule hides the captured rows from the application's role, so this writes and
- * counts them as the owner of the tables.
+ * A board that a member captured, and its closed private review with one observation, written with SQL as the host
+ * routes and a run would write them. The owner rule hides the captured rows from the application's role, so this writes
+ * and counts them as the owner of the tables.
  */
 public final class PrivateReviewRows {
     /** The element that the captured document holds and the observation cites. */
@@ -131,13 +131,19 @@ public final class PrivateReviewRows {
 
     /** One captured board of the person whose stored versions hold {@code bytes} together, and that no review read. */
     public void stored(long workspace, long account, long bytes) {
+        stored(UUID.randomUUID(), workspace, account, bytes);
+    }
+
+    /** The same, for the board that the editor names with this source key. */
+    public void stored(UUID source, long workspace, long account, long bytes) {
         int versions = 0;
         long work = Objects.requireNonNull(owner.queryForObject(
                 "INSERT INTO captured_work(workspace_id, account_id, kind, source_key, created_at)"
-                        + " VALUES (?, ?, 'design.board', gen_random_uuid(), now()) RETURNING id",
+                        + " VALUES (?, ?, 'design.board', ?, now()) RETURNING id",
                 Long.class,
                 workspace,
-                account));
+                account,
+                source));
         for (long left = bytes; left > 0; left -= LARGEST_DOCUMENT)
             owner.update(
                     "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"

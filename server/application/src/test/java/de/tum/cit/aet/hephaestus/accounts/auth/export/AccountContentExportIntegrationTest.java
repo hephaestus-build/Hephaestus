@@ -174,7 +174,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "The wording was wrong");
     }
 
-    /** The board that a member captured, byte for byte, and what its private review observed: theirs, and no one else's. */
+    /**
+     * The board that a member captured, byte for byte, and what its private review observed: theirs, and no one else's.
+     */
     @Test
     void shouldExportTheCapturedBoardAndTheObservationsOfItsPrivateReviewToTheirMemberAlone() {
         var scenario = data.scenario();

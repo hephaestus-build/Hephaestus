@@ -190,8 +190,8 @@ class HostApiSecurityConfiguration {
      * host that pairs again may still send the token of the session that ended. An ended, unknown or foreign token
      * answers 401. A workspace's host route answers like an unknown team or an unknown workspace (404) unless it names,
      * under the workspace's current slug, a team or a workspace that the account is a member of: this runs before the
-     * workspace context filter, so that filter never redirects an old slug or tells a host which workspaces exist. A standing session becomes the
-     * request's principal, with the scopes granted by both the token and the client kind.
+     * workspace context filter, so that filter never redirects an old slug or tells a host which workspaces exist. A
+     * standing session becomes the request's principal, with the scopes granted by both the token and the client kind.
      */
     private static final class HostSessionAuthenticationFilter extends OncePerRequestFilter {
         private static final String BEARER = "bearer ";

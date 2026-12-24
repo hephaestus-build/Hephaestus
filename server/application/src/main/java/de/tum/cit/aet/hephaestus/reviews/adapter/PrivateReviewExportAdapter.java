@@ -55,8 +55,8 @@ class PrivateReviewExportAdapter implements AccountPrivateReviewExport {
     }
 
     /**
-     * The rows of the versions that are still available, asked after the rows were read. Each problem of the export joins
-     * one of these rows, so the problems of an ended version stay out too.
+     * The rows of the versions that are still available, asked after the rows were read. Each problem of the export
+     * joins one of these rows, so the problems of an ended version stay out too.
      */
     private List<ObservationRow> available(List<ObservationRow> rows) {
         var ended = new HashSet<UUID>();

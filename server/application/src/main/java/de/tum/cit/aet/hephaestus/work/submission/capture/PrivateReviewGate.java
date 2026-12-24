@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
+import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.NO_AI_CHOICE;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.OWN_AI_CHOICE;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.PRIVATE_REVIEWS_OFF;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.SHARED_WORK_AI_OFF;
@@ -28,6 +29,10 @@ class PrivateReviewGate {
                 .findById(workspaceId)
                 .filter(sharedWorkAi::takesPrivateReviews)
                 .isEmpty()) throw new TeamSubmissionRefusedException(PRIVATE_REVIEWS_OFF);
-        if (!choices.permitReview(workspaceId, accountId)) throw new TeamSubmissionRefusedException(OWN_AI_CHOICE);
+        switch (choices.forReview(workspaceId, accountId)) {
+            case PERMITTED -> {}
+            case NOT_CHOSEN -> throw new TeamSubmissionRefusedException(NO_AI_CHOICE);
+            case NOT_PERMITTED -> throw new TeamSubmissionRefusedException(OWN_AI_CHOICE);
+        }
     }
 }

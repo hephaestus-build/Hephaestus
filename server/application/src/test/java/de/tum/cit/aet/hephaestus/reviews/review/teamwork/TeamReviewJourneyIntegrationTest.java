@@ -32,6 +32,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -257,7 +258,49 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         assertThat(read.observations()).isEmpty();
     }
 
-    /** A member's captured board in a workspace without a team project, and the queued private review that they asked for. */
+    /** The member turns AI off before the review starts, which cancels it, and later allows AI again. */
+    @Test
+    void shouldGiveTheMemberANewReviewAfterTheirOwnAiChoiceCancelledTheFirst() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+        choose(board.session(), "NO_AI");
+        runtime.settle(board.review());
+        assertThat(statusOf(board.review())).isEqualTo("CANCELLED");
+
+        choose(board.session(), "CLOUD");
+        UUID second = asked(board.editor(), board.root(), board.version(), board.practice());
+
+        assertThat(second).isNotEqualTo(board.review());
+        runtime.settleCiting(
+                second,
+                board.capture().cited().stream().map(Captures.Cited::quote).toList());
+        assertThat(statusOf(second)).isEqualTo("COMPLETE");
+        assertThat(asked(board.editor(), board.root(), board.version(), board.practice()))
+                .as("a repeat")
+                .isEqualTo(second);
+    }
+
+    private @Nullable String statusOf(UUID review) {
+        return jdbc.queryForObject("SELECT status FROM review WHERE id = ?", String.class, review);
+    }
+
+    private void choose(String session, String choice) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?",
+                choice,
+                McpAuthorizationFlow.accountId(session));
+    }
+
+    private UUID asked(String editor, String root, String version, long practice) {
+        return UUID.fromString(
+                posted(editor, root + "/host/reviews", Map.of("versionId", version, "practiceIds", List.of(practice)))
+                        .path("reviewId")
+                        .asString());
+    }
+
+    /**
+     * A member's captured board in a workspace without a team project, and the queued private review that they asked
+     * for.
+     */
     private PrivateBoard privateBoard(CapturedExtent extent) {
         var space = data.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
         runtime.bindCloudReviewModel(space.workspace());
@@ -265,9 +308,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         new TeamProjectRows(jdbc).teamMentoring(workspace, true);
         var capture = Captures.figma();
         String session = person(space.workspace(), "private-asker", WorkspaceRole.MEMBER);
-        jdbc.update(
-                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
-                McpAuthorizationFlow.accountId(session));
+        choose(session, "CLOUD");
         String editor = host.pair(session).accessToken();
         String root = "/workspaces/" + space.workspace().getWorkspaceSlug();
 
@@ -293,17 +334,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                                 UUID.randomUUID()))
                 .path("versionId")
                 .asString();
-        var review = UUID.fromString(posted(
-                        editor,
-                        root + "/host/reviews",
-                        Map.of(
-                                "versionId",
-                                version,
-                                "practiceIds",
-                                List.of(Objects.requireNonNull(space.practice().getId()))))
-                .path("reviewId")
-                .asString());
-        return new PrivateBoard(space.workspace(), capture, session, editor, root, source, review);
+        long practice = Objects.requireNonNull(space.practice().getId());
+        var review = asked(editor, root, version, practice);
+        return new PrivateBoard(space.workspace(), capture, session, editor, root, source, version, practice, review);
     }
 
     private record PrivateBoard(
@@ -313,6 +346,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             String editor,
             String root,
             UUID source,
+            String version,
+            long practice,
             UUID review) {}
 
     private JsonNode posted(String token, String uri, Map<String, ?> body) {

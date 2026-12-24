@@ -159,8 +159,8 @@ public class ReviewFileCoverageService {
     }
 
     /**
-     * Whether the reader may read the review's coverage: a private review never, a team review only through the guard, and a trial only for
-     * the admin who started it.
+     * Whether the reader may read the review's coverage: a private review never, a team review only through the guard,
+     * and a trial only for the admin who started it.
      */
     private boolean readable(Review review, long readerAccountId) {
         if (review.isTrialOfAnother(readerAccountId) || PrivateReviews.is(review)) return false;

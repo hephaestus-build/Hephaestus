@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.Collections;
 import java.util.List;
@@ -67,8 +68,9 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         assertThat(adapter.requesterRefusal(1L, 20L)).contains(RequesterAiRefusal.NO_CHOICE);
         assertThat(adapter.requesterRefusal(1L, 21L)).contains(RequesterAiRefusal.NO_AI);
         assertThat(adapter.requesterRefusal(1L, 22L)).isEmpty();
-        assertThat(adapter.permitReview(1L, 21L)).isFalse();
-        assertThat(adapter.permitReview(1L, 22L)).isTrue();
+        assertThat(adapter.forReview(1L, 20L)).isEqualTo(PrivateReviewChoices.Answer.NOT_CHOSEN);
+        assertThat(adapter.forReview(1L, 21L)).isEqualTo(PrivateReviewChoices.Answer.NOT_PERMITTED);
+        assertThat(adapter.forReview(1L, 22L)).isEqualTo(PrivateReviewChoices.Answer.PERMITTED);
         verifyNoInteractions(routing);
     }
 

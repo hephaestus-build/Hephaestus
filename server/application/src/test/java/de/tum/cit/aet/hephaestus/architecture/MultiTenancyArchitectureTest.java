@@ -339,8 +339,9 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // choose one. A route of one team is under its workspace (WorkspaceHostTeamController;
             // HostClientSessionIntegrationTest).
             HostTeamController.class,
-            // The same session without a team: the account's own workspaces, and the delete of a board that it captured,
-            // which must also work after the account left the workspace (HostPrivateReviewControllerIntegrationTest).
+            // The same session without a team: the account's own workspaces, and the delete of a board that it
+            // captured, which must also work after the account left the workspace
+            // (HostPrivateReviewControllerIntegrationTest).
             HostWorkspaceController.class,
             HostCaptureDeletionController.class,
             // A pairing request precedes any account, team and workspace; the caller's own read, approval and refusal

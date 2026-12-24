@@ -511,7 +511,9 @@ public class ReviewJobClaimService {
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 
-    /** Only the member who asked reads a private review, and only while they are a member: nobody would read this one. */
+    /**
+     * Only the member who asked reads a private review, and only while they are a member: nobody would read this one.
+     */
     private TerminalClaim cancelLeft(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.REVIEW_ENDED,

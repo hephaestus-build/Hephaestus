@@ -9,7 +9,9 @@ import java.util.UUID;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
-/** Work that an editor host captured for a member's private review. The path names the workspace, and no team has it. */
+/**
+ * Work that an editor host captured for a member's private review. The path names the workspace, and no team has it.
+ */
 public record HostCaptureDraftDTO(
         @Schema(description = "The kind of work: design.board for a board of the Figma plugin") @NotNull @NonNull
         String kind,

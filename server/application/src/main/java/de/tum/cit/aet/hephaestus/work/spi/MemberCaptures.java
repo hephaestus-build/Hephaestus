@@ -16,14 +16,16 @@ import org.jspecify.annotations.Nullable;
  * Takes the work that a member captures in a tool for a private review, and reads it back for that member alone (ADR
  * 0165). The module that stores submitted work implements it.
  *
- * <p>Each method except {@link #delete} checks that the workspace is active and that the account behind the act is active
- * and a current member. {@link #preview} and {@link #submit} also refuse where the workspace takes no private review,
- * where the member's own AI choice allows none, and where the member holds too much captured content. A refusal is a {@link TeamSubmissionRefusedException}, and it is the same for each of these causes. The item id of an
- * answer is the captured work's own id.
+ * <p>Each method except {@link #delete} checks that the workspace is active and that the account behind the act is
+ * active and a current member. A {@link TeamSubmissionRefusedException} answers each of these causes with one reason,
+ * so it does not say which one it is. {@link #preview} and {@link #submit} also refuse where the workspace takes no
+ * private review, where the member's own AI choice allows none, and where the member holds too much captured content.
+ * Each of those has a reason of its own, which says what to change. The item id of an answer is the captured work's own
+ * id.
  */
 public interface MemberCaptures {
     /** Reads the work as {@link #submit} would and stores nothing. */
-    Preview preview(PersonAct act, long workspaceId, Draft draft);
+    Preview preview(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent);
 
     /**
      * Stores the work as a new immutable version of the work that the draft's source key names. It returns an existing
