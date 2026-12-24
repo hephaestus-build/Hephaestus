@@ -509,9 +509,9 @@ erDiagram
     ReviewFeedback {
         UUID id PK
         BIGINT workspace_id FK "NOT NULL"
-        UUID review_id FK "NOT NULL"
-        VARCHAR(16) audience "NOT NULL"
-        BIGINT account_id FK
+        UUID review_id FK,UK "NOT NULL"
+        VARCHAR(16) audience UK "NOT NULL"
+        BIGINT account_id FK,UK
         VARCHAR(16) state "NOT NULL"
         VARCHAR(32) reason
         TIMESTAMPTZ changed_at "NOT NULL"
