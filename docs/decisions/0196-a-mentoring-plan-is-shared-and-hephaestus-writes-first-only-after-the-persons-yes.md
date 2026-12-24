@@ -41,7 +41,7 @@ The real constraint is trust. A message that nobody asked for costs more than a 
 
 2\. A milestone has a date, or a number of days after a person joined. A moment is a time around a milestone, or a weekly time.
 
-3\. The document names no person. The people that a plan is for, and the person to ask for help, are stored beside it. Thus, a name can go, and a published version never changes.
+3\. The document names no person. The people that a plan is for, and the person to ask for help, are stored beside it. Thus, a name can go, and a published version never changes. Only admins see who a plan is for. The export of a person's data is the exception: it names each plan that names this person, also a draft.
 
 4\. The keys of milestones and moments stay the same in each version.
 
@@ -102,7 +102,7 @@ A message about a plan is a contact of its own kind. For it, the rules below rep
 - `SpeakFirstTest` fails when Hephaestus may write without a yes, during a pause, in quiet hours, too late, beside an unread message or twice a day.
 - `PlanPreviewTest` fails when the preview differs from that function.
 
-- `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a publish writes to a person, or when a person finds out who else a plan is for.
+- `MentoringPlanRoutesIntegrationTest` fails when a name stays after its person left, or when a new version changes an old one (decision 3). It also fails when a change by an admin adds a message, a task or an event to the tables where they start, or when an answer to a person names somebody else of the audience.
 - `StoredRefusalDatabaseTest` fails when the database accepts a change of a published version (decision 3).
 
 Decision 3 is enforced. Of decision 5, the routes let only an admin publish, and no MCP tool for plans exists yet. Of decision 11, no route holds an answer or a change of a person yet.

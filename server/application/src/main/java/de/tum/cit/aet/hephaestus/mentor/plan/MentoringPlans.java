@@ -193,11 +193,17 @@ class MentoringPlans {
     }
 
     /** Changes at once whom people can ask, also while the plan is published. */
-    public MentoringPlanDTO setContact(long workspaceId, UUID planId, long revision, @Nullable Long accountId) {
+    public MentoringPlanDTO setContact(long workspaceId, UUID planId, long revision, long accountId) {
         hold(workspaceId);
-        Set<Long> contact = accountId == null ? Set.of() : Set.of(accountId);
+        var contact = Set.of(accountId);
         var admitted = admit(workspaceId, planId, Role.CONTACT, contact);
         return change(workspaceId, planId, revision, plan -> replace(plan, Role.CONTACT, contact, admitted));
+    }
+
+    /** Takes the contact off at once, also while the plan is published. */
+    public MentoringPlanDTO removeContact(long workspaceId, UUID planId, long revision) {
+        hold(workspaceId);
+        return change(workspaceId, planId, revision, plan -> replace(plan, Role.CONTACT, Set.of(), Set.of()));
     }
 
     /** Deletes the plan with its versions and its names. */
@@ -239,11 +245,14 @@ class MentoringPlans {
 
     /**
      * Holds the accounts and the memberships of the people whom the plan does not name yet. Every refusal is the same, so
-     * it tells nothing about an account.
+     * it tells nothing about an account. It holds everybody's keys before the first account row, as an erasure does, and
+     * asks only whether the plan exists: an entity read here would hide a change that {@link #lock} waits for.
      */
     private Set<Long> admit(long workspaceId, UUID planId, Role role, Set<Long> wanted) {
+        if (!plans.existsByWorkspaceIdAndId(workspaceId, planId)) throw notFound();
         var added = new TreeSet<>(wanted);
         added.removeAll(named(people.findOfPlan(workspaceId, planId), role));
+        personData.holdAccountsBeforeAdmission(added);
         for (long account : added) {
             if (!holdAccount(role, account) || !workspaceLocks.holdMember(workspaceId, account)) {
                 throw refused(

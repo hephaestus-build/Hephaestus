@@ -181,6 +181,7 @@ Add it when a transaction takes it together with a lock that is.
 | 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
+| 16 | The Mentoring Plan row, after the workspace, the accounts and the memberships | `FOR UPDATE` | A change by an admin (`MentoringPlans`), a contact who takes their own name off |
 
 To prove a pair of transactions, use `MeetingTransactions` in a test that extends `BaseIntegrationTest`.
 It stops the first one after a statement that you name, lets the second one meet it, and fails when PostgreSQL finds a deadlock.

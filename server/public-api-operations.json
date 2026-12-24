@@ -72,6 +72,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
 		"access": "internal"
 	},

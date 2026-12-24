@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ProblemDetail;
 import org.springframework.web.bind.annotation.DeleteMapping;
@@ -67,7 +66,7 @@ class MentoringPlanController {
     @ApiResponse(
             responseCode = "400",
             description =
-                    "The body has a field or a value that a plan does not have, the draft is too long, or the workspace has 100 plans",
+                    "The draft has a field or a value that a plan does not have, the draft is too long, or the workspace has 100 plans",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "MENTORING_PLAN")
     MentoringPlanDTO createMentoringPlan(
@@ -94,7 +93,7 @@ class MentoringPlanController {
     @ApiResponse(responseCode = "200", description = "The plan with the saved draft")
     @ApiResponse(
             responseCode = "400",
-            description = "The body has a field or a value that a plan does not have, or the draft is too long",
+            description = "The draft has a field or a value that a plan does not have, or the draft is too long",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
@@ -132,9 +131,10 @@ class MentoringPlanController {
     @Operation(
             operationId = "setMentoringPlanStatus",
             summary = "Publish or withdraw a Mentoring Plan",
-            description = "PUBLISHED makes the draft the version that people see. WITHDRAWN shows the plan to nobody"
-                    + " until you publish it again. Neither writes to anybody. A plan that is in the state already"
-                    + " stays as it is.")
+            description =
+                    "PUBLISHED makes the draft the version that people see. If the plan is published already and the"
+                            + " draft changed, the draft becomes the next version. WITHDRAWN shows the plan to nobody until you"
+                            + " publish it again, and changes nothing if the plan is not published. Neither writes to anybody.")
     @ApiResponse(responseCode = "200", description = "The plan with its new status")
     @ApiResponse(
             responseCode = "400",
@@ -203,12 +203,13 @@ class MentoringPlanController {
             operationId = "setMentoringPlanContact",
             summary = "Choose whom people can ask about a Mentoring Plan",
             description = "Belongs to the plan and not to the draft: a change counts at once, also while the plan is"
-                    + " published. Everybody who sees the plan sees the name of the contact. The contact sees that you"
-                    + " named them, and can take their name off.")
-    @ApiResponse(responseCode = "200", description = "The plan with its new contact, or without one")
+                    + " published. Everybody who sees the plan sees the name of the contact. While the plan is"
+                    + " published, the contact sees it and that you named them. They can take their name off.")
+    @ApiResponse(responseCode = "200", description = "The plan with its new contact")
     @ApiResponse(
             responseCode = "400",
-            description = "The person is not a current member of the workspace who has signed in",
+            description =
+                    "The body names nobody, or the person is not a current member of the workspace who has signed in",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "404",
@@ -224,8 +225,29 @@ class MentoringPlanController {
             WorkspaceContext workspace,
             @PathVariable UUID planId,
             @Valid @RequestBody SetMentoringPlanContactRequestDTO request) {
-        @Nullable Long accountId = request.accountId() == null ? null : Long.valueOf(request.accountId());
-        return plans.setContact(workspace.id(), planId, request.revision(), accountId);
+        return plans.setContact(workspace.id(), planId, request.revision(), Long.parseLong(request.accountId()));
+    }
+
+    @DeleteMapping("/{planId}/contact")
+    @Operation(
+            operationId = "removeMentoringPlanContact",
+            summary = "Take the contact off a Mentoring Plan",
+            description = "Counts at once, also while the plan is published. A plan without a contact stays as it is.")
+    @ApiResponse(responseCode = "200", description = "The plan without a contact")
+    @ApiResponse(
+            responseCode = "404",
+            description = "The workspace has no such plan",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @ApiResponse(
+            responseCode = "409",
+            description =
+                    "The plan changed since this revision (problem type changed-since-shown), or another change got in the way",
+            content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
+    @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "MENTORING_PLAN")
+    @RecentSignInExempt(reason = "takes a name off one of the workspace's plans; an admin can name the person again")
+    MentoringPlanDTO removeMentoringPlanContact(
+            WorkspaceContext workspace, @PathVariable UUID planId, @RequestParam long revision) {
+        return plans.removeContact(workspace.id(), planId, revision);
     }
 
     @GetMapping("/{planId}/versions")

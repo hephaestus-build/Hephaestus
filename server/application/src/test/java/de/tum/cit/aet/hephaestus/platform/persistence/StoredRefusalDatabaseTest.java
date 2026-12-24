@@ -293,7 +293,18 @@ class StoredRefusalDatabaseTest {
                     "a changed version of a Mentoring Plan",
                     MENTORING_PLAN_VERSION,
                     "UPDATE mentoring_plan_version SET document='{\"name\":\"Other\"}' WHERE workspace_id=978001",
-                    "a published plan version never changes"));
+                    "a published plan version never changes"),
+            new Refusal(
+                    "a second contact of a Mentoring Plan",
+                    MENTORING_PLAN_VERSION + """
+                    INSERT INTO account(id,display_name,status) VALUES(978192,'Ada','ACTIVE'),(978193,'Bo','ACTIVE');
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978192,978001,now());
+                    """,
+                    """
+                    INSERT INTO mentoring_plan_person(plan_id,role,account_id,workspace_id,created_at)
+                    VALUES('00000000-0000-0000-0000-000000978190','CONTACT',978193,978001,now())""",
+                    "uk_mentoring_plan_person_one"));
 
     @Test
     void shouldRefuseEveryRegisteredWrite() {

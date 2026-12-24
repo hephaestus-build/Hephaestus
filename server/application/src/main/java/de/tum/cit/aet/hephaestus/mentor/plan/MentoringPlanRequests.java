@@ -6,7 +6,6 @@ import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.util.List;
 import org.jspecify.annotations.NonNull;
-import org.jspecify.annotations.Nullable;
 
 /**
  * What an admin sends. A revision is boxed: the HTTP mapper reads a missing primitive as zero, and a missing revision
@@ -43,8 +42,6 @@ final class MentoringPlanRequests {
     record SetMentoringPlanContactRequestDTO(
             @NonNull @NotNull Long revision,
 
-            @Nullable
-            @Pattern(regexp = ACCOUNT_ID, message = ACCOUNT_ID_MESSAGE)
-            @Schema(description = "Leave it out for no contact")
+            @NonNull @NotNull @Pattern(regexp = ACCOUNT_ID, message = ACCOUNT_ID_MESSAGE)
             String accountId) {}
 }

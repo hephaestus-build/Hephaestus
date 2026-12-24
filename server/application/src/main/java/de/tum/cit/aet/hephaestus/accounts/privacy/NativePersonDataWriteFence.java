@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
+import java.util.Collection;
 import java.util.List;
 import java.util.Objects;
 import java.util.stream.Stream;
@@ -55,6 +56,12 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
+    public void holdAccountsBeforeAdmission(Collection<Long> accountIds) {
+        holdBeforeAdmission(identitiesOf(accountIds));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdForAccountWrite(long accountId) {
         return holdForAccountWrite(accountId, true, "FOR SHARE");
     }
@@ -74,13 +81,7 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
     }
 
     private boolean holdForAccountWrite(long accountId, boolean requiresIdentity, String rowLock) {
-        var identities = jdbc.query(
-                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
-                        + " account a ON a.id=i.account_id WHERE i.account_id=? AND a.status IN"
-                        + " ('ACTIVE','UNCLAIMED')",
-                (rs, row) ->
-                        new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), rs.getString(3)),
-                accountId);
+        var identities = identitiesOf(List.of(accountId));
         if ((requiresIdentity && identities.isEmpty()) || !holdIdentities(identities)) return false;
         return jdbc
                 .query(
@@ -90,6 +91,16 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
                         accountId)
                 .stream()
                 .anyMatch(Boolean::booleanValue);
+    }
+
+    private List<PersonIdentity> identitiesOf(Collection<Long> accountIds) {
+        return jdbc.query(
+                "SELECT i.provider_id,i.provider_user_key,NULLIF(i.provider_team_id,'') FROM identity i JOIN"
+                        + " account a ON a.id=i.account_id WHERE i.account_id = ANY(?) AND a.status IN"
+                        + " ('ACTIVE','UNCLAIMED')",
+                (rs, row) ->
+                        new PersonIdentity(rs.getLong(1), Objects.requireNonNull(rs.getString(2)), rs.getString(3)),
+                (Object) accountIds.toArray(Long[]::new));
     }
 
     @Override

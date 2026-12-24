@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.MentoringPlanPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanDTO.PlanPersonDTO;
@@ -15,7 +18,6 @@ import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringP
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanRequests.SetMentoringPlanStatusRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.OwnMentoringPlanDTO.OwnDateDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.PlanDocument.Milestone;
-import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -78,6 +80,12 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private PeopleRegistry registry;
+
+    @Autowired
+    private PersonDataWriteFence writeFence;
 
     @Autowired
     private OwnerScope owners;
@@ -191,10 +199,17 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var published = published();
 
         for (var same : List.of(
-                ok(save(published, PLAN)), ok(publish(published)), ok(audience(published, PlanAudience.WORKSPACE)))) {
+                ok(save(published, PLAN)),
+                ok(publish(published)),
+                ok(audience(published, PlanAudience.WORKSPACE)),
+                ok(noContact(published)))) {
             assertThat(same).isEqualTo(published);
         }
-        for (String handler : List.of("saveMentoringPlanDraft", "setMentoringPlanStatus", "setMentoringPlanAudience")) {
+        for (String handler : List.of(
+                "saveMentoringPlanDraft",
+                "setMentoringPlanStatus",
+                "setMentoringPlanAudience",
+                "removeMentoringPlanContact")) {
             AuditedRequestCheck.acceptUnchanged(MentoringPlanController.class, handler);
         }
     }
@@ -206,10 +221,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         var plan = ok(audience(create(PLAN), PlanAudience.NAMED_PEOPLE, ada, bo));
         plan = ok(publish(ok(contact(plan, cy))));
         plan = ok(publish(ok(save(plan, OTHER))));
-        plan = ok(status(plan, MentoringPlanStatus.WITHDRAWN));
+        plan = ok(status(ok(noContact(plan)), MentoringPlanStatus.WITHDRAWN));
         delete(plan, plan.revision()).expectStatus().isNoContent().expectBody(Void.class);
 
-        assertThat(waysOut()).isEqualTo(before);
+        // Only new rows count: a listener of the setup can still finish and take its own event away.
+        assertThat(waysOut()).isSubsetOf(before);
     }
 
     @Test
@@ -267,6 +283,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .satisfies(seen -> assertThat(seen.youAreContact()).isTrue());
 
         assertThat(own(cy)).as("a contact opens the plan for nobody else").isEmpty();
+        ask(HttpMethod.DELETE, ada, "/mentoring-plans/" + plan.id() + "/contact", null)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(get(plan)).as("nobody takes off the name of another person").isEqualTo(plan);
 
         for (int time = 0; time < 2; time++) {
             ask(HttpMethod.DELETE, bo, "/mentoring-plans/" + plan.id() + "/contact", null)
@@ -283,6 +304,27 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         assertThat(rows("CONTACT")).isEmpty();
         // An admin who still sees the name must look again before a change can bring it back.
         save(plan, OTHER).expectStatus().isEqualTo(409).expectBody(Void.class);
+    }
+
+    @Test
+    void shouldTakeTheContactOffOnlyWhenTheAdminSaysSo() {
+        var plan = ok(contact(create(PLAN), bo));
+
+        for (String body : List.of(
+                "{\"revision\":" + plan.revision() + "}",
+                "{\"revision\":" + plan.revision() + ",\"accountId\":null}")) {
+            ask(HttpMethod.PUT, admin, at(plan, "/contact"), body)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
+        assertThat(get(plan)).isEqualTo(plan);
+
+        var without = ok(noContact(plan));
+
+        assertThat(without.contact()).isNull();
+        assertThat(rows("CONTACT")).isEmpty();
+        noContact(plan).expectStatus().isEqualTo(409).expectBody(Void.class);
     }
 
     @Test
@@ -349,6 +391,33 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
 
         assertThat(owner.queryForList("SELECT account_id FROM mentoring_plan_person", Long.class))
                 .isEmpty();
+    }
+
+    /**
+     * An erasure takes the key of its person and then locks account rows, also the row of the admin who authorized it.
+     * A plan that names both must not hold a row while it waits for the key.
+     */
+    @Test
+    void shouldLockNoAccountWhileItWaitsForAPersonWhomAnErasureHolds() throws Exception {
+        var plan = create(PLAN);
+        long first = unclaimed("Abe Author", "7001");
+        var erased = identity("7002");
+        long second = unclaimed("Bea Builder", "7002");
+        assertThat(first).isLessThan(second);
+        var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> writeFence.holdForErasure(List.of(erased)));
+
+        var naming = CompletableFuture.supplyAsync(() -> ok(audience(plan, PlanAudience.NAMED_PEOPLE, first, second)));
+        erasing.commitAfter(naming, () -> {
+            assertThat(erasing.blockedStatements()).as("the naming waits").hasSize(1);
+            assertThat(owner.queryForList(
+                            "SELECT id FROM account WHERE id IN (?, ?) ORDER BY id FOR NO KEY UPDATE SKIP LOCKED",
+                            Long.class,
+                            first,
+                            second))
+                    .containsExactly(first, second);
+        });
+
+        assertThat(naming.join().people()).containsExactly(person(first, "Abe Author"), person(second, "Bea Builder"));
     }
 
     @Test
@@ -427,9 +496,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     void shouldNameOnlyMembersAndAnswerTheSameForAnAccountThatDoesNotExist() {
         long outsider = id(persistAccount("Oz Outsider"));
-        long invited =
-                id(accountRepository.save(AccountFixtures.withStatus("Uma Unclaimed", Account.Status.UNCLAIMED)));
-        workspaceMembershipService.createMembership(course, invited, WorkspaceRole.MEMBER);
+        long invited = unclaimed("Uma Unclaimed", "7003");
         var plan = create(PLAN);
 
         assertThat(problem(audience(plan, PlanAudience.NAMED_PEOPLE, outsider), 400))
@@ -550,6 +617,7 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                         HttpMethod.PATCH,
                         at(plan, "/status"),
                         new SetMentoringPlanStatusRequestDTO(revision, MentoringPlanStatus.WITHDRAWN)),
+                new Request(HttpMethod.DELETE, at(plan, "/contact?revision=" + revision), null),
                 new Request(HttpMethod.DELETE, at(plan, "?revision=" + revision), null));
 
         for (var request : requests) {
@@ -573,7 +641,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 .expectBody(Void.class);
     }
 
-    /** The admin of one workspace gets nothing with the ID of a plan of another one. */
+    /**
+     * The admin of one workspace gets nothing with the ID of a plan of another one. The plan counts before the person: the
+     * answer is the same when the person is no member either.
+     */
     @Test
     void shouldNotFindThePlanOfAnotherWorkspace() {
         var plan = published();
@@ -591,6 +662,25 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                             other,
                             "/admin/mentoring-plans/" + any + "?revision=" + plan.revision(),
                             null)
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            ask(
+                            HttpMethod.PUT,
+                            otherAdmin,
+                            other,
+                            "/admin/mentoring-plans/" + any + "/audience",
+                            new SetMentoringPlanAudienceRequestDTO(
+                                    plan.revision(), PlanAudience.NAMED_PEOPLE, List.of(Long.toString(ada))))
+                    .expectStatus()
+                    .isNotFound()
+                    .expectBody(Void.class);
+            ask(
+                            HttpMethod.PUT,
+                            otherAdmin,
+                            other,
+                            "/admin/mentoring-plans/" + any + "/contact",
+                            new SetMentoringPlanContactRequestDTO(plan.revision(), Long.toString(ada)))
                     .expectStatus()
                     .isNotFound()
                     .expectBody(Void.class);
@@ -702,6 +792,10 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 new SetMentoringPlanContactRequestDTO(plan.revision(), Long.toString(account)));
     }
 
+    private WebTestClient.ResponseSpec noContact(MentoringPlanDTO plan) {
+        return ask(HttpMethod.DELETE, admin, at(plan, "/contact?revision=" + plan.revision()), null);
+    }
+
     private WebTestClient.ResponseSpec delete(MentoringPlanDTO plan, long revision) {
         return ask(HttpMethod.DELETE, admin, at(plan, "?revision=" + revision), null);
     }
@@ -808,12 +902,11 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
                 role);
     }
 
-    private Map<String, List<@Nullable String>> waysOut() {
-        var found = new LinkedHashMap<String, List<@Nullable String>>();
-        for (String table : WAYS_OUT) {
-            found.put(table, owner.queryForList("SELECT CAST(id AS text) FROM " + table + " ORDER BY 1", String.class));
-        }
-        return found;
+    private List<String> waysOut() {
+        return WAYS_OUT.stream()
+                .flatMap(table ->
+                        owner.query("SELECT id FROM " + table, (row, n) -> table + " " + row.getString(1)).stream())
+                .toList();
     }
 
     private Workspace workspace(String name) {
@@ -825,6 +918,17 @@ class MentoringPlanRoutesIntegrationTest extends AbstractWorkspaceIntegrationTes
         long account = id(persistAccount(name));
         workspaceMembershipService.createMembership(in, account, role);
         return account;
+    }
+
+    /** A member whom the provider knows and who never signed in, as a sync brings them. */
+    private long unclaimed(String name, String subject) {
+        long account = registry.ensureHuman(identity(subject), name).requireAccountId();
+        workspaceMembershipService.createMembership(course, account, WorkspaceRole.MEMBER);
+        return account;
+    }
+
+    private PersonIdentity identity(String subject) {
+        return new PersonIdentity(Objects.requireNonNull(ensureGitHubProvider().getId()), subject, null);
     }
 
     private static long id(Account account) {

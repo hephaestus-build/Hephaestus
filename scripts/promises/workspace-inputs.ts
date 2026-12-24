@@ -133,6 +133,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"If-None-Match",
 		"bindingRevision",
 		"DELETE /admin/mentoring-plans/{planId} revision",
+		"DELETE /admin/mentoring-plans/{planId}/contact revision",
 		"PATCH /admin/mentoring-plans/{planId}/status revision",
 		"PUT /admin/mentoring-plans/{planId}/audience revision",
 		"PUT /admin/mentoring-plans/{planId}/contact revision",

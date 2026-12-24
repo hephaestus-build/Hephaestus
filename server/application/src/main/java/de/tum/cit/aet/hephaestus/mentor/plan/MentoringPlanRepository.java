@@ -20,5 +20,7 @@ interface MentoringPlanRepository extends JpaRepository<MentoringPlan, UUID> {
     @Query("SELECT p FROM MentoringPlan p WHERE p.workspaceId = :workspaceId AND p.id = :id")
     Optional<MentoringPlan> lock(@Param("workspaceId") long workspaceId, @Param("id") UUID id);
 
+    boolean existsByWorkspaceIdAndId(long workspaceId, UUID id);
+
     long countByWorkspaceId(long workspaceId);
 }
