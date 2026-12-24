@@ -120,8 +120,9 @@ public class ReviewRunKind implements WorkspaceRunHandler {
     }
 
     /**
-     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. A
-     * private review is the work of the member who asked for it, so it goes on for them alone.
+     * Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. For
+     * a private review the person who asked for it counts, and it stops when they leave. Empty for a private review
+     * whose requester an erasure removed, so it stops too.
      */
     @Override
     public Optional<Members.Work> work(AgentRunRef run) {

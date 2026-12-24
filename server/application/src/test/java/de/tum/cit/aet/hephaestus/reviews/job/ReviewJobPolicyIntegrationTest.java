@@ -102,6 +102,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.PrivateReviewRequesters;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentProgress;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewHoldReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
@@ -3157,11 +3158,38 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
     }
 
+    /** The assignment names nobody, and a review of the workspace would run on this model. */
+    @Test
+    void shouldCancelAQueuedPrivateReviewOfAMemberWhoChoseCloudWhenOnlyAnUndeclaredModelIsReady() {
+        var requester = new Account("Requester");
+        requester.setAiChoice(AiChoice.CLOUD);
+        requester.setAiChoiceAt(Instant.now());
+        long requesterId =
+                Objects.requireNonNull(accounts.saveAndFlush(requester).getId());
+        var job = queued(binding(DataHandlingTier.UNDECLARED));
+        var requesters = mock(PrivateReviewRequesters.class);
+        when(requesters.requesterOf(anyLong(), any()))
+                .thenReturn(Optional.of(new PrivateReviewRequesters.Requester(requesterId, true)));
+
+        var claims = claimsOf(RuntimeReviewTestData.assignment(null, null), requesters)
+                .claims();
+
+        assertThat(claimLeased(job, claims)).isEmpty();
+        assertThat(jobs.findById(job.getId()))
+                .get()
+                .extracting(ReviewJob::getStatus, ReviewJob::getCancellationReason)
+                .containsExactly(ReviewJobStatus.CANCELLED, ReviewJobCancellationReason.MEMBER_AI_DECLINED);
+    }
+
     private record AuthoredClaims(ReviewMemberAiPolicy policy, ReviewJobClaimService claims) {}
 
     /** The real AI choice policy, and claims that ask it, for a review whose only subject is {@code authorId}. */
     private AuthoredClaims authoredBy(long authorId) {
-        var assigned = List.of(RuntimeReviewTestData.assignment(authorId, null));
+        return claimsOf(RuntimeReviewTestData.assignment(authorId, null), mock(PrivateReviewRequesters.class));
+    }
+
+    private AuthoredClaims claimsOf(ReviewAssignmentSnapshot assignment, PrivateReviewRequesters requesters) {
+        var assigned = List.of(assignment);
         var assignments = mock(ReviewJobAssignments.class);
         when(assignments.load(any())).thenReturn(assigned);
         when(assignments.load(anyLong(), any(), any())).thenReturn(assigned);
@@ -3176,7 +3204,7 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 suppression,
                 assignments,
                 (workspaceId, reviewId) -> true,
-                mock(PrivateReviewRequesters.class));
+                requesters);
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         return new AuthoredClaims(

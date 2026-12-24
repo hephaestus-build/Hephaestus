@@ -833,15 +833,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("private-review", Instant.now(), 0);
         long requester = member();
         long colleague = member();
-        transactionTemplate.executeWithoutResult(status -> {
-            // The audience and the requester of a review never change, so the guards refuse this fixture write.
-            jdbc.execute("SET LOCAL session_replication_role = replica");
-            jdbc.update(
-                    "UPDATE review SET audience = 'PERSONAL', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
-                            + " WHERE id = ?",
-                    requester,
-                    jobRepository.findById(jobId).orElseThrow().getReviewId());
-        });
+        privateReview(jobId, requester);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
 
@@ -852,6 +844,31 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         leaveAndComeBack(requester);
         assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
                 .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    @Test
+    void shouldEndAPrivateReviewWhenAnErasureRemovedTheMemberWhoAsked() {
+        UUID jobId = runningJobOwnedBy("private-review-erased", Instant.now(), 0);
+        privateReview(jobId, null);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.MODEL_DISPATCH))
+                .isInstanceOf(AuthorityRefusedException.class);
+    }
+
+    /** Makes the job's review a private one of {@code requester}; null as an erasure leaves it. */
+    private void privateReview(UUID jobId, @Nullable Long requester) {
+        transactionTemplate.executeWithoutResult(status -> {
+            // The audience of a review never changes and only an erasure removes its requester, so the guards refuse
+            // this fixture write.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET audience = 'PERSONAL', version_kind = 'SUBMITTED_VERSION', requested_by_id = ?"
+                            + " WHERE id = ?",
+                    requester,
+                    jobRepository.findById(jobId).orElseThrow().getReviewId());
+        });
     }
 
     @Test

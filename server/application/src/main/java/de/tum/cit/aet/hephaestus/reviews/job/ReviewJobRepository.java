@@ -118,15 +118,18 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     /**
      * For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. The
-     * assignments of a private review name nobody, so its one row holds the member who asked for it
-     * ({@link PrivateReviews}).
+     * assignments of a private review ({@link PrivateReviews}) name nobody, so its one row holds the member who asked
+     * for it. It has no row once an erasure removed that member.
      */
     interface ReviewedPerson {
         Instant getRequestedAt();
 
         ReviewAudience getAudience();
 
-        /** Null for a scan, and where the job's assignment names no developer. */
+        /**
+         * Null for a scan, and where the job's assignment names no developer. Never null for a private review: it is the
+         * member who asked.
+         */
         @Nullable
         Long getAccountId();
     }
@@ -144,6 +147,8 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
                         WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
                           AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
         WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+            AND NOT (""" + PrivateReviews.REVIEW_V + """
+                     AND v.requested_by_id IS NULL)
         """)
     List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 

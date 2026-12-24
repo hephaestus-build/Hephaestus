@@ -582,7 +582,7 @@ The preview, the submission and the request ask the same question about the choi
 If the choice refuses, Hephaestus stores no board and starts no review.
 This includes a person who chose Cloud when the only ready review model is **Not declared**.
 A workspace without a ready review model is an outage, not a refusal by the choice.
-Then the request answers 503, but the preview and the submission still accept the board.
+Then the request answers 503, but the preview and the submission still accept the board of a person who chose In-house or Cloud.
 
 - Other personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
 - For team work, the check asks the workspace port `TeamAiPermission`.
