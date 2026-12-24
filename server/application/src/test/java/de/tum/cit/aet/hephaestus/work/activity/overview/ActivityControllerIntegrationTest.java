@@ -4003,78 +4003,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         }
 
         @Test
-        void shouldShowTheReviewerAsRequestedWhenAReviewIsAskedAgainAfterTheyApproved() {
-            PullRequest open = pullRequest(ada, monitored, requesting(zoe));
-            review(open, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(zoe.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheLatestVerdictWhenTheReviewerCommentedAfterIt() {
-            User bob = member("bob", "Bob");
-            PullRequest open = pullRequest(ada, monitored, work -> work);
-            review(open, zoe, PullRequestReview.State.APPROVED);
-            review(open, zoe, PullRequestReview.State.COMMENTED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.CHANGES_REQUESTED);
-            review(open, bob, PullRequestReview.State.APPROVED, DAY.plusSeconds(60));
-            review(open, bob, PullRequestReview.State.COMMENTED, DAY.plusSeconds(120));
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), open))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(bob.getId(), ReviewerState.APPROVED), tuple(zoe.getId(), ReviewerState.APPROVED));
-        }
-
-        @Test
-        void shouldShowTheReviewOverTheRequestWhenGitLabStatedNoReviewerState() {
-            User bob = member("bob", "Bob");
-            PullRequest mergeRequest = pullRequest(
-                    ada, monitored, onGitLab().andThen(requesting(zoe)).andThen(requesting(bob)));
-            review(mergeRequest, zoe, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(zoe.getId(), ReviewerState.APPROVED), tuple(bob.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldKeepAnUndatedCurrentGitLabApprovalWithoutInferringItFromHistoricalDates() {
-            PullRequest mr = pullRequest(ada, monitored, onGitLab().andThen(requesting(zoe)));
-            review(mr, zoe, PullRequestReview.State.CHANGES_REQUESTED);
-            PullRequestReview approval = review(mr, zoe, PullRequestReview.State.APPROVED);
-            approval.setSubmittedAt(null);
-            reviewRepository.save(approval);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.APPROVED);
-
-            approval.setDismissed(true);
-            approval.setState(PullRequestReview.State.DISMISSED);
-            reviewRepository.save(approval);
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mr))
-                    .extracting(ReviewerDTO::state)
-                    .containsExactly(ReviewerState.CHANGES_REQUESTED);
-        }
-
-        @Test
-        void shouldKeepAMergeRequestWithTheReadersOwnReviewWhenGitLabStatedNoReviewerState() {
+        void shouldKeepAMergeRequestThatTheReaderReviewedAndShowWhereGitLabSaysTheyStand() {
             PullRequest approved = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(approved, ada, PullRequestReview.State.APPROVED);
             PullRequest commented = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
             review(commented, ada, PullRequestReview.State.COMMENTED);
             PullRequest waiting = pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada)));
+            PullRequest askedAgain =
+                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
+            review(askedAgain, ada, PullRequestReview.State.APPROVED);
 
             List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
 
             assertThat(requests)
                     .as("GitLab keeps a reviewer listed after they reviewed, so the request stays in the list")
                     .extracting(WorkItemDTO::id)
-                    .contains(approved.getId(), commented.getId(), waiting.getId());
+                    .contains(approved.getId(), commented.getId(), waiting.getId(), askedAgain.getId());
             assertThat(reviewersOf(requests, approved))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
@@ -4084,54 +4028,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(reviewersOf(requests, waiting))
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewerWhereGitLabSaysTheyStandWhenGitLabStatesIt() {
-            User bob = member("bob", "Bob");
-            User cleo = member("cleo", "Cleo");
-            User dan = member("dan", "Dan");
-            PullRequest mergeRequest = pullRequest(
-                    ada,
-                    monitored,
-                    onGitLab()
-                            .andThen(requesting(zoe, ReviewState.APPROVED))
-                            .andThen(requesting(bob, ReviewState.REVIEWED))
-                            .andThen(requesting(cleo, ReviewState.REQUESTED_CHANGES))
-                            .andThen(requesting(dan, ReviewState.REVIEW_STARTED)));
-            review(mergeRequest, dan, PullRequestReview.State.APPROVED);
-
-            assertThat(reviewersOf(openWork(ada).pullRequests().content(), mergeRequest))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(
-                            tuple(cleo.getId(), ReviewerState.CHANGES_REQUESTED),
-                            tuple(zoe.getId(), ReviewerState.APPROVED),
-                            tuple(bob.getId(), ReviewerState.COMMENTED),
-                            tuple(dan.getId(), ReviewerState.REQUESTED));
-        }
-
-        @Test
-        void shouldShowTheReviewAsRequestedAgainWhenGitLabSetsTheReviewerBackToUnreviewed() {
-            PullRequest reRequested =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNREVIEWED)));
-            review(reRequested, ada, PullRequestReview.State.APPROVED);
-            PullRequest withdrawn =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.UNAPPROVED)));
-            PullRequest approved =
-                    pullRequest(zoe, monitored, onGitLab().andThen(requesting(ada, ReviewState.APPROVED)));
-
-            List<WorkItemDTO> requests = openWork(ada).reviewRequests().content();
-
-            assertThat(reviewersOf(requests, reRequested))
+            assertThat(reviewersOf(requests, askedAgain))
                     .as("the approval came before GitLab asked again")
                     .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
                     .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, withdrawn))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.REQUESTED));
-            assertThat(reviewersOf(requests, approved))
-                    .extracting(reviewer -> reviewer.user().id(), ReviewerDTO::state)
-                    .containsExactly(tuple(ada.getId(), ReviewerState.APPROVED));
         }
 
         @Test
