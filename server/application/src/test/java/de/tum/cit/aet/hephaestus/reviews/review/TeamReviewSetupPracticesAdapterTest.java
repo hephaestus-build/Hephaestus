@@ -4,14 +4,20 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices.HeldPractice;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetupPractices.Verdict;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -28,6 +34,12 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
     private ReviewPracticeQueries practices;
 
     @Mock
+    private PracticeVersions present;
+
+    @Mock
+    private PracticeLocks locks;
+
+    @Mock
     private ItemDescriptorRegistry descriptors;
 
     @Mock
@@ -41,6 +53,33 @@ class TeamReviewSetupPracticesAdapterTest extends BaseUnitTest {
         when(practices.idsInUse(WORKSPACE, Set.of("naming", "drafted"))).thenReturn(Map.of("naming", 2L));
 
         assertThat(adapter.inUse(WORKSPACE, List.of("naming", "drafted"))).isEqualTo(Map.of("naming", 2L));
+    }
+
+    @Test
+    void shouldNameThePracticesInUseInTheOrderOfPracticesAndLeaveOutADraft() {
+        var answer = new LinkedHashMap<Long, PresentPractice>();
+        answer.put(4L, practice(4L, "board-a", "ACTIVE"));
+        answer.put(3L, practice(3L, "board-b", "DRAFT"));
+        answer.put(2L, practice(2L, "board-c", "ACTIVE"));
+        when(present.practices(WORKSPACE, Set.of(2L, 3L, 4L))).thenReturn(answer);
+
+        assertThat(adapter.slugsInUse(WORKSPACE, Set.of(2L, 3L, 4L)))
+                .containsExactly(Map.entry(4L, "board-a"), Map.entry(2L, "board-c"));
+    }
+
+    @Test
+    void shouldPassOnTheHoldOfAPracticeInUse() {
+        when(locks.holdInUse(WORKSPACE, 2L))
+                .thenReturn(Optional.of(new PracticeLocks.HeldPractice("board", "team.board")));
+        when(locks.holdInUse(WORKSPACE, 3L)).thenReturn(Optional.empty());
+
+        assertThat(adapter.holdInUse(WORKSPACE, 2L)).contains(new HeldPractice("board", "team.board"));
+        assertThat(adapter.holdInUse(WORKSPACE, 3L)).isEmpty();
+    }
+
+    private static PresentPractice practice(long id, String slug, String state) {
+        var version = PracticeContractFixtures.version(id * 10, 1, slug, null);
+        return new PresentPractice(id, slug, 0, null, !state.equals("DRAFT"), state, null, version);
     }
 
     @Test

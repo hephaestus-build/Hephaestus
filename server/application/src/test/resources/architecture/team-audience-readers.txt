@@ -7,9 +7,8 @@
 # OWN_EXPORT_E2 (the person's own export, decision E2). A read that no tag fits gets a TeamAudience fragment instead.
 CapturedPersonDataContributor#select ALL_ROWS NEVER_SERVED erasure and export select the person's derived jobs through the review items that copied their identities; job ids only
 ContentAudienceGuardRepository#findTeamObservations ALL_ROWS NEVER_SERVED the guard itself reads each observation's team to decide who may read it
-DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that findDelivered returned, whose SQL applies TeamAudience.FEEDBACK; result ids only
-DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA findDelivered reads the copies of pieces that its own query returned under TeamAudience.FEEDBACK
-DeliveredWorkFeedbackRepository#practices CHECKED_IN_JAVA findDelivered reads the practices of pieces that its own query returned under TeamAudience.FEEDBACK
+DeliveredWorkFeedbackRepository#basis CHECKED_IN_JAVA DeliveredWorkFeedbackService passes pieces that delivered returned, whose SQL applies TeamAudience.FEEDBACK; result and version ids only
+DeliveredWorkFeedbackRepository#copies CHECKED_IN_JAVA describe reads the copies of pieces that DeliveredWorkFeedbackService passes from delivered, whose SQL applies TeamAudience.FEEDBACK
 EndedVersionRepository#holdingContent ALL_ROWS NEVER_SERVED the withdrawal job ends a withdrawn version's content in every review that holds it
 EndedVersionRepository#lockReviewAndReusers ALL_ROWS NEVER_SERVED the withdrawal job locks the review and every review that reuses its results
 EndedVersionRepository#resultIds ALL_ROWS NEVER_SERVED the withdrawal job deletes the results of a withdrawn version's review

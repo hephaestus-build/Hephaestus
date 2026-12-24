@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.delivery.review.dto.DeliveredWorkFeedbackItemDTO;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -10,6 +11,8 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
@@ -61,7 +64,7 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
         var feedback = feedback(result, "UNCONFIRMED");
         copy(result, feedback, 0, true);
         copy(result, feedback, 1, false);
-        var metadata = ledger.findDelivered(result.getWorkspaceId(), scenarioAccountId, result.getItemId());
+        var metadata = read(result);
         assertThat(metadata).singleElement().satisfies(f -> {
             assertThat(f.id()).isEqualTo(feedback);
             assertThat(f.copies()).hasSize(1);
@@ -74,8 +77,7 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = feedback(result, "UNCONFIRMED");
         copy(result, feedback, 0, false);
-        assertThat(ledger.findDelivered(result.getWorkspaceId(), scenarioAccountId, result.getItemId()))
-                .isEmpty();
+        assertThat(read(result)).isEmpty();
     }
 
     @Test
@@ -83,8 +85,12 @@ class DeliveredWorkFeedbackRepositoryIntegrationTest extends BaseIntegrationTest
         var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now());
         var feedback = feedback(result, "REPLACED");
         copy(result, feedback, 0, true);
-        assertThat(ledger.findDelivered(result.getWorkspaceId(), scenarioAccountId, result.getItemId()))
-                .isEmpty();
+        assertThat(read(result)).isEmpty();
+    }
+
+    List<DeliveredWorkFeedbackItemDTO> read(Result result) {
+        long ws = result.getWorkspaceId();
+        return ledger.describe(ws, ledger.delivered(ws, scenarioAccountId, result.getItemId()), Map.of());
     }
 
     UUID feedback(Result result, String state) {

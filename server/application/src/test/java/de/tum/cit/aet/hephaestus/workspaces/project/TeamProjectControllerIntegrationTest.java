@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -422,6 +423,26 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .filteredOn(team -> team.id().equals(bare.id()))
                 .singleElement()
                 .satisfies(team -> assertThat(team.reviewSetup()).isNull());
+    }
+
+    @Test
+    void shouldReadTheSetupsOfFiftyTeamsWithTheStatementsOfOne(@Autowired SqlReadMeasurement reads) {
+        long first = practice(course, "board-b");
+        long second = practice(course, "board-a");
+        var teams =
+                Stream.generate(() -> rows.team(id(course), "Cups")).limit(50).toList();
+        for (UUID team : teams) teamSetups.offer(id(course), team, List.of(first, second), UUID.randomUUID());
+
+        var one = reads.measure(() -> standingSetups.standingOf(id(course), teams.subList(0, 1)));
+        var fifty = reads.measure(() -> standingSetups.standingOf(id(course), teams));
+
+        assertThat(one.value()).hasSize(1);
+        assertThat(fifty.value())
+                .hasSize(50)
+                .allSatisfy((team, setup) -> assertThat(setup.practiceSlugs()).containsExactly("board-a", "board-b"));
+        assertThat(fifty.cost().statements())
+                .as("one=%s, fifty=%s", one.cost(), fifty.cost())
+                .isEqualTo(one.cost().statements());
     }
 
     @Test

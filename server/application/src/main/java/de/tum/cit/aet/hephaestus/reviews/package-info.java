@@ -53,6 +53,7 @@
             "platform::time",
             "platform::web",
             "practices",
+            "practices::contract",
             "practices::model",
             "practices::spi",
             "work::evidence",

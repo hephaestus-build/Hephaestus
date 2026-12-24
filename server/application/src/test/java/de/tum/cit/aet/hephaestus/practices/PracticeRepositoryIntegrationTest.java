@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.practices;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeLocks;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
@@ -23,6 +25,8 @@ import java.util.Objects;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.support.TransactionTemplate;
 
 class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -45,6 +49,12 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     PracticeVersions contract;
+
+    @Autowired
+    PracticeLocks locks;
+
+    @Autowired
+    TransactionTemplate transactions;
 
     @Autowired
     PracticeGroupRepository groups;
@@ -272,6 +282,8 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(practice.current()).isEqualTo(checked.get(latestId));
         var draftNow = Objects.requireNonNull(present.get(draftId));
         assertThat(draftNow.inUse()).isFalse();
+        assertThat(draftNow.state()).isEqualTo("DRAFT");
+        assertThat(practice.state()).isEqualTo("ACTIVE");
         assertThat(draftNow.group()).isNull();
         assertThat(draftNow.feedbackMode()).isNull();
         assertThat(checked).containsOnlyKeys(firstId, proposedId, latestId, draftVersionId);
@@ -294,6 +306,116 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(contract.practices(workspace, Set.of())).isEmpty();
         assertThat(contract.versions(workspace, Set.of())).isEmpty();
         assertThat(contract.questionChangedAt(workspace, Set.of())).isEmpty();
+    }
+
+    @Test
+    void shouldListTheAnswersOfTheContractBySlugAndNotById() {
+        var last = create("order-z");
+        long workspace = last.getWorkspace().getId();
+        var first =
+                practice(workspace, "owned-order-a", DefinitionTestFixtures.definition("Second title", "Criteria."));
+        var middle = practice(workspace, "owned-order-m", DefinitionTestFixtures.definition());
+        var earlier = first.getCurrentVersion();
+        var later = versions.append(first, DefinitionTestFixtures.definition("First title", "Other."), null);
+        long lastVersion = Objects.requireNonNull(last.getCurrentVersion().getId());
+        long middleVersion = Objects.requireNonNull(middle.getCurrentVersion().getId());
+        long earlierId = Objects.requireNonNull(earlier.getId());
+        long laterId = Objects.requireNonNull(later.getId());
+
+        assertThat(contract.practices(workspace, Set.of(last.getId(), first.getId(), middle.getId()))
+                        .keySet())
+                .containsExactly(first.getId(), middle.getId(), last.getId());
+        assertThat(contract.versions(workspace, Set.of(lastVersion, earlierId, laterId, middleVersion))
+                        .keySet())
+                .as("by slug, then by title")
+                .containsExactly(laterId, earlierId, middleVersion, lastVersion);
+    }
+
+    @Test
+    void shouldFindPracticesOfOneWorkspaceByTheirSlugAndTheirGroup() {
+        var own = create("matching-own");
+        long workspace = own.getWorkspace().getId();
+        var group = new PracticeGroup();
+        group.setWorkspace(own.getWorkspace());
+        group.setSlug("matching-group");
+        group.setName("Matching group");
+        own.setGroup(groups.saveAndFlush(group));
+        practices.saveAndFlush(own);
+        var ungrouped = practice(workspace, "owned-matching-other", DefinitionTestFixtures.definition());
+        var foreign = create("matching-foreign");
+        long foreignWorkspace = foreign.getWorkspace().getId();
+        practice(foreignWorkspace, own.getSlug(), DefinitionTestFixtures.definition());
+
+        assertThat(contract.matching(workspace, own.getSlug(), null)).containsExactly(own.getId());
+        assertThat(contract.matching(workspace, null, "matching-group")).containsExactly(own.getId());
+        assertThat(contract.matching(workspace, own.getSlug(), "matching-group"))
+                .containsExactly(own.getId());
+        assertThat(contract.matching(workspace, ungrouped.getSlug(), "matching-group"))
+                .isEmpty();
+        assertThat(contract.matching(workspace, foreign.getSlug(), null)).isEmpty();
+        assertThat(contract.matching(foreignWorkspace, null, "matching-group")).isEmpty();
+        assertThat(contract.matching(workspace, null, null)).isEmpty();
+    }
+
+    @Test
+    void shouldGiveTheQuestionsOfAVersionByTheirKey() {
+        var plain = create("questions");
+        var asking = versions.append(
+                plain,
+                DefinitionTestFixtures.withQuestions(
+                        DefinitionTestFixtures.definition(),
+                        List.of(
+                                new PracticeQuestion("names-goal", "Does it name the goal?"),
+                                new PracticeQuestion("names-risk", "Does it name the risk?"))),
+                null);
+        long plainId = Objects.requireNonNull(plain.getCurrentVersion().getId());
+        long askingId = Objects.requireNonNull(asking.getId());
+
+        var answer = contract.versions(plain.getWorkspace().getId(), Set.of(plainId, askingId));
+
+        assertThat(Objects.requireNonNull(answer.get(askingId)).questions())
+                .isEqualTo(Map.of("names-goal", "Does it name the goal?", "names-risk", "Does it name the risk?"));
+        assertThat(Objects.requireNonNull(answer.get(plainId)).questions()).isEmpty();
+    }
+
+    @Test
+    void shouldHoldOnlyAPracticeInUseOfTheWorkspaceAndOnlyInATransaction() {
+        var own = create("hold-own");
+        var foreign = create("hold-foreign");
+        long workspace = own.getWorkspace().getId();
+        var draft = versions.create(new PracticeVersionService.NewPractice(
+                workspace,
+                "hold-draft",
+                own.getKind(),
+                DefinitionTestFixtures.definition(),
+                null,
+                0,
+                null,
+                PracticeState.DRAFT,
+                null,
+                null));
+        var stopped = practice(workspace, "hold-stopped", DefinitionTestFixtures.definition());
+        stopped.stop(Instant.now());
+        practices.saveAndFlush(stopped);
+
+        transactions.executeWithoutResult(status -> {
+            assertThat(locks.holdInUse(workspace, own.getId()))
+                    .contains(new PracticeLocks.HeldPractice(own.getSlug(), "scm.pull_request"));
+            assertThat(locks.holdInUse(workspace, stopped.getId()))
+                    .as("a stopped practice is still in use")
+                    .isPresent();
+            assertThat(locks.holdInUse(workspace, draft.getId())).isEmpty();
+            assertThat(locks.holdInUse(workspace, foreign.getId())).isEmpty();
+            assertThat(locks.holdInUse(workspace, -1)).isEmpty();
+        });
+        assertThatThrownBy(() -> locks.holdInUse(workspace, own.getId()))
+                .as("without a transaction the hold would end at once")
+                .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    private Practice practice(long workspaceId, String slug, PracticeDefinition definition) {
+        return versions.create(new PracticeVersionService.NewPractice(
+                workspaceId, slug, new ItemKind("scm.pull_request"), definition, null, 0, null));
     }
 
     private Practice create(String suffix) {

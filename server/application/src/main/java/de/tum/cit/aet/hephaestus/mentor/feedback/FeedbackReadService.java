@@ -29,7 +29,6 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.ObjectMapper;
 
 @Service
 @ConditionalOnServerRole
@@ -46,7 +45,6 @@ public class FeedbackReadService {
     private final FeedbackReviews reviews;
     private final FeedbackQueryRepository queries;
     private final FeedbackListReadQuery listRead;
-    private final ObjectMapper mapper;
     /** The teams whose feedback the reader may read, as the readable fragments take them (ADR 0167 decision 3). */
     private final TeamContentReader teamContent;
 
@@ -67,15 +65,7 @@ public class FeedbackReadService {
     }
 
     private List<ReasonCountDTO> counts(long workspaceId, FeedbackQueryFilter filter, boolean byLocation) {
-        var content = teamContent.read(workspaceId);
-        return queries
-                .counts(
-                        workspaceId,
-                        mapper.writeValueAsString(filter),
-                        byLocation,
-                        content.teamsParameter(),
-                        content.endedReviewsParameter())
-                .stream()
+        return listRead.counts(workspaceId, filter, byLocation, teamContent.read(workspaceId)).stream()
                 .map(row -> new ReasonCountDTO(row.getReason(), description(row.getReason()), row.getCount()))
                 .toList();
     }
