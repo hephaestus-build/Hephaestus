@@ -349,7 +349,7 @@ class OwnerFunctionsDatabaseTest {
 
     /** Two features added rows to the same rules, each with its own replacement of the whole function. */
     @Test
-    void shouldSweepTheKeptPlacesOfDeletedCopiesAndTheCapturedWorkByTheSameRules() throws SQLException {
+    void shouldSweepTheKeptPlacesOfDeletedCopiesAndTheCapturedWorkByTheSameRules() throws Exception {
         TestDatabase purged = TestDatabaseCleanup.copyDatabase("sweep_joined_purge", SEEDED);
         seedKeptPlacesAndCaptures(purged);
 

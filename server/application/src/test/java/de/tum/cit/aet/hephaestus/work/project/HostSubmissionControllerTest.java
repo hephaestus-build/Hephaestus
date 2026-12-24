@@ -18,11 +18,12 @@ import org.junit.jupiter.params.provider.EnumSource;
 class HostSubmissionControllerTest {
 
     @Test
-    void shouldCaptureBoardsAndDesignsByPluginWithFigmaLinksForTheFigmaPlugin() {
+    void shouldCaptureTeamBoardsTeamDesignsAndPrivateBoardsByPluginWithFigmaLinksForTheFigmaPlugin() {
         assertThat(HostSubmissionController.capture(InstalledClientKind.FIGMA_PLUGIN))
                 .isEqualTo(new HostSubmissionController.Capture(
                         CaptureRoute.PLUGIN_CAPTURE,
                         Set.of(new ItemKind("team.board"), new ItemKind("team.design")),
+                        Set.of(new ItemKind("design.board")),
                         Set.of("figma.com", "www.figma.com")));
     }
 
