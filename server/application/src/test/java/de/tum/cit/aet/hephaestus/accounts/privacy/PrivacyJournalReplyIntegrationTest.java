@@ -201,7 +201,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     /** The answer waits for a limited number of records. A deletion that erased everything must not answer 503. */
     @Test
-    void shouldConfirmADeletionThatEndsALiveAndARemovedConnection() {
+    void shouldConfirmEveryRecordOfADeletionThatEndsManyConnections() {
         when(bucket.store(any(), any())).thenReturn(true);
         var owner = persistUser("journal-deletion-owner");
         var workspace = createWorkspace("journal-gone", "Journal gone", "journal-gone", AccountType.ORG, owner);
@@ -209,10 +209,14 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", 41L, null));
         ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
         connections.saveAndFlush(live);
-        var removed = new Connection(
-                workspace.getId(), IntegrationKind.SLACK, new SlackConfig("T-journal-gone", "Engineering", null));
-        ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(6)));
-        connections.saveAndFlush(removed);
+        for (int earlier = 0; earlier < 6; earlier++) {
+            var removed = new Connection(
+                    workspace.getId(),
+                    IntegrationKind.SLACK,
+                    new SlackConfig("T-gone-" + earlier, "Engineering", null));
+            ConnectionFixtures.removeAndKeepData(removed, Instant.now().plus(Duration.ofDays(6)));
+            connections.saveAndFlush(removed);
+        }
 
         client.delete()
                 .uri("/workspaces/{slug}", workspace.getWorkspaceSlug())
@@ -227,12 +231,9 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                         "SELECT kind FROM privacy_journal WHERE refs->>'workspaceId' = ?",
                         String.class,
                         workspace.getId().toString()))
-                .containsExactlyInAnyOrder(
-                        "WORKSPACE_DELETION_REQUESTED",
-                        "CONNECTION_REMOVED",
-                        "CONNECTION_ERASED",
-                        "CONNECTION_ERASED",
-                        "WORKSPACE_PURGED");
+                .hasSize(10)
+                .contains(
+                        "WORKSPACE_DELETION_REQUESTED", "CONNECTION_REMOVED", "CONNECTION_ERASED", "WORKSPACE_PURGED");
     }
 
     private WebTestClient.ResponseSpec removeTeam(String slug, long accountId, UUID team, String below) {

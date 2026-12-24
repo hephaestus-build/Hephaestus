@@ -36,8 +36,8 @@ export function useWorkspaceDangerZone(
 		void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 	};
 	// The workspace stays in the list until the server has finished.
-	const deletionGoesOn = () => {
-		toast.info("Hephaestus is still deleting the workspace", {
+	const deletionGoesOn = (title: string) => {
+		toast.info(title, {
 			description: "It finishes by itself. You do not have to delete the workspace again.",
 			duration: Number.POSITIVE_INFINITY,
 		});
@@ -48,7 +48,7 @@ export function useWorkspaceDangerZone(
 		mutationFn: () => purgeWorkspace({ path: { workspaceSlug }, throwOnError: true }),
 		onSuccess: ({ response }) => {
 			if (response.status === 202) {
-				deletionGoesOn();
+				deletionGoesOn("Hephaestus is still deleting the workspace");
 				return;
 			}
 			toast.success("Workspace deleted");
@@ -63,9 +63,9 @@ export function useWorkspaceDangerZone(
 				setChallenge(stepUp);
 				return;
 			}
-			// The deletion is accepted, only its recovery record is still being saved.
+			// The recovery record is still being saved. The answer does not say whether the deletion has ended.
 			if (isProblemType(e, "journal-pending")) {
-				deletionGoesOn();
+				deletionGoesOn("Hephaestus accepted the deletion");
 				return;
 			}
 			toast.error("We could not delete the workspace", { description: problemDetailOf(e) });

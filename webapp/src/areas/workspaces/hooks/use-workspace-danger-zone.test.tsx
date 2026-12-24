@@ -91,15 +91,20 @@ describe("useWorkspaceDangerZone", () => {
 	});
 
 	it.each([
-		["202", () => new HttpResponse(null, { status: 202 })],
+		[
+			"202",
+			"Hephaestus is still deleting the workspace",
+			() => new HttpResponse(null, { status: 202 }),
+		],
 		[
 			"503 journal-pending",
+			"Hephaestus accepted the deletion",
 			() =>
 				HttpResponse.json({ status: 503, type: problemType("journal-pending") }, { status: 503 }),
 		],
 	])(
 		"says after %s that the deletion goes on, and keeps the workspace in the list",
-		async (_, answer) => {
+		async (_, title, answer) => {
 			server.use(membershipHandler("OWNER"), http.delete("*/workspaces/demo", answer));
 			const { router, queryClient } = await renderContainer();
 			const workspaces = [{ workspaceSlug: "demo", displayName: "Demo" }];
@@ -110,7 +115,7 @@ describe("useWorkspaceDangerZone", () => {
 
 			await waitFor(() => expect(router.state.location.pathname).toBe("/"), WAIT);
 			expect(toast.info).toHaveBeenCalledWith(
-				"Hephaestus is still deleting the workspace",
+				title,
 				expect.objectContaining({
 					description: "It finishes by itself. You do not have to delete the workspace again.",
 				}),

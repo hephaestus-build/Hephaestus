@@ -26,7 +26,14 @@ ALTER TABLE public.privacy_journal
         'WORKSPACE_DELETION_REQUESTED')) NOT VALID;
         </sql>
         <rollback>
+            <!-- The previous release cannot read this kind: its retry of unshipped facts would stop at the row, and nothing would finish the deletion. -->
+            <sql splitStatements="false">
 SET LOCAL lock_timeout = '5s';
+DO $$ BEGIN
+    IF EXISTS (SELECT 1 FROM public.privacy_journal WHERE kind = 'WORKSPACE_DELETION_REQUESTED') THEN
+        RAISE EXCEPTION 'Cannot remove a kind used by existing privacy journal rows. Restore the verified backup from before the upgrade instead.';
+    END IF;
+END $$;
 ALTER TABLE public.privacy_journal
     DROP CONSTRAINT ck_privacy_journal_kind,
     ADD CONSTRAINT ck_privacy_journal_kind CHECK (kind IN (
@@ -40,6 +47,7 @@ ALTER TABLE public.privacy_journal
         'TEAM_VERSION_WITHDRAWN', 'TEAM_REMOVED', 'TEAM_MEMBER_REMOVED', 'SLACK_REPLIES_SETTLED',
         'TEAM_WORK_END_CHANGED',
         'CONVERSATION_DELETED', 'CONNECTION_REMOVED', 'CONNECTION_KEPT')) NOT VALID;
+            </sql>
         </rollback>
     </changeSet>
     <changeSet id="1798074300000-3" author="hephaestus">

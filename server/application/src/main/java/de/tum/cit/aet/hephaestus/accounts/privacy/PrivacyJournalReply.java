@@ -17,8 +17,8 @@ import org.springframework.stereotype.Component;
 @RequiredArgsConstructor
 class PrivacyJournalReply implements PrivacyJournalHttpReply {
 
-    /** Enough for the deletion of a workspace with one live and one ended connection. */
-    private static final int MAX_FACTS_PER_REPLY = 5;
+    /** Enough for the deletion of a workspace with four live connections: two facts for each, and two of its own. */
+    private static final int MAX_FACTS_PER_REPLY = 10;
 
     private static final ScopedValue<Reply> RESPONSE = ScopedValue.newInstance();
 
