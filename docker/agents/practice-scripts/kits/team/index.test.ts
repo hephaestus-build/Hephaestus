@@ -193,8 +193,9 @@ void test("the team kit refuses a kind other than a board", async (t) => {
 void test("the team kit reads a board that a member captured as it reads a team's board", async (t) => {
 	const { ctx } = await staged(t, board(), text(), "design.board");
 	const view = team(ctx);
+	const elements = await view.elements();
 	assert.equal(view.kind, "design.board");
-	assert.equal((await view.elements()).length, 10);
+	assert.equal(elements.length, 10);
 });
 
 void test("the team kit reads the board as typed records and cites an element's lines in the text", async (t) => {
