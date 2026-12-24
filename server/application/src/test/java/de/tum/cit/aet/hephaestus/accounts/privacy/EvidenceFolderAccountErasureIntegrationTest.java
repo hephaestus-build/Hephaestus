@@ -45,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxWorkspaceManager.InputArchive;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
@@ -169,7 +170,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         executor,
                         new DefaultListableBeanFactory().getBeanProvider(AgentSandboxes.class),
                         new DefaultListableBeanFactory().getBeanProvider(SandboxGatewaySessions.class),
-                        lifecycles),
+                        lifecycles,
+                        new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
                 receipts,
                 new EvidenceCaptures(layout, jdbc, mapper, recorder, captureFence, receipts));
     }
@@ -1183,7 +1185,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                         runtime.getBeanProvider(ReviewAttemptCustody.class),
                         runtime.getBeanProvider(AgentSandboxes.class),
                         runtime.getBeanProvider(SandboxGatewaySessions.class),
-                        lifecycles),
+                        lifecycles,
+                        new DefaultListableBeanFactory().getBeanProvider(UnattributedResults.class)),
                 receipts,
                 new EvidenceCaptures(layout, jdbc, mapper, recorder, fence, receipts));
         var job = job("folder-runtime-removal");

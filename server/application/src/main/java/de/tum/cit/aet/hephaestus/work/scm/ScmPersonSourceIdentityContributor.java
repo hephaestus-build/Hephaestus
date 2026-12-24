@@ -176,6 +176,24 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
                 .collect(Collectors.toUnmodifiableSet());
     }
 
+    /** The sources whose change has a commit that the person wrote as its author or a co-author, by item kind. */
+    public Map<String, Set<Long>> sourcesWithChangeBy(PersonScope person) {
+        if (person.userIds().isEmpty()) return Map.of();
+        var users = new SqlArrayValue("bigint", person.userIds().toArray());
+        var pulls = Set.copyOf(jdbc.query("""
+                SELECT DISTINCT cp.pull_request_id FROM commit_pull_request cp WHERE cp.commit_id IN (
+                    SELECT id FROM git_commit WHERE author_id=ANY(?)
+                    UNION ALL SELECT commit_id FROM commit_contributor
+                    WHERE user_id=ANY(?) AND role IN ('AUTHOR','CO_AUTHOR'))
+                """, (rs, row) -> rs.getLong(1), users, users));
+        if (pulls.isEmpty()) return Map.of();
+        var reviews = Set.copyOf(jdbc.query(
+                "SELECT id FROM pull_request_review WHERE pull_request_id=ANY(?)",
+                (rs, row) -> rs.getLong(1),
+                new SqlArrayValue("bigint", pulls.toArray())));
+        return Map.of(ScmItemEvents.PULL_REQUEST.value(), pulls, ScmItemEvents.PULL_REQUEST_REVIEW.value(), reviews);
+    }
+
     /** The pull request whose change each source holds: itself, or that of a submitted review. No other kind has one. */
     private Map<Long, Long> pullsOf(String itemKind, Collection<Long> sourceIds) {
         Map<Long, Long> pulls = new HashMap<>();

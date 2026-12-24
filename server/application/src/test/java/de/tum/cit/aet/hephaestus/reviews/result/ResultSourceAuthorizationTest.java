@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.facts;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.resultBuilder;
+import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withSourceKinds;
 import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.withoutSourceKinds;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -25,7 +26,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCopiedIdentityRepository;
@@ -57,10 +60,12 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.Mockito;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 class ResultSourceAuthorizationTest extends BaseUnitTest {
@@ -210,6 +215,47 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
 
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isEqualTo(maker.permitted());
+    }
+
+    /** Each reason for which nobody can tell whether a result read the change, and one result that tells it. */
+    static Stream<Arguments> couldReadCases() {
+        var core = List.of("scm.pull-request.core");
+        var unreadable = new JsonMapper().readTree("[{\"sourceKind\":\"No source kind\"}]");
+        var readable = new JsonMapper().readTree("[{\"sourceKind\":\"scm.pull-request.core\"}]");
+        return Stream.of(
+                Arguments.of("tells it", core, readable, Optional.of(Set.of()), false),
+                Arguments.of("a source has no name", null, readable, Optional.of(Set.of()), true),
+                Arguments.of(
+                        "a source cannot be read", List.of("No source kind"), readable, Optional.of(Set.of()), true),
+                Arguments.of("a citation cannot be read", core, unreadable, Optional.of(Set.of()), true),
+                Arguments.of("the practice version cannot be read", core, readable, Optional.empty(), true));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @MethodSource("couldReadCases")
+    void shouldCountAResultAsOneThatReadTheChangeWhenNobodyCanTell(
+            String reason,
+            @Nullable List<String> kinds,
+            JsonNode citations,
+            Optional<Set<SourceKind>> declared,
+            boolean couldRead) {
+        var problem = mock(Problem.class);
+        Mockito.lenient().when(problem.getCitations()).thenReturn(citations);
+        var reads = new ResultWorkRefusals.SourceReads() {
+            @Override
+            public List<Problem> problems(ResultFacts result) {
+                return List.of(problem);
+            }
+
+            @Override
+            public Optional<Set<SourceKind>> declaredSources(ResultFacts result) {
+                return declared;
+            }
+        };
+
+        assertThat(ResultWorkRefusals.couldReadPart(source, withSourceKinds(result.facts(), kinds), reads))
+                .as(reason)
+                .isEqualTo(couldRead);
     }
 
     /** What a record says of its people, and whether an erased author of the change refuses the result. */

@@ -163,6 +163,11 @@ class ResultWorkRefusals {
         return owner.readsWithholdablePart(read, named.orElseThrow().cited());
     }
 
+    /** {@link #couldReadPart} for a reader that has not asked anything else about the result. */
+    static boolean couldReadPart(ItemSourceAccess owner, ResultFacts result, SourceReads reads) {
+        return couldReadPart(owner, result, named(result, result.sourceKinds(), reads), reads);
+    }
+
     /** Empty when a citation or a source of the result cannot be read. */
     private static Optional<Named> named(ResultFacts result, @Nullable List<String> kinds, SourceReads reads) {
         Set<SourceKind> consulted = null;

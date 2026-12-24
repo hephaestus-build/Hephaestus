@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.agentruns.context.CapturedSourceFingerprints;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -50,6 +51,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
+import de.tum.cit.aet.hephaestus.reviews.result.UnattributedResults;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.PracticeStandingResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
@@ -310,6 +312,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountRepository accounts;
+
+    @Autowired
+    private UnattributedResults unattributed;
 
     /** A work item indexed without its repository cannot be authorized through one: it is not visible. */
     @ParameterizedTest
@@ -1639,6 +1644,16 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var account = link(fixture, maker, resultData.member(pullRef.workspaceId()));
         var result = resultOn(fixture, pullRef, fixture.author());
         retainCustody(result, copy(fixture, maker).withMadeChange(true));
+        // The receipt of the capture is emptied before the result goes.
+        jdbc.update(
+                "UPDATE review_item SET job_id=? WHERE workspace_id=? AND result_id=?",
+                resultData.job(result),
+                result.getWorkspaceId(),
+                result.getId());
+        jdbc.update(
+                "INSERT INTO person_evidence_copy(id,workspace_id,job_id,state,payload)"
+                        + " SELECT gen_random_uuid(),workspace_id,job_id,'ERASED','{}' FROM review_item WHERE result_id=?",
+                result.getId());
         assertThat(deliverable(result)).isTrue();
         assertThat(standing(result)).isTrue();
 
@@ -1697,14 +1712,124 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 "UPDATE git_commit SET authored_text_erased=true WHERE id IN (SELECT commit_id FROM"
                         + " commit_pull_request WHERE pull_request_id=?)",
                 pullRef.sourceId());
-        assertThat(sourceAccess.partlyErased(List.of(pullRef, recordedPullRequest(fixture, 42))))
-                .containsExactly(pullRef);
+        var submitted = recordedReview(fixture, pullRef);
+        assertThat(sourceAccess.partlyErased(List.of(pullRef, submitted, recordedPullRequest(fixture, 42))))
+                .containsExactlyInAnyOrder(pullRef, submitted);
         assertThat(deliverable(earlier)).isFalse();
         assertThat(standing(earlier)).isFalse();
         assertThat(deliverable(known)).isTrue();
 
         citeOnly(earlier, PullRequestContentSource.CORE);
         assertThat(deliverable(earlier)).isTrue();
+    }
+
+    /**
+     * An erased person refused nothing before, so only the stored commits lead to the results about a change that they
+     * wrote with another developer.
+     */
+    @Test
+    void shouldEraseAnEarlierResultOfAnotherDeveloperOnlyWhenItCouldReadAChangeThatThePersonWrote() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var coAuthor = person(fixture, "co-author");
+        var committer = person(fixture, "committer");
+        var shared = commit(fixture, "a", person(fixture, "author"), committer);
+        contributors.upsertContributor(shared.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 1);
+        contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 2);
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                shared.getId(),
+                pullRef.sourceId());
+        var earlier = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(earlier, copy(fixture, fixture.author()));
+        var withoutRecord = resultOn(fixture, pullRef, person(fixture, "second"));
+        var onSubmittedReview = resultOn(fixture, recordedReview(fixture, pullRef), person(fixture, "seventh"));
+        var titleOnly = resultOn(fixture, pullRef, person(fixture, "third"));
+        citeOnly(titleOnly, PullRequestContentSource.CORE);
+        var known = resultOn(fixture, pullRef, person(fixture, "fourth"));
+        retainCustody(known, copy(fixture, fixture.author()).withMadeChange(false));
+        var reused = reusedResultOn(
+                fixture,
+                pullRef,
+                copy(fixture, fixture.author()).withMadeChange(false),
+                copy(fixture, fixture.author()));
+        var unnamedSource = resultOn(fixture, pullRef, person(fixture, "eighth"));
+        citeOnly(unnamedSource, PullRequestContentSource.CORE);
+        var migrated = resultOn(fixture, pullRef, person(fixture, "fifth"));
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role=replica");
+            jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", migrated.getId());
+            jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", unnamedSource.getId());
+        });
+        var ofOthers = resultOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
+
+        assertThat(unattributed.of(scopeOf(fixture, coAuthor)))
+                .containsExactlyInAnyOrder(
+                        earlier.getId(),
+                        withoutRecord.getId(),
+                        onSubmittedReview.getId(),
+                        reused.getId(),
+                        unnamedSource.getId());
+        assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
+
+        erase(fixture, coAuthor);
+
+        assertThat(List.of(earlier, withoutRecord, onSubmittedReview, reused, unnamedSource))
+                .allSatisfy(result -> assertThat(stored(result)).isFalse());
+        assertThat(List.of(titleOnly, known, migrated, ofOthers))
+                .allSatisfy(result -> assertThat(stored(result)).isTrue());
+    }
+
+    /** A result that a later review reused: each review keeps its own record of the copied people. */
+    private Result reusedResultOn(
+            Fixture fixture, ItemRef pullRef, PersonCopyIdentity recorded, PersonCopyIdentity recordedLater) {
+        var scenario = parentScenario(fixture, pullRef);
+        var result =
+                resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
+        retainCustody(result, recorded);
+        var later = resultData.result(
+                new ReviewIntegrationData.Scenario(
+                        scenario.workspace(),
+                        resultData.member(pullRef.workspaceId()),
+                        scenario.practice(),
+                        scenario.item()),
+                ResultOutcome.MET,
+                Instant.now());
+        citeOnly(later, PullRequestContentSource.CORE);
+        retainCustody(later, recordedLater);
+        jdbc.update(
+                "UPDATE review_item SET state='REUSED',result_id=? WHERE workspace_id=? AND result_id=?",
+                result.getId(),
+                result.getWorkspaceId(),
+                later.getId());
+        return result;
+    }
+
+    private boolean stored(Result result) {
+        return results.findByIdAndWorkspaceId(result.getId(), result.getWorkspaceId())
+                .isPresent();
+    }
+
+    private static PersonScope scopeOf(Fixture fixture, User person) {
+        return new PersonScope(null, List.of(identityOf(fixture, person)), List.of(person.getId()));
+    }
+
+    private static PersonIdentity identityOf(Fixture fixture, User person) {
+        return new PersonIdentity(
+                Objects.requireNonNull(fixture.provider().getId()), Long.toString(person.getNativeId()), null);
+    }
+
+    private void erase(Fixture fixture, User person) {
+        var administrator = new Account("Administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var erasure = personData
+                .preview(adminId, null, List.of(identityOf(fixture, person)))
+                .request();
+        personData.requestErasure(erasure.getId(), adminId, true, false);
+        personData.run(erasure.getId());
+        assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     private void retainCustody(Result result, PersonCopyIdentity copied) {
@@ -2889,18 +3014,9 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(file).exists();
 
         if (removeReview) reviews.deleteById(Objects.requireNonNull(saved.getId()));
-        var administrator = new Account("Administrator");
-        administrator.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId =
-                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
-        var identity = new PersonIdentity(
-                Objects.requireNonNull(fixture.provider().getId()), Long.toString(approver.getNativeId()), null);
-        var erasure = personData.preview(adminId, null, List.of(identity)).request();
-        personData.requestErasure(erasure.getId(), adminId, true, false);
-        personData.run(erasure.getId());
+        erase(fixture, approver);
         evidenceCopies.removeErasedFolders();
 
-        assertThat(personData.get(erasure.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
                         "SELECT state FROM person_evidence_copy WHERE job_id=?", String.class, job.getId()))
                 .isEqualTo("ERASED");

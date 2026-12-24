@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -163,6 +164,22 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                             .forEach(erased::add);
                 });
         return erased;
+    }
+
+    /** The authors and co-authors of a commit, not a person who only committed it. */
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Set<Long>> itemsPartlyWrittenBy(PersonScope person) {
+        Map<Long, Set<Long>> items = new HashMap<>();
+        contributors.sourcesWithChangeBy(person).forEach((kind, ids) -> {
+            var sources = ids.stream()
+                    .map(id -> new ItemIndexService.Source(kind, id))
+                    .toList();
+            for (long workspaceId : index.workspacesWithSources(Set.of(kind), ids))
+                items.computeIfAbsent(workspaceId, ignored -> new HashSet<>())
+                        .addAll(index.idsOfSources(workspaceId, sources).values());
+        });
+        return items;
     }
 
     @Override
