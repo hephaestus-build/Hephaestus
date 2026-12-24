@@ -81,7 +81,8 @@ Hephaestus is one figure: a calm flame with two eyes. Do not draw it again and d
 
 | Place | Component |
 | --- | --- |
-| The product name, an answer, a menu entry, a notice | `HephaestusMark`, 14 to 64 pixels. It is still. |
+| The product name, the button that opens Hephaestus, an answer, a notice | `HephaestusMark`, 14 to 64 pixels. It is still. |
+| The entry in the navigation menu | A line icon, as its neighbors have. The logo and the header button beside it already show the figure. |
 | Hephaestus works on an answer | `HephaestusMark` with `state="working"`. It moves for about three seconds and rests again. |
 | A public page introduces Hephaestus | `HephaestusFlame`, one time on the page. The page gives a button that pauses it. |
 | An admin table, an admin setting, a chart | No figure. A kind of model takes a Lucide icon. |

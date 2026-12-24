@@ -17,7 +17,7 @@ interface HephaestusMarkProps {
 }
 
 /**
- * Hephaestus, small: the one mark of the product, still, in the header, beside an answer and in a menu.
+ * Hephaestus, small: the one mark of the product, still, in the header, beside an answer and in the search of commands.
  * Do not use it in an admin table. `HephaestusFlame` is the large figure.
  */
 export function HephaestusMark({
