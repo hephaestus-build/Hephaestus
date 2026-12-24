@@ -45,6 +45,7 @@ final class PrivacyJournalReferences {
             "itemId",
             "keepSessionId",
             "keepTokenId",
+            "loginProviderId",
             "messageId",
             "monitorId",
             "recordId",
@@ -80,6 +81,7 @@ final class PrivacyJournalReferences {
             "monitorId",
             "nativeId",
             "consentId",
+            "loginProviderId",
             "endsOnDay",
             "keepUntilDay");
     private static final Set<String> BOOLEANS = Set.of(
@@ -135,6 +137,8 @@ final class PrivacyJournalReferences {
                 elements(value).stream().map(PrivacyJournalReferences::text).toList();
             case "entryIds" ->
                 elements(value).stream().map(id -> UUID.fromString(text(id))).toList();
+            case "connectionIds" ->
+                elements(value).stream().map(PrivacyJournalReferences::integral).toList();
             case "identities" ->
                 elements(value).stream()
                         .map(identity -> strict.forType(PersonDataRecovery.NativeIdentity.class)
@@ -319,6 +323,9 @@ final class PrivacyJournalReferences {
                 value instanceof String digest && SHA256.matcher(digest).matches();
             // Empty when the delete only hid what was erased before it.
             case "entryIds" -> value instanceof List<?> ids && ids.stream().allMatch(UUID.class::isInstance);
+            // Empty when only the workspace carried the login.
+            case "connectionIds" ->
+                value instanceof List<?> ids && ids.stream().allMatch(PrivacyJournalReferences::positiveLong);
             // A settled fact names at least one reply, by digest only.
             case "replyDigests" ->
                 value instanceof List<?> digests
@@ -363,6 +370,7 @@ final class PrivacyJournalReferences {
                     "monitorId",
                     "nativeId",
                     "consentId",
+                    "loginProviderId",
                     "endsOnDay",
                     "keepUntilDay" -> positiveLong(value);
             case "entryId",

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabExceptionClassifier;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -31,6 +33,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.graphql.client.HttpGraphQlClient;
@@ -148,6 +151,24 @@ class GitLabMilestoneSyncServiceTest extends BaseUnitTest {
         assertThat(result.isCompleted()).isEqualTo(stored);
         verify(processor, times(stored ? 1 : 0)).process(any(), any(), any());
         verify(processor, never()).delete(anyLong(), any());
+    }
+
+    @Test
+    void shouldLeaveTheMilestonesOfTheGroupsProjectsToTheProjects() {
+        when(organizationLinkService.connectedGroupId(WORKSPACE_ID)).thenReturn(Optional.of(501L));
+        answerWith("""
+                {"data":{"group":{"id":"gid://gitlab/Group/501","milestones":{
+                    "nodes":[{"id":"gid://gitlab/Milestone/31","iid":"3","title":"M","state":"active","groupMilestone":false},
+                             {"id":"gid://gitlab/Milestone/32","iid":"3","title":"G","state":"active","groupMilestone":true}],
+                    "pageInfo":{"hasNextPage":false}}}}}""");
+
+        service.syncMilestonesForGroup(WORKSPACE_ID, "acme", List.of(repository));
+
+        var stored = ArgumentCaptor.forClass(GitLabMilestoneDTO.class);
+        verify(processor, atLeastOnce()).process(stored.capture(), any(), any());
+        assertThat(stored.getAllValues())
+                .extracting(GitLabMilestoneDTO::nativeId)
+                .containsExactly(32L);
     }
 
     private void answer(String project) {

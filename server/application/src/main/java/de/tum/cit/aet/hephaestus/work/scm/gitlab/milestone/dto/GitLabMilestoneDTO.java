@@ -10,8 +10,8 @@ import org.jspecify.annotations.Nullable;
  * Normalizes data from GraphQL and webhook sources into a common format
  * for {@link de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor}.
  *
- * @param nativeId           the GitLab numeric database ID
- * @param iid                project-scoped sequential number (maps to {@code Milestone.number})
+ * @param nativeId           the GitLab numeric database ID, unique on the whole GitLab server
+ * @param iid                number inside the owner: a project and each of its groups count from 1 on their own
  * @param title              milestone title
  * @param description        optional description
  * @param state              raw state string ({@code "active"} or {@code "closed"})
@@ -38,6 +38,20 @@ public record GitLabMilestoneDTO(
         @Nullable Integer totalIssuesCount,
         @Nullable String createdAt,
         @Nullable String updatedAt) {
+
+    /**
+     * The number that the repository's row carries. A project's milestone has its {@code iid}. A group's {@code iid}
+     * repeats inside a repository, so its milestone has minus its GitLab id instead.
+     */
+    public int storedNumber() {
+        return groupMilestone ? groupNumber(nativeId) : iid;
+    }
+
+    /** The number that the row of a group's milestone carries, from its GitLab id. */
+    public static int groupNumber(long gitLabId) {
+        return Math.negateExact(Math.toIntExact(gitLabId));
+    }
+
     /**
      * Creates a DTO from a GraphQL response node map.
      *

@@ -69,6 +69,7 @@ public class ProviderEventRow {
     @Column(name = "headers", nullable = false, columnDefinition = "jsonb")
     private Map<String, String> headers;
 
+    /** Empty once the queue handled the event. */
     @Column(name = "payload", nullable = false)
     private byte[] payload;
 

@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.issuetype.IssueTypeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
-import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -61,7 +60,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
 
     private final IssueRepository issueRepository;
     private final IssueWriter issueWriter;
-    private final MilestoneRepository milestoneRepository;
     private final GitLabMilestoneProcessor milestones;
     private final IssueTypeRepository issueTypeRepository;
     private final ApplicationEventPublisher eventPublisher;
@@ -71,7 +69,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             GitLabUserService gitLabUserService,
             IssueRepository issueRepository,
             IssueWriter issueWriter,
-            MilestoneRepository milestoneRepository,
             GitLabMilestoneProcessor milestones,
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
@@ -81,7 +78,6 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         super(gitLabUserService, userRepository, labelRepository);
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
-        this.milestoneRepository = milestoneRepository;
         this.milestones = milestones;
         this.issueTypeRepository = issueTypeRepository;
         this.eventPublisher = eventPublisher;
@@ -143,9 +139,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         ScmEventPayload.@Nullable IssueData previous = stored == null ? null : ScmEventPayload.IssueData.from(stored);
 
         User author = findAuthor(attrs.authorId(), event.user(), Objects.requireNonNull(context.providerId()));
-        Long providerId = Objects.requireNonNull(context.repository()).getProviderId();
-        Long milestoneId = resolveWebhookMilestoneId(
-                attrs.milestoneId(), providerId, Objects.requireNonNull(context.repository()));
+        Long milestoneId = resolveWebhookMilestoneId(attrs.milestoneId(), Objects.requireNonNull(context.repository()));
         Issue.State issueState = convertState(attrs.state());
         // Webhook and sync must resolve both version inputs identically.
         // Otherwise an unchanged issue appears edited.
@@ -562,13 +556,12 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     }
 
     @Nullable
-    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Long providerId, Repository repository) {
+    private Long resolveWebhookMilestoneId(@Nullable Long gitlabMilestoneId, Repository repository) {
         if (gitlabMilestoneId == null) {
             return null;
         }
-        return milestoneRepository
-                .findByNativeIdAndProviderId(gitlabMilestoneId, providerId)
-                .filter(milestone -> milestone.getRepository().getId().equals(repository.getId()))
+        return milestones
+                .findByGitLabId(gitlabMilestoneId, repository)
                 .map(Milestone::getId)
                 .orElse(null);
     }

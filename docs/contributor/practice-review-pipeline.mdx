@@ -1080,6 +1080,13 @@ The search must also name what the result says is absent, or admission withholds
 When a search that names the claim found matches, the result must say what they are, or the reason is `absence_hits_unexplained`.
 [Workspace ABI § Claims that the repository lacks something](./agent/agent-workspace-abi.mdx#claims-that-the-repository-lacks-something) has the rules.
 
+A refusal as `absence_not_searched` quotes the claim.
+When searches do not count, it names the first three with the reason for each, and gives the number of the others.
+For a claim about a whole category it names no search, because no search of words can show such a claim.
+A search does not count when it holds more than single words, such as a space, a slash or a dot.
+The server cuts the quotes, so that the refusal stays within the length that it stores.
+No server log and no metric holds these quotes.
+
 A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
 Such a Met speaks for the whole of what it judges.
 When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
@@ -1143,7 +1150,7 @@ Thus, the runner asks it to answer no only for a defect that the brief shows, an
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
@@ -1196,6 +1203,10 @@ A result that rests on no source is hidden.
 The server verifies shape, outcome requirements, quotations, source permission and claim basis.
 One invalid problem, example or citation withholds the complete candidate.
 Other valid practice candidates can continue.
+
+An example on the lines of a problem is the exception.
+Admission leaves the example out and judges the rest, because the problem has its own proof.
+Reviews of older servers can have the stored reason `example_overlaps_problem` for it.
 
 A submission can contain candidates for a subset of its frozen assignments.
 Every remaining runtime assignment supplies an explicit [runtime non-result](./practice-review-glossary.mdx#runtime-terms) reason.
@@ -2276,14 +2287,17 @@ In feedback on the work, only the quotes of results that may speak there supply 
 It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.
 
+A text does not repeat the value of a key, token or password that has a known form (`CredentialForm`), also not in code.
+A secret without a known form is not found, for example a plain password in a sentence.
+
 Preparation also removes each sentence that uses an internal review term, such as a severity.
 If nothing of a line note in a new package would stay, the review composer gets a refusal and writes the note again.
 An edit of an accepted package does not have this check.
 On the work-place path of the mentor, preparation leaves out that note and keeps the others.
 
 If one text breaks the policy, preparation refuses the package and stores nothing.
-The refusal names the rule and the field, never the text.
-The composer tells the model the rule and the field in the same session.
+The refusal names the rule, the field and the kind of a key, token or password, never the text.
+The composer gives the model this reason in the same session.
 The model rewrites that text and sends the review or the piece again.
 A destination whose text the model does not correct within the session's calls is withheld as Not composed.
 
@@ -2672,6 +2686,17 @@ A scan pins the monitored default branch and complete inventory before practice 
 Each selected practice/file pair has durable membership before execution.
 The driver runs bounded file jobs serially.
 It records the full model-slot method and pins the practice version.
+
+When the driver loads a scan whose repository is removed, it lists or queues no further file and cancels the active job.
+After that job settles, a later tick closes the scan `CANCELLED`, if the repository is still removed.
+If the workspace monitors the repository again before that, the scan can continue.
+The event `practice_review.item_removed` names the cause of a scan that the removal ended `CANCELLED`.
+Its stop reason is that of a person's cancellation.
+
+Each tick reads the identities of the active scans once, and nothing else about them.
+The driver then loads each scan separately under its review lock.
+A scan that cannot be loaded waits for a later tick, logs `practice_review.scan_load_failed`, and does not stop the other scans.
+A scan that fails later in the tick does not stop the other scans either.
 
 For the same practice, reuse and comparison require the same review digest and model method.
 If you change only the delivery settings, the digest stays the same.

@@ -22,4 +22,15 @@ public final class OutlineTestFixtures {
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         return connections.saveAndFlush(connection);
     }
+
+    /** A document that is alone in its collection, so the removal of the collection erases only this document. */
+    public static OutlineDocument document(OutlineDocumentRepository documents, Connection connection) {
+        var document = new OutlineDocument();
+        document.setWorkspaceId(connection.getWorkspaceId());
+        document.setConnectionId(connection.getId());
+        document.setDocumentId(UUID.randomUUID().toString());
+        document.setCollectionId(UUID.randomUUID().toString());
+        document.setBodyMarkdown("The document's words.");
+        return documents.saveAndFlush(document);
+    }
 }

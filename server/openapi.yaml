@@ -5205,8 +5205,16 @@ paths:
         schema:
           type: string
       responses:
-        "200":
-          description: OK
+        "302":
+          description: "The consent page of the web app, or the address of the client\
+            \ with an error"
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -5295,6 +5303,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpConsentApproval"
+        required: true
       responses:
         "200":
           content:
@@ -6570,8 +6584,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The data export as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -7297,8 +7311,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The delivered records as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -13511,8 +13525,8 @@ paths:
           type: string
           format: uuid
       responses:
-        "200":
-          description: OK
+        "204":
+          description: The client is disconnected
         "4XX":
           content:
             application/problem+json:
@@ -30696,6 +30710,21 @@ components:
       - expiresAt
       - id
       - passkeyBacked
+      - scopes
+    McpConsentApproval:
+      type: object
+      description: What the account allows on the consent page.
+      properties:
+        scopes:
+          type: array
+          description: The scopes that the account chose. Each one is a scope of the
+            consent request
+          items:
+            type: string
+            minLength: 1
+          maxItems: 16
+          minItems: 1
+      required:
       - scopes
     McpConsentRedirect:
       type: object

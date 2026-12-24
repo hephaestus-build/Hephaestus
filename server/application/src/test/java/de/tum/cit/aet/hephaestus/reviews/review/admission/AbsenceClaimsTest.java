@@ -185,6 +185,20 @@ class AbsenceClaimsTest extends BaseUnitTest {
                 .noneMatch(AbsenceClaims::claimed);
     }
 
+    @Test
+    void shouldGiveTheSameReasonAsTheRunnerWhenASearchDoesNotCount() {
+        var cases = new JsonMapper().readTree(Path.of("src/test/resources/agent/search-count-cases.json"));
+        assertThat(cases)
+                .isNotEmpty()
+                .allSatisfy(example -> assertThat(
+                                AbsenceClaims.uncounted(example.path("pattern").asString()))
+                        .as(example.path("pattern").asString())
+                        .isEqualTo(
+                                example.path("reason").isNull()
+                                        ? null
+                                        : example.path("reason").asString()));
+    }
+
     @ParameterizedTest(name = "{0}")
     @MethodSource("absenceVectors")
     void shouldTieASearchToAClaimAsTheRunnerDoes(String name, JsonNode vector) {
@@ -193,11 +207,12 @@ class AbsenceClaimsTest extends BaseUnitTest {
             assertThat(texts.stream().anyMatch(AbsenceClaims::claimed))
                     .as(name)
                     .isEqualTo(vector.path("claimed").asBoolean());
-        assertThat(AbsenceClaims.searchedFor(
-                        vector.path("subject").asString(),
-                        texts,
-                        strings(vector.path("patterns")),
-                        vector.path("consulted").asBoolean()))
+        assertThat(AbsenceClaims.unsearched(
+                                vector.path("subject").asString(),
+                                texts,
+                                strings(vector.path("patterns")),
+                                vector.path("consulted").asBoolean())
+                        == null)
                 .as(name)
                 .isEqualTo(vector.path("tied").asBoolean());
         if (vector.has("patternsWithMatches"))

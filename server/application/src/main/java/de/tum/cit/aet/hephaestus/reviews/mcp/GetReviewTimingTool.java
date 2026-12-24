@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -23,7 +24,10 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.json.JsonMapper;
 
 @Component
-@McpToolFor(controller = ReviewOverviewController.class, method = "getPracticeReviewTiming")
+@McpToolFor(
+        controller = ReviewOverviewController.class,
+        method = "getPracticeReviewTiming",
+        scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class GetReviewTimingTool implements McpTool {

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
@@ -11,8 +12,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
+import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AccountProvisioningService;
+import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBinding;
+import de.tum.cit.aet.hephaestus.accounts.auth.oauth.ProviderBoundToken;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderService;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -27,6 +37,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeleti
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -65,6 +76,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.events.SlackChannelErasure;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
+import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository;
@@ -132,10 +144,15 @@ import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.support.GenericApplicationContext;
+import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.security.core.authority.SimpleGrantedAuthority;
+import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
+import org.springframework.security.oauth2.core.user.DefaultOAuth2User;
+import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
@@ -163,6 +180,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private JdbcTemplate jdbc;
+
+    @Autowired
+    private WebTestClient webTestClient;
 
     @Autowired
     private ConnectionRepository connections;
@@ -259,6 +279,27 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private FeedbackBasisRepository feedbackBases;
+
+    @Autowired
+    private LoginProviderService loginProviders;
+
+    @Autowired
+    private LoginProviderRepository loginProviderRows;
+
+    @Autowired
+    private SystemSecrets systemSecrets;
+
+    @Autowired
+    private ProviderBinding providerBinding;
+
+    @Autowired
+    private AccountProvisioningService provisioning;
+
+    @Autowired
+    private GitProviderRegistry providerRegistry;
+
+    @Autowired
+    private IssuedJwtRepository tokens;
 
     private Workspace workspace;
     private Connection connection;
@@ -461,6 +502,267 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(state()).isEqualTo(ConnectionState.DISCONNECTED);
         recover(manifest);
         assertThat(status()).isEqualTo("PURGED");
+    }
+
+    @Test
+    void shouldEraseAgainTheNamespaceThatAnAdminErasedAfterTheBackup() throws Exception {
+        String login = personalLogin();
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        var backup = Backup.of(jdbc, workspace.getId());
+        eraseNamespace("[" + connection.getId() + "]");
+        assertThat(namespaceNames()).noneMatch(name -> name.contains(login));
+        String manifest = recordedAfter(backup);
+
+        backup.restore();
+        assertThat(namespaceNames())
+                .as("the restore brought the login back on the workspace and its connection")
+                .filteredOn(login::equals)
+                .hasSize(2);
+
+        recover(manifest);
+
+        var erased = namespaceNames();
+        assertThat(erased).noneMatch(name -> name.contains(login)).contains("Erased workspace", "Erased connection");
+        recover(manifest);
+        assertThat(namespaceNames()).isEqualTo(erased);
+    }
+
+    /** The backup holds the workspace live, so its purge must replay before the erasure of its namespace. */
+    @Test
+    void shouldEraseAgainTheNamespaceOfAWorkspaceThatWasPurgedAfterTheBackup() throws Exception {
+        String login = personalLogin();
+        var backup = Backup.of(jdbc, workspace.getId());
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+        eraseNamespace("[]");
+        String manifest = recordedAfter(backup);
+
+        backup.restore();
+        assertThat(status()).isEqualTo("ACTIVE");
+        recover(manifest);
+
+        assertThat(status()).isEqualTo("PURGED");
+        assertThat(jdbc.queryForObject(
+                        "SELECT account_login FROM workspace WHERE id = ?", String.class, workspace.getId()))
+                .startsWith("erased-" + workspace.getId());
+        assertThat(connections.findById(connection.getId()).orElseThrow().getDisplayName())
+                .as("the admin did not name the connection")
+                .isEqualTo(login);
+    }
+
+    /** Makes the workspace a person's own, with the person's login on the workspace and on its connection. */
+    private String personalLogin() {
+        String login = "legacy-login-" + System.nanoTime();
+        jdbc.update(
+                "UPDATE workspace SET account_type = 'USER', account_login = ? WHERE id = ?", login, workspace.getId());
+        jdbc.update("UPDATE connection SET display_name = ? WHERE id = ?", login, connection.getId());
+        return login;
+    }
+
+    private void eraseNamespace(String connectionIds) {
+        long admin = Objects.requireNonNull(
+                persistInstanceAdmin("Person data admin " + UUID.randomUUID()).getId());
+        webTestClient
+                .post()
+                .uri("/admin/person-data/erased-namespaces")
+                .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + admin))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue("{\"workspaceId\":%d,\"connectionIds\":%s}".formatted(workspace.getId(), connectionIds))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
+    }
+
+    private List<String> namespaceNames() {
+        return jdbc
+                .queryForList(
+                        "SELECT unnest(ARRAY[w.account_login, w.slug, w.display_name, c.display_name])"
+                                + " FROM workspace w JOIN connection c ON c.workspace_id = w.id WHERE w.id = ?",
+                        String.class,
+                        workspace.getId())
+                .stream()
+                .map(Objects::requireNonNull)
+                .toList();
+    }
+
+    /** The manifest of the workspace's facts after the backup, as the journal recorded them. */
+    private String recordedAfter(Backup backup) {
+        String manifest = manifestOf(
+                "id > ? AND refs->>'workspaceId' = ?", backup.journalThrough(), String.valueOf(workspace.getId()));
+        assertThat(manifest).contains("NAMESPACE_ERASED");
+        return manifest;
+    }
+
+    /** The manifest of the journal rows that match, as the journal recorded them. */
+    private String manifestOf(String condition, Object... values) {
+        var facts = jdbc.query(
+                "SELECT kind, entry_id, recorded_at, refs::text FROM privacy_journal WHERE " + condition
+                        + " ORDER BY id",
+                (row, index) -> """
+                        {"kind":"%s","entryId":"%s","recordedAt":"%s","refs":%s}""".formatted(
+                                row.getString(1),
+                                row.getObject(2, UUID.class),
+                                Objects.requireNonNull(row.getTimestamp(3)).toInstant(),
+                                row.getString(4)),
+                values);
+        assertThat(facts).isNotEmpty();
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(String.join(",", facts));
+    }
+
+    @Test
+    void shouldRefuseEverySignInThroughAProviderThatAnAdminDeletedAfterTheBackup() throws Exception {
+        var closed = loginProvider("closed-" + System.nanoTime());
+        var open = loginProvider("open-" + System.nanoTime());
+        long person = signIn(closed, "known");
+        long elsewhere = signIn(closed, "linked-elsewhere");
+        link(elsewhere, open);
+        UUID session = session(person);
+        UUID sessionElsewhere = session(elsewhere);
+        var row = jdbc.queryForMap("SELECT * FROM login_provider WHERE id = ?", closed.getId());
+        var backup = Backup.of(jdbc, workspace.getId());
+        loginProviders.delete(closed.getRegistrationId());
+        String manifest = deletionOf(closed);
+        assertThat(manifest)
+                .as("the fact names the provider by its internal ID only")
+                .doesNotContain(closed.getRegistrationId(), closed.getBaseUrl(), closed.getClientId());
+
+        backup.restore();
+        Backup.insert(jdbc, "login_provider", row, Set.of());
+        assertThat(signIn(closed, "known"))
+                .as("the restore opened the provider again")
+                .isEqualTo(person);
+
+        var events = recovering(manifest);
+
+        assertThatThrownBy(() -> signIn(closed, "known")).isInstanceOf(OAuth2AuthenticationException.class);
+        assertThatThrownBy(() -> signIn(closed, "new-person")).isInstanceOf(OAuth2AuthenticationException.class);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity WHERE provider_id = ? AND provider_user_key = 'new-person'",
+                        Long.class,
+                        namespace(closed)))
+                .isZero();
+        assertThat(loginProviders.findEnabled(closed.getRegistrationId())).isEmpty();
+        assertThat(revoked(session))
+                .as("only the deleted provider signs this person in")
+                .isTrue();
+        assertThat(revoked(sessionElsewhere))
+                .as("another provider still signs this person in")
+                .isFalse();
+        assertThat(signIn(open, "linked-elsewhere-" + elsewhere)).isEqualTo(elsewhere);
+        assertThat(completionValue(events, "person_data.recovery.login_provider.available"))
+                .isEqualTo(true);
+    }
+
+    /** The replacement was added after the backup, so the restore holds no other provider. */
+    @Test
+    void shouldTurnOffTheLastLoginProviderAndSayThatNobodyCanSignIn() throws Exception {
+        var enabledBefore = jdbc.queryForList("SELECT id FROM login_provider WHERE enabled", Long.class);
+        jdbc.update("UPDATE login_provider SET enabled = FALSE");
+        try {
+            var closed = loginProvider("last-" + System.nanoTime());
+            long person = signIn(closed, "last-person");
+            var row = jdbc.queryForMap("SELECT * FROM login_provider WHERE id = ?", closed.getId());
+            var backup = Backup.of(jdbc, workspace.getId());
+            var replacement = loginProvider("replacement-" + System.nanoTime());
+            loginProviders.delete(closed.getRegistrationId());
+            String manifest = deletionOf(closed);
+            backup.restore();
+            Backup.insert(jdbc, "login_provider", row, Set.of());
+            jdbc.update("DELETE FROM login_provider WHERE id = ?", replacement.getId());
+
+            var events = recovering(manifest);
+
+            assertThatThrownBy(() -> signIn(closed, "last-person")).isInstanceOf(OAuth2AuthenticationException.class);
+            assertThat(completionValue(events, "person_data.recovery.login_provider.available"))
+                    .isEqualTo(false);
+            assertThat(events)
+                    .filteredOn(event -> event.getLevel() == Level.WARN)
+                    .extracting(ILoggingEvent::getFormattedMessage)
+                    .anyMatch(message -> message.startsWith("No enabled login provider is left"));
+            jdbc.update("UPDATE login_provider SET enabled = TRUE WHERE id = ?", closed.getId());
+            assertThat(signIn(closed, "last-person"))
+                    .as("an operator can turn the provider on again")
+                    .isEqualTo(person);
+        } finally {
+            for (Long id : enabledBefore) jdbc.update("UPDATE login_provider SET enabled = TRUE WHERE id = ?", id);
+        }
+    }
+
+    @Test
+    void shouldKeepALoginProviderThatAnAdminAddedAgain() throws Exception {
+        loginProvider("beside-" + System.nanoTime());
+        var deleted = loginProvider("again-" + System.nanoTime());
+        var backup = Backup.of(jdbc, workspace.getId());
+        loginProviders.delete(deleted.getRegistrationId());
+        String manifest = deletionOf(deleted);
+        var again = loginProvider(deleted.getRegistrationId());
+        assertThat(again.getId()).isNotEqualTo(deleted.getId());
+        long person = signIn(again, "came-back");
+        UUID session = session(person);
+        backup.restore();
+
+        recover(manifest);
+
+        assertThat(signIn(again, "came-back")).isEqualTo(person);
+        assertThat(revoked(session)).isFalse();
+    }
+
+    private LoginProvider loginProvider(String registrationId) {
+        var provider = new LoginProvider();
+        provider.setRegistrationId(registrationId);
+        provider.setType(LoginProvider.ProviderType.GITLAB);
+        provider.setDisplayName("Recovery GitLab");
+        provider.setBaseUrl("https://" + registrationId + ".example");
+        provider.setClientId("client-of-" + registrationId);
+        provider.replaceClientSecret("test-client-secret", systemSecrets);
+        provider.setScopes("read_user");
+        return loginProviderRows.saveAndFlush(provider);
+    }
+
+    /** Completes a sign-in as the callback does, against the provider's current row. */
+    private long signIn(LoginProvider provider, String subject) {
+        String registrationId = provider.getRegistrationId();
+        var principal = new DefaultOAuth2User(
+                List.of(new SimpleGrantedAuthority("ROLE_USER")), Map.of("id", subject, "username", subject), "id");
+        String version = loginProviderRows
+                .findByRegistrationId(registrationId)
+                .orElseThrow()
+                .registrationVersion();
+        var token = new ProviderBoundToken(principal, principal.getAuthorities(), registrationId, version);
+        return Objects.requireNonNull(providerBinding
+                .provision(token, () -> provisioning.resolveOrProvision(registrationId, subject, principal, null))
+                .account()
+                .getId());
+    }
+
+    private void link(long account, LoginProvider provider) {
+        var link = new Identity();
+        link.setAccount(accounts.findById(account).orElseThrow());
+        link.setProviderId(namespace(provider));
+        link.setProviderUserKey("linked-elsewhere-" + account);
+        identities.saveAndFlush(link);
+    }
+
+    private long namespace(LoginProvider provider) {
+        return providerRegistry.resolveProviderId(provider.getType().name(), provider.getBaseUrl());
+    }
+
+    private UUID session(long account) {
+        Instant issuedAt = Instant.now().minus(Duration.ofMinutes(5));
+        UUID jti = UUID.randomUUID();
+        tokens.saveAndFlush(new IssuedJwt(jti, account, issuedAt, issuedAt.plus(Duration.ofHours(1))));
+        return jti;
+    }
+
+    private boolean revoked(UUID jti) {
+        return tokens.findById(jti).orElseThrow().getRevokedAt() != null;
+    }
+
+    private String deletionOf(LoginProvider provider) {
+        return manifestOf(
+                "kind = 'LOGIN_PROVIDER_DELETED' AND refs->>'loginProviderId' = ?", String.valueOf(provider.getId()));
     }
 
     @Test
@@ -2356,7 +2658,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                                     beans.getBean(RestoredWorkspacePurges.class),
                                     beans.getBean(RestoredSlackParticipants.class),
                                     beans.getBean(RestoredRepositoryRemovals.class),
-                                    beans.getBean(RestoredMemberships.class)),
+                                    beans.getBean(RestoredMemberships.class),
+                                    beans.getBean(RestoredNamespaceErasures.class)),
                             new RecoveryResearchSteps(
                                     beans.getBean(RestoredResearch.class), beans.getBean(MeterRegistry.class)),
                             new RecoveryJournal(

@@ -1,4 +1,4 @@
-import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
@@ -8,6 +8,7 @@ import {
 	ROUTE_RENDER_WAIT,
 	loadRouteCode,
 	renderRouteAt,
+	renderRouteAtWithRouter,
 	testQueryClient,
 } from "@/test/router-harness";
 
@@ -43,7 +44,10 @@ function captureNavigation(): string[] {
 	return assigned;
 }
 
-function serveRequest(passkeyRequired = false, refusal?: string) {
+function serveRequest(
+	passkeyRequired = false,
+	{ scopes = ["practices:read"], refusal }: { scopes?: string[]; refusal?: string } = {},
+) {
 	server.use(
 		http.get(`*/mcp/oauth/requests/${REQUEST_ID}`, () =>
 			HttpResponse.json({
@@ -54,7 +58,7 @@ function serveRequest(passkeyRequired = false, refusal?: string) {
 				loopbackRedirect: true,
 				workspaceSlug: "acme",
 				workspaceName: "Acme",
-				scopes: ["practices:read"],
+				scopes,
 				passkeyRequired,
 				refusal,
 			}),
@@ -100,7 +104,7 @@ function stubPasskeyPrompt() {
 }
 
 /** The account has one passkey; records the requests in the order the server received them. */
-function servePasskeyStepUp(received: string[], credentials = [{ id: "one", label: "Laptop" }]) {
+function servePasskeyStepUp(received: unknown[], credentials = [{ id: "one", label: "Laptop" }]) {
 	server.use(
 		http.get("*/user/passkeys", () =>
 			HttpResponse.json({
@@ -129,8 +133,8 @@ function servePasskeyStepUp(received: string[], credentials = [{ id: "one", labe
 			received.push("verification");
 			return new HttpResponse(null, { status: 204 });
 		}),
-		http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, () => {
-			received.push("approval");
+		http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+			received.push("approval", await request.json());
 			return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
 		}),
 	);
@@ -151,6 +155,91 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+	});
+
+	it("sends only the permissions that the account left chosen", async () => {
+		serveRequest(false, { scopes: ["practices:read", "practices:write"] });
+		const received: unknown[] = [];
+		server.use(
+			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+				received.push(await request.json());
+				return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
+			}),
+		);
+		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
+		fireEvent.click(
+			await screen.findByRole("checkbox", { name: "Change practices" }, ROUTE_RENDER_WAIT),
+		);
+		const assigned = captureNavigation();
+
+		fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+		expect(received).toStrictEqual([{ scopes: ["practices:read"] }]);
+	});
+
+	it("keeps a left out permission when the page loads again", async () => {
+		serveRequest(false, { scopes: ["practices:read", "practices:write"] });
+		const received: unknown[] = [];
+		server.use(
+			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, async ({ request }) => {
+				received.push(await request.json());
+				return HttpResponse.json({ redirectUri: CLIENT_CALLBACK });
+			}),
+		);
+		const { router } = renderRouteAtWithRouter(`/mcp/authorize?request=${REQUEST_ID}`);
+		fireEvent.click(
+			await screen.findByRole("checkbox", { name: "Change practices" }, ROUTE_RENDER_WAIT),
+		);
+		await waitFor(() => expect(router.state.location.search).toHaveProperty("leftOut"));
+		const address = router.state.location.href;
+		cleanup();
+		renderRouteAt(address);
+		const change = await screen.findByRole(
+			"checkbox",
+			{ name: "Change practices" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(change.getAttribute("aria-checked")).toBe("false");
+		const assigned = captureNavigation();
+		fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+
+		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
+		expect(received).toStrictEqual([{ scopes: ["practices:read"] }]);
+	});
+
+	it("keeps a left out permission when the account signs in again", async () => {
+		serveRequest(false, { scopes: ["practices:read", "practices:write"] });
+		server.use(
+			http.put(`*/mcp/oauth/requests/${REQUEST_ID}/approval`, () =>
+				HttpResponse.json(
+					{ status: 403, type: problemType("step-up-required"), maxAgeSeconds: 300 },
+					{ status: 403 },
+				),
+			),
+		);
+		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
+		fireEvent.click(
+			await screen.findByRole("checkbox", { name: "Change practices" }, ROUTE_RENDER_WAIT),
+		);
+		const assigned = captureNavigation();
+		fireEvent.click(screen.getByRole("button", { name: "Allow" }));
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Continue with GitHub" }, ROUTE_RENDER_WAIT),
+		);
+		const signIn = new URL(String(assigned[0]), "http://localhost");
+		cleanup();
+		renderRouteAt(String(signIn.searchParams.get("returnTo")));
+
+		const change = await screen.findByRole(
+			"checkbox",
+			{ name: "Change practices" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(change.getAttribute("aria-checked")).toBe("false");
+		expect(
+			screen.getByRole("checkbox", { name: "Read practices" }).getAttribute("aria-checked"),
+		).toBe("true");
 	});
 
 	it("asks a stale session to confirm access instead of reporting a failure", async () => {
@@ -197,9 +286,9 @@ describe("the MCP consent route", () => {
 		expect(assigned).toStrictEqual([]);
 	});
 
-	it("confirms with a passkey before it approves where the workspace requires one", async () => {
-		serveRequest(true);
-		const received: string[] = [];
+	it("confirms with a passkey before it approves only what the account left chosen", async () => {
+		serveRequest(true, { scopes: ["practices:read", "practices:write"] });
+		const received: unknown[] = [];
 		servePasskeyStepUp(received);
 		const prompt = stubPasskeyPrompt();
 		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`);
@@ -208,13 +297,19 @@ describe("the MCP consent route", () => {
 			{ name: "Confirm with passkey and allow" },
 			ROUTE_RENDER_WAIT,
 		);
+		fireEvent.click(screen.getByRole("checkbox", { name: "Change practices" }));
 		const assigned = captureNavigation();
 
 		fireEvent.click(allow);
 
 		await waitFor(() => expect(assigned).toStrictEqual([CLIENT_CALLBACK]));
 		expect(prompt).toHaveBeenCalledOnce();
-		expect(received).toStrictEqual(["verification-options", "verification", "approval"]);
+		expect(received).toStrictEqual([
+			"verification-options",
+			"verification",
+			"approval",
+			{ scopes: ["practices:read"] },
+		]);
 	});
 
 	it("approves nothing when the passkey prompt is closed", async () => {
@@ -253,7 +348,7 @@ describe("the MCP consent route", () => {
 		fireEvent.click(allow);
 		await screen.findByText("Your passkey did not confirm", undefined, ROUTE_RENDER_WAIT);
 
-		serveRequest(true, "NOT_ADMIN");
+		serveRequest(true, { refusal: "NOT_ADMIN" });
 		await act(async () => queryClient.invalidateQueries());
 		await screen.findByText("You cannot allow this client", undefined, ROUTE_RENDER_WAIT);
 		expect(screen.getByRole("button", { name: "Allow" })).toBe(allow);

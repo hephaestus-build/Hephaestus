@@ -8846,6 +8846,24 @@ export const McpClientGrantSchema = {
 	],
 } as const;
 
+export const McpConsentApprovalSchema = {
+	type: "object",
+	description: "What the account allows on the consent page.",
+	properties: {
+		scopes: {
+			type: "array",
+			description: "The scopes that the account chose. Each one is a scope of the consent request",
+			items: {
+				type: "string",
+				minLength: 1,
+			},
+			maxItems: 16,
+			minItems: 1,
+		},
+	},
+	required: ["scopes"],
+} as const;
+
 export const McpConsentRedirectSchema = {
 	type: "object",
 	description: "Where the browser goes next: the client's redirect, with the code or the refusal.",
