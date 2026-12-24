@@ -98,6 +98,7 @@ class FeedbackSendTransactionsTest {
         when(parents.developerOf(id, 1)).thenReturn(Optional.of(2L));
         when(privacy.holdForAccountWrite(2)).thenReturn(true);
         when(actions.holds(owner)).thenReturn(true);
+        when(store.hold(row)).thenReturn(true);
     }
 
     /** A claimed post of the feedback; only {@link #owner} still holds its lease. */
@@ -205,6 +206,18 @@ class FeedbackSendTransactionsTest {
 
         verify(copies).withholdAbsent(1, id, copyId, FeedbackStopReason.PRACTICE_STOPPED.name());
         verify(copies, never()).recordAbsent(anyLong(), any(), any(), anyString());
+    }
+
+    @Test
+    void shouldLeaveTheCopiesPlannedWhenSomebodyChangesTheDevelopersPlaceNow() {
+        when(store.hold(row)).thenReturn(false);
+
+        assertThatThrownBy(() -> transactions.fence(1, id, owner, List.of(copyId), List.of()))
+                .isInstanceOf(FirstWrite.DeveloperBusy.class);
+
+        verify(store, never()).check(any());
+        verify(store, never()).withhold(any(), any());
+        verify(copies, never()).beginWrite(anyLong(), any(), any(), any(), any(), any());
     }
 
     @ParameterizedTest

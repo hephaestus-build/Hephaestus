@@ -3776,6 +3776,7 @@ components:
         - SOURCES_MOVED
         - NOT_RUN
         - AUTHORITY_CHANGED
+        - PRACTICES_DISABLED
         - TEAM_AI_NOT_PERMITTED
         - PERSON_ATTRIBUTION_UNKNOWN
     RuntimeNonResultDTO:

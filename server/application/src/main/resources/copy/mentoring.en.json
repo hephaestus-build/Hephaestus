@@ -292,6 +292,7 @@
   "work.reason.person-suppressed": "Delivery to this account is on hold.",
   "work.reason.practice-requires-approval": "This practice requires approval before delivery.",
   "work.reason.practice-stopped": "An admin stopped this practice.",
+  "work.reason.practices-disabled": "Practice reviews were turned off while the review ran.",
   "work.reason.preparation-failed": "Hephaestus could not prepare the review.",
   "work.reason.problem-unconfirmed": "A problem names a part of the work that the review did not check.",
   "work.reason.processing-failed": "Hephaestus could not process the result.",

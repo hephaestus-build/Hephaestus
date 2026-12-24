@@ -77,8 +77,7 @@ class ReviewRequestPolicyTest {
     void shouldKeepTheItemCooldown() {
         when(coverage.eligibleAccountIds(1)).thenReturn(Set.of(3L));
         when(properties.cooldownMinutes()).thenReturn(15);
-        when(reviews.existsByWorkspaceIdAndItemIdAndOriginAndCreatedAtGreaterThanEqual(
-                        anyLong(), anyLong(), any(ReviewOrigin.class), any(Instant.class)))
+        when(reviews.existsRequestSince(anyLong(), anyLong(), any(Instant.class)))
                 .thenReturn(true);
         assertThat(policy.refusal(WorkspacePortFixtures.reviewWorkspace(workspace), 2, 3))
                 .contains(ReviewRequestReason.REQUEST_COOLDOWN_ACTIVE);

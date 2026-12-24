@@ -541,6 +541,10 @@ The probe then renews the lease and locks the named rows with a short lock timeo
 [ADR 0134](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0134-the-authorization-recheck-runs-at-three-boundaries-with-two-authorization-generations.md) owns the rule.
 This section gives the mechanism for runs.
 
+- A run in a workspace goes on while [`Members.mayServe`](./workspace-context.mdx#may-work-go-on) says that its work may go on.
+  The run's handler names that work: the person, the time of the request and the use (`AgentRunHandler.work`).
+  So a change for one person ends only the runs for that person.
+  A paused or closing workspace ends the run too, because a run does not wait for a workspace to come back.
 - `AgentRuns.enqueue` writes the run's `authorization_stamp`: the workspace's `authority_generation`, as the caller's transaction reads it.
   Read the stamp before the authority check that it covers, in the same transaction.
   `TurnRunsAdapter.enqueue` checks the conversation owner's membership after the stamp for this reason.
@@ -553,8 +557,11 @@ This section gives the mechanism for runs.
   `Workspace` maps the column neither insertable nor updatable, so a flush of the entity cannot write back an older value.
 - A sandbox route that reads a source carries `@ReadsContext`.
   `SandboxRunArgumentResolver` then calls `AgentRunAuthority.require` with the boundary `CONTEXT_READ` before the route runs.
-- When the stamp is older than the current generation, `AgentRunAuthority` ends the run as the reaper does.
-  It locks the domain row, calls `AgentRunHandler.ended` with `AUTHORITY_CHANGED`, and ends the run under the holder's fence.
+- The claim of a server run (`AgentRuns.claimServer`) and the recheck of a run without a workspace compare the stamp with the current generation.
+  The recheck of a run in a workspace does not.
+- When the work may not go on, `AgentRunAuthority` ends the run as the reaper does.
+  It locks the domain row, calls `AgentRunHandler.refused` with the cause that every reader may learn, and ends the run under the holder's fence.
+  A review records practices that are off, and the team mentor that is off for team work. Every other cause stays unnamed.
   The route answers `409` with the boundary and the reason, so the loop stops.
 - Code that waits or reads again after that check checks again before it reads or answers: a folder rebuild or resume once it holds the folder, a turn's load in its worker, and the answer of `/admit-results`.
   Where ending the run would take a lock that the caller already holds, it uses `AgentRunAuthority.check`, which refuses without ending the run, and the route ends the run once nothing is held.
@@ -564,11 +571,12 @@ This section gives the mechanism for runs.
 - The model proxy checks again with the boundary `MODEL_DISPATCH` just before each request leaves for the provider, after every wait for capacity or budget (`ProxyRoutingService.dispatchRefusal`).
   A refused call answers `409` with the refusal `AUTHORITY_CHANGED` and the text of an ended attempt, so each runner stops as it does for a lost lease.
   A capability probe and a report draft carry no workspace authority, and skip the check.
-- `AgentRunAuthority` skips only a report draft. Every other run without a workspace carries an account stamp.
+- `AgentRunAuthority` skips only a report draft. A run without a workspace carries an account stamp.
   For an account stamp, the run's handler names the account (`AgentRunHandler.account`).
   The recheck then reads the account's current `authority_generation` without a lock (`AccountGenerations.active`).
   A different generation, or an account that is not active, refuses with `ACCOUNT_AUTHORITY_NARROWED`.
 - `authority_refused_total` counts each refusal by boundary and reason.
+  Neither the count, the log line nor the text of the ended work says that the cause is an AI choice.
 
 ## Runs that the server holds
 

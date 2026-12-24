@@ -96,7 +96,8 @@ public final class ReviewWithholdings {
      */
     public static ReviewStopReason unmeasured(ReviewStopReason stop) {
         return switch (stop) {
-            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED -> ReviewStopReason.NOT_RUN;
+            case DEADLINE, TIMED_OUT, EXECUTION_INCOMPLETE, AUTHORITY_CHANGED, PRACTICES_DISABLED ->
+                ReviewStopReason.NOT_RUN;
             default -> stop;
         };
     }
