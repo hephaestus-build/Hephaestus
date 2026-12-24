@@ -220,6 +220,9 @@ The composer's **guardrails** check the destination, the observation references,
 ## Admission reasons
 
 `ABSENCE_NOT_SEARCHED` (`absence_not_searched`) marks a withheld candidate that says the repository lacks something, whose searches of the whole checkout do not name that thing.
+The refusal quotes the claim. It names searches that do not count, with the reason for each.
+
+`CONSULTED_SOURCE_UNREAD` (`consulted_source_unread`) marks a withheld candidate that makes a claim about the whole checkout, without a search of the whole checkout to its end.
 
 `ABSENCE_HITS_UNEXPLAINED` (`absence_hits_unexplained`) marks a withheld candidate with a search for what it calls absent that found matches, and that does not say what those matches are.
 

@@ -172,7 +172,7 @@ class CandidateFixturesTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldRefuseInvalidWireValuesAndDeferQuoteOverlapToVerification() throws IOException {
+    void shouldRefuseInvalidWireValues() throws IOException {
         Map<String, JsonNode> invalid = resources("invalid-*.json");
         JsonNode sidecar = Objects.requireNonNull(invalid.remove("invalid-refusals.json"), "invalid-refusals.json");
         Map<String, String> codes = new LinkedHashMap<>();
@@ -181,17 +181,11 @@ class CandidateFixturesTest extends BaseUnitTest {
 
         assertThat(codes.keySet()).as("the sidecar names every invalid fixture").isEqualTo(invalid.keySet());
         invalid.forEach((name, fixture) -> {
-            if (CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM.wireValue().equals(codes.get(name))) {
-                assertThat(CandidateParser.parse(fixture)).as(name).isInstanceOf(NotMetCandidate.class);
-            } else {
-                assertThatThrownBy(() -> CandidateParser.parse(fixture))
-                        .as(name)
-                        .isInstanceOfSatisfying(
-                                CandidateRefusedException.class,
-                                refused -> assertThat(refused.reasonCode())
-                                        .as(name)
-                                        .isEqualTo(codes.get(name)));
-            }
+            assertThatThrownBy(() -> CandidateParser.parse(fixture))
+                    .as(name)
+                    .isInstanceOfSatisfying(
+                            CandidateRefusedException.class,
+                            refused -> assertThat(refused.reasonCode()).as(name).isEqualTo(codes.get(name)));
         });
     }
 

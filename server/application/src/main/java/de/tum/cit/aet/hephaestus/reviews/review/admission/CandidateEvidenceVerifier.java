@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeLevel;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateLimits;
+import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.NotMetCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
@@ -131,6 +132,10 @@ public class CandidateEvidenceVerifier {
         return false;
     }
 
+    /**
+     * The candidate with its verified citations. An example on the lines of a problem would praise what the problem
+     * reports, so it is left out: the problem has its own proof and stays.
+     */
     Candidate verifyCandidate(
             ReviewEvidence files,
             ReviewAssignmentSnapshot assignment,
@@ -222,19 +227,8 @@ public class CandidateEvidenceVerifier {
             locations.put(citation, new QuoteLocation(proof.stagedPath(), side, commit, firstLine, lastLine));
             checks.add(new CitationToCheck(i, source.value(), path, side, commit, firstLine, lastLine, quote));
         }
-        var example = candidate.example();
-        if (example != null) {
-            var exampleLocation = Objects.requireNonNull(locations.get(example.citation()));
-            for (var problem : candidate.problems()) {
-                for (var citation : problem.citations()) {
-                    if (exampleLocation.overlaps(Objects.requireNonNull(locations.get(citation))))
-                        throw new Unverified(
-                                CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM,
-                                "The example cites the place of a problem",
-                                example.citation());
-                }
-            }
-        }
+        if (candidate instanceof NotMetCandidate notMet && exampleOverlapsProblem(notMet, locations))
+            return verifyCandidate(files, assignment, scope, notMet.withoutExample(), captured);
         var search = candidate.search();
         if (search != null) requireConsulted(search.consulted(), captured);
         var inapplicability = candidate.inapplicability();
@@ -324,6 +318,16 @@ public class CandidateEvidenceVerifier {
             });
         }
         return candidate.withCitations(citation -> Objects.requireNonNull(verified.get(citation)));
+    }
+
+    private static boolean exampleOverlapsProblem(
+            NotMetCandidate candidate, Map<EvidenceCitation, QuoteLocation> locations) {
+        var example = candidate.example();
+        if (example == null) return false;
+        var location = Objects.requireNonNull(locations.get(example.citation()));
+        return candidate.problems().stream()
+                .flatMap(problem -> problem.citations().stream())
+                .anyMatch(citation -> location.overlaps(Objects.requireNonNull(locations.get(citation))));
     }
 
     private static int atCoordinates(String text, String quote, int firstLine, int lastLine) {

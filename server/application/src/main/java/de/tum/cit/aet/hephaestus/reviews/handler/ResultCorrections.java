@@ -22,7 +22,8 @@ import tools.jackson.databind.ObjectMapper;
  * The one correction that a review session gets for each practice. A check reads one submitted result as staging would
  * and stores none of it. The first check of a practice that finds a refusal that a correction can answer grants the
  * correction and records it on the attempt, under {@link #CORRECTIONS}, with the refusal codes and the digest of the
- * checked candidate. A repeat check of that same candidate answers as the grant did, so a runner that lost the answer
+ * checked candidate. The answer's messages can quote the session's own claim and searches; the record holds only codes.
+ * A repeat check of that same candidate answers as the grant did, so a runner that lost the answer
  * to a timeout can ask again. The corrected result is staged as any result is, and admission admits or withholds it.
  */
 @Service

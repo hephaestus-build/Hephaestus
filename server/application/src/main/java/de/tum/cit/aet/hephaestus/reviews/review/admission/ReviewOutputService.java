@@ -69,11 +69,17 @@ public class ReviewOutputService {
             CandidateRefusal.QUOTE_UNVERIFIED,
             CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
             CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+            CandidateRefusal.CONSULTED_SOURCE_UNREAD,
             CandidateRefusal.ABSENCE_NOT_SEARCHED,
             CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
             CandidateRefusal.ABSENCE_UNBOUNDED,
             CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE,
             CandidateRefusal.PROBLEM_UNCONFIRMED);
+
+    /** How many searches a refusal names, and how much of a claim or a search it quotes: a stored refusal is short. */
+    private static final int NAMED_SEARCHES = 3;
+
+    private static final int QUOTED_CHARS = 100;
 
     private final CandidateEvidenceVerifier verifier;
     private final ResultStore results;
@@ -178,10 +184,11 @@ public class ReviewOutputService {
     /**
      * The refusals that staging would make of the one submitted result and that one correction can answer
      * ({@link #CORRECTABLE}): a citation that names no one element or does not hold its quote, a duty that does not
-     * quote the criteria, a basis that points past its citations, an absence that no search names or whose matches the
-     * result does not explain, a Met that claims more than an incomplete capture shows, and a problem that states a
-     * part the review did not read. It reads as staging reads and writes nothing. A refusal that no correction answers
-     * is left for staging to record.
+     * quote the criteria, a basis that points past its citations, a claim about the whole checkout without a search of
+     * it, an absence that no search names or whose matches the result does not explain, a Met that claims more than an
+     * incomplete capture shows, and a problem that states a part the review did not read. It reads as staging reads and
+     * writes nothing. A refusal that no correction answers is left for staging to record. An example on the lines of a
+     * problem is no refusal: the verifier leaves it out.
      */
     public List<Refused> check(
             ReviewEvidence files,
@@ -285,17 +292,20 @@ public class ReviewOutputService {
                     null);
         }
         var refusals = new ArrayList<Refused>();
+        // What admission would keep: the verifier can leave out an example, whose note then claims nothing.
+        var kept = candidate;
         Candidate verified = null;
         SourceGap gap = null;
         try {
             verified = verifier.verifyCandidate(files, assignment, kind, candidate, captured);
+            kept = verified;
             // After the verifier, so every cited source is one the catalog knows.
             var reads = assignment.practice().definition().reads(level);
             requireDeclaredSources(reads, verified);
             // A file's search covers its assigned file, whose complete read the check above requires.
             if (level == PracticeLevel.ITEM)
                 requireSearchedAbsence(
-                        candidate,
+                        kept,
                         captured,
                         searchedAsCaptured,
                         items.descriptorFor(assignment.item().kind())
@@ -307,9 +317,9 @@ public class ReviewOutputService {
             refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
             gap = refusal.gap();
         }
-        var incomplete = incompleteCapture(candidate, captured);
+        var incomplete = incompleteCapture(kept, captured);
         if (incomplete != null) refusals.add(new Refused(CandidateRefusal.MET_ON_INCOMPLETE_CAPTURE, incomplete));
-        var unconfirmed = unconfirmedProblem(candidate);
+        var unconfirmed = unconfirmedProblem(kept);
         if (unconfirmed != null) refusals.add(new Refused(CandidateRefusal.PROBLEM_UNCONFIRMED, unconfirmed));
         return new Assessed(refusals.isEmpty() ? verified : null, List.copyOf(refusals), gap);
     }
@@ -559,10 +569,12 @@ public class ReviewOutputService {
     private static void requireSearchFor(
             Candidate candidate, List<ReadReceipt> searches, String claim, boolean consulted) {
         var patterns = searches.stream().map(ReadReceipt::pattern).toList();
-        if (!AbsenceClaims.searchedFor(candidate, patterns, consulted))
+        var unsearched = AbsenceClaims.unsearched(candidate, patterns, consulted);
+        if (unsearched != null)
             throw new CandidateEvidenceVerifier.Unverified(
                     CandidateRefusal.ABSENCE_NOT_SEARCHED,
-                    claim + ", but no search of the whole checkout names what it says is absent",
+                    claim + ", but no search of the whole checkout names what it says is absent: " + quoted(unsearched)
+                            + whyUnsearched(unsearched, patterns),
                     null);
         var search = candidate.search();
         var inapplicability = candidate.inapplicability();
@@ -577,6 +589,32 @@ public class ReviewOutputService {
                     CandidateRefusal.ABSENCE_HITS_UNEXPLAINED,
                     claim + ", but a search that names it found matches, and the result does not say what they are",
                     null);
+    }
+
+    /**
+     * What stands between a claim and the searches that were to back it: that it names a whole category, or the first
+     * {@link #NAMED_SEARCHES} searches that do not count, each with the reason. Only the session and the stored refusal hold these words, no log and no metric.
+     */
+    private static String whyUnsearched(String claim, List<String> patterns) {
+        if (AbsenceClaims.namesCategory(claim))
+            return ". That names a whole category, and no search of words can show that one is absent";
+        var uncounted = patterns.stream()
+                .distinct()
+                .filter(pattern -> AbsenceClaims.uncounted(pattern) != null)
+                .toList();
+        var named = uncounted.stream()
+                .limit(NAMED_SEARCHES)
+                .map(pattern -> ". The search " + quoted(AbsenceClaims.withoutFlag(pattern))
+                        + " does not count, because " + AbsenceClaims.uncounted(pattern))
+                .collect(Collectors.joining());
+        int more = uncounted.size() - NAMED_SEARCHES;
+        return more > 0 ? named + ". " + more + " more do not count" : named;
+    }
+
+    private static String quoted(String text) {
+        if (text.length() <= QUOTED_CHARS) return '"' + text + '"';
+        int end = Character.isHighSurrogate(text.charAt(QUOTED_CHARS - 1)) ? QUOTED_CHARS - 1 : QUOTED_CHARS;
+        return '"' + text.substring(0, end) + "…\"";
     }
 
     /**

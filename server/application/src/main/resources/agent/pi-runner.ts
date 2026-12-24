@@ -428,8 +428,10 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	duty_quote_unverified:
 		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
+	consulted_source_unread:
+		"This session has no search of the whole checkout to the end that counts. Call the grep tool, not grep in bash, on the root of the checkout, with ignoreCase, without a glob, and with single words of what the result says is absent, joined by |. If the search is cut, raise limit or use a longer word. Then submit the result again. Or submit it without the claim about the rest of the repository, and name as consulted only the sources that you searched.",
 	absence_not_searched:
-		"Run a search over the whole checkout for what the result says is absent, then submit the result again with that search; or submit it without the absence claim.",
+		"Search again with single words: call the grep tool on the root of the checkout, with ignoreCase, without a glob, and with words that the claim holds, joined by |. A pattern with a space, a slash, a dot or a bracket does not count, and a claim that lists several things needs a searched word for each. Then submit the result again; or submit it without the absence claim.",
 	absence_hits_unexplained: "Say in the result what the matches of the search are.",
 	problem_unconfirmed: CONFIRM_THE_PROBLEM,
 	absence_unbounded:
@@ -441,6 +443,8 @@ const QUESTION_CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	...CORRECTION_ASKS,
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no answer can speak for all of it or say that something is absent from it. Either remove the words that speak for the whole (every, each, all, only, no, none) and claim only what the cited lines show; or answer open, and name the left-out content in nextStep.",
+	consulted_source_unread:
+		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_not_searched:
 		"You cannot search the repository. Claim only what the brief shows, or answer open.",
 	absence_hits_unexplained:

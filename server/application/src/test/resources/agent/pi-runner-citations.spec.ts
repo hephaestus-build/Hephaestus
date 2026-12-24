@@ -981,11 +981,27 @@ void test("a check that gets no answer twice leaves the result to staging", asyn
 	]);
 });
 
+void test("the correction names the search that did not count and asks for single words", async () => {
+	const message =
+		'The result says the repository lacks something beyond its citations, but no search of the whole checkout names what it says is absent: "No design record exists in the repository". The search "charts/base|design record" does not count, because it holds a slash and a space';
+	const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+		PI_HOST_CHECK_REFUSALS: JSON.stringify([{ reason: "absence_not_searched", message }]),
+		PI_HOST_SESSION_CORRECTION: JSON.stringify({
+			...BOUNDED,
+			explanation: "The Button reads Borrow.",
+		}),
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.match(
+		ended.said,
+		/"charts\/base\|design record" does not count, because it holds a slash and a space\. .*single words/u,
+	);
+});
+
 for (const [reason, ask] of [
-	[
-		"absence_not_searched",
-		/Run a search over the whole checkout for what the result says is absent/u,
-	],
+	["consulted_source_unread", /Call the grep tool, not grep in bash, on the root of the checkout/u],
+	["absence_not_searched", /Search again with single words/u],
 	["absence_hits_unexplained", /Say in the result what the matches of the search are/u],
 	["absence_unbounded", /name that content as the limit in evidence\.search\.boundary/u],
 ] as const) {
