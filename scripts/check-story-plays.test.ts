@@ -8,6 +8,7 @@ import {
 	awaitOutcome,
 	checkAgain,
 	checkAll,
+	describeLeftovers,
 	coldStories,
 	DEFAULT_SIZE,
 	describeFailure,
@@ -598,7 +599,7 @@ await test("a story that leaves something behind is named, and the next one star
 		},
 		last: {},
 	});
-	assert.deepEqual(leftovers, ['  before next: <div id="portal"> in <body>']);
+	assert.deepEqual(leftovers, [{ before: "next", marks: ['<div id="portal"> in <body>'] }]);
 	assert.deepEqual(visits(), [
 		"open leaks 1440",
 		"select next 1440",
@@ -720,4 +721,20 @@ await test("each second attempt opens alone, in a new browser context", async ()
 	assert.ok(results.every(({ outcome }) => outcome === "passed"));
 	assert.deepEqual(visits(), ["open a 1440", "open b 1440"]);
 	assert.equal(new Set(contexts()).size, 2);
+});
+
+void test("the report names the most frequent mark first, with the stories that found it", () => {
+	const everywhere = '<div id="new-tool-layer"> in <body>';
+	const report = describeLeftovers([
+		{ before: "a", marks: ['<body> style="color: red"'] },
+		...["b", "c", "d", "e"].map((before) => ({ before, marks: [everywhere] })),
+	]);
+	assert.equal(
+		report,
+		[
+			"Opened 5 new documents because a story left something behind:",
+			`  4 times: ${everywhere}, first before b, c, d`,
+			'  1 times: <body> style="color: red", first before a',
+		].join("\n"),
+	);
 });

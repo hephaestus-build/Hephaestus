@@ -485,32 +485,41 @@ export function watchDocument() {
 	// oxlint-disable-next-line unicorn/consistent-function-scoping
 	const isManaged = (name: string) => name.startsWith("sb-") || name === "light" || name === "dark";
 	// Storybook's accessibility addon sets `filter: none` on the body with the first story and leaves it there.
-	const partsOf = (name: string, value: string) =>
+	const partsOf = (element: Element, name: string, value: string) =>
 		name === "class"
 			? value.split(/\s+/u).filter((each) => !isManaged(each))
-			: value.split(";").filter((each) => each.trim() !== "filter: none");
+			: value
+					.split(";")
+					.filter((each) => element !== document.body || each.trim() !== "filter: none");
 	const attributes = (element: Element) =>
 		[...element.attributes].flatMap(({ name, value }) => {
 			if (name !== "class" && name !== "style") {
 				return [`<${element.localName}> ${name}="${value}"`];
 			}
-			const kept = partsOf(name, value)
+			const kept = partsOf(element, name, value)
 				.map((each) => each.trim())
 				.filter((each) => each !== "")
 				.join(name === "class" ? " " : "; ");
 			return kept === "" ? [] : [`<${element.localName}> ${name}="${kept}"`];
 		});
-	// Nodes that a tool adds once to a page and keeps: UI SDK's live regions, which the preview removes itself
-	// before each story (`beforeEachStory`), Storybook's highlight layer, and the span in which Recharts
-	// measures text.
-	const KEPT_BY_TOOLS =
-		"script, style, [data-ui-sdk-announcer], #storybook-highlights-root, #recharts_measurement_span";
+	// A node that a tool adds once to a page and keeps: Storybook's highlight layer while it marks nothing, and
+	// the span in which Recharts measures text. A second one, or one of another shape, is a leftover.
+	const KEPT_BY_TOOLS = [
+		"div#storybook-highlights-root:empty",
+		'span#recharts_measurement_span[aria-hidden="true"]',
+	];
+	const isKeptByATool = (child: Element) =>
+		KEPT_BY_TOOLS.some(
+			(kept) => child.matches(kept) && document.body.querySelector(`:scope > ${kept}`) === child,
+		);
 	const read = () => [
 		`address ${location.pathname}${location.hash}`,
 		...attributes(document.documentElement),
 		...attributes(document.body),
+		// The preview removes UI SDK's live regions itself, before each story (`beforeEachStory`).
 		...[...document.body.children]
-			.filter((child) => !child.matches(KEPT_BY_TOOLS))
+			.filter((child) => !child.matches("script, style, [data-ui-sdk-announcer]"))
+			.filter((child) => !isKeptByATool(child))
 			.map(
 				(child) => `<${child.localName}${child.id === "" ? "" : ` id="${child.id}"`}> in <body>`,
 			),
@@ -1025,8 +1034,36 @@ export interface Pass {
 	cold: ReadonlyMap<Story, string>;
 	coldSeconds: number;
 	documents: number;
-	/** What a story left on the page, and the story that found it there. */
-	leftovers: string[];
+	/** What the stories left on the page, and the stories that found it there. */
+	leftovers: Leftover[];
+}
+
+interface Leftover {
+	before: string;
+	marks: readonly string[];
+}
+
+const MOST_REASONS = 10;
+
+/** The most frequent marks first, so that a mark which a tool adds to every story stands at the top. */
+export function describeLeftovers(leftovers: readonly Leftover[]): string {
+	const found = new Map<string, string[]>();
+	for (const { before, marks } of leftovers) {
+		for (const mark of marks) {
+			found.set(mark, [...(found.get(mark) ?? []), before]);
+		}
+	}
+	const reasons = [...found].toSorted(([, a], [, b]) => b.length - a.length);
+	const lines = reasons
+		.slice(0, MOST_REASONS)
+		.map(
+			([mark, stories]) =>
+				`  ${stories.length} times: ${mark}, first before ${stories.slice(0, 3).join(", ")}`,
+		);
+	if (reasons.length > MOST_REASONS) {
+		lines.push(`  and ${reasons.length - MOST_REASONS} other marks`);
+	}
+	return `Opened ${leftovers.length} new documents because a story left something behind:\n${lines.join("\n")}`;
 }
 
 const sizeKey = ({ width, height }: Size) => `${width}x${height}`;
@@ -1041,7 +1078,7 @@ export async function checkAll(
 	const { stories, unknown } = await readStories(openContext, origin, ids, budgets);
 	const results = new Map(unknown.map((result) => [result.id, result]));
 	const visited: Visited[] = [];
-	const leftovers: string[] = [];
+	const leftovers: Leftover[] = [];
 	let documents = 1;
 	const drain = async (queue: Story[], visit: (frames: Frames, story: Story) => Promise<void>) => {
 		const worker = async () => {
@@ -1062,7 +1099,7 @@ export async function checkAll(
 	await drain(bySize, async (frames, story) => {
 		let { result, trace } = await openStory(frames, origin, story, true, budgets);
 		if (trace.leftovers.length > 0) {
-			leftovers.push(`  before ${story.id}: ${trace.leftovers.join(", ")}`);
+			leftovers.push({ before: story.id, marks: trace.leftovers });
 			// The page was not clean when this story started, so its result counts for nothing.
 			({ result, trace } = await openStory(frames, origin, story, false, budgets));
 		}
@@ -1168,9 +1205,7 @@ async function main(args: readonly string[]): Promise<number> {
 					`Opened ${cold.size} of them again on a cold page, in ${coldSeconds} s:\n${reasons.join("\n")}`,
 				);
 				if (leftovers.length > 0) {
-					console.log(
-						`Left behind, so the next story got a new document:\n${leftovers.join("\n")}`,
-					);
+					console.log(describeLeftovers(leftovers));
 				}
 			},
 		);
