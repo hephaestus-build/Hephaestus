@@ -285,7 +285,7 @@ public class AgentRuns {
                 previous.getConcurrencyKey(),
                 previous.getAuthorizationStamp(),
                 Math.max(lastEpoch, previous.getLeaseEpoch()),
-                previous.getAttempt() + (charge == Charge.SPEND ? 1 : 0),
+                previous.getAttempt() + AgentRunLife.spent(charge),
                 startWithin(previous, startWithin),
                 delay,
                 executionWindow,
@@ -623,12 +623,11 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean requeue(AgentRunFence fence, Charge charge, Duration delay, @Nullable AgentRunHold hold) {
-        int spent = charge == Charge.SPEND ? 1 : 0;
         boolean requeued = runs.requeue(
                         fence.runId(),
                         fence.workspaceId(),
                         fence.epoch(),
-                        spent,
+                        AgentRunLife.spent(charge),
                         seconds(delay),
                         hold == null ? null : hold.name())
                 == 1;
@@ -710,7 +709,7 @@ public class AgentRuns {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public EndOutcome end(AgentRunFence fence, AgentRunStopReason reason) {
-        if (reason == AgentRunStopReason.ATTEMPTS_EXHAUSTED || reason == AgentRunStopReason.NOT_STARTED)
+        if (!AgentRunLife.holderEndsWith(reason))
             throw new IllegalArgumentException("Only the run reaper ends work with this reason");
         requireOwnerLock(fence.run());
         if (runs.end(fence.runId(), fence.workspaceId(), fence.epoch(), reason.name()) == 1) {
@@ -884,8 +883,7 @@ public class AgentRuns {
         var run = held.orElseThrow();
         Instant now = runs.databaseClock();
         Instant workNow = Objects.requireNonNullElse(timing.replayNow(), now);
-        Instant deadline = run.getDeadline();
-        return run.getLeasedUntil().isAfter(now) && (deadline == null || deadline.isAfter(workNow));
+        return AgentRunLife.holds(run.getLeasedUntil(), run.getDeadline(), now, workNow);
     }
 
     /**
