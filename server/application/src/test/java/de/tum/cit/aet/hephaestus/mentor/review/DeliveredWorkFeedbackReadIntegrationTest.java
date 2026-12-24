@@ -39,6 +39,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /** The feedback on one piece of work with the practices that it names, from the rows and the answer of Practices. */
 class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
@@ -65,6 +67,9 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     private Scenario scenario;
 
@@ -102,6 +107,25 @@ class DeliveredWorkFeedbackReadIntegrationTest extends BaseIntegrationTest {
         assertThat(read.getLast().practices())
                 .containsExactly(new DeliveredFeedbackPracticeDTO("a-first-slug", "Checked title"), checked);
         assertThat(read).allSatisfy(row -> assertThat(row.copies()).hasSize(1));
+    }
+
+    @Test
+    void shouldNameThePracticeByItsSlugWhenTheCheckedVersionHasNoName() {
+        piece(0, data.result(scenario, ResultOutcome.NOT_MET, AT));
+        // Authoring refuses a definition without a name, but older stored versions have none.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role = replica").update();
+            assertThat(jdbc.sql("UPDATE practice_version SET definition = definition - 'name' WHERE id = :id")
+                            .param("id", scenario.practice().getCurrentVersion().getId())
+                            .update())
+                    .isEqualTo(1);
+        });
+
+        var slug = scenario.practice().getSlug();
+        assertThat(read())
+                .singleElement()
+                .satisfies(row ->
+                        assertThat(row.practices()).containsExactly(new DeliveredFeedbackPracticeDTO(slug, slug)));
     }
 
     @Test
