@@ -793,7 +793,8 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         OffsetDateTime cutoff = OffsetDateTime.parse("2026-11-01T09:55:00Z");
         when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
                 .thenReturn(SyncResult.completed(1));
-        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(0));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
+                .thenReturn(SyncResult.completed(0));
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
 
@@ -801,7 +802,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
 
         var order = inOrder(linker);
         order.verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
-        order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any());
+        order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
     }
 
     /** The link pass reads the watermark, so a failed link pass leaves it for the next run to read again. */

@@ -757,7 +757,7 @@ public class GitLabRepositorySync {
                 try {
                     SyncResult result = commitMrLinker.linkCommits(session.scopeId(), repo, repoUpdatedAfter, read);
                     if (repoUpdatedAfter != null && result.status() == SyncResult.Status.COMPLETED)
-                        result = commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, read);
+                        result = commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, repoUpdatedAfter, read);
                     if (!admission.current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {
                         unlinked.add(repo.getId());

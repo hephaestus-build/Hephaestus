@@ -52,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -604,7 +605,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
     @Test
     void shouldAskOnlyForTheMergeRequestsWhoseCommitsNeedAnAuthor() {
-        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9))))
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(
+                        REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9)), UPDATED_AFTER.toInstant()))
                 .thenReturn(List.of("500"));
         // A merged one without a new link, whose commits a full read would ask for once more.
         Map<String, Object> merged = mrNode(500, List.of("sha-1"), false, null);
@@ -616,6 +618,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         SyncResult result = linker.linkUnlinkedAuthors(
                 SCOPE_ID,
                 repository,
+                UPDATED_AFTER,
                 projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
@@ -624,13 +627,34 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldAskForAtMostAHundredMergeRequestsInOneQuery() {
+        var iids = IntStream.rangeClosed(1, 101).mapToObj(Integer::toString).toList();
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
+                .thenReturn(iids);
+        HttpGraphQlClient client = mockClient();
+        var empty = new GitLabPageInfo(false, null);
+        GraphQlClient.RequestSpec requestSpec =
+                mockSequentialExecute(client, mockMrsPage(List.of(), empty), mockMrsPage(List.of(), empty));
+
+        linker.linkUnlinkedAuthors(
+                SCOPE_ID,
+                repository,
+                UPDATED_AFTER,
+                projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
+
+        verify(requestSpec).variable("iids", iids.subList(0, 100));
+        verify(requestSpec).variable("iids", List.of("101"));
+    }
+
+    @Test
     void shouldAskNothingWhenEachCommitHasItsAuthor() {
-        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any()))
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
                 .thenReturn(List.of());
 
         linker.linkUnlinkedAuthors(
                 SCOPE_ID,
                 repository,
+                UPDATED_AFTER,
                 projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
 
         verifyNoInteractions(graphQlClientProvider);

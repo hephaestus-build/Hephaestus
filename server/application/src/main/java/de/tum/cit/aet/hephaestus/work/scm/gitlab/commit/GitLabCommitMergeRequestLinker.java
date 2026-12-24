@@ -76,6 +76,9 @@ public class GitLabCommitMergeRequestLinker {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitMergeRequestLinker.class);
 
+    /** GitLab refuses more than 1000 numbers, and each number adds to the cost that it allows for one query. */
+    private static final int IIDS_PER_QUERY = 100;
+
     private static final String LINK_COMMITS_DOCUMENT = "LinkCommitsToMergeRequests";
     private static final String GET_MR_COMMITS_DOCUMENT = "GetMergeRequestCommits";
     private static final String GET_MR_ALL_COMMITS_DOCUMENT = "GetMergeRequestAllCommits";
@@ -140,15 +143,22 @@ public class GitLabCommitMergeRequestLinker {
     }
 
     /**
-     * Reads again each merge request whose commits need an author: those that are open, and the others for as long as an
-     * event of them can wait. A person can add an address to their GitLab account without any update of the merge
-     * request, and a review waits for that link.
+     * Reads again each merge request updated before {@code readFrom} whose commits need an author: those that are open,
+     * and the others for as long as an event of them can wait. A person can add an address to their GitLab account
+     * without any update of the merge request, and a review waits for that link.
      */
     public SyncResult linkUnlinkedAuthors(
-            Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+            Long scopeId, Repository repository, OffsetDateTime readFrom, GitLabProjectAdmission.ProjectRead read) {
         var iids = commitRepository.findMergeRequestsWithUnlinkedAuthors(
-                repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()));
-        return iids.isEmpty() ? SyncResult.completed(0) : linkCommits(scopeId, repository, null, iids, read);
+                repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()), readFrom.toInstant());
+        int linked = 0;
+        for (int start = 0; start < iids.size(); start += IIDS_PER_QUERY) {
+            var part = iids.subList(start, Math.min(iids.size(), start + IIDS_PER_QUERY));
+            var result = linkCommits(scopeId, repository, null, part, read);
+            linked += result.count();
+            if (result.status() != SyncResult.Status.COMPLETED) return new SyncResult(result.status(), linked);
+        }
+        return SyncResult.completed(linked);
     }
 
     /**
