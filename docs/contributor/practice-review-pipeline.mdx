@@ -225,6 +225,13 @@ There, each one's own start decides whether its sources changed.
 An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
+Before the server records a pull request review, it reads who the commits of the pinned range name.
+It fetches the range only when the mirror does not hold it.
+If it does not know one of these people, the request is refused with `COMMIT_AUTHOR_UNKNOWN`.
+If it cannot read the commits, the request is refused with `COMMITS_UNREADABLE`.
+Both keep every event of the window waiting.
+[ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-23-a-review-knows-the-people-of-its-commits) decides who is known.
+
 If the source refuses consent when the server pins a version, only the occasion that names that version waits with `CONSENT_WITHHELD`.
 The next offer tries the newest occasion in the window.
 The recorded version must still match.

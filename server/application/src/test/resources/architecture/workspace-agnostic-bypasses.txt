@@ -419,6 +419,7 @@ de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findFileChangesOfPullRequest(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryRepository.findThreadCommentsUnresolvedFirst(java.lang.Long, org.springframework.data.domain.Pageable)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.backfillUserIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.findUnlinkedCoAuthors(java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository.upsertContributorByNativeUserId(java.lang.Long, java.lang.Long, java.lang.String, java.lang.String, java.lang.String, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuthorIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
@@ -426,6 +427,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateAuth
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdByEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.bulkUpdateCommitterIdFromStoredEmail(java.lang.String, java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.deleteFileChanges(java.lang.Long, java.lang.String)
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.findMergeRequestsWithUnlinkedAuthors(java.lang.Long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkCommitToPullRequests(java.lang.Long, java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.linkPullRequestToCommits(java.lang.Long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository.nativeUserErased(long, long)
@@ -471,6 +473,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.fi
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.findCanonicalParentChunk(long, long, long, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.moveToCanonicalPullRequest(long, java.util.Collection)
 de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository.withhold(long)
+de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmContributorQueryRepository.addressOwners(long, [Ljava.lang.String;)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.closingIssues(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listReviews(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository.listWork(long, java.lang.String)
