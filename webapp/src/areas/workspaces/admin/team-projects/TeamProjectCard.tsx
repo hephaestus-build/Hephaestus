@@ -37,6 +37,8 @@ export interface TeamProjectCardProps {
 	onOfferSetup: (team: TeamProjectRow) => void;
 	/** Asks before the setup is withdrawn; see `WithdrawReviewSetupDialog`. */
 	onWithdrawSetup: (team: TeamProjectRow) => void;
+	/** The team mentor is off, so the card only takes access away: it adds no member and offers no review setup. */
+	mentorOff?: boolean;
 	/** The team's join link; see `TeamProjectJoinLink`. */
 	joinLink?: ReactNode;
 	/** A change to this team is in flight. */
@@ -58,6 +60,7 @@ export function TeamProjectCard({
 	practices,
 	onOfferSetup,
 	onWithdrawSetup,
+	mentorOff = false,
 	joinLink,
 	pending = false,
 	writeError = false,
@@ -86,7 +89,9 @@ export function TeamProjectCard({
 				</Alert>
 			)}
 			{team.members.length === 0 ? (
-				<p className="text-sm text-muted-foreground">No members yet. Add one below.</p>
+				<p className="text-sm text-muted-foreground">
+					{mentorOff ? "No members." : "No members yet. Add one below."}
+				</p>
 			) : (
 				// Names of other people, and controls that grant or take back access to the team (ADR 0170 decision 4).
 				<ul
@@ -114,7 +119,7 @@ export function TeamProjectCard({
 					))}
 				</ul>
 			)}
-			{items.length > 0 && (
+			{!mentorOff && items.length > 0 && (
 				<div className="flex flex-wrap items-center gap-2" data-agent-hidden>
 					<Select<string> value={chosen} items={items} disabled={pending} onValueChange={setChosen}>
 						<SelectTrigger
@@ -149,14 +154,16 @@ export function TeamProjectCard({
 				</div>
 			)}
 			{joinLink}
-			<TeamReviewSetup
-				teamName={team.name}
-				setup={team.reviewSetup}
-				practices={practices}
-				onOffer={() => onOfferSetup(team)}
-				onWithdraw={() => onWithdrawSetup(team)}
-				pending={pending}
-			/>
+			{!mentorOff && (
+				<TeamReviewSetup
+					teamName={team.name}
+					setup={team.reviewSetup}
+					practices={practices}
+					onOffer={() => onOfferSetup(team)}
+					onWithdraw={() => onWithdrawSetup(team)}
+					pending={pending}
+				/>
+			)}
 			<Button
 				variant="ghost"
 				size="sm"

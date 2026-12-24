@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineApiException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineCollectionModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -77,9 +78,6 @@ import org.springframework.stereotype.Service;
 public class OutlineDocumentSyncService {
 
     private static final Logger log = LoggerFactory.getLogger(OutlineDocumentSyncService.class);
-
-    /** Events that mean "the mirrored body must go away" — no API round-trip needed. */
-    private static final Set<String> TOMBSTONE_EVENTS = Set.of("documents.delete", "documents.permanent_delete");
 
     /** Archive is soft: it stamps {@code archivedAt} and never wipes body/hash/authors. */
     private static final String ARCHIVE_EVENT = "documents.archive";
@@ -378,13 +376,13 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Webhook targeted refresh of one document. Delete-shaped events tombstone and {@link #ARCHIVE_EVENT}
-     * stamps {@code archivedAt}, both without an API call; anything else upserts if the document's
+     * Webhook targeted refresh of one document. A dated {@link #ARCHIVE_EVENT} stamps {@code archivedAt} without an API
+     * call. A deletion here has no time, so it reads the document first. Anything else upserts if the document's
      * collection is mirrored, and a vanished document tombstones.
      *
      * <p>{@code prefetchedMeta} is the payload's own {@code model}, authenticated by the envelope's HMAC, so
-     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The body still exports
-     * if the mirror needs it, since the payload never carries content.
+     * a usable one is trusted and the {@code documents.info} round-trip is skipped. The text still comes from the export
+     * if the mirror needs it.
      */
     public void refreshDocument(
             Grant grant,
@@ -416,11 +414,14 @@ public class OutlineDocumentSyncService {
         }
         Optional<OutlineDocumentSnapshot> mirrored =
                 documentRepository.findSnapshotByDocumentId(workspaceId, ctx.connectionId(), documentId);
-        if (mirrored.isEmpty() && (TOMBSTONE_EVENTS.contains(eventName) || ARCHIVE_EVENT.equals(eventName))) return;
+        boolean archives = ARCHIVE_EVENT.equals(eventName);
+        // OutlineMirrorRetentionService#applyDeletion takes each deletion with a time, so one that arrives here has
+        // none.
+        boolean deletes = OutlineDeletion.isOfDocument(eventName);
+        if (mirrored.isEmpty() && (deletes || archives)) return;
         // An undated lifecycle event cannot prove deletion or archival of the current document.
         // Read the provider now instead of applying a replayed event name to newer state.
-        if ((TOMBSTONE_EVENTS.contains(eventName) || ARCHIVE_EVENT.equals(eventName))
-                && (prefetchedMeta == null || prefetchedMeta.getUpdatedAt() == null)) {
+        if (deletes || (archives && (prefetchedMeta == null || prefetchedMeta.getUpdatedAt() == null))) {
             // A failed confirmation must reach the consumer retry before deletion can be applied.
             Optional<OutlineDocumentModel> current =
                     ctx.limitWaits().read(() -> outlineApiClient.getDocumentInfo(ctx.grant(), documentId));
@@ -464,9 +465,7 @@ public class OutlineDocumentSyncService {
                 && mirrored.isPresent()
                 && ProviderStateVersion.cannotReplace(
                         payloadUpdatedAt, mirrored.get().outlineUpdatedAt())
-                && (mirrored.get().hasBody()
-                        || TOMBSTONE_EVENTS.contains(eventName)
-                        || ARCHIVE_EVENT.equals(eventName))) {
+                && (mirrored.get().hasBody() || archives)) {
             // Older versions have already returned. Reconciliation can store this version without its occasion.
             var document = mirrored.get();
             if (recordReconciledUpdate
@@ -489,13 +488,7 @@ public class OutlineDocumentSyncService {
             log.debug("Skipped stale Outline delivery: workspaceId={}, event={}", workspaceId, eventName);
             return;
         }
-        if (TOMBSTONE_EVENTS.contains(eventName)) {
-            mirrored.filter(d -> !d.isDeleted())
-                    .ifPresent(d -> retention.tombstone(
-                            ctx.grant(), documentId, Instant.now(), null, payloadUpdatedAt, attempt));
-            return;
-        }
-        if (ARCHIVE_EVENT.equals(eventName)) {
+        if (archives) {
             Instant archivedAt = prefetchedMeta != null && prefetchedMeta.getArchivedAt() != null
                     ? prefetchedMeta.getArchivedAt()
                     : Instant.now();
@@ -551,40 +544,19 @@ public class OutlineDocumentSyncService {
     }
 
     /**
-     * Webhook collection-event refresh. {@code collections.delete} tombstones the mirrored collection's
-     * documents and records the deletion on the row (the row itself stays — removing it is the admin's
-     * call); create/update refresh the mirrored rows' catalog fields with one {@code collections.list}.
+     * Webhook collection-event refresh: one {@code collections.list} refreshes the catalog fields of the mirrored rows.
+     * {@link OutlineMirrorRetentionService#applyDeletion} takes the deletion of a collection.
      */
-    public void refreshCollectionCatalog(
-            Grant grant, String eventName, @Nullable String collectionId, EventAttempt attempt) {
-        long workspaceId = grant.workspaceId();
+    public void refreshCollectionCatalog(Grant grant, EventAttempt attempt) {
         SyncContext ctx = resolveContext(grant, LimitWaits.DELIVERY).orElse(null);
         if (ctx == null) {
-            return;
-        }
-        if ("collections.delete".equals(eventName)) {
-            if (collectionId == null || collectionId.isBlank()) {
-                return;
-            }
-            collectionRepository
-                    .findByWorkspaceIdAndConnectionIdAndCollectionId(workspaceId, ctx.connectionId(), collectionId)
-                    .ifPresent(collection -> {
-                        Instant now = Instant.now();
-                        for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
-                                workspaceId, ctx.connectionId(), collection.getCollectionId())) {
-                            if (!doc.isDeleted()) {
-                                retention.tombstone(ctx.grant(), doc.documentId(), now, null, null, attempt);
-                            }
-                        }
-                        recordCollectionError(ctx, collection, "Collection was deleted in Outline", attempt);
-                    });
             return;
         }
         try {
             refreshCatalog(ctx, attempt);
         } catch (OutlineApiException e) {
             // Catalog fields are cosmetic; the periodic reconcile refreshes them anyway.
-            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", workspaceId, e.toString());
+            log.warn("outline.sync: catalog refresh failed for workspaceId={}: {}", grant.workspaceId(), e.toString());
         }
     }
 

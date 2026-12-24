@@ -151,7 +151,9 @@ The server exports these meters on its private management listener.
 
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
-The exceptions are a notice that the Slack app was removed, and the deletion of a Slack message or channel. Hephaestus handles them also while the workspace is suspended, so their lock waits count as usual.
+
+The exceptions are a notice that the Slack app was removed, and a deletion. It can be the deletion of a message or channel in Slack, or of a document or collection in Outline. For an Outline document, the event must contain the time of its last change. Hephaestus handles these events also while the workspace is suspended, so their lock waits count as usual.
+
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
 ## When an event waits for a new credential
@@ -232,6 +234,8 @@ Plan PostgreSQL space for 3 days of webhook traffic, plus the failed events of 3
 
 One server deletes the ended events and the events that waited too long every hour.
 If someone deletes a Slack message while its event waits for a new credential, Hephaestus empties the event and does not handle it. This is also true in a suspended workspace.
+The deletion of an Outline document or collection does the same to the waiting events that name it in their headers. Another deletion has no such header, and neither does an event that arrived before the version with these headers.
+
 Deleting a workspace deletes its events.
 See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure applies to leased events.
 

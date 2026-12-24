@@ -79,12 +79,13 @@ SELECT format('ALTER DATABASE %I OWNER TO hephaestus_owner', current_database())
 SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM PUBLIC', current_database()) \gexec
 SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM %I CASCADE', current_database(), rolname)
 FROM pg_roles WHERE rolname IN ('hephaestus_app', 'hephaestus_backup_reporter', 'hephaestus_monitor') \gexec
--- The owner keeps TEMPORARY until the last historical migration that needs it has run.
+-- A database below the upgrade floor keeps TEMPORARY for its owner: the release that it must install first can need it.
+-- The id is the one in UpgradeFloor.java, which the starting schema carries too.
 SELECT to_regclass('public.databasechangelog') IS NOT NULL AS hephaestus_has_history \gset
 \if :hephaestus_has_history
 SELECT format('REVOKE TEMPORARY ON DATABASE %I FROM hephaestus_owner CASCADE', current_database())
 WHERE EXISTS (
-    SELECT FROM public.databasechangelog WHERE id = '1795584893243-1' AND author = 'hephaestus'
+    SELECT FROM public.databasechangelog WHERE id = '1797610202665-2' AND author = 'hephaestus'
 ) \gexec
 \endif
 

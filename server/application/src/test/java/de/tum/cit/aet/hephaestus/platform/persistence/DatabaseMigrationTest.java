@@ -34,14 +34,12 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 class DatabaseMigrationTest {
 
     @Test
-    void shouldResumeAnUnrecordedSweepKeyChangeAndRestoreTheMissingSigningCopy() {
+    void shouldRestoreTheMissingSigningCopyWhenAMigrationRunsAgain() {
         var database = TestDatabaseCleanup.createDatabase("hephaestus_migrate_sweep_key");
         PostgreSQLTestContainer.applyDatabaseRoles("hephaestus_migrate_sweep_key");
         var owner = PostgreSQLTestContainer.asOwner(database);
         assertThat(DatabaseMigration.run(arguments(owner))).isZero();
         var jdbc = jdbc(owner);
-        assertThat(jdbc.update("DELETE FROM databasechangelog WHERE id = '1795540920000-1'"))
-                .isEqualTo(1);
         var app = jdbc(PostgreSQLTestContainer.asApplication(database));
         assertThat(app.update("DELETE FROM system_secret WHERE name = 'owner-sweep-admission'"))
                 .isEqualTo(1);

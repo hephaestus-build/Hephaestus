@@ -5,12 +5,12 @@
 **Authors:** Felix T.J. Dietrich
 **Requirements decided:** Felix, 12-05 call (W2).
 **Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-smallest-expectation) (accepted, Felix 2026-12-07, voice): the smallest model, set by a person, with no grouping and no silent conversion.
-**Amends (proposed):** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) decision 2. It references [ADR 0168](0168-a-mentoring-plan-is-an-optional-intent-with-immutable-versions-that-an-admin-publishes-and-assigns-explicitly.md) decision 14.
+**Amends (proposed):** [ADR 0162](0162-a-team-owns-its-growth-record-in-its-workspace.md) decision 2. It references [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md).
 
 ## Context
 
 A course states learning outcomes. A team agrees on how it works. A role carries expectations. Today Hephaestus has no record for any of them.
-ADR 0162 decision 2 says that workspace admins "select the practices that express project expectations". ADR 0168 decision 14 keeps one-off expectations as plan content.
+ADR 0162 decision 2 says that workspace admins "select the practices that express project expectations". A Mentoring Plan keeps one-off expectations as its milestones (ADR 0196).
 
 A practice is a way of working, and a goal belongs to the person. Neither can hold a requirement that a workspace states. If a requirement is forced into a practice, it becomes a review criterion. If it is forced into a goal, the person's own aim is lost.
 
@@ -20,14 +20,14 @@ A practice is a way of working, and a goal belongs to the person. Neither can ho
 - A team habit is not a team expectation. Only a person sets one.
 - A requirement is never a score, a standing or a review criterion by itself.
 - Some expectations cannot be observed by a machine. They still need a home.
-- Reuse before duplication (ADR 0162, ADR 0168).
+- Reuse before duplication (ADR 0162, ADR 0196).
 
 ## Considered options
 
 1. **Practices and goals only.** No new record. A requirement then becomes a review criterion or gets lost.
 2. **A decorative label on a practice.** An expectation with no observable practice disappears, and the label says nothing about who set it.
 3. **A general policy engine** with kinds, confirmation flows and contest rules for each setting. It is more than any real case needs.
-4. **Extend ADR 0168's plan intent and ADR 0162's practice selection.** A plan fits a course but not a standing team. A practice selection holds practices, not the wording of an agreement.
+4. **Extend the plan of ADR 0196 and ADR 0162's practice selection.** A plan fits a course but not a standing team. A practice selection holds practices, not the wording of an agreement.
 5. **One small Expectation record, shown in the existing views (chosen).**
 
 ## Decision
@@ -54,7 +54,7 @@ A practice is a way of working, and a goal belongs to the person. Neither can ho
 7. **A display rule applies.** A view can show how common a behaviour is next to an Expectation. It must then also show the stated standard.
 8. **A goal stays the person's.** A required Expectation is never shown as a self-chosen goal. A standard that a person sets for themselves is a goal.
 
-**What this changes in other ADRs:** a practice that ADR 0162 decision 2 selects stays a selected practice. It becomes linked to an Expectation only when a person sets that Expectation and links it. A plan checkpoint of ADR 0168 can cite an Expectation. A one-off expectation stays plan content.
+**What this changes in other ADRs:** a practice that ADR 0162 decision 2 selects stays a selected practice. It becomes linked to an Expectation only when a person sets that Expectation and links it. A one-off expectation stays a milestone of a plan (ADR 0196).
 
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-the-smallest-expectation) decides grouping and the migration of existing practice selections. No hierarchy and no overrides exist until a real case needs inheritance.
 

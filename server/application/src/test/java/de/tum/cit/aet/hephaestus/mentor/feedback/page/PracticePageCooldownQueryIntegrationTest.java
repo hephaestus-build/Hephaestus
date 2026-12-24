@@ -13,8 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.mentor.feedback.AbstractFeedbackIntegrationTest;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews;
 import de.tum.cit.aet.hephaestus.reviews.result.FeedbackViews.OpportunityRequest;
@@ -171,8 +170,7 @@ class PracticePageCooldownQueryIntegrationTest extends AbstractFeedbackIntegrati
                 mock(FeedbackBasisRepository.class),
                 mock(ResultFactsQuery.class),
                 pageResults,
-                mock(PracticeRepository.class),
-                mock(PracticeVersionRepository.class),
+                mock(PracticeVersions.class),
                 visibility,
                 feedbackViews,
                 mock(WorkspaceReviewDefaultsProvider.class));

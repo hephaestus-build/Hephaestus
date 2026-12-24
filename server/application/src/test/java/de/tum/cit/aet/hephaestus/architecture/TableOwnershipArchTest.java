@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static com.tngtech.archunit.core.domain.JavaClass.Predicates.assignableTo;
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noClasses;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.BASE_PACKAGE;
 import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.PRODUCTION_SOURCES;
-import static de.tum.cit.aet.hephaestus.architecture.ArchitectureTestConstants.RELEASED_MIGRATIONS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.base.DescribedPredicate;
@@ -14,8 +12,6 @@ import com.tngtech.archunit.lang.ArchCondition;
 import com.tngtech.archunit.lang.ArchRule;
 import com.tngtech.archunit.lang.ConditionEvents;
 import com.tngtech.archunit.lang.SimpleConditionEvent;
-import de.tum.cit.aet.hephaestus.core.database.SystemSecretSealingChange;
-import de.tum.cit.aet.hephaestus.core.privacy.RestrictionAliasBackfillChange;
 import jakarta.persistence.EntityManager;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -24,19 +20,15 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.ArrayList;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.function.UnaryOperator;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import javax.sql.DataSource;
-import liquibase.change.custom.CustomChange;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.Repository;
@@ -58,16 +50,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
  * their own list, {@code moved-jpql-reads.txt}.
  */
 class TableOwnershipArchTest extends HephaestusArchitectureTest {
-    /**
-     * Named exceptions for split reads only: a migration class and each table that it may read. Released Java
-     * migrations must operate on the whole schema as it stood at that point in time. They keep their old packages, and
-     * the moves gave these tables to Accounts and to the platform. Every other read stays in a baseline. Each class must
-     * stay a {@code CustomChange} that reads each table listed for it.
-     */
-    private static final Map<String, Set<String>> SPLIT_MIGRATION_READS = Map.of(
-            RestrictionAliasBackfillChange.class.getName(), Set.of("identity_restriction"),
-            SystemSecretSealingChange.class.getName(), Set.of("jwt_signing_key", "login_provider", "system_secret"));
-
     private static final Pattern KEYWORD =
             Pattern.compile("\\b(?:from|join|into|update|using|table)\\s+", Pattern.CASE_INSENSITIVE);
     private static final String NAME = "(?:\"?[a-z_][a-z0-9_]*\"?\\s*\\.\\s*)?\"?([a-z_][a-z0-9_]*)\"?";
@@ -83,15 +65,11 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
         var owners = TableOwners.byTable(modules);
         // A query annotation built from constants is whole only in the compiled class.
         Map<String, List<String>> compiled = new TreeMap<>();
-        var migrations = new HashSet<String>();
         for (var module : modules) {
             for (JavaClass type : module.getBasePackage().stream().toList()) {
                 compiled.computeIfAbsent(type.getName().replaceAll("\\$.*", ""), outer -> new ArrayList<>())
                         .addAll(annotationSql(type));
             }
-        }
-        for (String migration : SPLIT_MIGRATION_READS.keySet()) {
-            if (classes.get(migration).isAssignableTo(CustomChange.class)) migrations.add(migration);
         }
         var reads = new ArrayList<Read>();
         for (Path root : PRODUCTION_SOURCES) {
@@ -102,28 +80,17 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
                             root.relativize(source).toString().replace('/', '.').replace(".java", "");
                     String module = modules.getModuleByType(type)
                             .map(found -> found.getIdentifier().toString())
-                            .orElseGet(() -> releasedMigrations(type));
+                            .orElse(null);
                     if (module == null) continue;
                     var inSource = SourceSql.statements(SourceSql.withoutQueryAnnotations(Files.readString(source)));
                     reads.addAll(reads(module, type, sites(inSource, compiled.getOrDefault(type, List.of())), owners));
                 }
             }
         }
-        assertThat(migrations).as("Each named class is a Java migration").isEqualTo(SPLIT_MIGRATION_READS.keySet());
-        Map<String, Set<String>> exempted = new TreeMap<>();
-        var crossing = new ArrayList<Read>();
-        for (Read read : reads) {
-            if (SPLIT_MIGRATION_READS.getOrDefault(read.type(), Set.of()).contains(read.table()))
-                exempted.computeIfAbsent(read.type(), type -> new HashSet<>()).add(read.table());
-            else crossing.add(read);
-        }
-        assertThat(exempted)
-                .as("Each named migration reads each table listed for it")
-                .isEqualTo(SPLIT_MIGRATION_READS);
         LegacyBoundaryBaseline.assertMatches(
                 List.of("legacy-native-table-reads", "split-native-table-reads", "moved-table-reads"),
-                counted(crossing),
-                counted(crossing.stream().filter(Read::touchesMentoring).toList()));
+                counted(reads),
+                counted(reads.stream().filter(Read::touchesMentoring).toList()));
     }
 
     /** A path such as {@code c.workspace.slug} follows a mapped association, which the entity boundary already lists. */
@@ -156,14 +123,6 @@ class TableOwnershipArchTest extends HephaestusArchitectureTest {
             }
         }
         LegacyBoundaryBaseline.assertMatches("moved-jpql-reads", counted(reads));
-    }
-
-    /** The old top package of a released migration, which no module holds, or null. */
-    private static @Nullable String releasedMigrations(String type) {
-        return RELEASED_MIGRATIONS.stream()
-                .filter(top -> type.startsWith(BASE_PACKAGE + "." + top + "."))
-                .findFirst()
-                .orElse(null);
     }
 
     private record Read(String module, String type, String table, String owner) {

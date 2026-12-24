@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.workspaces.event;
 import java.util.List;
 
 /**
- * Reconciles workspace items after a monitor binds, changes identity, or is removed.
+ * The repositories that a workspace monitors changed: a monitor binds, gets the ID of another repository, or is removed.
+ * Work reconciles the items, and a running Hephaestus turn of the workspace ends.
  * Published synchronously inside the monitor transaction, after its changes are flushed.
  * The repository ids identify exact source rows, including rows whose last monitor was removed.
  *

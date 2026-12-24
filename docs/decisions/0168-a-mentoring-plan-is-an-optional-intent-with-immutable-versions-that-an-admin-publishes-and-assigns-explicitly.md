@@ -1,6 +1,6 @@
 # ADR 0168: A mentoring plan is an optional intent with immutable versions that an admin publishes and assigns explicitly
 
-**Status:** Proposed
+**Status:** Superseded by [0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md)
 **Date:** 2026-11-29
 **Authors:** Felix T.J. Dietrich
 

@@ -18,8 +18,6 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     Optional<PracticeVersion> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndIdIn(long workspaceId, Collection<Long> ids);
-
     @Query("""
         SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
         WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
@@ -57,8 +55,18 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     List<PracticeVersion> findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(Long workspaceId, Long practiceId);
 
-    List<PracticeVersion> findByWorkspaceIdAndPracticeIdInAndTriedFalseOrderByNumberAsc(
-            long workspaceId, Collection<Long> practiceIds);
+    @Query("""
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$VersionQuestion(
+            v.id, v.practice.id, v.number, v.reviewDigest, v.createdAt, v.tried)
+        FROM PracticeVersion v
+        WHERE v.workspaceId = :workspaceId AND v.practice.id IN (
+            SELECT named.practice.id FROM PracticeVersion named
+            WHERE named.workspaceId = :workspaceId AND named.id IN :versionIds)
+        """)
+    List<VersionQuestion> questionsOfOwners(long workspaceId, Collection<Long> versionIds);
+
+    record VersionQuestion(
+            long id, long practiceId, int number, String reviewDigest, Instant createdAt, boolean tried) {}
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$PreviousDefinition(

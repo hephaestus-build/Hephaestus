@@ -603,8 +603,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries. platform.persistence, the
-         * released migrations and the two named classes hold the schema infrastructure that has to run outside a
+         * repository query rules can see. Configuration hands them to libraries. platform.persistence
+         * and the two named classes hold the schema infrastructure that has to run outside a
          * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
@@ -613,10 +613,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage(BASE_PACKAGE + "..")
                     .and()
-                    .resideOutsideOfPackages(
-                            BASE_PACKAGE + ".platform.persistence..",
-                            BASE_PACKAGE + ".core.database..",
-                            BASE_PACKAGE + ".core.privacy..")
+                    .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
                     .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
                     .and()

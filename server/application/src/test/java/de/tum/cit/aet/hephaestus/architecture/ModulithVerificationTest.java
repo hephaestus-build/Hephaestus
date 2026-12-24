@@ -43,17 +43,10 @@ class ModulithVerificationTest {
             "/work/scm/gitlab/graphql/model/",
             "/connections/provider/outline/client/model/");
 
-    /**
-     * The eight classes that a released changelog names keep their old packages. Modulith would read each package as a
-     * module. {@code IntegrationStructuralRulesTest} allows exactly these classes there.
-     */
-    private static final List<String> FROZEN_MIGRATIONS = List.of("/hephaestus/core/", "/hephaestus/integration/");
-
     private static final ApplicationModules MODULES = ApplicationModules.of(
             Application.class,
             location -> ImportOption.Predefined.DO_NOT_INCLUDE_TESTS.includes(location)
-                    && VENDOR_MODELS.stream().noneMatch(location::contains)
-                    && FROZEN_MIGRATIONS.stream().noneMatch(location::contains));
+                    && VENDOR_MODELS.stream().noneMatch(location::contains));
 
     /** Modulith reads every class of a module again for each question about its dependencies. */
     private static final Map<String, List<ApplicationModuleDependency>> DEPENDENCIES = new ConcurrentHashMap<>();
