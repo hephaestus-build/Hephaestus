@@ -37,7 +37,8 @@ An MCP client with permission to change practices can try a folder on one pull r
    While the team mentor is off, you cannot start a trial on a board, and a trial that already started ends before a model reads the board.
    When the version is withdrawn or expires, the trial no longer shows what it found.
 3. `get_practice_trial` reads a trial that is still running.
-4. `list_practice_drafts` lists the draft practices of the workspace, so you can find a draft again.
+4. `list_practice_proposals` lists the draft practices of the workspace, so you can find a draft again.
+   It also lists the versions that you saved beside a practice in use.
 5. `put_practice_in_use` puts a draft practice in use with feedback mode **Off**, so nobody receives feedback until you choose a mode. Reviews still run it and use the AI budget.
    If no trial of the current version finished, the answer has a warning.
    It refuses a version that you saved beside a practice in use.

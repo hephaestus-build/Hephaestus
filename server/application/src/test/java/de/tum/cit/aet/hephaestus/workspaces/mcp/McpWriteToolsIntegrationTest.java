@@ -705,7 +705,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         // get_practice hides a draft, so its refusal names the tool that lists drafts, not a page to reload.
         JsonNode hidden = call(writeToken, "get_practice", Map.of("slug", "mcp-draft"));
         assertThat(hidden.path("isError").asBoolean()).isTrue();
-        assertThat(text(hidden)).contains("list_practice_drafts").doesNotContain("Reload the page");
+        assertThat(text(hidden)).contains("list_practice_proposals").doesNotContain("Reload the page");
 
         JsonNode removed = structured(call(writeToken, "remove_practice_draft", Map.of("slug", "mcp-draft")));
         assertThat(removed.path("removed").asString()).isEqualTo("mcp-draft");
@@ -730,10 +730,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         Workspace other = otherWorkspace();
         drafts.save(WorkspaceContext.fromWorkspace(other, Set.of(), null), "mcp-foreign", folder);
 
-        JsonNode listed = structured(call(writeToken, "list_practice_drafts", Map.of()));
-        assertThat(slugs(listed.path("drafts"))).containsExactly("mcp-listed");
+        JsonNode listed = structured(call(writeToken, "list_practice_proposals", Map.of()));
+        assertThat(slugs(listed.path("proposals"))).containsExactly("mcp-listed");
         assertThat(listed.path("hasMore").asBoolean()).isFalse();
-        JsonNode first = listed.path("drafts").get(0);
+        JsonNode first = listed.path("proposals").get(0);
+        assertThat(first.path("state").asString()).isEqualTo("DRAFT");
+        assertThat(first.path("kind").asString()).isEqualTo("scm.pull_request");
         assertThat(first.path("versionNumber").asInt()).isEqualTo(1);
         assertThat(first.path("versionId").asString()).isNotBlank();
 
@@ -751,8 +753,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode practice = structured(call(writeToken, "get_practice", Map.of("slug", "mcp-listed")));
         assertThat(practice.path("feedbackMode").path("override").asString()).isEqualTo("OFF");
         assertThat(practice.path("feedbackMode").path("effective").asString()).isEqualTo("OFF");
-        assertThat(slugs(structured(call(writeToken, "list_practice_drafts", Map.of()))
-                        .path("drafts")))
+        assertThat(slugs(structured(call(writeToken, "list_practice_proposals", Map.of()))
+                        .path("proposals")))
                 .isEmpty();
         assertThat(jdbc.queryForList(
                         "SELECT action FROM config_audit_event WHERE workspace_id = ? AND entity_type = 'PRACTICE_DEFINITION'"
@@ -803,8 +805,16 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode row = proposal(proposed);
         assertThat(row.propertyNames())
                 .containsExactlyInAnyOrder(
-                        "slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId");
+                        "slug",
+                        "kind",
+                        "state",
+                        "versionNumber",
+                        "versionId",
+                        "expectedVersionId",
+                        "tried",
+                        "ownTrialId");
         assertThat(row.path("slug").asString()).isEqualTo("mcp-proposed");
+        assertThat(row.path("kind").asString()).isEqualTo("scm.pull_request");
         assertThat(row.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(row.path("expectedVersionId").asString())
                 .isEqualTo(live.path("expectedVersionId").asString());
@@ -1004,8 +1014,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
         assertThat(challenge).contains("error=\"insufficient_scope\"").contains("scope=\"practices:write\"");
         assertThat(practiceState(workspace, "mcp-read-only")).isEqualTo("DRAFT");
-        assertThat(slugs(structured(call(readToken, "list_practice_drafts", Map.of()))
-                        .path("drafts")))
+        assertThat(slugs(structured(call(readToken, "list_practice_proposals", Map.of()))
+                        .path("proposals")))
                 .containsExactly("mcp-read-only");
     }
 

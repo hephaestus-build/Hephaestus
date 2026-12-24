@@ -868,10 +868,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-drafts",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-drafts/proposals",
 		"access": "internal"
 	},

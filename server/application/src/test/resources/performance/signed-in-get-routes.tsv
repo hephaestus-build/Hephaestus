@@ -136,7 +136,6 @@ listOwnGroupReviews	/workspaces/{workspaceSlug}/practice-groups/{groupSlug}/revi
 listOwnItemReviews	/workspaces/{workspaceSlug}/practices/items/{itemId}/reviews?size=10
 listOwnResults	/workspaces/{workspaceSlug}/practices/results
 listOwnReviews	/workspaces/{workspaceSlug}/practice-profile/reviews?size=10
-listPracticeDrafts	/workspaces/{workspaceSlug}/practice-drafts
 listPracticeGroups	/workspaces/{workspaceSlug}/practice-groups
 listPracticeReleases	/workspaces/{workspaceSlug}/practices/releases
 listPracticeVersions	/workspaces/{workspaceSlug}/practices/{practiceSlug}/versions

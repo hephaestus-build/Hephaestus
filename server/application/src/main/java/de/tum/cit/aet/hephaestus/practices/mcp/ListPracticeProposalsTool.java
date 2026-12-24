@@ -44,9 +44,10 @@ public class ListPracticeProposalsTool implements McpTool {
                "hasMore": {"type": "boolean"},
                "proposals": {"type": "array", "items": {
                  "type": "object", "additionalProperties": false,
-                 "required": ["slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId"],
+                 "required": ["slug", "kind", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId"],
                  "properties": {
                    "slug": {"type": "string"},
+                   "kind": {"type": "string", "description": "The kind of work that the practice reviews. Try the version on work of this kind"},
                    "state": {"type": "string", "enum": ["DRAFT", "ACTIVE", "STOPPED"],
                      "description": "DRAFT: a draft practice, which put_practice_in_use puts in use. ACTIVE: a definition saved beside a practice in use, which an admin puts in use in Practice setup in the web app. STOPPED: the same for a stopped practice"},
                    "versionNumber": {"type": "integer",
@@ -69,8 +70,8 @@ public class ListPracticeProposalsTool implements McpTool {
                 "List practice proposals",
                 "Lists what waits for an admin's decision in Practice setup, 40 to a page: each draft practice, and"
                         + " each definition saved beside a practice in use, such as a proposedVersionId of"
-                        + " update_practice. Use it to find a proposal again. A saved definition stays listed, also after"
-                        + " another edit of the practice, until an admin puts it in use in the web app or the"
+                        + " update_practice. Use it to find a draft or a proposal again. A saved definition stays"
+                        + " listed, also after another edit of the practice, until an admin puts it in use in the web app or the"
                         + " practice's definition matches it again, or until remove_practice_proposal takes it out of the"
                         + " list. This client cannot approve it. tried says whether a trial of it finished: try it"
                         + " before it goes in use. Read your own trial with get_practice_trial and ownTrialId.",
@@ -103,6 +104,7 @@ public class ListPracticeProposalsTool implements McpTool {
     private static Proposal row(PracticeProposalDTO proposal) {
         return new Proposal(
                 proposal.slug(),
+                proposal.kind(),
                 proposal.state().name(),
                 proposal.versionNumber(),
                 proposal.versionId(),
@@ -115,6 +117,7 @@ public class ListPracticeProposalsTool implements McpTool {
 
     public record Proposal(
             String slug,
+            String kind,
             String state,
             int versionNumber,
             String versionId,

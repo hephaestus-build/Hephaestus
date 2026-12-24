@@ -67,8 +67,8 @@ class McpServerConfiguration {
             and resumes a practice.
             - A new practice: check_practice_files, save_practice_draft, try_practice (get_practice_trial reads a \
             trial that still runs), then put_practice_in_use, which warns when no trial finished and starts it in feedback mode Off. \
-            list_practice_drafts finds a draft again. list_practice_proposals lists the drafts and the saved \
-            definitions that wait for an admin in Practice setup.
+            list_practice_proposals finds a draft again. It lists the drafts and the saved definitions that wait \
+            for an admin in Practice setup.
             - Team boards: each practice reviews one item kind, and create_practice lists each kind with its name, \
             such as the kind of a team board. list_team_projects gives each team's review setup and, for \
             try_practice, the itemId of its 20 most recently created open items. A team's boards are reviewed only \

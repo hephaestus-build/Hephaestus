@@ -10,6 +10,7 @@ import org.jspecify.annotations.Nullable;
 /** A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any. */
 public record PracticeProposalDTO(
         @NonNull String slug,
+        @NonNull String kind,
         @NonNull PracticeState state,
         @NonNull PracticeDefinition definition,
         @NonNull String versionId,
