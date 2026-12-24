@@ -67,8 +67,8 @@ public final class FeedbackTextPolicy {
     private static final Pattern BARE_LINK =
             Pattern.compile("(?i)(?<![\\p{L}\\p{N}])(?:https?://|ftp://|www\\.)[^\\s<>\"'`\\\\]+");
 
-    // An item reference such as `#5`: the item's number, not a count.
-    private static final Pattern ITEM_REFERENCE = Pattern.compile("#\\p{N}+");
+    // An item reference such as `#5`, or `!12` for a GitLab merge request: the item's number, not a count.
+    private static final Pattern ITEM_REFERENCE = Pattern.compile("[#!]\\p{N}+");
 
     private final Supplier<Stream<String>> quotes;
     private @Nullable Set<String> supplied;
@@ -216,9 +216,9 @@ public final class FeedbackTextPolicy {
     }
 
     /**
-     * The counts that a composed text states, such as {@code 13} or {@code fourteen}. A numeral right after {@code #},
-     * such as {@code #5}, names an item and counts nothing. Nor does "one": it is also a pronoun and a determiner ("the
-     * one that", "add one"), and "one of 17" still states 17.
+     * The counts that a composed text states, such as {@code 13} or {@code fourteen}. A numeral right after {@code #}
+     * or {@code !}, such as {@code #5} or {@code !12}, names an item and counts nothing. Nor does "one": it is also a
+     * pronoun and a determiner ("the one that", "add one"), and "one of 17" still states 17.
      */
     private static Set<String> statedCounts(String prose) {
         return NumberWords.counts(

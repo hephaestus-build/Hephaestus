@@ -4,7 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Refusal;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy.Rule;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -13,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -148,6 +151,34 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
             })
     void shouldPermitANumberInCodeAnItemReferenceAndAListMarker(String text) {
         assertThat(policy.broken(text)).isNull();
+    }
+
+    /** GitHub and GitLab issues are {@code #12}, and a GitLab merge request is {@code !12}. */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            The handler in !12 drops the cause.                | true
+            The handler in #12 drops the cause.                | true
+            The handler in group/app!12 drops the cause.       | true
+            Keep the cause, as in !12, !14 and #3.             | true
+            The handler in 12 drops the cause.                 | false
+            Great! 12 files keep the cause.                    | false
+            The 12 handlers in !12 drop the cause.             | false
+            """)
+    void shouldPermitAnItemReferenceInACommentAndOnACard(String text, boolean permitted) {
+        var results = List.of(UUID.randomUUID());
+        var trace = new FeedbackCompositionTrace(List.of(), List.of(), null, null);
+        var comment = new ComposedFeedback(FeedbackDestination.ON_WORK, results, text, List.of(), null, trace, null);
+        var card = new ComposedFeedback(
+                FeedbackDestination.PRACTICE_PAGE,
+                results,
+                null,
+                List.of(),
+                null,
+                trace,
+                new ComposedFeedback.Page("Keep the cause", text, "Rethrow the cause."));
+
+        assertThat(policy.refusal(comment)).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary"));
+        assertThat(policy.refusal(card)).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body"));
     }
 
     @Test
