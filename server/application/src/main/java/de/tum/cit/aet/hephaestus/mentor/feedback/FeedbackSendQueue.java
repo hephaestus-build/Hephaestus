@@ -320,7 +320,8 @@ public class FeedbackSendQueue {
         long workspaceId = row.getWorkspaceId();
         UUID feedbackId = row.getId();
         // A send that ended long ago may be gone (the outbox keeps ended actions for 30 days): the copies decide.
-        var send = current(workspaceId, feedbackId);
+        var send = actions.newestWithKeyPrefix(workspaceId, ownerPrefix(feedbackId))
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
         int unknown = (int) copies.lockByFeedbackId(workspaceId, feedbackId).stream()
                 .filter(c -> c.getState() == FeedbackCopyState.WRITE_STARTED
                         && c.getWriteStartedAt() != null
