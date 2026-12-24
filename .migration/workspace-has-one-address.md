@@ -25,6 +25,7 @@ This includes links in earlier email, Slack messages and provider comments.
 Sign-in, OAuth callbacks and webhooks always used `<host>`, so they do not change.
 
 To keep the old links, redirect each old host name in front of Hephaestus, at your proxy or at the Gateway.
+The redirect is for links that people open, not for API clients or webhooks. Those must use `<host>`.
 On one host with k3s, do these steps:
 
 1. Keep the wildcard DNS record, the wildcard certificate and its DNS-01 issuer.
