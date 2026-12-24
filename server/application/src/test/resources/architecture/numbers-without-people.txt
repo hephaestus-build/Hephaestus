@@ -442,10 +442,6 @@ SlackPersonalContextDTO.termsVersion  # the version of the retention and export 
 WorkspaceSlackPreferencesDTO.activeMonitoredChannelCount  # channels
 SubmittedVersionDTO.number  # the version's position in its team item
 SupportOccurrenceDTO.evidence  # opaque: the evidence of one observation
-SupportShareDTO.readCount  # reads of the caller's own share by its one recipient
-SupportSharePreviewDTO.validForDays
-SupportShareTurnDTO.attempt
-SupportShareTurnDTO.failedCallStatus  # an HTTP status
 SyncJobDTO.id  # identifier
 SyncJobDTO.itemsProcessed
 SyncJobDTO.itemsTotal

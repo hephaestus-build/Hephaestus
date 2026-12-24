@@ -233,8 +233,6 @@ export const handlers = [
 		exportPolls.delete(String(exportPending.id));
 		return HttpResponse.json({ id: exportPending.id, status: "PENDING" }, { status: 202 });
 	}),
-	// The reader's support shares: none by default.
-	http.get("*/user/support-shares", () => HttpResponse.json([])),
 	// Records delivered for an access request: none by default, so no story or test inherits one.
 	http.get("*/user/person-data-deliveries", () => HttpResponse.json([])),
 	http.get("*/user/exports/:id/download", () =>

@@ -8,8 +8,6 @@
 
 **Amends:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decisions 2, 3, 7 and 9. [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md) decision 8.
 
-**Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow: staff read a team's space)
-
 **Builds on:** [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md)
 
 ## Context
@@ -38,12 +36,14 @@ A person can describe a problem without a staff route into their conversation.
 ### Already priced and declined
 
 [ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md#considered-options) rejected audited staff reads and a support snapshot that copies the text. Both stay rejected.
+It also rejected the removal of every staff read with nothing in its place, because support then cannot debug a failed turn.
+This ADR accepts that cost for the route. An operator still reads the state and the failure of a turn in the database, as [Metrics](../admin/metrics.mdx) describes.
 
 ## Decision
 
 Option 3.
 
-1. **No staff route returns a person's words, Hephaestus's words to them, or their private results.** No person can grant an exception. A team's space is not private content: [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides who reads it.
+1. **No staff route returns a person's words, Hephaestus's words to them, or their private results.** No person can grant an exception. No staff route lists a person's turns. A team's space is not private content: [ADR 0167](0167-a-project-has-one-reviews-workflow.md) decides who reads it.
 2. **View as user stays removed.**
    - A request that carries `X-User-View-Workspace` or `X-User-View-Account` is refused.
    - Earlier `USER_VIEW` audit rows stay. They are the record of the reads that happened.
@@ -54,14 +54,14 @@ Option 3.
    - The export of the security log, a research dataset and a scan report stay. [Instance administration](../admin/instance-admin.mdx) says what they hold about people.
 4. **Staff review routes have no person field and no person filter.** The copy on the work still names its developer, as the work itself does ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 12).
 5. **Item-scoped staff acts stay.** An approval works as ADR 0125 decision 3 says. A staff member can mark a result as wrong and record their own reason.
-6. **A private disagreement is owner-only, its existence included.** Staff see neither its text nor that it exists. When a person wants someone to act, they send a flag, and see before the send who will read it.
+6. **A private disagreement is owner-only, its existence included.** Staff see neither its text nor that it exists. A **Not helpful** answer and the other ratings stay private too. When a person wants someone to act, they send a flag, and see before the send who will read it.
 7. **A conversation cannot be shared with an admin.**
    - The routes, the pages, the settings section and the action on a message are removed.
    - No route opens a stored share, for the person or for the recipient.
    - The table `support_share` stays, and no code adds a row. An hourly job deletes a share 90 days after it ended.
    - A person-data delivery shows the person their own shares, with the read count and the last read. A share addressed to them shows only its id and times.
    - The erasure of a person deletes their shares and the shares addressed to them.
-8. **Elevation gives configuration, membership repair and content-free diagnostics.** It returns no Result, Problem, Feedback or quote about a person ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
+8. **Elevation gives configuration, membership repair and diagnostics that hold no content.** It returns no Result, Problem, Feedback or quote about a person ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
 9. **Quality work stays inside existing access.** An authorized person searches the reviews and evidence that they may read. A separate staff route into private content (ADR 0181, proposed) stays deferred until a real unmet case exists.
 
 ### What this changes in other ADRs
@@ -83,6 +83,7 @@ Option 3.
 ## Confirmation
 
 - `StaffRoutesReturnNoPrivateContentTest` fails when a staff route returns a type that a person's own conversation, Practice profile or personal goal routes return. It also fails when a class named for View as user, Per-person results for admins or impersonation exists.
+- `StaffRoutesReturnNoPrivateContentTest` and `FeedbackAnswerPrivacyArchTest` fail when a staff response holds a person's rating of feedback.
 - `StepUpGateIntegrationTest` fails when the old View as user headers reach a page.
 - `PersonDataDeliveryIntegrationTest` fails when another account downloads a delivery, or when a download shows a row that the preview did not freeze or that the person's current scope no longer selects.
 - `SupportSharePersonErasureIntegrationTest` fails when an erasure leaves a stored share of the person, as its sharer or its recipient.

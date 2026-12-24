@@ -248,7 +248,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService is a Spring be
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSupportQuery is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress is a Spring bean

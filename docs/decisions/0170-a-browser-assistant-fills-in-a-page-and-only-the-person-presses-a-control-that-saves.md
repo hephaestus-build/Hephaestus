@@ -137,8 +137,9 @@ A value that a browser assistant sets is not an action of ADR 0148: it writes no
 ## Confirmation
 
 Partly enforced, by the lint rules and the tests below.
-The flag `PAGE_TOOLS` stays off until the existing controls that save on a change carry their marks, and until the app offers the undo of decision 8. No code calls `undoSource` or clears the history yet.
+The flag `PAGE_TOOLS` stays off until the existing controls that save on a change carry their marks.
 Examples are research participation, product feedback sharing, practice feedback, login providers, the passkey policy and the conversation drawer of the header.
+It also stays off until the app offers the undo of decision 8. No code calls `undoSource` or clears the history yet.
 
 - `no-restricted-imports` refuses `@ui-sdk/*/agent` outside `src/lib/page-tools/`. In `extension/`, a rule refuses `@ui-sdk/*/agent` and `modelContext`.
 - A unit test of `allow` fails when it permits `press`, a step with `confirm`, or an action outside the list.
