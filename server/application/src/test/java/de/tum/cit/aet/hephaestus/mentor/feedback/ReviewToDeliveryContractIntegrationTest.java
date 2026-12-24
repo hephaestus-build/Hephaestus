@@ -90,6 +90,7 @@ import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorRequest;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorWorkPlaceAttempts;
 import de.tum.cit.aet.hephaestus.mentor.runtime.Outcome;
+import de.tum.cit.aet.hephaestus.mentor.runtime.PrepareResult;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewDecision;
 import de.tum.cit.aet.hephaestus.mentor.runtime.ReviewOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
@@ -98,6 +99,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackRepair;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorWorkspaceErasure;
 import de.tum.cit.aet.hephaestus.mentor.spi.PlaceKind;
+import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PreparedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
@@ -163,6 +165,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.PublicReviewTimes;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
@@ -306,6 +309,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     private static final String CHANGE_RECORD = "context/change.json";
 
     @Autowired
+    private ReviewAssignmentQuery reviewAssignments;
+
+    @Autowired
     private ReviewIntegrationData data;
 
     @Autowired
@@ -343,6 +349,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkPlaceCompositions workPlaces;
+
+    @Autowired
+    private PracticePageCompositions practicePages;
 
     @Autowired
     private MentorWorkPlaceAttempts placeAttempts;
@@ -2124,8 +2133,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             mayHaveMentor(review);
             long account = review.developerId();
             var cases = List.of(
-                    Map.entry(
-                            "UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET ai_choice='NO_AI' WHERE id=?", "AUTHOR_NOT_CONSENTING"),
                     Map.entry("UPDATE account SET status='UNCLAIMED' WHERE id=?", "AUTHOR_INACTIVE"),
                     Map.entry("UPDATE account SET status='BLOCKED' WHERE id=?", "OWNER_REFUSED"),
@@ -2202,20 +2209,33 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
+    /** Only No AI keeps a person's feedback from the mentor: a missing choice does not (ADR 0160, 2026-12-23). */
+    @Test
+    void shouldPinTheMentorWhenTheAuthorMadeNoAiChoice() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).containsExactly("MENTOR", "OWNER_BOUND", "MENTOR");
+            assertThat(mentorEvents(review)).hasSize(1);
+            assertThat(workPlaceEvents(review)).isEmpty();
+        }
+    }
+
     /**
      * ADR 0160, amendment of 2026-12-08, confirmation 1: a work place's seal writes one reference to the inbox of the
      * reviewed item's work place, with no account, and no row that an account owns.
      */
     @Test
-    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorMadeNoAiChoice() {
+    void shouldPinTheWorkPlaceAndWriteOneInboxReferenceWhenTheAuthorHasNotSignedIn() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             unpinnedAndStaged(review);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> {
                 seal(review);
                 seal(review);
             });
-            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_NOT_CONSENTING", "WORK_PLACE");
+            assertThat(producer(review)).containsExactly("WORK_PLACE", "AUTHOR_INACTIVE", "WORK_PLACE");
             assertThat(mentorEvents(review)).as("the author's binding").isEmpty();
             var job = jobs.findById(review.identity().jobId()).orElseThrow();
             assertThat(workPlaceEvents(review)).singleElement().satisfies(event -> {
@@ -2298,7 +2318,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             unpinnedAndStaged(review);
             // Another admission's event of the review already exists, so the work place's insert meets it.
             assertThat(admitSealed(review, "f".repeat(64))).isInstanceOf(SealedReviewHandoff.Outcome.Admitted.class);
-            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
             withMentorSelected(review, () -> seal(review));
             assertThat(producer(review)).containsExactly("WORK_PLACE", "EVENT_MISMATCH", "WORK_PLACE");
             assertThat(workPlaceEvents(review)).isEmpty();
@@ -2320,6 +2340,44 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             review.reviewId()))
                     .as("no composition starts")
                     .isZero();
+        }
+    }
+
+    /** No AI stops a work place's review too: a person whom it is about can choose it after the seal. */
+    @Test
+    void shouldStopAWorkPlacesReviewWhenItsAuthorChoosesNoAiAfterTheSeal() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            workPlaceSealed(review);
+            var place = new ReviewScope.WorkPlace(
+                    review.workspaceId(), review.item().itemId());
+            assertThat(placeAttempts.admit(place, 20)).isOne();
+            reviewEnded(review);
+            var lease = placeAttempts.claim(place, Duration.ofMinutes(5)).orElseThrow();
+            jdbc.update(
+                    "UPDATE account SET status='ACTIVE', ai_choice='NO_AI', ai_choice_at=now() WHERE id=?",
+                    review.developerId());
+
+            assertThat(placeAttempts.prepare(lease))
+                    .isEqualTo(new PrepareResult.Refused(
+                            MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
+            assertThat(onWorkFeedback(review)).isEmpty();
+        }
+    }
+
+    /** Planning can withhold a practice about somebody whom the review then never reads. Their choice stops nothing. */
+    @Test
+    void shouldAskNobodyForAnAiChoiceWhosePracticePlanningWithheld() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .containsExactly(review.developerId());
+            jdbc.update(
+                    "UPDATE review_item SET state='WITHHELD', reason='ROLE_UNAVAILABLE', job_id=NULL"
+                            + " WHERE workspace_id=? AND review_id=?",
+                    review.workspaceId(),
+                    review.reviewId());
+
+            assertThat(reviewAssignments.people(review.workspaceId(), review.reviewId()))
+                    .isEmpty();
         }
     }
 
@@ -2654,14 +2712,55 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** A review sealed for its work place: the author made no AI choice, so the seal pins the work place. */
+    /**
+     * The mentor writes for a person on the terms of their review, also on a model that their own choice does not name
+     * (ADR 0160, amendment of 2026-12-23). So the request for their practice page holds nothing that only the person's
+     * conversations with Hephaestus know: no advice, no memory, no goal and no message.
+     */
+    @Test
+    void shouldKeepWhatAPersonWithoutAChoiceToldTheMentorOutOfTheirPracticePagesRequest() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
+            String canary = "practice-page-canary-" + UUID.randomUUID();
+            seedPrivateContext(review, canary);
+            unpinnedAndStaged(review);
+            jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+            withMentorSelected(review, () -> seal(review));
+            assertThat(producer(review)).first().isEqualTo("MENTOR");
+            String digest = Objects.requireNonNull(jdbc.queryForObject(
+                    "SELECT admission_digest FROM review_job WHERE id=?",
+                    String.class,
+                    review.identity().jobId()));
+
+            var session = practicePages.prompt(
+                    new SealedReviewRef(
+                            review.workspaceId(),
+                            review.reviewId(),
+                            review.identity().jobId(),
+                            digest),
+                    review.developerId());
+
+            assertThat(session).get().isInstanceOfSatisfying(PracticePageCompositions.Session.Open.class, open -> {
+                var prompt = open.prompt();
+                assertThat(prompt.input()).contains("The failure cause is dropped");
+                assertThat(List.of(
+                                prompt.system(),
+                                prompt.input(),
+                                prompt.toolName(),
+                                prompt.toolDescription(),
+                                prompt.toolParameters()))
+                        .noneMatch(text -> text.contains(canary));
+            });
+        }
+    }
+
+    /** A review sealed for its work place: the author has not signed in, so the seal pins the work place. */
     private SealedReviewRef workPlaceSealed(ClaimedReview review) {
         return workPlaceSealed(review, request(review));
     }
 
     private SealedReviewRef workPlaceSealed(ClaimedReview review, AdmissionRequestDTO staged) {
         unpinnedAndStaged(review, staged);
-        jdbc.update("UPDATE account SET ai_choice=NULL, ai_choice_at=NULL WHERE id=?", review.developerId());
+        jdbc.update("UPDATE account SET status='UNCLAIMED' WHERE id=?", review.developerId());
         withMentorSelected(review, () -> seal(review));
         assertThat(producer(review)).first().isEqualTo("WORK_PLACE");
         String digest = Objects.requireNonNull(jdbc.queryForObject(
@@ -2977,7 +3076,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         return Arrays.asList((String) job.get("feedback_producer"), (String) job.get("feedback_producer_reason"), pin);
     }
 
-    /** An active, visible member who made an explicit AI choice and keeps practice feedback delivery on. */
+    /** An active, visible member who chose Cloud and keeps practice feedback delivery on. */
     private void mayHaveMentor(ClaimedReview review) {
         jdbc.update(
                 "UPDATE account SET status='ACTIVE', ai_choice='CLOUD', ai_choice_at=now(), feedback_delivery_enabled=true"

@@ -129,6 +129,7 @@ The **erased-text mark** (`authored_text_erased`) records that an erasure remove
 It is on issues, pull requests, milestones, comments, reviews and review comments.
 A trigger keeps a marked row without its author and its text, whatever a later write says, and the mark never clears.
 The title of a marked issue, pull request or milestone is “Erased work”.
+A commit has the same mark for its message, and one mark each for its author (`author_erased`) and its committer (`committer_erased`).
 [Person data requests](/admin/person-data-requests) states the effect for operators.
 
 **Retained occasion evidence** is the record of a pull request or submitted review that an item event keeps when it is recorded.

@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.handler;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
@@ -100,6 +102,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
 
     private final SealedAdmissions admissions;
     private final SealedReviewReads sealed;
+    private final RunModelRoutes routes;
     private final AttemptCopyReceipts receipts;
     private final FeedbackCompositionService composition;
     private final AdmittedResultProjectionService projection;
@@ -111,6 +114,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var job = job(review);
         var identity = job == null ? null : identity(job);
         if (job == null || identity == null) return Optional.empty();
+        if (!permits(review, accountId)) return Optional.empty();
         Opened opened;
         try {
             opened = receipts.indexLateRead(
@@ -152,8 +156,12 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         var input = mapper.createObjectNode();
         var results = input.putArray("results");
         own.practices().forEach((slug, owned) -> owned.forEach(row -> results.add(result(row, slug, own.answered()))));
-        input.set("practicePageSupport", mapper.valueToTree(FeedbackCompositionService.page(read)));
-        input.set("privateHistory", mapper.valueToTree(FeedbackCompositionService.privateHistory(read)));
+        input.set(
+                "practicePageSupport",
+                PracticePageBlocks.shown(mapper.valueToTree(FeedbackCompositionService.page(read)), 2));
+        input.set(
+                "privateHistory",
+                PracticePageBlocks.history(mapper.valueToTree(FeedbackCompositionService.privateHistory(read))));
         return Optional.of(new PracticePageCompositions.Session.Open(new Prompt(
                 SYSTEM,
                 input.toString(),
@@ -161,6 +169,15 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 DESCRIPTION,
                 parameters(own.practices().keySet()),
                 opened.cutoff())));
+    }
+
+    /** A review only about the person, or one whose model is now within the person's own AI choice. */
+    private boolean permits(SealedReviewRef review, long accountId) {
+        long workspaceId = review.workspaceId();
+        if (sealed.onlyAbout(workspaceId, review.reviewId(), accountId)) return true;
+        return routes.routeForPeople(workspaceId, RunModelUse.PRACTICE_REVIEW, List.of(accountId))
+                .filter(route -> routes.allows(workspaceId, accountId, route.target()))
+                .isPresent();
     }
 
     @Override
@@ -259,6 +276,11 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .flatMap(attempt -> receipts.captureAttempt(review.jobId(), review.workspaceId(), attempt))
                 .filter(attempt -> receipts.vouchesForLiveAttempt(review.jobId(), review.workspaceId(), attempt))
                 .isPresent();
+    }
+
+    @Override
+    public boolean maySend(SealedReviewRef review, long accountId) {
+        return vouches(review) && permits(review, accountId);
     }
 
     /** The answer as the page's decisions, or every rule that it breaks. */

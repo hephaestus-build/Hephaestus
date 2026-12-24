@@ -238,7 +238,7 @@ An earlier release can have linked an erased person to an issue or pull request 
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
 If the person's erasure is still running or stopped, the link can stay for that erasure.
 
-An earlier release can also have written an erased person's item text again ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
+An earlier release can also have written an erased person's item text again ([issue #7456](https://github.com/hephaestus-build/Hephaestus/issues/7456)).
 The upgrade to the release that adds the mark corrects these items:
 
 - It marks each item that still holds the output of an erasure.
@@ -262,10 +262,52 @@ It does not remove a copy that Hephaestus made from them in that time, such as a
 
 Commit processing cannot attribute a commit to the person again either.
 It stores them as no author, committer or contributor of a commit.
-When GitHub commit enrichment finds the person among a commit's authors or its committer, it does not write that commit's text or signer again.
-A push, a sync or a local Git capture can still store commit text that names the person, without a link to them.
-The sweep does not repair this text, or commit links that a race or an earlier release stored.
-They stay until [issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208) repairs them.
+The erasure marks the commits that were linked to the person.
+A sync, a push or a local Git capture cannot write the erased message, author or committer of a marked commit again.
+If the person wrote or co-wrote the commit, they cannot write its file list again either.
+The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
+
+GitHub names the accounts of a commit when Hephaestus asks for its details.
+If it names an erased person then, Hephaestus marks the commit and removes that person's part.
+
+These limits apply:
+
+- A commit without a link to the person keeps their email, message and file list.
+  On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
+  Hephaestus asks only while it has no record of the people who contributed to the commit.
+  On GitLab, they stay.
+- One commit can hold the person more than once, for example as its author and as a co-author.
+  An entry that has an email but no link to the person can stay.
+  This happens when an entry with another role or another email has the link.
+- The name or email of the person in the message of another person's commit stays.
+  The exception is a person whom Hephaestus stored as a co-author.
+  If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
+- On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
+  Such a co-author can be the erased person, but also another person.
+- The marks are part of the stored commit and go with it.
+  If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
+  Such a commit can hold the person's email, the message and the file list again.
+- While an erasure waits, the provider can link a commit to another person.
+  The erasure then keeps the commit of that person.
+  It still removes the message and the file list if an author or co-author of the commit has no link.
+  That can be the erased person.
+  In two cases, the erasure still removes the part of the other person.
+  In the first case, a sync, a push or a Git capture writes the commit before the correction.
+  The erasure has already started then.
+  In the second case, the correction is saved after the removal of the message has started.
+- An earlier release set no marks.
+  A sync, a push or a local Git capture can write the data of a commit that it erased again.
+- A write that started just before the erasure can store a link to the person after it.
+  An earlier release can also have stored such a link.
+  The sweep does not repair commits.
+  The commit itself can name the person as author or committer.
+  The next sync, push or capture of that commit then removes their part.
+  If the provider's answer about the email clears that link first, the rest stays.
+  A link that only the record of a contributor holds stays, for example the link of a co-author.
+- The record of a contributor can name the person while the commit names another person in the same role.
+  The erasure deletes the record and keeps the other person on the commit, so it does not mark that role.
+  If the commit holds the email of the erased person beside the other person, this email stays.
+  A later sync can store the name and email of the erased person as a contributor again.
 
 One more limit applies until provider syncs take the erasure locks in one order ([issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190)).
 A GitHub installation or a personal access token setup can wait for a lock timeout.

@@ -196,6 +196,39 @@ class RunModelAdmissionAdapterTest extends BaseUnitTest {
         verify(admission, never()).admit(assignment);
     }
 
+    /** The mentor's question about a review's model: a changed model, slot or connection is no longer that model. */
+    @Test
+    void shouldSayWhetherTheRouteStillResolvesToAFrozenModel() {
+        var frozen = stored(STORED_WITHOUT_PRICE);
+        when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.of(assignment));
+        when(resolver.connectionRef(assignment)).thenReturn(REF);
+        when(resolver.resolveIfAvailable(assignment)).thenReturn(RESOLVED);
+        assertThat(models.stillResolvesTo(ROUTE, frozen)).isTrue();
+
+        var cloud = new ModelRoute(
+                WORKSPACE_ID, ASSIGNMENT_ID, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, ROUTE.target());
+        assertThat(models.stillResolvesTo(cloud, frozen))
+                .as("another tier slot")
+                .isFalse();
+        assertThat(models.stillResolvesTo(ROUTE, mapper.createObjectNode()))
+                .as("no readable model")
+                .isFalse();
+
+        when(resolver.resolveIfAvailable(assignment))
+                .thenReturn(new ResolvedLlmModel(
+                        "https://models.example/v1",
+                        "openai-responses",
+                        "model-2",
+                        16000,
+                        1000,
+                        ReasoningEffort.HIGH,
+                        false));
+        assertThat(models.stillResolvesTo(ROUTE, frozen)).as("another model").isFalse();
+        when(resolver.resolveIfAvailable(assignment)).thenReturn(null);
+        assertThat(models.stillResolvesTo(ROUTE, frozen)).as("not available").isFalse();
+        verify(admission, never()).admitIfAvailable(assignment);
+    }
+
     @Test
     void shouldRefuseToFreezeAnAssignmentThatIsGone() {
         when(assignments.findByWorkspaceIdAndId(WORKSPACE_ID, ASSIGNMENT_ID)).thenReturn(Optional.empty());
