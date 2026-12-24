@@ -389,9 +389,6 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
 
         assertThatThrownBy(() -> teamProjects.addMember(workspace, team, student))
                 .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> teamProjects.removeMember(workspace, team, student))
-                .isInstanceOf(EntityNotFoundException.class);
-        assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
         assertThat(jdbc.queryForList(
                         "SELECT name FROM project_team WHERE workspace_id = ? AND removed_at IS NULL",
                         String.class,
@@ -406,10 +403,39 @@ class TeamProjectLockIntegrationTest extends BaseIntegrationTest {
     }
 
     static Stream<Named<Consumer<TeamProjectLockIntegrationTest>>> endsOfTeamChanges() {
+        return Stream.concat(
+                endsOfTeamRemovals(),
+                Stream.of(Named.of("the setting turned off", test -> test.rows.teamMentoring(test.workspace, false))));
+    }
+
+    @ParameterizedTest
+    @MethodSource("endsOfTeamRemovals")
+    void shouldTakeNobodyOutAfterWhatItWaitedForEndedTheWorkspace(Consumer<TeamProjectLockIntegrationTest> end)
+            throws Exception {
+        var held = hold(() -> end.accept(this));
+
+        assertRefusedAfter(held, () -> teamProjects.removeMember(workspace, team, student));
+
+        assertThatThrownBy(() -> teamProjects.remove(workspace, team)).isInstanceOf(EntityNotFoundException.class);
+        assertThatThrownBy(() -> teamProjects.revokeJoinLink(workspace, team))
+                .isInstanceOf(EntityNotFoundException.class);
+    }
+
+    static Stream<Named<Consumer<TeamProjectLockIntegrationTest>>> endsOfTeamRemovals() {
         return Stream.of(
                 Named.of("a purge", test -> test.lifecycle.purgeWorkspace(test.course.getWorkspaceSlug())),
-                Named.of("a suspension", test -> test.lifecycle.suspendWorkspace(test.course.getWorkspaceSlug())),
-                Named.of("the setting turned off", test -> test.rows.teamMentoring(test.workspace, false)));
+                Named.of("a suspension", test -> test.lifecycle.suspendWorkspace(test.course.getWorkspaceSlug())));
+    }
+
+    @Test
+    void shouldTakeAMemberOutAfterTheSettingWasTurnedOff() throws Exception {
+        var held = hold(() -> rows.teamMentoring(workspace, false));
+
+        var removing = CompletableFuture.runAsync(() -> teamProjects.removeMember(workspace, team, student));
+        held.commitAfter(removing, () -> assertThat(removing).isNotDone());
+        removing.get(20, TimeUnit.SECONDS);
+
+        assertThat(rows.members(team)).isEmpty();
     }
 
     @Test

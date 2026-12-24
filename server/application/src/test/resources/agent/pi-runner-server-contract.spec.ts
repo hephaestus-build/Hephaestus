@@ -118,6 +118,7 @@ function stableReport(): unknown {
 		...report,
 		practices: report.practices.map((entry) => ({
 			...entry,
+			startedAgoMs: entry.startedAgoMs === null ? null : 0,
 			durationMs: entry.durationMs === null ? null : 0,
 		})),
 	};

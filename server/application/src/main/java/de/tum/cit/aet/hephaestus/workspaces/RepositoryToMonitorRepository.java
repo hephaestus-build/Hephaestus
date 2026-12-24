@@ -104,6 +104,18 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
     List<RepositoryToMonitor> findByNativeIdsOnSourceProvider(
             @Param("nativeIds") Collection<Long> nativeIds, @Param("providerId") Long providerId);
 
+    /** The workspaces with a proof that this repository is public, in id order. */
+    @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
+    @Query(value = """
+            SELECT DISTINCT monitor.workspace_id FROM (
+                SELECT rtm.workspace_id, rtm.native_id, source.provider_id FROM repository_to_monitor rtm
+                JOIN workspace_source_provider source ON source.workspace_id = rtm.workspace_id
+                WHERE rtm.public_observation_at IS NOT NULL) monitor
+            WHERE monitor.native_id = :nativeId AND monitor.provider_id = :providerId
+            ORDER BY monitor.workspace_id
+            """, nativeQuery = true)
+    List<Long> findWorkspaceIdsWithPublicProof(@Param("providerId") Long providerId, @Param("nativeId") Long nativeId);
+
     /**
      * A stored id is foreign only with a verified own-provider replacement and no own-provider
      * owner of the old id.

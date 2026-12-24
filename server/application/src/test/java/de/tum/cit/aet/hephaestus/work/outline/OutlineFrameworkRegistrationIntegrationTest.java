@@ -135,6 +135,59 @@ class OutlineFrameworkRegistrationIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
+    @Test
+    void shouldTakeOnlyTheDeletionsOfASuspendedWorkspace() throws Exception {
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("suspended-" + UUID.randomUUID()));
+        long workspaceId = workspace.getId();
+        var route = outlineRoutes.issue();
+        String subscription = UUID.randomUUID().toString();
+        var connection = new Connection(
+                workspaceId,
+                IntegrationKind.OUTLINE,
+                new OutlineConfig("https://outline.example", "https://outline.example"));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long id = Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connections,
+                connectionWebhooks,
+                workspaceId,
+                id,
+                ConnectionWebhookFixtures.subscription(subscription, route.route()));
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+
+        for (String event :
+                List.of("documents.update", "documents.delete", "collections.update", "collections.delete")) {
+            String body = """
+                    {"id":"%s","webhookSubscriptionId":"%s","event":"%s","createdAt":"2026-12-23T12:00:00Z",
+                     "payload":{"id":"one","model":{"id":"one","updatedAt":"2026-12-23T12:00:00Z","text":"private words"}}}
+                    """.formatted(UUID.randomUUID(), subscription, event);
+            String time = Long.toString(Instant.now().toEpochMilli());
+            post(
+                            "/webhooks/outline/" + route.route(),
+                            Map.of(
+                                    "Outline-Signature",
+                                    "t=" + time + ",s=" + hmac(route.signingSecret(), time + ".", body)),
+                            body)
+                    .expectStatus()
+                    .isAccepted();
+        }
+
+        assertThat(jdbc.queryForList(
+                        "SELECT subject FROM provider_event WHERE workspace_id = ? ORDER BY id",
+                        String.class,
+                        workspaceId))
+                .containsExactly(
+                        "outline." + subscription + ".documents~delete",
+                        "outline." + subscription + ".collections~delete");
+        assertThat(jdbc.queryForList(
+                        "SELECT convert_from(payload, 'UTF8') FROM provider_event WHERE workspace_id = ?",
+                        String.class,
+                        workspaceId))
+                .allSatisfy(payload ->
+                        assertThat(payload).contains("\"id\":\"one\"").doesNotContain("private words"));
+    }
+
     private WebTestClient.ResponseSpec post(String path, Map<String, String> headers, String body) {
         return http.post()
                 .uri(ApiWebTestClient.root(context, path))

@@ -1,14 +1,12 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
 import { ReviewResultRow } from "@/areas/reviews/profile/ReviewResultRow";
 import { workspaceReturnTo } from "@/areas/workspaces/lib/workspace-return-to";
 import { feedbackExample } from "@/areas/workspaces/onboarding/feedback-example";
 import { FeedbackExamplePage } from "@/areas/workspaces/onboarding/FeedbackExamplePage";
-import { writeExampleFollowed } from "@/areas/workspaces/onboarding/get-started-record";
 import { pageHead } from "@/lib/page-title";
 import { useWorkProvider } from "@/lib/work-provider-context";
-import { useAuth } from "@/runtime/auth/AuthContext";
 
 export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/example")({
 	head: pageHead("Example feedback"),
@@ -32,13 +30,6 @@ function ExampleRoute() {
 	const [openedAt] = useState(() => new Date());
 	const example = feedbackExample(openedAt, useWorkProvider());
 	const shown = view ?? "card";
-	const accountId = useAuth().getUserId();
-	// Reaching the revised work is following the example to its end: Get started marks it Done.
-	useEffect(() => {
-		if (shown === "revision" && accountId !== undefined) {
-			writeExampleFollowed(accountId);
-		}
-	}, [shown, accountId]);
 
 	return (
 		<FeedbackExamplePage

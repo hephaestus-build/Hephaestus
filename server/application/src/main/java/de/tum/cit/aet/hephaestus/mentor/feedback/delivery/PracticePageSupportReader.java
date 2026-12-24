@@ -3,7 +3,8 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.delivery;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewContextResults;
@@ -13,6 +14,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -25,7 +27,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class PracticePageSupportReader {
     private static final Duration LOOKBACK = Duration.ofDays(90);
     private final PreviousPracticePageFeedback previous;
-    private final PracticeRepository practices;
+    private final PracticeVersions practices;
     private final FeedbackQueryRepository queries;
     private final ReviewContextResults context;
 
@@ -43,8 +45,11 @@ public class PracticePageSupportReader {
             UUID reviewId,
             Instant now,
             @Nullable Instant answerAsOf) {
-        var practice = practices.findByIdAndWorkspaceId(practiceId, workspaceId).orElseThrow();
-        var prior = previous.find(workspaceId, developerId, practice.getSlug(), now, answerAsOf);
+        var practice = Optional.ofNullable(
+                        practices.practices(workspaceId, Set.of(practiceId)).get(practiceId))
+                .filter(PresentPractice::inUse)
+                .orElseThrow();
+        var prior = previous.find(workspaceId, developerId, practice.slug(), now, answerAsOf);
         var window = now.minus(LOOKBACK);
         var since = prior.map(card -> card.nextEvidenceSince(window)).orElse(window);
         var found = queries.findPageSupport(workspaceId, developerId, practiceId, since, ResultMarkKind.INCORRECT);

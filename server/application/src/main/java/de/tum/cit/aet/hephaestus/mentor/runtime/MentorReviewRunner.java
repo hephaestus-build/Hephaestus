@@ -77,10 +77,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * {@code OUTPUT_LIMIT}. An answer that the check refused is asked again with the reasons, a fixed number of times ({@link
  * ReviewSessions#CORRECTIONS}). A work call that the gateway refused for good, such as a spent budget, ends the attempt
  * at once with its refusal. When the provider refused only that call, the page is still decided. A call that the gateway
- * could not make for a passing reason commits nothing: the lease lapses, and a later claim tries again until the claims
- * run out, for the page alone when the work is stored. A page call refused for good ends the attempt for a reason that
- * concerns the whole attempt. Any other final refusal commits the page's refusal as its outcome beside the stored work
- * ({@link ReviewCallRefusals#leavesTheWork}). An error while the page is decided lets the lease lapse too.
+ * could not make for a passing reason commits nothing: the lease lapses, and a later claim tries again, for the page
+ * alone when the work is stored. A call without an answer gives its claim back, so an outage ends the request only at its
+ * deadline. A page call refused for good ends the attempt for a reason that concerns the whole attempt. Any other final
+ * refusal commits the page's refusal as its outcome beside the stored work ({@link ReviewCallRefusals#leavesTheWork}).
+ * An error while the page is decided lets the lease lapse too.
  *
  * <p>Each request counts its work outcome once, when one of the runner's transactions stores it or settles the request
  * without it ({@link MentorMetrics#REVIEW_OUTCOME}): the decision's code, or {@code NOT_RUN} for a request that failed.
@@ -292,18 +293,26 @@ class MentorReviewRunner {
             UUID attemptId,
             long leaseEpoch,
             Instant leasedUntil,
+            boolean last,
             Supplier<PrepareResult> prepare,
             Supplier<Optional<SealedReviewRef>> sealed,
             Function<Outcome.Reviewed, CommitResult> keepWork,
             Function<Outcome, CommitResult> commit,
+            Runnable returnClaim,
             boolean workKept) {
-        /** Whether no later claim follows. Each claim of an attempt starts an epoch. */
-        boolean last() {
-            return leaseEpoch >= MentorAttempt.MAX_CLAIMS;
-        }
-
         Work afterWork() {
-            return new Work(scope, attemptId, leaseEpoch, leasedUntil, prepare, sealed, keepWork, commit, true);
+            return new Work(
+                    scope,
+                    attemptId,
+                    leaseEpoch,
+                    leasedUntil,
+                    last,
+                    prepare,
+                    sealed,
+                    keepWork,
+                    commit,
+                    returnClaim,
+                    true);
         }
     }
 
@@ -313,10 +322,12 @@ class MentorReviewRunner {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
+                lease.last(),
                 () -> attempts.prepare(lease),
                 () -> intake.sealed(lease),
                 work -> attempts.keepWork(lease, work),
                 outcome -> attempts.commit(lease, outcome),
+                () -> attempts.returnClaim(lease),
                 intake.workKept(lease));
     }
 
@@ -326,11 +337,13 @@ class MentorReviewRunner {
                 lease.attemptId(),
                 lease.leaseEpoch(),
                 lease.leasedUntil(),
+                lease.last(),
                 () -> places.prepare(lease),
                 () -> places.sealed(lease),
                 // Nothing follows a work place's decision on the work, so storing it is the commit.
                 work -> places.commit(lease, work),
                 outcome -> places.commit(lease, outcome),
+                () -> places.returnClaim(lease),
                 false);
     }
 
@@ -368,9 +381,8 @@ class MentorReviewRunner {
                         ? page(lease.afterWork(), account, route, review, null)
                         : kept;
             }
-            // After a passing refusal the lease lapses, and a later claim calls again.
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) ->
-                refusals.end(call, refused, outcome -> commit(lease, outcome));
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var earlier) ->
+                refused(lease, call, refused, earlier);
             case Step decided -> {
                 if (!(lease.scope() instanceof ReviewScope.Personal(long account)))
                     yield submit(lease, review, decided, null);
@@ -385,15 +397,15 @@ class MentorReviewRunner {
     }
 
     /**
-     * The answer before a refused further call stands when no later claim can ask again, or when the calls used the time
-     * of the claim: a later claim would use it for the same calls, and the page would never get its call.
+     * The answer before a refused further call stands when no later claim can ask again. It stands on each claim when the
+     * work's calls used its time: a later claim would use it for the same calls, and the page would never get its call.
      */
     private Asked standing(Work lease, Asked work) {
         if (!(work instanceof Refused refused)) return work;
         var earlier = refused.earlier();
         var answer = refused.answer();
-        boolean outOfTime = answer.reason().equals("WORK_TIME");
-        if (earlier == null || !(outOfTime || (lease.last() && !answer.ended()))) return work;
+        boolean decides = lease.last() || (!lease.workKept() && answer.reason().equals("WORK_TIME"));
+        if (earlier == null || !decides || !ReviewCallRefusals.later(answer)) return work;
         refusals.end(
                 refused.call(),
                 new ReviewModelCalls.Answer.Refused(answer.reason(), false),
@@ -447,22 +459,42 @@ class MentorReviewRunner {
     private @Nullable CommitResult page(
             Work lease, long account, FrozenRoute route, SealedReviewRef review, @Nullable Step work) {
         // MentorAttemptCalls.CALLS_PER_EPOCH bounds a claim's calls. A further call in one epoch must raise it.
-        return switch (sessions.page(review, account, prompt -> call(lease, route, review, prompt))) {
+        var asked = sessions.page(review, account, prompt -> call(lease, route, review, prompt));
+        if (asked != null) asked = standing(lease, asked);
+        return switch (asked) {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
-            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var _) -> {
-                // Nothing is committed: the lease lapses, and a later claim asks for the page alone. The last claim
-                // stores the reason instead.
-                if (lease.workKept() && !lease.last() && ReviewCallRefusals.later(refused))
-                    yield refusals.end(
-                            call,
-                            new ReviewModelCalls.Answer.Refused(refused.reason(), false),
-                            outcome -> commit(lease, outcome));
-                yield lease.workKept() && ReviewCallRefusals.leavesTheWork(call.scope(), refused)
-                        ? refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)))
-                        : refusals.end(call, refused, outcome -> commit(lease, outcome));
+            case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var earlier) -> {
+                // A claim that cost nothing never decides the page: it is given back.
+                if (lease.workKept() && !unpaid(refused, earlier)) {
+                    // Nothing is committed, and a later claim asks for the page alone.
+                    if (!lease.last() && ReviewCallRefusals.later(refused))
+                        yield refusals.end(
+                                call,
+                                new ReviewModelCalls.Answer.Refused(refused.reason(), false),
+                                outcome -> commit(lease, outcome));
+                    if (ReviewCallRefusals.leavesTheWork(call.scope(), refused))
+                        yield refusals.page(call, refused, outcome -> submit(lease, review, work, Step.of(outcome)));
+                }
+                yield refused(lease, call, refused, earlier);
             }
         };
+    }
+
+    /** Ends the attempt on a final refusal. After a passing one the lease lapses, and a later claim calls again. */
+    private @Nullable CommitResult refused(
+            Work lease, ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
+        var result = refusals.end(call, refused, outcome -> commit(lease, outcome));
+        if (unpaid(refused, earlier)) lease.returnClaim().run();
+        return result;
+    }
+
+    /**
+     * Whether the session cost nothing, so its claim is given back and an outage spends none. A session that paid for an
+     * earlier answer, or whose refused call the provider can bill, spends its claim: the next one can pay again.
+     */
+    private static boolean unpaid(ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
+        return earlier == null && ReviewCallRefusals.unpaid(refused);
     }
 
     private static ReviewModelCalls.Call call(

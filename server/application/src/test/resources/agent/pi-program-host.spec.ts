@@ -132,7 +132,7 @@ void test("a custom program that returns a result directly opens no session, and
 	});
 	const entry = entryOf(executionReport(main.cwd).practices, "a-direct");
 	assert.deepEqual(
-		{ ...entry, durationMs: typeof entry.durationMs },
+		{ ...entry, startedAgoMs: typeof entry.startedAgoMs, durationMs: typeof entry.durationMs },
 		{
 			practiceSlug: "a-direct",
 			program: { kind: "custom", digest: digestOf(main.cwd, "a-direct") },
@@ -141,6 +141,7 @@ void test("a custom program that returns a result directly opens no session, and
 			calls: noCalls,
 			reviewSessions: { modelCalls: 0, evidenceRefusals: 0, formatRefusals: 0 },
 			coverageReached: { reads: 1, truncatedReads: 0, failedReads: 0 },
+			startedAgoMs: "number",
 			durationMs: "number",
 		},
 	);
@@ -157,7 +158,7 @@ void test("the built-in program opens one review session and reports the reads t
 	);
 	const entry = entryOf(executionReport(main.cwd).practices, "b-builtin");
 	assert.deepEqual(
-		{ ...entry, durationMs: typeof entry.durationMs },
+		{ ...entry, startedAgoMs: typeof entry.startedAgoMs, durationMs: typeof entry.durationMs },
 		{
 			practiceSlug: "b-builtin",
 			program: { kind: "builtin", digest: null },
@@ -166,6 +167,7 @@ void test("the built-in program opens one review session and reports the reads t
 			calls: { review: 1 },
 			reviewSessions: { modelCalls: 1, evidenceRefusals: 0, formatRefusals: 0 },
 			coverageReached: { reads: 1, truncatedReads: 0, failedReads: 0 },
+			startedAgoMs: "number",
 			durationMs: "number",
 		},
 	);
@@ -264,6 +266,7 @@ void test("a practice that the run's safety line stops before it starts is repor
 		stopReason: "deadline",
 		calls: noCalls,
 		coverageReached: { reads: 0, truncatedReads: 0, failedReads: 0 },
+		startedAgoMs: null,
 		durationMs: null,
 	});
 	const prompted = capturedLines(stopped.cwd, "prompts").map((line) => field(line, "slug"));

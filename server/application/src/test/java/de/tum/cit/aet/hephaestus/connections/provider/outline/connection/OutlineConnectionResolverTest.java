@@ -115,6 +115,19 @@ class OutlineConnectionResolverTest extends BaseUnitTest {
         assertThat(resolver().forDelivery("sub-1", ROUTE)).isEmpty();
     }
 
+    @Test
+    void shouldGiveADeletionToAPausedWorkspaceAndToAServerThatTheOperatorNoLongerAllows() {
+        registered("https://removed.example.com");
+        credentials.suspend(WORKSPACE_ID);
+
+        assertThat(resolver().forDeletion("sub-1", ROUTE))
+                .contains(new WorkspaceConnectionRef(IntegrationKind.OUTLINE, WORKSPACE_ID, "team-1", CONNECTION_ID));
+        assertThat(resolver().forDeletion("forged", ROUTE)).isEmpty();
+        assertThat(resolver().forDeletion("sub-1", "other/route")).isEmpty();
+        assertThat(resolver().forDeletion("sub-1", null)).isEmpty();
+        assertThat(resolver().forDeletion(" ", ROUTE)).isEmpty();
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"", "  "})
     void shouldNotReadTheDatabaseForADeliveryWithoutASubscription(String subscriptionId) {

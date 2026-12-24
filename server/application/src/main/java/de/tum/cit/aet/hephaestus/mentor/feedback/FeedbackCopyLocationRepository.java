@@ -16,6 +16,11 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
     interface Place {
         UUID getId();
 
+        UUID getFeedbackId();
+
+        /** A write that started, and that nothing proved posted or absent. */
+        boolean getUncertain();
+
         /**
          * The provider's link to the copy, or else its reference. An edit that started and that no read proved names
          * the comment that it changes, whichever words that comment holds.
@@ -40,7 +45,8 @@ interface FeedbackCopyLocationRepository extends Repository<FeedbackCopyLocation
           (c.kind = 'CHAT_TURN' AND c.readback IS DISTINCT FROM 'ABSENT'
             AND (c.posted_at IS NOT NULL OR c.last_error IS NOT NULL)
             AND c.conversation_turn_id IS NOT NULL AND c.write_started_at IS NOT NULL) AS "settledAnswer",
-          c.conversation_turn_id AS turn, c.write_started_at AS "claimedAt"
+          c.conversation_turn_id AS turn, c.write_started_at AS "claimedAt", c.feedback_id AS "feedbackId",
+          (c.write_started_at IS NOT NULL AND c.posted_at IS NULL AND c.readback IS DISTINCT FROM 'ABSENT') AS uncertain
         FROM feedback_copy c WHERE c.workspace_id = :workspaceId AND c.id = ANY(CAST(:ids AS uuid[])) ORDER BY c.id
         """, nativeQuery = true)
     List<Place> places(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);

@@ -5,7 +5,6 @@ import path from "node:path";
 import addFormats from "ajv-formats";
 import Ajv2020 from "ajv/dist/2020.js";
 import { asArray, asRecord, asString, at, isRecord, parseJson, readJsonFile } from "./lib/json.ts";
-import { migrationOwnedPracticeScripts } from "./lib/migration-practice-scripts.ts";
 
 const root = path.resolve(import.meta.dirname, "..");
 const contractsRoot = path.join(root, "server/application/src/main/resources/contracts/source-use");
@@ -223,6 +222,28 @@ const bundledPractices = (value: unknown, label: string): BundledPractice[] =>
 
 const practices = bundledPractices(parsedPracticeCatalog, PRACTICE_CATALOG);
 
+/**
+ * Practices that left the bundled catalog. A workspace from before 1.0 can still hold a copy of such a script in its
+ * database, so the script tests keep running each one against the current toolkit.
+ */
+const RETIRED_PRACTICES = [
+	"avoids-crash-prone-swift-shortcuts",
+	"covers-complex-views-with-previews",
+	"describes-the-change-beyond-the-template",
+	"gives-swiftui-state-one-clear-owner",
+	"issue-closed-with-unmet-outcome",
+	"keeps-credentials-out-of-source",
+	"keeps-io-and-domain-logic-out-of-views",
+	"keeps-swiftui-view-bodies-small",
+	"labels-images-and-taps-for-assistive-technology",
+	"names-swift-identifiers-by-convention",
+	"removes-debug-output-and-leftover-code",
+	"shows-loading-and-error-states-for-fetched-data",
+	"surfaces-failures-instead-of-silencing-them",
+	"titles-commits-and-requests-by-their-change",
+	"triages-the-issue-with-labels-and-ownership",
+];
+
 const practiceScriptResourcePrefix = "practices/scripts/";
 const practiceScriptFiles = await readdir(
 	path.join(root, "server/application/src/main/resources/practices/scripts"),
@@ -252,21 +273,16 @@ for (const practice of practices) {
 	}
 	referencedPracticeScripts.add(expected);
 }
-const unreferencedScripts = new Set(
-	[...practiceScripts].filter((script) => !referencedPracticeScripts.has(script)),
-);
-const migrationScripts =
-	unreferencedScripts.size === 0
-		? new Set<string>()
-		: await migrationOwnedPracticeScripts(
-				path.join(root, "server/application/src/main/resources"),
-				unreferencedScripts,
-			);
-for (const script of unreferencedScripts) {
-	if (!migrationScripts.has(script)) {
-		throw new Error(
-			`practice script '${script}' has no bundled practice or verified migration owner`,
-		);
+for (const slug of RETIRED_PRACTICES) {
+	const script = `${practiceScriptResourcePrefix}${slug}.ts`;
+	if (!practiceScripts.has(script) || referencedPracticeScripts.has(script)) {
+		throw new Error(`'${slug}' is listed as a retired practice, but its script is gone or bundled`);
+	}
+	referencedPracticeScripts.add(script);
+}
+for (const script of practiceScripts) {
+	if (!referencedPracticeScripts.has(script)) {
+		throw new Error(`practice script '${script}' has no bundled practice`);
 	}
 }
 

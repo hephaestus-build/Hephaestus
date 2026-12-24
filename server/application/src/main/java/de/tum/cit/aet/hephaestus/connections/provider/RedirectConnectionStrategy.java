@@ -18,6 +18,7 @@ public interface RedirectConnectionStrategy extends ConnectionStrategy {
      * writes its own records around {@code connection}.
      *
      * @param connection stores and activates the connection
+     * @throws ConnectRefusedException if the workspace may not take the verified instance
      */
     default <T> T complete(long workspaceId, ConnectFinalization.Completed verified, Supplier<T> connection) {
         return connection.get();

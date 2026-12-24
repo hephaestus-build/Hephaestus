@@ -31,7 +31,6 @@ void describe("ci-contract: supply-chain", () => {
 			["build-config", ".github/workflows/ci-build.yml"],
 			["test-config", ".github/workflows/ci-tests.yml"],
 			["security-config", ".github/workflows/ci-security-scan.yml"],
-			["visual-review-config", ".github/workflows/ci-visual-review.yml"],
 		]);
 		for (const [filter, workflow] of expected) {
 			const patterns = pathFilter(detection, filter);

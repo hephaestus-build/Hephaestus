@@ -97,8 +97,7 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
         // not at the next
         // roster sync. Otherwise team members are only added.
         if (event.complete() && organization != null && workspace.getMembersSyncedAt() != null) {
-            int members =
-                    organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId(), true);
+            int members = organizationMembershipAdapter.reconcileWorkspaceMembers(sync.get(), organization.getId());
             log.info(
                     "Reconciled workspace memberships after team sync: workspaceId={},"
                             + " rootGroupFullPath={}, members={}",
@@ -118,7 +117,8 @@ public class WorkspaceTeamMembershipAdapter implements TeamMembershipListener {
                 return;
             }
 
-            int created = workspaceMembershipService.ensureMemberships(sync.get(), userIds);
+            // The stored teams can still hold people whom GitLab lists no more, so nobody returns here.
+            int created = workspaceMembershipService.ensureMemberships(sync.get(), userIds, Set.of());
             log.info(
                     "Reconciled workspace memberships from team graph: workspaceId={},"
                             + " rootGroupFullPath={}, considered={}, created={}",

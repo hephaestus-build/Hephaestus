@@ -149,16 +149,11 @@ class TeamProjectReadIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void bothReadsAnswerNotFoundWhileTeamMentoringIsOff() {
+    void whileTeamMentoringIsOffAMemberOpensNoTeamButStillListsTheirOwn() {
         rows.teamMentoring(workspace, false);
 
         assertThat(refusal(read(ada, cups))).isEqualTo(refusal(read(ada, UUID.randomUUID())));
-        client.get()
-                .uri(MINE, course.getWorkspaceSlug())
-                .headers(headers -> headers.setBearerAuth(token(ada)))
-                .exchange()
-                .expectStatus()
-                .isNotFound();
+        assertThat(mine(ada)).containsExactly(new TeamProjectRefDTO(cups, "Cups"));
     }
 
     @Test

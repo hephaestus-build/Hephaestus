@@ -23,6 +23,7 @@ beforeEach(() => setCharacterKeyShortcutsOn(true));
 describe("command palette", () => {
 	beforeEach(() => {
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
@@ -135,6 +136,7 @@ describe("command palette", () => {
 describe("keyboard shortcuts without a modifier", () => {
 	beforeEach(() => {
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),
@@ -220,6 +222,7 @@ describe("keyboard shortcuts without a modifier", () => {
 describe("character key shortcuts turned off", () => {
 	beforeEach(() => {
 		server.use(
+			http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { displayName: "Acme" })]),
 			),

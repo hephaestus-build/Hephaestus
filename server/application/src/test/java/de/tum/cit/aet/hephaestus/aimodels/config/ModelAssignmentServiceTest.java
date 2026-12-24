@@ -96,7 +96,8 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
         when(bindingRepository.findByWorkspaceIdAndPurposeAndDataHandlingTier(
                         1L, ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED))
                 .thenReturn(Optional.empty());
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model(99L, LlmApiProtocol.OPENAI_COMPLETIONS)));
+        when(llmModelRepository.findVisibleById(99L, 1L))
+                .thenReturn(Optional.of(model(99L, LlmApiProtocol.OPENAI_COMPLETIONS)));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
         when(bindingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -139,7 +140,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                         1L, ModelPurpose.CONVERSATION, DataHandlingTier.UNDECLARED))
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
         when(bindingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -176,7 +177,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
         when(workspaceRepository.findByIdForUpdate(1L)).thenReturn(Optional.of(workspace()));
         when(bindingRepository.findByWorkspaceIdAndPurposeAndDataHandlingTier(1L, purpose, DataHandlingTier.UNDECLARED))
                 .thenReturn(Optional.empty());
-        when(llmModelRepository.findById(model.getId())).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(model.getId(), 1L)).thenReturn(Optional.of(model));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
     }
 
@@ -208,7 +209,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                         1L, ModelPurpose.PRACTICE_REVIEW, DataHandlingTier.UNDECLARED))
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(false);
 
         var request = new ModelAssignmentRequestDTO(99L, null, null, true);
@@ -227,7 +228,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
         model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.OWN_ORGANISATION, null));
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
 
         var request = new ModelAssignmentRequestDTO(99L, null, null, true);
         assertThatThrownBy(() ->
@@ -248,7 +249,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                         1L, ModelPurpose.CONVERSATION, DataHandlingTier.IN_HOUSE))
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
 
         var request = new ModelAssignmentRequestDTO(99L, null, null, true);
         assertThatThrownBy(() ->
@@ -270,7 +271,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
         model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
         when(bindingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 
@@ -293,7 +294,7 @@ class ModelAssignmentServiceTest extends BaseUnitTest {
                 .thenReturn(Optional.empty());
         LlmModel model = model(99L, LlmApiProtocol.OPENAI_COMPLETIONS);
         model.setDataHandling(DataHandlingFacts.of(LlmDataOperator.PROVIDER, null));
-        when(llmModelRepository.findById(99L)).thenReturn(Optional.of(model));
+        when(llmModelRepository.findVisibleById(99L, 1L)).thenReturn(Optional.of(model));
         when(llmModelResolver.isAvailable(any(WorkspaceModelAssignment.class))).thenReturn(true);
         when(bindingRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
 

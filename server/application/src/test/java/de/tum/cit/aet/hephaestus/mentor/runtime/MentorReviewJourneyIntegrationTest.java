@@ -134,6 +134,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -1026,6 +1028,69 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 assertThat(posts(review)).isEmpty();
             }
         }
+    }
+
+    /**
+     * The mentor starts three hours after the seal, as after a pause. The comment on the work is given up with its own
+     * reason, and the author still reads the feedback on the practice page.
+     */
+    @Test
+    void shouldWriteTheAuthorsPracticePageCardAfterTheCopyDeadlinePassed() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work makes the pattern that the page admits.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                sealedWithAFinding(review);
+                assertThat(handoffs(review)).isOne();
+                sealedThreeHoursAgo(review);
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW");
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                assertThat(owner.queryForList(
+                                "SELECT 'work=' || work_outcome || ' page=' || advice_outcome FROM mentor_request"
+                                        + " WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("work=HANDOFF_EXPIRED page=SUBMITTED");
+                var card = feedback(review).getFirst();
+                assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("PRACTICE_PAGE");
+                assertThat(ownPracticePage(review)).anyMatch(read -> read.id().equals(card.id()));
+                drain();
+                assertThat(posts(review)).isEmpty();
+            }
+        }
+    }
+
+    /**
+     * Moves the seal, its event and its work-place handoff three hours back. No role of the server may change a sealed
+     * review, so the administrator writes without triggers.
+     */
+    private void sealedThreeHoursAgo(ClaimedReview review) {
+        var administrator = PostgreSQLTestContainer.administrator();
+        var session = new JdbcTemplate(new DriverManagerDataSource(
+                administrator.jdbcUrl(), administrator.username(), administrator.password()));
+        String schema = jdbc.queryForObject("SELECT current_schema()", String.class);
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(session.getDataSource())))
+                .executeWithoutResult(status -> {
+                    session.execute("SET LOCAL session_replication_role = replica");
+                    session.execute("SET LOCAL search_path TO " + schema);
+                    for (String back : List.of(
+                            "UPDATE review SET sealed_at = sealed_at - interval '3 hours' WHERE id = ?",
+                            "UPDATE mentor_event SET occurred_at = occurred_at - interval '3 hours'"
+                                    + " WHERE review_id = ?",
+                            "UPDATE work_place_handoff SET expires_at = expires_at - interval '3 hours'"
+                                    + " WHERE review_id = ?"))
+                        assertThat(session.update(back, review.reviewId())).isPositive();
+                });
     }
 
     /**

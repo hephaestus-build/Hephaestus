@@ -203,8 +203,9 @@ tags:
 - name: review-request
 - name: review-schedule
 - description: |-
-    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
-     answers 404 while team mentoring is off in the workspace.
+    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
+     team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and read and
+     revoke a join link. Nobody can join through the link then, and every other route answers 404.
   name: team-project
 - description: |-
     A signed-in person sees where a team project's join link leads and joins through it.
@@ -217,13 +218,14 @@ tags:
      ({@link TeamProjectLeaveController TeamProjectLeaveController}).
   name: team-project-join
 - description: |-
-    A workspace member leaves a team project by their own act. The route answers 404 while team mentoring is off in the
+    A workspace member leaves a team project by their own act, also while team mentoring is off in the
      workspace. Joining is {@link TeamProjectJoinController TeamProjectJoinController}'s.
   name: team-project-leave
 - description: |-
-    A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
-     on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
-     Every route answers 404 while team mentoring is off in the workspace.
+    A team project as its readers see it, and the reader's own team projects. Only a current member of the team reads
+     it (ADR 0167). Instance-admin elevation gives no access. For one team project the content audience guard decides, as on
+     the team's reviews, so it answers 404 while team mentoring is off in the workspace. The reader's own list stays then,
+     so that they can leave a team.
   name: team-project-read
 - description: |-
     A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
@@ -232,12 +234,11 @@ tags:
   name: team-project-work-end
 - description: |-
     A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
-     team mentoring is off in the workspace, as the other team project routes do.
+     team mentoring is off in the workspace.
   name: team-review-setup
 - description: |-
     A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
-     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project
-     routes do.
+     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace.
   name: team-work-retention
 - name: workspace
 - name: workspace-onboarding
@@ -3878,11 +3879,18 @@ paths:
       - public-activity-settings
     put:
       operationId: updatePublicActivityPolicy
+      parameters:
+      - description: The ETag of the policy that the change starts from
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PublicActivityPolicy"
+              $ref: "#/components/schemas/UpdatePublicActivityPolicy"
         required: true
       responses:
         "200":
@@ -3890,7 +3898,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicActivityPolicy"
-          description: OK
+          description: Policy saved
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The instance settings changed after the policy was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -9351,12 +9371,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOTeamProject"
           description: One page of team projects
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
         "4XX":
           content:
             application/problem+json:
@@ -9455,8 +9469,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9513,8 +9526,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9566,8 +9578,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no working join link or does not exist,\
-            \ or team mentoring is off"
+          description: "The team project has no join link, its link expired, or it\
+            \ does not exist"
         "4XX":
           content:
             application/problem+json:
@@ -9682,8 +9694,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -13887,6 +13898,47 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Skip first-visit setup for now without treating that as an AI choice
+      tags:
+      - workspace-onboarding
+  /workspaces/{workspaceSlug}/onboarding/me/get-started:
+    put:
+      operationId: updateGetStarted
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetStartedRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOnboarding"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide or show Get started in this workspace, on each of your devices"
       tags:
       - workspace-onboarding
   /workspaces/{workspaceSlug}/onboarding/settings:
@@ -21973,7 +22025,8 @@ paths:
   /workspaces/{workspaceSlug}/team-projects/mine:
     get:
       description: "The team projects that you are a current member of, by name. A\
-        \ workspace admin also gets only their own."
+        \ workspace admin also gets only their own. While the team mentor is off,\
+        \ you can leave a team but not open it."
       operationId: listMyTeamProjects
       parameters:
       - description: Workspace slug
@@ -22088,8 +22141,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -28138,6 +28190,13 @@ components:
       - patterns
       - reason
       - withheld
+    GetStartedRequest:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+      required:
+      - hidden
     GitHubAccountType:
       type: string
       enum:
@@ -33690,6 +33749,7 @@ components:
           - no_access
           - not_owner
           - not_confirmed
+          - other_account
           - installation_unusable
         connectionId:
           type: integer
@@ -34507,11 +34567,15 @@ components:
       - start
     PublicActivityPolicy:
       type: object
+      description: The policy with the revision that a change must name in <code>If-Match</code>.
       properties:
         allowed:
           type: boolean
+        etag:
+          type: string
       required:
       - allowed
+      - etag
     PublicActivityRepository:
       type: object
       properties:
@@ -40830,8 +40894,9 @@ components:
       - workspace
     TeamProjectJoinLink:
       type: object
-      description: A team project's join link. A signed-in person who has it can join
-        the team
+      description: "A team project's join link. A signed-in person who has it can\
+        \ join the team while team mentoring is on. While it is off, the link stays,\
+        \ and nobody can join through it"
       properties:
         createdAt:
           type: string
@@ -42008,6 +42073,13 @@ components:
       required:
       - allowPublic
       - mention
+    UpdatePublicActivityPolicy:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+      required:
+      - allowed
     UpdatePublicUsagePolicy:
       type: object
       properties:
@@ -43455,6 +43527,9 @@ components:
             \ admits each question; null when Hephaestus can answer"
         enabled:
           type: boolean
+        getStartedHidden:
+          type: boolean
+          description: Whether this member hid Get started in this workspace
         links:
           type: array
           items:
@@ -43471,6 +43546,7 @@ components:
       required:
       - aiOptions
       - enabled
+      - getStartedHidden
       - links
       - needsSetup
       - workspaceName

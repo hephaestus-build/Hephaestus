@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.client;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
@@ -40,7 +41,12 @@ public class GitHubClient implements GitHubCalls {
 
     @Override
     public Access ofWorkspace(long workspaceId) {
-        return access(credentials.ofWorkspace(workspaceId));
+        return ofWorkspace(workspaceId, ConnectionPurpose.WORK);
+    }
+
+    @Override
+    public Access ofWorkspace(long workspaceId, ConnectionPurpose purpose) {
+        return access(credentials.ofWorkspace(workspaceId, purpose));
     }
 
     @Override

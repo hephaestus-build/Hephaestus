@@ -294,7 +294,9 @@ class RunModelCallsAdapterTest {
             }
     }
 
-    /** A refusal names its rule; a conflict or forbidden call ended the attempt's right to call, a busy pool did not. */
+    /** A refusal names its rule; a conflict or forbidden call ended the attempt's right to call, a busy pool did not. A call without an
+     * answer passes too, but apart from the others, because the provider can bill it.
+     */
     @Test
     void shouldReportTheProxysRefusal() {
         routed(LlmApiProtocol.OPENAI_COMPLETIONS, false);
@@ -304,12 +306,16 @@ class RunModelCallsAdapterTest {
                 .doReturn(ResponseEntity.status(503)
                         .header(LlmProxyService.REFUSAL_HEADER, "CAPACITY")
                         .body("busy"))
+                .doReturn(ResponseEntity.status(504)
+                        .header(LlmProxyService.UNANSWERED_HEADER, "true")
+                        .body("stalled"))
                 .doReturn(ResponseEntity.ok("{\"choices\":[{\"message\":{\"content\":\"No tool.\"}}]}"))
                 .when(proxy)
                 .serve(any(), any(), isNull(), any(), any(), isNull());
 
         assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("ATTEMPT_ENDED", true));
         assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("CAPACITY", false));
+        assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.Refused("NO_ANSWER", false));
         assertThat(gateway.ask(call())).isEqualTo(new RunModelCalls.Answer.NoCall());
     }
 

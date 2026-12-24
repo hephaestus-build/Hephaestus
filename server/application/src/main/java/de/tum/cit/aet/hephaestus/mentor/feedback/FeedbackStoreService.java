@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionInput;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
@@ -59,6 +60,7 @@ public class FeedbackStoreService implements FeedbackStore {
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
     private final FeedbackPreparationStore prepared;
+    private final ConfigAuditPort audit;
 
     @Override
     @Transactional(readOnly = true)
@@ -172,7 +174,7 @@ public class FeedbackStoreService implements FeedbackStore {
 
     public void recheck(long workspaceId, UUID feedbackId, long actorId) {
         if (actorId <= 0) throw new IllegalArgumentException("A recheck requires an authenticated account.");
-        sendQueue.recheck(lock(workspaceId, feedbackId));
+        audit.record(sendQueue.recheck(lock(workspaceId, feedbackId)));
     }
 
     /**

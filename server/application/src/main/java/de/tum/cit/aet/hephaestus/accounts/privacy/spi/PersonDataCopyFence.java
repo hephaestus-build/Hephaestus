@@ -19,7 +19,10 @@ public interface PersonDataCopyFence {
 
     void holdForErasure();
 
-    /** Queues admission behind existing captures for a bounded time. The transaction must roll back on timeout. */
+    /**
+     * Queues admission behind existing captures for a bounded time, and longer if an erasure runs. The transaction must
+     * roll back on timeout.
+     */
     void holdForErasureInRequest();
 
     interface Lease extends AutoCloseable {

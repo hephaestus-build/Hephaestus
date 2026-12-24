@@ -4,19 +4,11 @@ import static de.tum.cit.aet.hephaestus.reviews.result.ResultTestFixtures.result
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
-import de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageSupportReader;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
-import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
-import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
-import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -34,9 +26,6 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     @Autowired
     private PracticePageSupportReader support;
-
-    @Autowired
-    private DeliveredCommentLookupService delivered;
 
     @Test
     void shouldReadOnlyThisWorkspacesBasisInItsStoredOrder() {
@@ -160,86 +149,6 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                         .evidence())
                 .extracting(Result::getId)
                 .containsExactly(expected.getId());
-    }
-
-    @Test
-    void shouldRequireTheRequestedWorkspacesNativeRepositoryBeforeReturningReceipts() {
-        long repository = 900;
-        var copy = deliveredReceipt(workspace.getId(), developerId, repository);
-        var owner = persistUser("receipt-owner");
-        var other = createWorkspace("receipt-monitor", "Other monitor", "receipt-monitor", AccountType.ORG, owner);
-        var otherCopy = deliveredReceipt(
-                other.getId(),
-                Objects.requireNonNull(ensureAdminMembership(other).getAccountId()),
-                repository);
-        var unmonitored =
-                createWorkspace("receipt-unmonitored", "Not monitored", "receipt-unmonitored", AccountType.ORG, owner);
-        var kind = new ItemKind("scm.pull_request");
-        assertThat(delivered
-                        .findForRepository(workspace.getId(), repository, kind)
-                        .get(43L))
-                .extracting(DeliveredComment::externalRef)
-                .containsExactlyInAnyOrder(copy.getExternalRef(), otherCopy.getExternalRef());
-        assertThat(delivered.findForRepository(unmonitored.getId(), repository, kind))
-                .isEmpty();
-        assertThat(delivered.findForRepository(workspace.getId(), repository + 1, kind))
-                .isEmpty();
-        assertThat(delivered.findForRepository(workspace.getId(), repository, new ItemKind("scm.issue")))
-                .isEmpty();
-    }
-
-    private FeedbackCopy deliveredReceipt(long targetWorkspaceId, long targetDeveloperId, long repositoryId) {
-        long parent = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
-                        + " (?,'scm.repository',?,?) RETURNING id",
-                Long.class,
-                targetWorkspaceId,
-                repositoryId,
-                Timestamp.from(AT)));
-        long work = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at)"
-                        + " VALUES (?,'scm.pull_request',43,?,?) RETURNING id",
-                Long.class,
-                targetWorkspaceId,
-                parent,
-                Timestamp.from(AT)));
-        var review = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO"
-                        + " review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,created_at,version_kind,audience)"
-                        + " VALUES (?,?,?,'ITEM','v1','REQUEST','RUNNING',?,?,'ITEM_REVISION','PERSONAL')",
-                review,
-                targetWorkspaceId,
-                work,
-                Timestamp.from(AT),
-                Timestamp.from(AT));
-        var piece = feedback.saveAndFlush(Feedback.builder()
-                .id(UUID.randomUUID())
-                .workspaceId(targetWorkspaceId)
-                .reviewId(review)
-                .itemId(work)
-                .developerId(targetDeveloperId)
-                .destination(FeedbackDestination.ON_WORK)
-                .state(FeedbackState.DELIVERED)
-                .body("Add a focused regression test.")
-                .createdAt(AT)
-                .deliveredAt(AT)
-                .build());
-        var copyId = FeedbackIds.copy(piece.getId(), FeedbackCopyKind.SUMMARY, 0);
-        return copies.saveAndFlush(FeedbackCopy.builder()
-                .id(copyId)
-                .workspaceId(targetWorkspaceId)
-                .feedbackId(piece.getId())
-                .kind(FeedbackCopyKind.SUMMARY)
-                .position(0)
-                .state(FeedbackCopyState.POSTED)
-                .writeKey(copyId.toString())
-                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
-                .writeStartedAt(AT)
-                .postedAt(AT)
-                .externalRef("copy-" + copyId)
-                .createdAt(AT)
-                .build());
     }
 
     private void currentResultOnNewWork(Result template, Instant recordedAt, int sourceOffset) {

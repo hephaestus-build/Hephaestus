@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -43,8 +44,17 @@ public interface OrganizationMembershipListener {
      * @param organizationLogin the organization login (GitHub login or GitLab group path)
      * @param rosterComplete    whether the provider listed the whole roster, so that an empty roster is a real
      *                          answer rather than a shortfall
+     * @param listedUserIds     the people whom an incomplete list named. The stored roster also has people whom it
+     *                          omits, and nothing tells whether those are still members
      */
-    record OrganizationSyncedEvent(Long organizationId, String organizationLogin, boolean rosterComplete) {}
+    record OrganizationSyncedEvent(
+            Long organizationId, String organizationLogin, boolean rosterComplete, Set<Long> listedUserIds) {
+
+        /** The provider listed everybody, so the stored roster is what it listed. */
+        public static OrganizationSyncedEvent complete(Long organizationId, String organizationLogin) {
+            return new OrganizationSyncedEvent(organizationId, organizationLogin, true, Set.of());
+        }
+    }
 
     /**
      * Event data for organization membership changes.

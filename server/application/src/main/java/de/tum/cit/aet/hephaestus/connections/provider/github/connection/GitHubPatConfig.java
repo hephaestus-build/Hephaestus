@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -47,6 +49,12 @@ public record GitHubPatConfig(
     @Override
     public CredentialUse credentialUse() {
         return CredentialUse.PASTED;
+    }
+
+    /** Only the read that settles a write which already left. */
+    @Override
+    public Set<ConnectionPurpose> purposesWhileInactive() {
+        return Set.of(ConnectionPurpose.STARTED_WRITE);
     }
 
     @Override

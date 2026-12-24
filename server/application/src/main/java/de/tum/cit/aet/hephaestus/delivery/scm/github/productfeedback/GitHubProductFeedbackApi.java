@@ -2,9 +2,9 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.productfeedback;
 
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.github.AppInstallations;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
+import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspendedException;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ProductFeedbackIssues.Held;
@@ -51,14 +51,11 @@ final class GitHubProductFeedbackApi {
             "GitHub request outcome is unknown after a transport or response error.";
 
     private final GitHubCalls calls;
-    private final GitHubApp app;
     private final AppInstallations installations;
     private final OutboundEgressGuard egress;
 
-    GitHubProductFeedbackApi(
-            GitHubCalls calls, GitHubApp app, AppInstallations installations, OutboundEgressGuard egress) {
+    GitHubProductFeedbackApi(GitHubCalls calls, AppInstallations installations, OutboundEgressGuard egress) {
         this.calls = calls;
-        this.app = app;
         this.installations = installations;
         this.egress = egress;
     }
@@ -102,11 +99,10 @@ final class GitHubProductFeedbackApi {
 
     /** Empty when the App cannot reach the installation, and when the installation has no such resource. */
     Optional<JsonNode> getIfReachable(long installationId, String uri, Object... variables) {
-        if (app.isInstallationMarkedSuspended(installationId)) return Optional.empty();
         Optional<ResponseEntity<JsonNode>> response;
         try {
             response = find(calls.ofInstallation(installationId), uri, variables);
-        } catch (InstallationNotFoundException failure) {
+        } catch (InstallationNotFoundException | InstallationSuspendedException failure) {
             return Optional.empty();
         } catch (RuntimeException failure) {
             throw providerFailure(failure, WITHOUT_ANSWER);
@@ -179,7 +175,6 @@ final class GitHubProductFeedbackApi {
     }
 
     private <T> T in(long installationId, Function<GitHubCalls.Access, T> call) {
-        if (app.isInstallationMarkedSuspended(installationId)) throw unavailable();
         try {
             return call.apply(calls.ofInstallation(installationId));
         } catch (InstallationNotFoundException failure) {

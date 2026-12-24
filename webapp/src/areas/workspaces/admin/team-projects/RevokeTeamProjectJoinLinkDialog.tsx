@@ -23,7 +23,7 @@ export function RevokeTeamProjectJoinLinkDialog({
 		<ConfirmDialog
 			subject={team}
 			title={({ name }) => `Revoke the join link for Team ${name}?`}
-			description="The link stops working at once for everyone who has it. People who joined through it stay members. You can make a new link, with a new address, at any time."
+			description="The link stops working at once for everyone who has it. People who joined through it stay members. While the team mentor is on, you can make a new link with a new address."
 			confirmLabel="Revoke link"
 			onConfirm={onConfirm}
 			onClose={onClose}

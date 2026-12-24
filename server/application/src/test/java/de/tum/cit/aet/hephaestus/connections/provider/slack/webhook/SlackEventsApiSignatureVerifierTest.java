@@ -124,7 +124,9 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
         var click = click("token=x&payload=" + URLEncoder.encode(json, StandardCharsets.UTF_8));
 
         assertThat(click.bareAnswer()).isTrue();
-        assertThat(click.content()).asString(StandardCharsets.UTF_8).isEqualTo(json);
+        assertThat(Objects.requireNonNull(click.content()).get())
+                .asString(StandardCharsets.UTF_8)
+                .isEqualTo(json);
         assertThat(click.event().apply(JsonMapper.shared().readTree(json)))
                 .isEqualTo(new VerifiedEvent(
                         "slack.T1.workspace.block_actions",
@@ -149,7 +151,8 @@ class SlackEventsApiSignatureVerifierTest extends BaseUnitTest {
     @ValueSource(strings = {"", "other=1", "payload=", "payload=%zz", "payload=%7B%7D"})
     void shouldRefuseASignedClickWithoutAnEvent(String form) {
         var click = click(form);
-        var payload = JsonMapper.shared().readTree(Objects.requireNonNull(click.content()));
+        var payload = JsonMapper.shared()
+                .readTree(Objects.requireNonNull(click.content()).get());
 
         assertThatThrownBy(() -> click.event().apply(payload)).isInstanceOf(IllegalArgumentException.class);
     }
