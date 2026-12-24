@@ -155,6 +155,26 @@ class ScmContextLoaderTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStillNameTheRepositoryWhenTheDeveloperHasManyOpenReviewsInIt() {
+        String path =
+                "an-organisation-with-a-very-long-name-for-one-course/a-group-with-a-long-name/the-only-repository";
+        Repository only = repository(1, path, "main");
+        workspace(List.of(only));
+        when(work.actors(WS, ACCOUNT))
+                .thenReturn(Optional.of(
+                        new ScmConversationWorkQuery.Actors(9, IntegrationKind.GITHUB, List.of(7L), Set.of())));
+        List<PullRequest> open = new ArrayList<>();
+        for (int number = 100_000; number < 100_020; number++) open.add(pullRequest(only, number, Issue.State.OPEN));
+        when(authored.findRecentAuthoredPullRequests(eq(WS), eq(9L), eq(List.of(7L)), any()))
+                .thenReturn(open);
+
+        assertThat(loader.situation(WS, ACCOUNT))
+                .contains(path, "@pull/100000", "@pull/100004 and 15 more")
+                .doesNotContain("@pull/100005")
+                .hasSizeLessThanOrEqualTo(ContextLoader.SITUATION_CHARS);
+    }
+
+    @Test
     void shouldSummariseAReviewAgainstItsMergeBaseWhenALoadedReviewIsStaged() throws Exception {
         Path directory = Files.createDirectories(temp.resolve("repo"));
         try (Git git = Git.init()

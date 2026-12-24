@@ -71,6 +71,9 @@ public class ScmContextLoader implements ContextLoader {
 
     static final int SITUATION_AUTHORED = 20;
 
+    /** Open reviews the situation names for one repository, so that one busy repository always fits its bound. */
+    static final int SITUATION_REVIEWS = 5;
+
     /**
      * Arguments: the default branch. Run in a loaded review's directory: the merge base, the head's last 5 commits and
      * the changed files against the merge base, at most 40 of them.
@@ -151,7 +154,8 @@ public class ScmContextLoader implements ContextLoader {
 
     /**
      * The repositories of the developer's most recent pull requests first, then the others, at most
-     * {@link #SITUATION_REPOSITORIES}: each with its default branch and the developer's open reviews.
+     * {@link #SITUATION_REPOSITORIES}: each with its default branch and the developer's open reviews, at most
+     * {@link #SITUATION_REVIEWS}.
      */
     @Override
     @Transactional(readOnly = true)
@@ -199,8 +203,12 @@ public class ScmContextLoader implements ContextLoader {
             if (review != null && !entry.getValue().isEmpty()) {
                 details.add("your open "
                         + entry.getValue().stream()
+                                .limit(SITUATION_REVIEWS)
                                 .map(number -> "@" + review + "/" + number)
-                                .collect(Collectors.joining(" ")));
+                                .collect(Collectors.joining(" "))
+                        + (entry.getValue().size() > SITUATION_REVIEWS
+                                ? " and " + (entry.getValue().size() - SITUATION_REVIEWS) + " more"
+                                : ""));
             }
             if (!details.isEmpty())
                 item.append(" (").append(String.join("; ", details)).append(')');

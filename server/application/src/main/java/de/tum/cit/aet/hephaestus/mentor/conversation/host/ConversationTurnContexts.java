@@ -148,8 +148,7 @@ public class ConversationTurnContexts {
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
         String situation;
-        // The tool is offered only where the situation names something to load, so an answer never offers to read code
-        // that this developer has not connected.
+        // The turn gets the tool only where the situation names a repository to load.
         String loadable = full ? folder.situation(turn) : "";
         boolean canLoad = !loadable.isEmpty();
         if (full) {

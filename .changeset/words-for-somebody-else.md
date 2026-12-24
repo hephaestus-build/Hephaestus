@@ -2,6 +2,6 @@
 "hephaestus": patch
 ---
 
-When you show Hephaestus a comment, a message or a decision that is for somebody else, it now helps with the words more often. It says how that person will understand them and names one thing to change. Before, it often explained the technical problem, or took your next try as a question to itself. Technical questions still get a technical answer.
+You can try words on Hephaestus before you send them: a comment, a message, a decision or a sentence for a meeting. It says how the other person will understand them, names one thing to change and lets you try again. This works in the app and in Slack. Technical questions still get a technical answer.
 
 Hephaestus no longer offers to read code when you have no repository that it can load.
