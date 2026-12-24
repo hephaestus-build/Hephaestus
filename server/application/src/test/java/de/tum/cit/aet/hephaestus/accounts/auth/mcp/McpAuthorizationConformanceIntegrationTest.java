@@ -530,7 +530,7 @@ class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest
                 .isEqualTo("practices:read");
         assertThat(scopesOf(requestId)).isEqualTo("practices:read");
         assertThat(jdbc.queryForObject(
-                        "SELECT details->>'scopes' FROM auth_event WHERE event_type = 'MCP_CLIENT_APPROVED' AND account_id = ?",
+                        "SELECT details::jsonb->>'scopes' FROM auth_event WHERE event_type = 'MCP_CLIENT_APPROVED' AND account_id = ?",
                         String.class,
                         accountId))
                 .isEqualTo("practices:read");

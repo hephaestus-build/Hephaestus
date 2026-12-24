@@ -187,6 +187,16 @@ class McpToolInvocationTest {
         assertThat(calls).hasValue(0);
     }
 
+    @Test
+    void shouldRefuseTheMissingScopeBeforeItChecksTheArguments() {
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_READ), null));
+
+        var result = invoke(Map.of("unknown", "value"));
+
+        assertThat(problem(result)).containsEntry("status", 403);
+        assertThat(calls).hasValue(0);
+    }
+
     /** The tool's change is committed, so a failure to record the use must not report the call as refused. */
     @Test
     void shouldAnswerWithTheToolResultWhenRecordingTheUseFails() {

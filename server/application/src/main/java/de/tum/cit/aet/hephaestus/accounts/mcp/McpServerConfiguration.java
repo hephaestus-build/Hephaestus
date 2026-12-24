@@ -157,14 +157,6 @@ class McpServerConfiguration {
             McpToolMetrics metrics,
             Runnable recordUse) {
         String name = tool.definition().name();
-        Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
-        McpSchema.CallToolResult mismatch =
-                ToolInputValidator.validate(tool.definition(), arguments, true, McpJsonDefaults.getSchemaValidator());
-        if (mismatch != null) {
-            return error(
-                    HttpStatus.BAD_REQUEST,
-                    ((McpSchema.TextContent) mismatch.content().getFirst()).text());
-        }
         // The scope filter answers the challenge; this check is the one that no call passes without the tool's scope.
         Optional<McpScope> needed = scopes.of(name);
         if (McpCallGrant.current()
@@ -175,6 +167,14 @@ class McpServerConfiguration {
                     HttpStatus.FORBIDDEN,
                     "This client does not have the permission that this tool needs. Ask an admin to connect it"
                             + " again and to allow it.");
+        }
+        Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
+        McpSchema.CallToolResult mismatch =
+                ToolInputValidator.validate(tool.definition(), arguments, true, McpJsonDefaults.getSchemaValidator());
+        if (mismatch != null) {
+            return error(
+                    HttpStatus.BAD_REQUEST,
+                    ((McpSchema.TextContent) mismatch.content().getFirst()).text());
         }
         McpSchema.CallToolResult result;
         try {
