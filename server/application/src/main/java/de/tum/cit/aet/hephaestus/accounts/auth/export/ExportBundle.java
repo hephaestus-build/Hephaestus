@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
@@ -40,6 +41,7 @@ public record ExportBundle(
         List<AccountFeedbackExport.Received> feedbackReceived,
         List<AccountFeedbackExport.Response> feedbackResponses,
         @Nullable String personalGoal,
+        @Nullable String personalGoalWorkspace,
         List<AccountPersonalContextExport.Grant> slackPersonalContext,
         List<AccountCapturedWorkExport.Version> capturedWork,
         List<AccountPrivateReviewExport.Observation> privateReviewObservations) {
@@ -52,7 +54,7 @@ public record ExportBundle(
             List<AccountTeamMessageExport.Message> teamMessages,
             List<AccountFeedbackExport.Received> feedbackReceived,
             List<AccountFeedbackExport.Response> feedbackResponses,
-            @Nullable String personalGoal,
+            AccountPersonalGoalExport.@Nullable Goal personalGoal,
             List<AccountPersonalContextExport.Grant> slackPersonalContext,
             List<AccountCapturedWorkExport.Version> capturedWork,
             List<AccountPrivateReviewExport.Observation> privateReviewObservations) {}
@@ -74,7 +76,8 @@ public record ExportBundle(
                 read.teamMessages(),
                 read.feedbackReceived(),
                 read.feedbackResponses(),
-                read.personalGoal(),
+                read.personalGoal() == null ? null : read.personalGoal().words(),
+                read.personalGoal() == null ? null : read.personalGoal().workspaceSlug(),
                 read.slackPersonalContext(),
                 read.capturedWork(),
                 read.privateReviewObservations());

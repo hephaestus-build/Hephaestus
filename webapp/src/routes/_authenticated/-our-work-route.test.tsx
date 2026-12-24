@@ -5,6 +5,7 @@ import { beforeAll, beforeEach, expect, it } from "vitest";
 
 import { getPersonalGoalQueryKey } from "@/api/@tanstack/react-query.gen";
 import { problemType } from "@/lib/problem-detail";
+import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
 	loadRouteCode,
@@ -40,6 +41,70 @@ it("saves a first goal at revision 0 for an account with no workspace", async ()
 	await waitFor(() => expect(writes).toStrictEqual([{ revision: 0, words: WORDS }]));
 	await screen.findByRole("button", { name: "Forget goal" });
 	expect(screen.getByRole<HTMLTextAreaElement>("textbox", { name: FIELD }).value).toBe(WORDS);
+});
+
+it("offers an old goal the active workspaces, and says where answers use it after the save", async () => {
+	const writes: unknown[] = [];
+	let current: object = { revision: 1, words: WORDS, usedIn: null };
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([
+				workspaceListItem("garden", { displayName: "Garden planner" }),
+				workspaceListItem("library", { id: 2, displayName: "Library" }),
+				workspaceListItem("closed", { id: 3, displayName: "Closed", status: "SUSPENDED" }),
+			]),
+		),
+		http.get("*/workspaces/library/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+		http.get(GOAL, () => HttpResponse.json(current)),
+		http.put(GOAL, async ({ request }) => {
+			writes.push(await request.json());
+			current = {
+				revision: 2,
+				words: WORDS,
+				usedIn: { workspaceSlug: "library", workspaceName: "Library" },
+			};
+			return HttpResponse.json(current);
+		}),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/our-work?chromeWorkspace=library");
+	await screen.findByText(/No answer uses your goal now/u, undefined, ROUTE_RENDER_WAIT);
+
+	await user.click(screen.getByRole("combobox", { name: "Use it in private answers in" }));
+	expect(screen.getAllByRole("option").map((option) => option.textContent)).toStrictEqual([
+		"Garden planner",
+		"Library",
+		"No workspace",
+	]);
+	await user.click(screen.getByRole("option", { name: "Library" }));
+	await user.click(screen.getByRole("button", { name: "Save changes" }));
+
+	const link = await screen.findByRole("link", { name: "Open the conversation in Library" });
+	expect(link.getAttribute("href")).toContain("/w/library/conversation");
+	expect(writes).toStrictEqual([{ revision: 1, words: WORDS, workspaceSlug: "library" }]);
+});
+
+it("offers no save while the workspaces are unknown, and shows the goal after a retry", async () => {
+	server.use(
+		http.get("*/workspaces", () => HttpResponse.json({ status: 500 }, { status: 500 })),
+		http.get(GOAL, () => HttpResponse.json({ revision: 0 })),
+	);
+	const user = userEvent.setup();
+	renderRouteAt("/our-work");
+	await screen.findByText("We could not show your goal", undefined, ROUTE_RENDER_WAIT);
+	expect(screen.queryByRole("textbox", { name: FIELD })).toBeNull();
+
+	server.use(
+		http.get("*/workspaces", () =>
+			HttpResponse.json([workspaceListItem("garden", { displayName: "Garden planner" })]),
+		),
+		http.get("*/workspaces/garden/members/me", () => HttpResponse.json(ownMembership("MEMBER"))),
+	);
+	await user.click(screen.getByRole("button", { name: /Retry/u }));
+	await screen.findByRole("textbox", { name: FIELD });
+	expect(
+		screen.getByRole("combobox", { name: "Use it in private answers in" }).textContent,
+	).toContain("Garden planner");
 });
 
 it("reloads the goal and says so when an edit names a stale revision", async () => {

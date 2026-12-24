@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
+import static org.assertj.core.api.Assertions.assertThat;
+
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
@@ -19,6 +21,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * What Hephaestus used lists the sources that the answer's attempt recorded, in the order of their first use, and
@@ -53,6 +56,12 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
 
     @Autowired
     private ConversationEntryRepository entries;
+
+    @Autowired
+    private ConversationTurnContextStore contexts;
+
+    @Autowired
+    private TransactionTemplate transactions;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -108,6 +117,28 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
                 .isEqualTo(List.of(false));
     }
 
+    /** A question in the app records the goal that its situation gave. After a Forget, the answer names no kept goal. */
+    @Test
+    void shouldNameTheGoalThatAnAnswerInTheAppUsedUntilThePersonForgetsIt() {
+        long account = accountId(developer);
+        UUID goal = UUID.randomUUID();
+        owner.update(
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
+                        + " VALUES (?, ?, 'Write tests first', 1, ?)",
+                account,
+                goal,
+                workspace.getId());
+        answered("What should I work on?", List.of(ConversationBasis.Source.goal(goal)));
+
+        refs().jsonPath("$.content[-1:].used.refs[*].kind")
+                .isEqualTo(List.of("GOAL"))
+                .jsonPath("$.content[-1:].used.refs[*].available")
+                .isEqualTo(List.of(true));
+
+        owner.update("UPDATE personal_goal SET words = NULL, workspace_id = NULL WHERE account_id = ?", account);
+        refs().jsonPath("$.content[-1:].used.refs[*].available").isEqualTo(List.of(false));
+    }
+
     @Test
     void shouldListNoSourceWhenNoAttemptOfThePersonRecordedTheAnswersBasis() {
         UUID basis = answered("What did you read?");
@@ -127,6 +158,11 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
 
     /** Asks and answers one question in the app, and returns the basis of the answer's attempt. */
     private UUID answered(String question) {
+        return answered(question, List.of());
+    }
+
+    /** As {@link #answered(String)}, with the sources that the handoff of the turn's context binds. */
+    private UUID answered(String question, List<ConversationBasis.Source> sources) {
         Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
         var submitted = turns.submit(
                 workspace.getId(),
@@ -142,6 +178,9 @@ class ConversationAnswerRefsIntegrationTest extends AbstractWorkspaceIntegration
         while (!running.getId().equals(submitted.turn().getId())) {
             running = claims.claimNext().orElseThrow();
         }
+        UUID asked = running.getId();
+        transactions.executeWithoutResult(status -> assertThat(contexts.bindSources(workspace.getId(), asked, sources))
+                .isTrue());
         turns.end(
                 running.getWorkspaceId(),
                 running.getId(),

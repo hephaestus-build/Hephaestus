@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -54,6 +55,9 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceLifecycleService lifecycle;
 
+    @Autowired
+    private PersonalGoals goals;
+
     @Test
     void shouldRequireTheAccountOwnerEvenWithoutAWorkspace() {
         long owner =
@@ -88,7 +92,7 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldKeepTheGoalWhenAWorkspaceOfItsOwnerIsPurged() {
+    void shouldKeepTheGoalAndGiveItToNoOtherWorkspaceWhenItsWorkspaceIsPurged() {
         Account account = accounts.save(new Account("Goal owner"));
         long owner = Objects.requireNonNull(account.getId());
         // The person-data write fence admits a conversation only for an account with an identity.
@@ -100,15 +104,23 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
         identities.save(identity);
         String words = "Give specific review feedback.";
         var tx = new TransactionTemplate(transactions);
+        var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
+        long purged = Objects.requireNonNull(workspace.getId());
+        long other = Objects.requireNonNull(
+                workspaces.save(TestEntities.activeWorkspace("goal-other")).getId());
         tx.executeWithoutResult(status -> {
             owners.ofJob(owner);
             jdbc.update(
-                    "INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id)"
+                            + " VALUES (?, ?, ?, 1, ?)",
                     owner,
                     UUID.randomUUID(),
-                    words);
+                    words,
+                    purged);
+            assertThat(goals.goalForAnswer(owner, purged))
+                    .hasValueSatisfying(goal -> assertThat(goal.words()).isEqualTo(words));
+            assertThat(goals.goalForAnswer(owner, other)).isEmpty();
         });
-        var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
         var conversation = conversations.findOrCreateMain(Objects.requireNonNull(workspace.getId()), owner);
 
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
@@ -120,6 +132,12 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
             return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
         });
         assertThat(kept).containsExactly(words);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            assertThat(goals.goalForAnswer(owner, other)).isEmpty();
+            // The export keeps the words, and names no workspace that is gone.
+            assertThat(goals.goalForExport(owner)).isEqualTo(new AccountPersonalGoalExport.Goal(words, null));
+        });
     }
 
     @Test

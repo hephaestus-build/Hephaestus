@@ -33,7 +33,7 @@ public class ErasableExportSources {
                 teamMessages.messages(accountId),
                 feedback.received(accountId),
                 feedback.responses(accountId),
-                goals.words(accountId),
+                goals.goal(accountId),
                 personalContext.grants(accountId),
                 capturedWork.versions(accountId),
                 privateReviews.observations(accountId)));

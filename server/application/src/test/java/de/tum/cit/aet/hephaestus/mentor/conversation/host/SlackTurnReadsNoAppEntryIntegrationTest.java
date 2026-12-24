@@ -30,6 +30,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackPersonalContextGrant;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackPersonalContextService;
 import de.tum.cit.aet.hephaestus.mentor.slack.preferences.SlackUserPreferencesService;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -63,7 +64,7 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /**
- * A Slack turn cannot read app questions, answers, summaries or words shown through {@code show_feedback}, even
+ * A Slack turn cannot read the person's saved goal, app questions, answers, summaries or words shown through {@code show_feedback}, even
  * with a personal context grant (ADR 0123 decision 4 and ADR 0161 decision 4). This covers the full context,
  * archived and on-demand documents, and {@code search_conversation}.
  */
@@ -138,6 +139,16 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         String detail = DeliveredFeedbackContentSource.resourceOf(piece.getId());
         seededResources.add(detail);
 
+        String goal = "Explain earlier " + CANARY;
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
+                                + " VALUES (?, ?, ?, 1, ?)",
+                        account,
+                        UUID.randomUUID(),
+                        goal,
+                        workspace.getId());
+
         // In the app: a compaction, a question and its answer, and a thread on the question.
         ConversationTurnService.Submission asked = ask(workspace, main, "In the app: " + CANARY + " question");
         ConversationTurn app = start(workspace, main);
@@ -181,7 +192,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationTurn followUp = start(workspace, main);
         assertThat(followUp.getSurface()).isEqualTo(ConversationTurn.Surface.APP);
         String appInput = modelInput(contexts, attempt(followUp, account));
-        assertThat(appInput).contains(shown);
+        assertThat(appInput).contains(shown).contains(goal);
         var control = mapper.readTree(appInput);
         assertThat(control.path("context").path("situation").asString()).contains("You asked for their next try.");
         assertThat(control.path("files")

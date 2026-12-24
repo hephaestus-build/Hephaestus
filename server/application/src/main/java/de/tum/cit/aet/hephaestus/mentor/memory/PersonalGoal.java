@@ -28,20 +28,28 @@ class PersonalGoal {
     @Column(length = MAX_WORDS_LENGTH)
     private @Nullable String words;
 
+    /**
+     * The workspace whose private answers may use the goal. It has none after a save outside a workspace, and a goal from
+     * before this column has none until its next save.
+     */
+    private @Nullable Long workspaceId;
+
     private long revision;
 
     PersonalGoal(long accountId) {
         this.accountId = accountId;
     }
 
-    void save(String newWords) {
+    void save(String newWords, @Nullable Long workspace) {
         if (words == null) goalId = UUID.randomUUID();
         words = newWords;
+        workspaceId = workspace;
         revision++;
     }
 
     void forget() {
         words = null;
+        workspaceId = null;
         // Keep the exact deletion receipt and fence a replay of an earlier save.
         revision++;
     }

@@ -48,7 +48,9 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
+import de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge;
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationBasis;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationControllerAdvice;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
@@ -124,6 +126,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.ErrorResponseException;
 import org.springframework.web.bind.annotation.ControllerAdvice;
 import org.springframework.web.servlet.mvc.method.annotation.ResponseEntityExceptionHandler;
 import tools.jackson.databind.JsonNode;
@@ -401,6 +404,88 @@ class ConversationTurnControllerIntegrationTest extends AbstractWorkspaceIntegra
                         "model.apiProtocol",
                         "model.modelId",
                         "systemPrompt");
+    }
+
+    /**
+     * A goal without a workspace is one from before answers used goals, or one saved outside a workspace. It and a goal
+     * for another workspace stay out of the situation, and so do the words that an edit replaced or a Forget removed.
+     */
+    @Test
+    void shouldGiveTheTurnOnlyTheGoalThatThePersonKeepsForThisWorkspace() {
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        var owner = PostgreSQLTestContainer.ownerJdbc();
+        UUID goal = UUID.randomUUID();
+        assertNoGoal(contexts);
+        owner.update(
+                "INSERT INTO personal_goal(account_id, goal_id, words, revision) VALUES (?, ?, 'Ask earlier', 1)",
+                developerAccount,
+                goal);
+        assertNoGoal(contexts);
+        Workspace other = createWorkspace(
+                "ask-other-" + goal.toString().substring(0, 8), "Other", "ask-other-org", AccountType.ORG, developer);
+        saveGoalFor(other, "Ask earlier");
+        assertNoGoal(contexts);
+
+        saveGoalFor(workspace, "Ask earlier");
+        var asked = contexts.context(attempt);
+        assertThat(asked.context().situation())
+                .contains("Their saved goal, in their own words: \"Ask earlier\".")
+                .doesNotContain("No saved goal");
+        assertThat(asked.sources()).contains(ConversationBasis.Source.goal(goal));
+
+        saveGoalFor(workspace, "Explain my reasons");
+        assertThat(contexts.context(attempt).context().situation())
+                .contains("\"Explain my reasons\"")
+                .doesNotContain("Ask earlier");
+
+        owner.update(
+                "UPDATE personal_goal SET words = NULL, workspace_id = NULL WHERE account_id = ?", developerAccount);
+        assertNoGoal(contexts);
+    }
+
+    /** The person forgets or edits the goal while the build runs: the handoff releases no context with the old words. */
+    @Test
+    void shouldReleaseNoContextWithAGoalThatChangedDuringTheBuild() {
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        var transactions = beans.getBean(TransactionTemplate.class);
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "INSERT INTO personal_goal(account_id, goal_id, words, revision, workspace_id)"
+                                + " VALUES (?, ?, 'Ask earlier', 1, ?)",
+                        developerAccount,
+                        UUID.randomUUID(),
+                        workspace.getId());
+        var prepared = contexts.context(attempt);
+
+        saveGoalFor(workspace, "Explain my reasons");
+
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> contexts.bindSources(attempt, prepared)))
+                .isInstanceOfSatisfying(
+                        ErrorResponseException.class,
+                        failure -> assertThat(failure.getStatusCode().value()).isEqualTo(503));
+        var rebuilt = contexts.context(attempt);
+        transactions.executeWithoutResult(status -> contexts.bindSources(attempt, rebuilt));
+        assertThat(rebuilt.context().situation()).contains("Explain my reasons");
+    }
+
+    private void assertNoGoal(ConversationTurnContexts contexts) {
+        var prepared = contexts.context(attempt);
+        assertThat(prepared.context().situation())
+                .contains("No saved goal is in use here now.")
+                .doesNotContain("Ask earlier", "Explain my reasons");
+        assertThat(prepared.sources())
+                .extracting(ConversationBasis.Source::kind)
+                .doesNotContain(BasisSourceEdge.SourceKind.GOAL);
+    }
+
+    private void saveGoalFor(Workspace target, String words) {
+        PostgreSQLTestContainer.ownerJdbc()
+                .update(
+                        "UPDATE personal_goal SET words = ?, workspace_id = ?, revision = revision + 1"
+                                + " WHERE account_id = ?",
+                        words,
+                        target.getId(),
+                        developerAccount);
     }
 
     /** The build's guard against a caller's transaction ({@link ConversationTurnContexts#context}). */

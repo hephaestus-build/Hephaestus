@@ -50,6 +50,7 @@ class ConversationTurnContextsAdmissionTest extends BaseUnitTest {
         contexts = new ConversationTurnContexts(
                 paths,
                 mock(TurnSituation.class),
+                mock(TurnGoal.class),
                 turns,
                 mock(ConversationSearch.class),
                 mock(ConversationService.class),

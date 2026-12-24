@@ -9,6 +9,7 @@ import {
 	getPersonalGoalOptions,
 	getPersonalGoalQueryKey,
 	listCheckInsQueryKey,
+	listWorkspacesQueryKey,
 	savePersonalGoalMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
@@ -22,6 +23,7 @@ import {
 import { HOME_BACK_PARENT, PageBack } from "@/components/layout/PageBack";
 import { PageHeader } from "@/components/layout/PageHeader";
 import { PageLayout } from "@/components/layout/PageLayout";
+import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { pageHead } from "@/lib/page-title";
 import { problemStatusOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
@@ -43,6 +45,13 @@ function OurWorkPage() {
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const checkIns = useCheckIns();
+	const {
+		workspaces,
+		chromeWorkspace,
+		isLoading: loadingWorkspaces,
+		error: workspacesError,
+		retryPending: retryingWorkspaces,
+	} = useActiveWorkspaceSlug();
 
 	// A 409 means the goal changed elsewhere: show the saved goal, and only then say so.
 	const reloadChanged = async () => {
@@ -81,7 +90,8 @@ function OurWorkPage() {
 	});
 
 	let state: GoalEditorState;
-	if (goalQuery.isPending) {
+	// A Save before the workspaces are known would take the goal out of answers without a word.
+	if (goalQuery.isPending || loadingWorkspaces) {
 		state = { status: "loading" };
 	} else if (goalQuery.isError) {
 		state = {
@@ -89,10 +99,27 @@ function OurWorkPage() {
 			error: goalQuery.error,
 			...readRetry(goalQuery),
 		};
+	} else if (workspacesError !== null && workspaces.length === 0) {
+		state = {
+			status: "error",
+			error: workspacesError,
+			pending: retryingWorkspaces,
+			onRetry: () => {
+				void queryClient.refetchQueries({ queryKey: listWorkspacesQueryKey() });
+			},
+		};
 	} else {
 		state = {
 			status: "ready",
 			goal: goalQuery.data,
+			workspaces: workspaces
+				.filter((workspace) => workspace.status === "ACTIVE")
+				.map((workspace) => ({
+					workspaceSlug: workspace.workspaceSlug,
+					workspaceName: workspace.displayName,
+				})),
+			openWorkspaceSlug:
+				chromeWorkspace?.status === "ACTIVE" ? chromeWorkspace.workspaceSlug : undefined,
 			pending: pendingWrite(save.isPending, forget.isPending),
 			stale,
 			failed: failedWrite(save.error, forget.error),
@@ -109,9 +136,9 @@ function OurWorkPage() {
 			/>
 			<GoalEditor
 				state={state}
-				onSave={(revision, words) => {
+				onSave={(revision, words, workspaceSlug) => {
 					forget.reset();
-					save.mutate({ body: { revision, words } });
+					save.mutate({ body: { revision, words, workspaceSlug } });
 				}}
 				onForget={(revision) => {
 					save.reset();

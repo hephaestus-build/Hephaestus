@@ -1,3 +1,4 @@
+import { Link } from "@tanstack/react-router";
 import { InfoIcon } from "lucide-react";
 import { useState } from "react";
 
@@ -16,12 +17,28 @@ import {
 } from "@/components/ui/alert-dialog";
 import { Button } from "@/components/ui/button";
 import { Field, FieldDescription, FieldLabel } from "@/components/ui/field";
+import {
+	Select,
+	SelectContent,
+	SelectItem,
+	SelectTrigger,
+	SelectValue,
+} from "@/components/ui/select";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Textarea } from "@/components/ui/textarea";
 import { hasText } from "@/lib/text";
 
 /** The server's limit for the goal's words (ADR 0157 decision 2). */
 const MAX_WORDS = 500;
+
+/** The choice of no workspace. No workspace address is a single dash. */
+const NOWHERE = "-";
+
+/** A workspace of the person, by its address and its name. */
+export interface GoalWorkspace {
+	workspaceSlug: string;
+	workspaceName: string;
+}
 
 export interface GoalWriteFailure {
 	action: "save" | "forget";
@@ -35,6 +52,10 @@ export type GoalEditorState =
 			status: "ready";
 			/** A goal never saved has revision 0 and no words; a forgotten goal has a later revision and no words. */
 			goal: PersonalGoal;
+			/** The workspaces that the person can choose for the goal. */
+			workspaces: readonly GoalWorkspace[];
+			/** The workspace that a first goal starts with: the one that the person has open. */
+			openWorkspaceSlug?: string;
 			/** The write in flight. */
 			pending?: "save" | "forget";
 			/** The last write was refused because the goal changed elsewhere, and `goal` is the reloaded one. */
@@ -45,11 +66,12 @@ export type GoalEditorState =
 
 export interface GoalEditorProps {
 	state: GoalEditorState;
-	onSave: (revision: number, words: string) => void;
+	/** Without a workspace, no answer uses the goal. */
+	onSave: (revision: number, words: string, workspaceSlug: string | undefined) => void;
 	onForget: (revision: number) => void;
 }
 
-/** The person's own goal: see it, save or edit it, and forget it. */
+/** The person's own goal: see it, save or edit it, choose where answers use it, and forget it. */
 export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 	return (
 		<section aria-labelledby="goal-heading" className="max-w-2xl space-y-4">
@@ -58,8 +80,9 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 					Your goal
 				</h2>
 				<p className="text-sm text-muted-foreground">
-					What you want to get better at, in your own words. Only you can see it. Hephaestus saves
-					your goal, but does not use it in answers or reviews yet.
+					What you want to get better at, in your own words. Only you can see it. In the workspace
+					that you choose, the AI model that answers your private questions in the app reads it. No
+					review, digest or answer to a team contains it.
 				</p>
 			</div>
 			{state.status === "loading" && (
@@ -72,7 +95,7 @@ export function GoalEditor({ state, onSave, onForget }: GoalEditorProps) {
 			{state.status === "error" && (
 				<QueryErrorAlert
 					error={state.error}
-					title="We could not load your goal"
+					title="We could not show your goal"
 					pending={state.pending}
 					onRetry={state.onRetry}
 				/>
@@ -87,8 +110,21 @@ function GoalForm({
 	onSave,
 	onForget,
 }: Omit<GoalEditorProps, "state"> & { state: Extract<GoalEditorState, { status: "ready" }> }) {
-	const { goal, pending, stale, failed } = state;
+	const { goal, workspaces, openWorkspaceSlug, pending, stale, failed } = state;
 	const savedWords = goal.words ?? "";
+	// A first goal starts with the open workspace. A saved goal shows where it is used, also when that is nowhere.
+	// The wire sends a missing workspace as null.
+	const usedInSlug = goal.usedIn?.workspaceSlug;
+	const savedPlace = usedInSlug ?? (savedWords === "" ? openWorkspaceSlug : undefined) ?? NOWHERE;
+	const [chosenPlace, setChosenPlace] = useState<string>();
+	const place = chosenPlace ?? savedPlace;
+	const places = [
+		...workspaces,
+		// The list can load after the goal, or fail.
+		...(goal.usedIn && !workspaces.some((item) => item.workspaceSlug === usedInSlug)
+			? [goal.usedIn]
+			: []),
+	];
 	const [words, setWords] = useState(savedWords);
 	const [shown, setShown] = useState({ revision: goal.revision, words: savedWords });
 	const [changedElsewhere, setChangedElsewhere] = useState(false);
@@ -104,13 +140,15 @@ function GoalForm({
 		setChangedElsewhere(!ownWrite && edit !== shown.words && edit !== savedWords);
 		setShown({ revision: goal.revision, words: savedWords });
 		setWords(savedWords);
+		setChosenPlace(undefined);
 		setSent(undefined);
 		// A Forget confirmed now would forget a goal that the person has not seen.
 		setConfirmingForget(false);
 	}
 	const changed = stale === true || changedElsewhere;
 	const trimmed = words.trim();
-	const canSave = trimmed !== "" && trimmed !== savedWords;
+	const canSave = trimmed !== "" && (trimmed !== savedWords || place !== savedPlace);
+	const unused = savedWords !== "" && usedInSlug === undefined;
 	// The wire sends a forgotten goal's words as null.
 	const forgotten = !hasText(goal.words) && goal.revision > 0;
 	let saveLabel = savedWords === "" ? "Save goal" : "Save changes";
@@ -127,7 +165,7 @@ function GoalForm({
 					if (canSave && pending === undefined) {
 						setChangedElsewhere(false);
 						setSent(trimmed);
-						onSave(goal.revision, trimmed);
+						onSave(goal.revision, trimmed, place === NOWHERE ? undefined : place);
 					}
 				}}
 			>
@@ -147,7 +185,8 @@ function GoalForm({
 							<InfoIcon />
 							<AlertTitle>You forgot your goal</AlertTitle>
 							<AlertDescription>
-								Hephaestus removed its words. To set a goal again, write a new one.
+								Hephaestus removed its words. Answers that used it stay in your conversation. To set
+								a goal again, write a new one.
 							</AlertDescription>
 						</Alert>
 					)}
@@ -169,6 +208,47 @@ function GoalForm({
 					/>
 					<FieldDescription>Up to {MAX_WORDS} characters.</FieldDescription>
 				</Field>
+				{places.length > 0 && (
+					<Field>
+						<FieldLabel htmlFor="goal-place">Use it in private answers in</FieldLabel>
+						<Select
+							id="goal-place"
+							items={[
+								...places.map((item) => ({
+									value: item.workspaceSlug,
+									label: item.workspaceName,
+								})),
+								{ value: NOWHERE, label: "No workspace" },
+							]}
+							value={place}
+							onValueChange={setChosenPlace}
+							disabled={pending !== undefined}
+						>
+							<SelectTrigger className="w-full sm:w-72">
+								<SelectValue />
+							</SelectTrigger>
+							<SelectContent aria-label="Workspaces">
+								{places.map((item) => (
+									<SelectItem key={item.workspaceSlug} value={item.workspaceSlug}>
+										{item.workspaceName}
+									</SelectItem>
+								))}
+								<SelectItem value={NOWHERE}>No workspace</SelectItem>
+							</SelectContent>
+						</Select>
+						<FieldDescription>
+							{unused
+								? "No answer uses your goal now. To use it, choose a workspace and save."
+								: "Answers in other workspaces and in Slack do not use it."}
+						</FieldDescription>
+					</Field>
+				)}
+				{places.length === 0 && (
+					<p className="text-sm text-muted-foreground">
+						{unused ? "No answer uses your goal now. " : ""}
+						Answers can use a goal when you are in an active workspace.
+					</p>
+				)}
 				{failed !== undefined && (
 					<QueryErrorAlert
 						error={failed.error}
@@ -195,6 +275,22 @@ function GoalForm({
 						</Button>
 					)}
 				</div>
+				{savedWords !== "" && (
+					<p className="text-sm text-muted-foreground">
+						When you change or forget your goal, answers that used it stay in the conversation of
+						their workspace. Later answers there can build on them. To remove them, delete them in
+						that conversation.{" "}
+						{goal.usedIn && (
+							<Link
+								to="/w/$workspaceSlug/conversation"
+								params={{ workspaceSlug: goal.usedIn.workspaceSlug }}
+								className="underline underline-offset-4"
+							>
+								Open the conversation in {goal.usedIn.workspaceName}
+							</Link>
+						)}
+					</p>
+				)}
 			</form>
 			{/* Beside the form, not in it: the dialog's own buttons would nest a form inside this one. */}
 			<AlertDialog open={confirmingForget} onOpenChange={setConfirmingForget}>
@@ -202,7 +298,8 @@ function GoalForm({
 					<AlertDialogHeader>
 						<AlertDialogTitle>Forget your goal?</AlertDialogTitle>
 						<AlertDialogDescription>
-							Hephaestus removes its words from your account. You cannot undo this. To set a goal
+							Hephaestus removes its words from your account, and new answers do not use it. Answers
+							that already used it stay in your conversation. You cannot undo this. To set a goal
 							again, write a new one.
 						</AlertDialogDescription>
 					</AlertDialogHeader>

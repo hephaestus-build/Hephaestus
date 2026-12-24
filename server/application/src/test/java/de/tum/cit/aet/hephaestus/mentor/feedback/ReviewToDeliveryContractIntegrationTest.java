@@ -3132,9 +3132,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         long account = review.developerId();
         long workspace = review.workspaceId();
         owner.update("""
-                INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)
-                ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words
-                """, account, UUID.randomUUID(), canary + "-goal");
+                INSERT INTO personal_goal (account_id, goal_id, words, revision, workspace_id) VALUES (?, ?, ?, 1, ?)
+                ON CONFLICT (account_id) DO UPDATE SET goal_id = EXCLUDED.goal_id, words = EXCLUDED.words,
+                    workspace_id = EXCLUDED.workspace_id
+                """, account, UUID.randomUUID(), canary + "-goal", workspace);
         UUID conversation = UUID.randomUUID();
         owner.update("""
                 INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)

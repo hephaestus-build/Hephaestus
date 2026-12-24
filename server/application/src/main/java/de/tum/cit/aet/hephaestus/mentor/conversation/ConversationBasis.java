@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.OutlineDocumentStates;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.util.Collection;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.TreeSet;
@@ -59,7 +60,8 @@ public class ConversationBasis {
     private final ObjectProvider<TeamEvidenceAccess> teamEvidence;
 
     /**
-     * A source of one prepared context. A document names its archive path. Team work names its submitted version.
+     * A source of one prepared context. A document names its archive path. Team work names its submitted version, and
+     * the goal its id.
      */
     public record Source(
             BasisSourceEdge.SourceKind kind,
@@ -68,6 +70,11 @@ public class ConversationBasis {
             @Nullable String revision) {
         public Source(BasisSourceEdge.SourceKind kind, long id, String file) {
             this(kind, id, file, null);
+        }
+
+        /** The person's goal by its id, never its words. */
+        public static Source goal(UUID goalId) {
+            return new Source(BasisSourceEdge.SourceKind.GOAL, 0, "", goalId.toString());
         }
 
         Source(SubmittedVersions.Ref work) {
@@ -122,7 +129,12 @@ public class ConversationBasis {
                     workspaceId, attemptBasis, turnId, team.id(), Objects.requireNonNull(team.revision()));
         }
         sources.stream()
-                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE)
+                .filter(source -> source.kind() == BasisSourceEdge.SourceKind.GOAL)
+                .forEach(goal -> sourceEdges.bindGoal(
+                        workspaceId, attemptBasis, turnId, Objects.requireNonNull(goal.revision())));
+        sources.stream()
+                .filter(source -> source.kind() != BasisSourceEdge.SourceKind.TEAM_EVIDENCE
+                        && source.kind() != BasisSourceEdge.SourceKind.GOAL)
                 .collect(Collectors.groupingBy(
                         source -> new ArchiveFile(source.kind(), fileName(source.file())),
                         Collectors.mapping(Source::id, Collectors.toCollection(TreeSet::new))))
@@ -134,6 +146,15 @@ public class ConversationBasis {
                         group.file(),
                         ids.toArray(Long[]::new)));
         return true;
+    }
+
+    /** The id of the goal that each of these bases read, by basis. A basis that read none has no entry. */
+    @Transactional(propagation = Propagation.MANDATORY, readOnly = true)
+    public Map<UUID, String> goalsOf(long workspaceId, Collection<UUID> basisIds) {
+        if (basisIds.isEmpty()) return Map.of();
+        return sourceEdges.goalsOf(workspaceId, basisIds).stream()
+                .collect(Collectors.toMap(
+                        BasisSourceEdgeRepository.GoalRead::getBasis, BasisSourceEdgeRepository.GoalRead::getGoal));
     }
 
     /**

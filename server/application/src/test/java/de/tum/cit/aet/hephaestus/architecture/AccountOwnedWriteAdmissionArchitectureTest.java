@@ -182,7 +182,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                         && call.getName().equals("fromPrincipal"))
                 .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
                         && call.getName().equals("holdForAccountRecordWrite"));
-        assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class)
+        assertThat(goals.getMethod("save", PersonAct.class, long.class, String.class, String.class)
                         .getMethodCallsFromSelf())
                 .anyMatch(call -> call.getName().equals("admitWrite"));
         assertThat(goals.getMethod("forget", PersonAct.class, long.class).getMethodCallsFromSelf())
