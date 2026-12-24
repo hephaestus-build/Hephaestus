@@ -9,8 +9,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.page.PracticePageFeedbackService;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationThreadLookup;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
-import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
+import de.tum.cit.aet.hephaestus.practices.contract.PresentPractice;
 import de.tum.cit.aet.hephaestus.reviews.profile.ProfileChangeQuery;
 import de.tum.cit.aet.hephaestus.reviews.profile.dto.ProfileChangeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductReferenceQuery;
@@ -56,16 +55,16 @@ public class WeeklyDigestFacts {
 
     /** By practice group, then by the practice's place in the catalog. */
     private static final Comparator<Row> CATALOG_ORDER = Comparator.<Row, Boolean>comparing(
-                    row -> row.practice().getGroup() == null)
+                    row -> row.practice().group() == null)
             .thenComparingInt(row -> {
-                PracticeGroup group = row.practice().getGroup();
-                return group == null ? 0 : group.getPosition();
+                PresentPractice.Group group = row.practice().group();
+                return group == null ? 0 : group.position();
             })
             .thenComparing(row -> {
-                PracticeGroup group = row.practice().getGroup();
-                return group == null ? "" : group.getName();
+                PresentPractice.Group group = row.practice().group();
+                return group == null ? "" : group.name();
             })
-            .thenComparingInt(row -> row.practice().getPosition())
+            .thenComparingInt(row -> row.practice().position())
             .thenComparing(Row::practiceName)
             .thenComparing(Row::deliveredAt);
 
@@ -208,10 +207,12 @@ public class WeeklyDigestFacts {
      * @param withdrawnAt when a workspace admin withdrew it, or {@code null}
      */
     private record Row(
-            Feedback feedback, Practice practice, @Nullable Instant withdrawnAt) {
+            Feedback feedback,
+            PresentPractice practice,
+            @Nullable Instant withdrawnAt) {
 
         String practiceName() {
-            return Objects.requireNonNull(practice.getCurrentVersion().getName());
+            return Objects.requireNonNull(practice.current().title());
         }
 
         Instant deliveredAt() {
@@ -222,16 +223,16 @@ public class WeeklyDigestFacts {
                 Map<Long, ItemRefDTO> items,
                 @Nullable UUID conversationEntryId,
                 @Nullable UUID conversationParentEntryId) {
-            PracticeGroup group = practice.getGroup();
+            PresentPractice.Group group = practice.group();
             boolean withdrawn = withdrawnAt != null;
             FeedbackDestination destination = feedback.getDestination();
             Long itemId = feedback.getItemId();
             return new WeeklyDigestFeedbackDTO(
                     feedback.getId(),
-                    practice.getSlug(),
+                    practice.slug(),
                     practiceName(),
-                    group == null ? null : group.getSlug(),
-                    group == null ? null : group.getName(),
+                    group == null ? null : group.slug(),
+                    group == null ? null : group.name(),
                     destination,
                     destination != FeedbackDestination.ON_WORK || withdrawn || itemId == null
                             ? null
@@ -262,12 +263,12 @@ public class WeeklyDigestFacts {
         }
         List<UUID> ids = reached.stream().map(Feedback::getId).toList();
         Map<UUID, Long> practiceIds = basis.visiblePracticeIds(workspaceId, ids);
-        Map<Long, Practice> practices = basis.practicesById(workspaceId, Set.copyOf(practiceIds.values()));
+        Map<Long, PresentPractice> practices = basis.practicesById(workspaceId, Set.copyOf(practiceIds.values()));
         Map<UUID, Instant> withdrawnAt = visibility.withdrawnAt(workspaceId, ids);
         List<Row> rows = new ArrayList<>();
         for (Feedback feedback : reached) {
             Long practiceId = practiceIds.get(feedback.getId());
-            Practice practice = practiceId == null ? null : practices.get(practiceId);
+            PresentPractice practice = practiceId == null ? null : practices.get(practiceId);
             if (practice != null) {
                 rows.add(new Row(feedback, practice, withdrawnAt.get(feedback.getId())));
             }
