@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797989400000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <dbms type="postgresql"/>
+            <columnExists tableName="commit_identity_resolution" columnName="state"/>
+            <columnExists tableName="commit_identity_resolution" columnName="attempts"/>
+            <columnExists tableName="commit_identity_resolution" columnName="finished_at"/>
+        </preConditions>
+        <comment>An email ended UNANSWERED for two causes that say nothing about it, and nothing asks for a finished email again. On GitHub, earlier releases did not read the answer that no account owns the email. On GitHub and GitLab, they counted an attempt while no connection could ask, for example after the provider refused the token. The rows do not say which cause ended them, so each unanswered email goes back to the queue.</comment>
+        <sql>UPDATE commit_identity_resolution SET state = 'PENDING', attempts = 0, finished_at = NULL
+WHERE state = 'UNANSWERED';</sql>
+        <rollback>
+            <stop>Restore the backup taken before this upgrade: the emails that went back to the queue are not marked.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
