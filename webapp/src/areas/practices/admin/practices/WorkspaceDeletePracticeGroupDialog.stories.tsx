@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { expect, fn, screen, userEvent, waitFor, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
@@ -21,7 +21,13 @@ const communication = practiceGroup({ id: "2", slug: "communication", name: "Com
 const meta = preview.meta({
 	component: WorkspaceDeletePracticeGroupDialog,
 	tags: ["autodocs"],
-	args: { group: reviewReady, pending: false, onOpenChange: fn(), onConfirm: fn() },
+	args: {
+		group: reviewReady,
+		pending: false,
+		onOpenChange: fn(),
+		onConfirm: fn(),
+		finalFocus: undefined,
+	},
 });
 
 export const Default = meta.story({
@@ -53,9 +59,14 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
 		groups: [communication, reviewReady],
 		deleting: null as PracticeGroup | null,
 		pending: false,
+		deleted: false,
 	});
+	const heading = useRef<HTMLHeadingElement>(null);
 	return (
 		<>
+			<h1 ref={heading} tabIndex={-1}>
+				Practice setup
+			</h1>
 			<ul className="space-y-2">
 				{state.groups.map((group) => (
 					<li key={group.slug}>
@@ -71,6 +82,7 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
 			<WorkspaceDeletePracticeGroupDialog
 				group={state.deleting}
 				pending={state.pending}
+				finalFocus={() => (state.deleted ? heading.current : null)}
 				onOpenChange={(open) => {
 					if (!open) {
 						setState((current) => ({ ...current, deleting: null }));
@@ -84,6 +96,7 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
 							groups: current.groups.filter((g) => g.slug !== group.slug),
 							deleting: null,
 							pending: false,
+							deleted: true,
 						}));
 					});
 				}}
@@ -95,7 +108,7 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
 /**
  * Deleting from the keyboard. Escape closes only the confirmation and returns focus to its opener.
  * A confirmed delete keeps focus on the action while it runs. Then the group leaves, the dialog
- * closes, and UI SDK returns focus to the neighbouring group, not to the page.
+ * closes, and focus goes to the heading of the page, because the control that opened it is gone.
  */
 export const DeleteByKeyboard = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
@@ -113,7 +126,7 @@ export const DeleteByKeyboard = meta.story({
 
 		await expectDismissed("alertdialog");
 		await waitFor(async () =>
-			expect(canvas.getByRole("button", { name: "Delete Communication…" })).toHaveFocus(),
+			expect(canvas.getByRole("heading", { name: "Practice setup" })).toHaveFocus(),
 		);
 	},
 });

@@ -7,7 +7,7 @@ import {
 } from "@tanstack/react-query";
 import { createFileRoute, Link, retainSearchParams } from "@tanstack/react-router";
 import { ListChecks } from "lucide-react";
-import { lazy, Suspense, type ReactNode, useId, useState } from "react";
+import { lazy, Suspense, type ReactNode, useId, useRef, useState } from "react";
 import { downloadPracticeFiles } from "@/api/sdk.gen";
 import { currentDefinition } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { saveBlobFile } from "@/lib/download";
@@ -116,6 +116,9 @@ import { useSearchState } from "@/lib/search-params";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 import { LazyPracticeRepositorySetting } from "./-lazy-practice-repository-setting";
+
+/** Focus goes to the page's heading once a confirmed delete removes the control that opened it. */
+const HEADING_ID = "practice-setup-heading";
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
 
@@ -229,6 +232,7 @@ function PracticeCatalogRoute() {
 	const setSearch = useSearchState();
 
 	const [deletingGroup, setDeletingGroup] = useState<PracticeGroup | null>(null);
+	const groupDeleted = useRef(false);
 	const [deletingPractice, setDeletingPractice] = useState<Practice | null>(null);
 	const downloadPractice = useMutation({
 		mutationFn: async (practiceSlug: string) => {
@@ -531,9 +535,10 @@ function PracticeCatalogRoute() {
 					onSetGroupShownToDevelopers={(groupSlug, shownToPeople) => {
 						void updateGroup(groupSlug, { shownToPeople }).catch(() => undefined);
 					}}
-					onDeleteGroup={(groupSlug) =>
-						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null)
-					}
+					onDeleteGroup={(groupSlug) => {
+						groupDeleted.current = false;
+						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null);
+					}}
 					onResetGroup={(groupSlug) => catalogReset.open({ kind: "group", slug: groupSlug })}
 					onReorderGroups={(slugs) =>
 						catalog.reorderGroups.mutate({ path: { workspaceSlug }, body: { slugs } })
@@ -885,6 +890,7 @@ function PracticeCatalogRoute() {
 			<PageHeader
 				icon={<ListChecks />}
 				title="Practice setup"
+				headingId={HEADING_ID}
 				actions={
 					<WorkspaceCatalogUpdatesLink
 						workspaceSlug={workspaceSlug}
@@ -937,6 +943,7 @@ function PracticeCatalogRoute() {
 
 			<WorkspaceDeletePracticeGroupDialog
 				group={deletingGroup}
+				finalFocus={() => (groupDeleted.current ? document.getElementById(HEADING_ID) : null)}
 				pending={catalog.deleteGroup.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
@@ -946,7 +953,12 @@ function PracticeCatalogRoute() {
 				onConfirm={(group) => {
 					catalog.deleteGroup.mutate(
 						{ path: { workspaceSlug, groupSlug: group.slug } },
-						{ onSuccess: () => setDeletingGroup(null) },
+						{
+							onSuccess: () => {
+								groupDeleted.current = true;
+								setDeletingGroup(null);
+							},
+						},
 					);
 				}}
 			/>
