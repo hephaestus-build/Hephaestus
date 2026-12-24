@@ -27,6 +27,7 @@
   "conversation.stage.thinking": "Denkt nach …",
   "conversation.stage.unknown": "Arbeitet …",
   "conversation.stage.work": "Liest deine Pull Requests und Issues …",
+  "host.capture.other-people": "Das kann Notizen anderer Personen enthalten. Sie gehen auch an das KI-Modell dieses Workspace.",
   "host.private-review.audience": "Nur du kannst lesen, was in dieser Prüfung steht.",
   "host.private-review.evidence-unavailable": "Das Board, das du erfasst hast, ist nicht mehr gespeichert. Deshalb kann diese Prüfung keine Beobachtungen zeigen.",
   "host.review.audience": "Nur aktuelle Mitglieder deines Teams können die Beobachtungen dieser Prüfung sehen.",

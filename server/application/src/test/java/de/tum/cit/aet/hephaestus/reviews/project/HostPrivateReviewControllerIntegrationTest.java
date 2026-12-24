@@ -161,7 +161,7 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     // --------------------------------------------------------------------------------------------------
 
     @Test
-    void shouldPreviewWhatASubmissionWouldStoreAndStoreNothing() {
+    void shouldPreviewWhatASubmissionWouldStoreAndWarnOfOtherPeoplesNotesAndStoreNothing() {
         var draft = draft(UUID.randomUUID(), "Return the cup");
 
         var preview = Objects.requireNonNull(post(asker, PREVIEWS, draft)
@@ -173,6 +173,8 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
 
         assertThat(preview.path("elements")).hasSize(1);
         assertThat(preview.toString()).contains("Return the cup");
+        assertThat(preview.path("otherPeopleText").asString())
+                .isEqualTo("This can contain other people’s notes. They also go to the AI model of this workspace.");
         assertThat(rows.works(workspace())).isZero();
         assertThat(rows.versions(workspace())).isZero();
     }

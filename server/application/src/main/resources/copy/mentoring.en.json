@@ -27,6 +27,7 @@
   "conversation.stage.thinking": "Thinking…",
   "conversation.stage.unknown": "Working…",
   "conversation.stage.work": "Reading your pull requests and issues…",
+  "host.capture.other-people": "This can contain other people’s notes. They also go to the AI model of this workspace.",
   "host.private-review.audience": "Only you can read what this review says.",
   "host.private-review.evidence-unavailable": "The board you captured is no longer stored, so this review has no observations to show.",
   "host.review.audience": "Only current members of your team can see this review’s observations.",

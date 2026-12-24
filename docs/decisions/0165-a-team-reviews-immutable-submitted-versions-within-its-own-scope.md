@@ -282,7 +282,7 @@ The rules for team work do not change.
 - Good: a member can use the review alone, and before anyone sets up a team project.
 - Good: a team's stores and routes stay as they are.
 - Bad: two families of stores hold submitted work, so a change to submitted versions must consider both.
-- Bad: the board can hold the words of people who did not ask for the review. The editor must say so in its preview, and the member can leave parts out.
+- Bad: the board can hold the words of people who did not ask for the review. The preview answer has the text that says so. The editor must show it, and the member can leave parts out.
 
 ### Confirmation of this amendment
 
