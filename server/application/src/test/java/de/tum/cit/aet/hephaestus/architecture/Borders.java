@@ -70,7 +70,7 @@ final class Borders {
 
     /**
      * What is wrong with the list of one module: more uses than its line permits, and a line without a use. Fewer uses
-     * than the line permits are no error, so two changes that each remove one can merge in any order.
+     * than the line permits are no error, so two changes that each remove one can merge in any order while one is left.
      */
     static List<String> problems(String module, Map<String, Integer> listed, Map<String, Set<Use>> found) {
         var problems = new ArrayList<String>();

@@ -27,6 +27,15 @@ function map(source: string) {
 	);
 }
 
+/** The module of a package or class: the value of the nearest name that has a line. */
+function moduleOf(modules: ReadonlyMap<string, string>, name: string) {
+	let nearest = name;
+	while (!modules.has(nearest) && nearest.includes(".")) {
+		nearest = nearest.slice(0, nearest.lastIndexOf("."));
+	}
+	return modules.get(nearest);
+}
+
 /** The uses of each other module in the list of one module. */
 function sums(source: string) {
 	const result = new Map<string, number>();
@@ -52,17 +61,22 @@ export function borderProblems(now: Side, base: Side): string[] {
 	const problems = [...before]
 		.filter(([name, state]) => state === "closed" && modules.get(name) !== "closed")
 		.map(([name]) => `${name} is closed and cannot open again.`);
-	// A package needs no line to stay in its module, so a new or changed line gives code to another one. Uses that were
-	// inside a module then cross a border.
-	const moved = [...modules].some(
-		([name, value]) => value !== "open" && value !== "closed" && before.get(name) !== value,
+	// A changed line can give code to another module. Uses that were inside one module then cross a border, and each of
+	// them has the module that received the code on one side.
+	const received = new Set(
+		[...before.keys(), ...modules.keys()]
+			.filter((name) => moduleOf(modules, name) !== moduleOf(before, name))
+			.map((name) => moduleOf(modules, name)?.toLowerCase()),
 	);
-	if (moved) {
-		return problems;
-	}
 	for (const [file, source] of now.lists) {
 		const previous = sums(base.lists.get(file) ?? "");
+		if (received.has(path.parse(file).name)) {
+			continue;
+		}
 		for (const [other, count] of sums(source)) {
+			if (received.has(other.toLowerCase())) {
+				continue;
+			}
 			const permitted = previous.get(other) ?? 0;
 			const closes = modules.get(other) === "closed" && before.get(other) !== "closed";
 			if (count > permitted && !closes) {

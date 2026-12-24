@@ -184,10 +184,12 @@ All twelve modules are closed. The architecture tests check their declared depen
 ### Module borders
 
 The server moves from twelve modules to ten. `server/application/src/test/resources/architecture/target-modules.tsv` lists them from low to high, and gives each package its module.
+This order is where the server goes ([#7479](https://github.com/hephaestus-build/Hephaestus/issues/7479)), and not yet how it is packaged: `ModulithVerificationTest` still checks the twelve modules.
 `ModuleBordersArchTest` refuses each new use of a class of a higher module. The files in `borders/` beside the map list the uses that remain.
 
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
 After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
+If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
 
 When all contracts of a module exist, set it to `closed` in the map and add the uses that remain to the lists. Then other modules can only add uses of its `contract` package and its annotations.
 
