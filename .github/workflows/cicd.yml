@@ -1046,6 +1046,7 @@ jobs:
               - 'scripts/sandbox-prepull-drill.ts'
               - 'scripts/release-history-drill.ts'
               - 'scripts/crd-schemas.ts'
+              - 'scripts/kubernetes-schemas/**'
               - 'scripts/prepare-kubernetes-runner.ts'
               - 'scripts/lib/runner-disk.ts'
               - 'server/application/build.gradle.kts'
