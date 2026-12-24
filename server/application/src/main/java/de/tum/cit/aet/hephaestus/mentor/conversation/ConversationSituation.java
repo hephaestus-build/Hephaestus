@@ -140,16 +140,15 @@ public class ConversationSituation {
     }
 
     /**
-     * Whether the last message from Hephaestus that the turn can read asked for their next try. A message of theirs that
-     * got no words back, because its turn failed or was stopped before them, does not end that request: they often send
-     * the same try again.
+     * Whether the last message from Hephaestus that the turn can read asked for their next try. A message of theirs whose
+     * turn failed or was stopped before an answer text does not end that request: they often send the same try again.
      */
     private boolean awaitsTheirWords(
             long workspaceId,
             Conversation conversation,
             ConversationEntry question,
             Set<ConversationEntry.Surface> readable) {
-        Optional<ConversationEntry> last = entries.findLastWithWordsOrRedacted(
+        Optional<ConversationEntry> last = entries.findLastAnsweredOrRedacted(
                 workspaceId, conversation.getId(), question.getSeq(), FROM_HEPHAESTUS, readable);
         UUID parent = conversation.getParentEntryId();
         if (last.isEmpty() && parent != null) {

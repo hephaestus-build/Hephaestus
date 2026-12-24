@@ -303,6 +303,43 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .doesNotContain(request);
     }
 
+    /** The words of a link are an answer too, and no entry of such a turn has a text. */
+    @Test
+    void shouldEndTheRequestForANextTryWhenTheAnswerIsOnlyALink() throws IOException {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        ask(workspace, main, "I want to write this to Noor.");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "I want to write this to Noor."),
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "The reason is missing. How would you write that to Noor now?"));
+        ask(workspace, main, "What did my last review say about tests?");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(
+                        ConversationLedgerFixtures.piId(), "What did my last review say about tests?"),
+                ConversationLedgerFixtures.toolCall(
+                        ConversationLedgerFixtures.piId(),
+                        "call-1",
+                        "link_result",
+                        mapper.createObjectNode()
+                                .put("resultId", UUID.randomUUID().toString())
+                                .put("text", "The retry has no test.")),
+                ConversationLedgerFixtures.toolResult(
+                        ConversationLedgerFixtures.piId(), "call-1", "link_result", "Shown.", false));
+
+        ask(workspace, main, "Can you look at the next one?");
+
+        assertThat(ConversationTurnFixtures.contexts(beans)
+                        .context(attempt(start(workspace, main), developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain("You asked for their next try.");
+    }
+
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {
         var context = contexts.context(attempt).context();
         var files = new LinkedHashMap<String, String>();

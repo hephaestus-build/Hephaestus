@@ -367,17 +367,21 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
-     * must not stand in for one that was erased. A message without words, such as a call of a tool in a turn that was
-     * stopped before its answer, does not count.
+     * must not stand in for one that was erased. A message without a text of its own counts only in a turn that is done:
+     * its answer can be the words of a link. In a turn that failed or was stopped, it is a call before any answer.
      */
     @Query("""
             SELECT e FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
-              AND e.kind IN :kinds AND e.surface IN :surfaces AND (e.text <> '' OR e.redactedAt IS NOT NULL)
+              AND e.kind IN :kinds AND e.surface IN :surfaces
+              AND (e.text <> '' OR e.redactedAt IS NOT NULL OR EXISTS (
+                SELECT t.id FROM ConversationTurn t
+                WHERE t.id = e.turnId AND t.workspaceId = :workspaceId
+                  AND t.status = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn.Status.DONE))
             ORDER BY e.seq DESC
             LIMIT 1
             """)
-    Optional<ConversationEntry> findLastWithWordsOrRedacted(
+    Optional<ConversationEntry> findLastAnsweredOrRedacted(
             @Param("workspaceId") Long workspaceId,
             @Param("conversationId") UUID conversationId,
             @Param("seq") long seq,
