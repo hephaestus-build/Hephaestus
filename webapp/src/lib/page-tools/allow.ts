@@ -17,7 +17,7 @@ const PAGE_ACTIONS: ReadonlySet<string> = new Set([
 ]);
 
 /**
- * Decides a step for Hephaestus and for a browser assistant alike. A step with `confirm` is one that
+ * Decides a step of a browser assistant. A step with `confirm` is one that
  * only the person takes, so no code answers it for them.
  */
 export function allowPageStep(step: Pick<AgentAction, "action" | "confirm">): boolean {

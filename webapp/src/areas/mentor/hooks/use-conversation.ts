@@ -249,8 +249,8 @@ interface SendOptions {
 }
 
 export type ConversationActions = TimelineActions & {
-	/** Sends a question, and returns its request id, which its stored entry carries too. */
-	send: (text: string, options?: SendOptions) => string;
+	/** Sends a question. */
+	send: (text: string, options?: SendOptions) => void;
 };
 
 function reportFailure(fallback: string) {
@@ -345,9 +345,7 @@ export function useConversationActions(workspaceSlug: string): ConversationActio
 	};
 
 	const send = (text: string, options: SendOptions = {}) => {
-		const requestId = crypto.randomUUID();
-		submitRequest({ requestId, text, ...options });
-		return requestId;
+		submitRequest({ requestId: crypto.randomUUID(), text, ...options });
 	};
 
 	return {

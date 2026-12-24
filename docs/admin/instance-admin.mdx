@@ -1,6 +1,6 @@
 ---
 title: Operate the instance admin console
-description: Manage accounts, workspaces, support shares, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
+description: Manage accounts, workspaces, audits, AI usage, person data, silent mode, who runs the server, and provider resource cleanup across the instance.
 page_type: reference
 ---
 
@@ -195,36 +195,16 @@ A closed workspace stays closed. Its new owner can have it erased. [A closed wor
 In a suspended workspace that is not closed, resume it first: select **Open administration** in its row, then select **Resume workspace**.
 If GitHub suspended the app installation, Hephaestus refuses that. Unsuspend the installation on GitHub first.
 
-## Support shares
+## Personal data in the console
 
 No console page shows a person's conversation, Practice profile or private feedback, and no console page downloads the data of one person's request.
+A person cannot share a conversation with you in Hephaestus.
+To get help, they describe the problem to you.
 Three exports can hold personal data:
 
 - The [authentication events](#audit) hold names, email addresses, IP addresses and browsers.
 - A [research dataset](./research-program.mdx) holds pseudonymous data of people who allowed research use.
 - The [report of a repository review](/user/repository-reviews#export-sarif) of a workspace that you open as an admin quotes the work. A quote can contain names.
-
-A person can share one turn of their conversation with you: [Share a question with support](/user/privacy#share-a-question-with-support).
-**Support shares** lists the shares that people addressed to you and that still run.
-
-1. Open **Instance administration → Support shares**.
-2. Select a share to read it.
-   The read requires a recent sign-in.
-
-A share shows the diagnostics of the turn and the name of the person who shared it:
-
-- The turn ID and the run ID. Use the run ID to find the turn in the server logs and metrics.
-- The surface, the status and the attempt of the turn.
-- The failure reason as a closed kind, the failed model call and the status that the provider answered.
-- The times when the turn was queued, started and finished.
-
-A share shows the messages of the turn only if the person added them.
-It hides them when the person deleted or changed one after the share, or when the message was erased.
-
-Each read counts.
-The person sees the count and the time of the last read.
-A share runs for 7 days, and the person can revoke it at any time.
-After that, it is no longer in your list.
 
 ## Audit
 
