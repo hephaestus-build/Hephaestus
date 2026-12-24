@@ -135,7 +135,7 @@ Course staff support a team, so they read its work and feedback. Students are to
 These checks exist:
 
 - `ReviewsContractTest`: the contract of decision 4, as a JSON fixture.
-- `ReviewAudienceRequiredMigrationTest` and `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2, for reviews from before the audience columns and after.
+- `ReviewAudienceStorageIntegrationTest`: the audience and the kind of version of decision 2.
 - `ContentAudienceGuardIntegrationTest`, `TeamAudienceIntegrationTest` and `TeamAudienceReadersArchTest`: the current-member rule of decision 3 for the content of a `TEAM` review. They do not check that each cited source still allows the read.
 - `TeamReviewRequestIntegrationTest` and `SetupReviewRequestsIntegrationTest`: the request of decision 1.
 - `TeamReviewFeedbackReadersIntegrationTest`: the counts by location and by reason of the [update of 2026-12-15](#update--2026-12-15-counts-by-location-and-by-reason).
@@ -284,3 +284,8 @@ The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues
 The recurring check and a request review one commit. Both judge it alike and share one history.
 When the budget ends one review early, the next review starts with the files that it did not reach.
 The same test reads a `TEAM` review of a repository as a member, as an admin outside the team and as a member of no team.
+
+## Update — 2026-12-23: a migration test goes with the upgrade floor
+
+`ReviewAudienceRequiredMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
+It covered only reviews from before the audience columns. No other decision or confirmation changes.
