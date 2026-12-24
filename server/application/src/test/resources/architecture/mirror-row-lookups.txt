@@ -57,6 +57,7 @@ work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByP
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#findByIdWithRepository | HELD the version is of an item that the source access admitted
 work.scm.domain.item.IssueEvidenceVersion#reviewedComments -> IssueCommentRepository#findStoredByIssueId | HELD the version is of an item that the source access admitted
 work.scm.domain.item.PullRequestChecksSource#checks -> PullRequestRepository#findById | HELD the source id comes from an item of the workspace
+work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#diffContributors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#issueCommentAuthors | HELD the capture holds an item of the workspace that the source access admitted
 work.scm.domain.item.ScmCaptureContributors#require -> ScmContributorQueryRepository#reviewAuthors | HELD the capture holds an item of the workspace that the source access admitted
