@@ -2418,7 +2418,11 @@ for (const failure of [
 				apply: { FAIL_HELM: "1" },
 				pending: { HELM_STATUS: "pending-upgrade" },
 				reload: { FAIL_RELOAD: "1" },
-				writers: { HELM_VALUES: '{"server":{"replicas":1},"sandbox":{"namespace":"sandboxes"}}' },
+				// A count of zero is a capacity, not a stop.
+				writers: {
+					HELM_VALUES:
+						'{"server":{"replicas":0,"stopped":false},"sandbox":{"namespace":"sandboxes"}}',
+				},
 				sandbox: {
 					CHART_WORKLOADS:
 						'{"items":[{"metadata":{"labels":{"hephaestus.build/sandbox-kind":"review"}}}]}',

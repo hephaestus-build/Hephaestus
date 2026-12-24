@@ -1441,7 +1441,7 @@ async function stopServers(
 	installed: InstalledRevision,
 ): Promise<void> {
 	const values = await installedValues(settings);
-	const stopped = writersStopped(asRecord(values.server, "server values"));
+	const stopped = asRecord(values.server, "server values").stopped === true;
 	if (installed.status !== "deployed" && !stopped) {
 		// Its chart does not fit the values that Helm would reuse, and the target can be its repair.
 		console.log(`The upgrade to ${installed.source} failed, so its servers are not stopped first`);
