@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -38,7 +39,6 @@ import java.util.Optional;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
@@ -53,19 +53,19 @@ class FeedbackModeReviewIntegrationTest extends AbstractWorkspaceIntegrationTest
     @Autowired
     ResultRepository results;
 
-    @MockitoBean
+    @OwnMock
     ReviewAttemptGuard ownership;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
-    @MockitoBean
+    @OwnMock
     ReviewModelBindings models;
 
-    @MockitoBean
+    @OwnMock
     ReviewBudget budget;
 
-    @MockitoBean
+    @OwnMock
     HistoryCustodyQuery custody;
 
     @Autowired

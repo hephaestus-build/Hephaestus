@@ -10,7 +10,7 @@ import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -109,33 +110,37 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
         upstream.start();
         // The stub is the e2e SCM simulator, whose origin is the loopback address and not a host name.
         serverUrl = "http://127.0.0.1:" + upstream.getPort();
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.save(new IdentityProvider(IdentityProviderType.GITLAB, serverUrl));
+        // The system gives the port of an earlier test out again, so the names and ids belong to this test alone.
+        String path = Unique.name("owner") + "/repo";
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, serverUrl);
         var repository = new Repository();
-        repository.setNativeId(200L);
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setName("repo");
-        repository.setNameWithOwner("owner/repo");
-        repository.setHtmlUrl(serverUrl + "/owner/repo");
+        repository.setNameWithOwner(path);
+        repository.setHtmlUrl(serverUrl + "/" + path);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         repository.setCreatedAt(Instant.now());
         repository.setUpdatedAt(Instant.now());
         repository = repositories.save(repository);
         var pr = new PullRequest();
-        pr.setNativeId(300L);
+        pr.setNativeId(Unique.id());
         pr.setProviderId(Objects.requireNonNull(provider.getId()));
         pr.setRepository(repository);
         pr.setNumber(42);
         pr.setTitle("Reviewed change");
-        pr.setHtmlUrl(serverUrl + "/owner/repo/-/merge_requests/42");
+        pr.setHtmlUrl(serverUrl + "/" + path + "/-/merge_requests/42");
         pr.setState(PullRequest.State.OPEN);
         pr.setCreatedAt(Instant.now());
         pr.setUpdatedAt(Instant.parse("2026-10-01T12:00:00.123Z"));
         pr.setHeadRefOid(HEAD);
         pullRequest = pullRequests.saveAndFlush(pr);
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connectionRows, WorkspaceTestFixtures.gitLabPatWorkspace("owner"), serverUrl);
-        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, "owner/repo", repository.getNativeId());
+                workspaces,
+                connectionRows,
+                WorkspaceTestFixtures.gitLabPatWorkspace("owner").withSlug(Unique.slug("owner")),
+                serverUrl);
+        var monitor = WorkspaceTestFixtures.repositoryMonitor(workspace, path, repository.getNativeId());
         monitors.save(monitor);
         long workspaceId = workspace.getId();
         assertThat(pullRequests.recordMergeRequestDiscussion(
@@ -151,7 +156,7 @@ class ReviewRepositoryPreparerIntegrationTest extends BaseIntegrationTest {
                         .createObjectNode()
                         .put("pull_request_id", pullRequest.getId())
                         .put("repository_id", repository.getId())
-                        .put("repository_full_name", "owner/repo")
+                        .put("repository_full_name", path)
                         .put("body", "Retained description")
                         .put("commit_sha", HEAD)
                         .put("base_ref_oid", "b".repeat(40)),

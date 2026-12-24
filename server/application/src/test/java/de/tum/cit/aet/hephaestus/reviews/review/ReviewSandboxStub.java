@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.SandboxClaims;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestRequests;
 import java.io.ByteArrayInputStream;
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
@@ -115,6 +117,22 @@ final class ReviewSandboxStub implements SandboxClaims {
         this.mapper = mapper;
     }
 
+    /** Forgets the sandboxes and what an earlier test told it. */
+    void reset() {
+        calls.clear();
+        claims.clear();
+        measured.clear();
+        served.clear();
+        judged.clear();
+        loss.set(null);
+        beforeStart = () -> {};
+        afterLostAttempt = runId -> {};
+        beforePartialUpload = () -> {};
+        files = null;
+        repository = slug -> Judgement.met();
+        teamLines = List.of();
+    }
+
     void prepare(Runnable betweenCaptureAndStart) {
         calls.clear();
         beforeStart = betweenCaptureAndStart;
@@ -226,7 +244,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             String gateway = Objects.requireNonNull(claim.env().get("HEPHAESTUS_GATEWAY_URL"));
             String token = Objects.requireNonNull(claim.env().get("HEPHAESTUS_SANDBOX_TOKEN"));
             var offered = http.send(
-                    HttpRequest.newBuilder(URI.create(gateway + "/internal/agent/next"))
+                    request(gateway + "/internal/agent/next")
                             .header("Authorization", "Bearer " + token)
                             .POST(HttpRequest.BodyPublishers.noBody())
                             .build(),
@@ -357,7 +375,7 @@ final class ReviewSandboxStub implements SandboxClaims {
     private void upload(String runtime, Map<String, String> token, Map<String, byte[]> files, int exitCode)
             throws IOException, InterruptedException {
         byte[] output = tar(files);
-        var upload = HttpRequest.newBuilder(URI.create(runtime + "/result"));
+        var upload = request(runtime + "/result");
         token.forEach(upload::header);
         var uploaded = http.send(
                 upload.header("Content-Type", "application/x-tar")
@@ -552,12 +570,17 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     private HttpResponse<byte[]> send(String url, Map<String, String> headers, byte @Nullable [] body)
             throws IOException, InterruptedException {
-        var request = HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30));
+        var request = request(url).timeout(Duration.ofSeconds(30));
         headers.forEach(request::header);
         request = body == null
                 ? request.GET()
                 : request.header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofByteArray(body));
         return http.send(request.build(), HttpResponse.BodyHandlers.ofByteArray());
+    }
+
+    /** The capture runs on the gateway's thread, so a double of the test holds there only when the request names it. */
+    private static HttpRequest.Builder request(String url) {
+        return HttpRequest.newBuilder(URI.create(url)).header(TestRequests.HEADER, CurrentTest.id());
     }
 
     private static Map<String, byte[]> untar(byte[] archive) throws IOException {

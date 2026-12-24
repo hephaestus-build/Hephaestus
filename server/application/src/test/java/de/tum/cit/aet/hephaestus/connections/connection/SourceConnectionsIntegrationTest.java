@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -56,6 +57,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Autowired
     private PlatformTransactionManager transactions;
 
+    private final String storedToken = Unique.name("glpat-stored-token");
+
     @Test
     void shouldReadTheConnectionAndItsTokenInTwoReadsWithoutPrintingTheToken() {
         var workspace = workspace("source-token");
@@ -72,8 +75,8 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(used.value().connection().id()).isEqualTo(gitlab.getId());
         assertThat(used.value().connection().fencingToken())
                 .isEqualTo(sources.findActive(workspace.getId()).orElseThrow().fencingToken());
-        assertThat(used.value().token()).isEqualTo(new BearerToken("glpat-stored-token", null));
-        assertThat(used.value().toString()).doesNotContain("glpat-stored-token");
+        assertThat(used.value().token()).isEqualTo(new BearerToken(storedToken, null));
+        assertThat(used.value().toString()).doesNotContain(storedToken);
     }
 
     @Test
@@ -227,7 +230,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private Connection gitLab(Workspace workspace) {
         Connection gitlab =
                 new Connection(workspace.getId(), IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 7L, null));
-        gitlab.setCredentials(new BearerToken("glpat-stored-token", null), converter);
+        gitlab.setCredentials(new BearerToken(storedToken, null), converter);
         ConnectionFixtures.reachState(gitlab, ConnectionState.ACTIVE);
         return connections.saveAndFlush(gitlab);
     }

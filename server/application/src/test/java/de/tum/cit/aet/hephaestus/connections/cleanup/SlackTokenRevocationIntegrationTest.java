@@ -31,11 +31,16 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class SlackTokenRevocationIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired

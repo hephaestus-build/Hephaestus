@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -55,7 +56,6 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
@@ -70,9 +70,9 @@ import tools.jackson.databind.json.JsonMapper;
 
 /**
  * Building one turn's context reads a fixed number of statements, whatever the length of the developer's history. The
- * workspace is shaped like a staging workspace: a developer with several monitored repositories, 45 authored pull
- * requests with commits and changed files, 120 file items, reviews whose results fill the result history, marks, and
- * delivered and prepared feedback. Every result carries complete custody that names the developer's identity, a
+ * workspace has the shape of a staging workspace, not its size: a developer with several monitored repositories, 12
+ * authored pull requests with commits and changed files, 30 file items, reviews with results and marks, and delivered
+ * and prepared feedback. Every result carries complete custody that names the developer's identity, a
  * repository and its producing job, so each custody, source and suppression fence does its real work.
  *
  * <p>The build runs as a turn's worker runs it, with no outer transaction, at N and 2N results and pieces of feedback.
@@ -83,13 +83,13 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     /**
      * The most statements by which one context build may grow when its results and feedback double. The 2N rows add a
-     * second practice, whose version a part that lists it reads once. One more read per result or per piece of feedback
-     * adds at least 15.
+     * second practice, whose version a part that lists it reads once. One more read per result or per delivered
+     * piece of feedback adds 12.
      */
     static final long GROWTH_STATEMENTS = 10;
 
     /** The work items that delivered feedback, and that prepared feedback, is about at both sizes. */
-    private static final int DELIVERED_WORK = 15;
+    private static final int DELIVERED_WORK = 12;
 
     private static final int PREPARED_WORK = 3;
 
@@ -149,7 +149,6 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private JsonMapper json;
 
-    private final AtomicLong nativeIds = new AtomicLong(310_000);
     private final Instant now = Instant.now().truncatedTo(ChronoUnit.SECONDS);
 
     private IdentityProvider github;
@@ -200,13 +199,13 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Test
     void shouldNotGrowAContextBuildWithItsResultsAndFeedback() {
-        // N: 45 results, 15 delivered and 3 prepared pieces. 2N is the staging shape: 90 results fill the history. Both
-        // sizes have 45 pull requests: the 2N results and feedback rest on the same work under a second practice.
-        grow(4, 45, 120, 45, 15, 3);
+        // N: 12 results, 12 delivered and 3 prepared pieces. Both sizes have 12 pull requests: the 2N results and
+        // feedback rest on the same work under a second practice.
+        grow(4, 12, 30, 12, 12, 3);
         var attempt = attempt();
-        var small = build(attempt, 45, 18);
-        grow(4, 45, 120, 90, 30, 6);
-        var large = build(attempt, 90, 36);
+        var small = build(attempt, 12, 15);
+        grow(4, 12, 30, 24, 24, 6);
+        var large = build(attempt, 24, 30);
 
         assertThat(large.statements() - small.statements())
                 .as(() -> "statements one context build adds when its results and feedback double (%s, then %s);"
@@ -245,7 +244,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private void repository() {
         Repository repository = new Repository();
-        repository.setNativeId(nativeIds.incrementAndGet());
+        repository.setNativeId(Unique.id());
         repository.setProviderId(Objects.requireNonNull(github.getId()));
         String path = "turn-cost-org/service-" + repositoryList.size();
         repository.setName(path.substring(path.indexOf('/') + 1));
@@ -273,7 +272,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         Repository repository = repositoryList.get(work.size() % repositoryList.size());
         Instant at = now.minus(Duration.ofDays(number % 80)).minus(Duration.ofHours(1));
         PullRequest pr = new PullRequest();
-        pr.setNativeId(nativeIds.incrementAndGet());
+        pr.setNativeId(Unique.id());
         pr.setProviderId(Objects.requireNonNull(github.getId()));
         pr.setRepository(repository);
         pr.setNumber(number);
@@ -289,7 +288,7 @@ class TurnContextBuildCostIntegrationTest extends AbstractWorkspaceIntegrationTe
         pr.setUpdatedAt(at.plus(Duration.ofMinutes(30)));
         pr = pullRequests.saveAndFlush(pr);
         Commit commit = new Commit();
-        commit.setSha(String.format(Locale.ROOT, "%040x", nativeIds.incrementAndGet()));
+        commit.setSha(String.format(Locale.ROOT, "%040x", Unique.id()));
         commit.setMessage("Implement change " + number);
         commit.setHtmlUrl(repository.getHtmlUrl() + "/commit/" + commit.getSha());
         commit.setAuthoredAt(at);

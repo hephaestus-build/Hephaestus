@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -77,7 +78,7 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     private JdbcTemplate jdbc;
 
     private LlmConnection seedConnection() {
-        return llmConnectionRepository.save(LlmCatalogTestFixtures.connection("conn-" + System.nanoTime()));
+        return llmConnectionRepository.save(LlmCatalogTestFixtures.connection(Unique.slug("conn")));
     }
 
     private LlmModelDTO createModel(Long connectionId, String slug) {
@@ -166,9 +167,10 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Test
     void shouldRefuseCapabilityProbeWhenTheCallerIsNotAnInstanceAdmin() {
+        var model = llmModelRepository.save(LlmCatalogTestFixtures.model(seedConnection(), "not-probed", "gpt-5"));
         webTestClient
                 .put()
-                .uri("/admin/llm/models/1/capabilities")
+                .uri("/admin/llm/models/{id}/capabilities", model.getId())
                 .headers(h -> h.setBearerAuth(MENTOR_TOKEN))
                 .exchange()
                 .expectStatus()
@@ -230,17 +232,6 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(created.currentPrice()).isNull();
 
         assertThat(listedModel(created.id())).map(LlmModelDTO::slug).contains("gpt-5-eu");
-
-        webTestClient
-                .get()
-                .uri("/admin/llm/models")
-                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.length()")
-                .isEqualTo(1);
 
         var updateRequest = new UpdateLlmModelRequestDTO(
                 "Renamed Model", null, null, null, null, null, null, null, null, null, null, null, null);
@@ -772,7 +763,9 @@ class LlmModelAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .getResponseBody();
         return Objects.requireNonNull(models).stream()
                 .filter(m -> m.id().equals(id))
-                .findFirst();
+                .reduce((first, second) -> {
+                    throw new AssertionError("The list names one model twice");
+                });
     }
 
     private LlmModel llmModelFromRepository(Long id) {

@@ -98,7 +98,6 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scm = data.scenario();
         ws = scm.workspace().getId();
         developer = Objects.requireNonNull(scm.account().getId());

@@ -10,6 +10,12 @@ import io.micrometer.core.instrument.MeterRegistry;
  */
 public final class TenancyViolations {
 
+    /**
+     * The lock of the count, which the server keeps for every test: a class that asserts it holds the lock, and so does
+     * a test that provokes a refusal.
+     */
+    public static final String COUNT = "the refused statements of the instance";
+
     private TenancyViolations() {}
 
     /** Every refusal so far, of any table. */

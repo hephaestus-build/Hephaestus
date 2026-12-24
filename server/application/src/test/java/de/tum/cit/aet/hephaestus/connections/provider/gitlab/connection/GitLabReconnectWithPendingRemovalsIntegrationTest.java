@@ -46,6 +46,8 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -57,6 +59,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * A GitLab connection in project-hook mode disconnects with a token that GitLab refuses, and the same group connects
  * again with a new token. Everything but GitLab's webhook API is the application's own.
  */
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class GitLabReconnectWithPendingRemovalsIntegrationTest extends BaseIntegrationTest {
     private static final String ORIGIN = "https://gitlab.example.test";
     private static final String REFUSED_TOKEN = "refused-token";

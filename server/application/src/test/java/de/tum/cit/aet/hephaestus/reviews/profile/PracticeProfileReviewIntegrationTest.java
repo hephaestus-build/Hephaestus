@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.item.Item;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -45,7 +46,6 @@ import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentMatchers;
 import org.mockito.Mockito;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
@@ -55,7 +55,7 @@ class PracticeProfileReviewIntegrationTest extends BaseIntegrationTest {
     @Autowired
     WebTestClient http;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization evidenceAuthorization;
 
     @BeforeEach

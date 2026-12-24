@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetService.MonthWindow;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import java.math.BigDecimal;
@@ -27,6 +28,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.TransactionDefinition;
@@ -38,6 +41,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * with the hold and then the row in one transaction.
  */
 @Tag("integration")
+@ResourceLock(value = LlmCatalogTestFixtures.PERSONAL_PURSE, mode = ResourceAccessMode.READ)
 class WorkspacePurseHoldIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final LlmPriceSnapshot OWN_PROVIDER = priced(UsageFundingSource.WORKSPACE);

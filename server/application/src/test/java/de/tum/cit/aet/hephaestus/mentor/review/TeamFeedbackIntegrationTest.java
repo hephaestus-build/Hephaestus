@@ -9,22 +9,23 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ExecutionException;
-import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.TimeoutException;
 import java.util.function.Consumer;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,6 +55,9 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JdbcTemplate template;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -108,32 +112,23 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     void shouldMakeASecondWriterWaitForTheFirstAndThenCompare() throws Exception {
         UUID same = review("TEAM");
         UUID other = review("TEAM");
-        var written = new CountDownLatch(1);
-        var commit = new CountDownLatch(1);
+        var first = HeldTransaction.holdIn(transactions, template, () -> {
+            feedback.delivered(workspace, same);
+            feedback.delivered(workspace, other);
+        });
 
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            var first = executor.submit(() -> record(port -> {
-                port.delivered(workspace, same);
-                port.delivered(workspace, other);
-                written.countDown();
-                await(commit);
-            }));
-            try {
-                assertThat(written.await(10, TimeUnit.SECONDS)).isTrue();
-                var repeat = executor.submit(() -> record(port -> port.delivered(workspace, same)));
-                var conflict =
-                        executor.submit(() -> record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED)));
-                assertThatThrownBy(() -> repeat.get(3, TimeUnit.SECONDS)).isInstanceOf(TimeoutException.class);
-                commit.countDown();
-                first.get(10, TimeUnit.SECONDS);
-                repeat.get(10, TimeUnit.SECONDS);
-                assertThatThrownBy(() -> conflict.get(10, TimeUnit.SECONDS))
-                        .isInstanceOf(ExecutionException.class)
-                        .hasCauseInstanceOf(IllegalStateException.class);
-            } finally {
-                commit.countDown();
-            }
-        }
+        var repeat = CompletableFuture.runAsync(
+                () -> record(port -> port.delivered(workspace, same)), Thread::startVirtualThread);
+        var conflict = CompletableFuture.runAsync(
+                () -> record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED)), Thread::startVirtualThread);
+        first.commitAfter(
+                repeat,
+                () -> Awaitility.await("both writers wait for the first")
+                        .until(() -> first.blockedStatements().size() == 2));
+        repeat.get(10, TimeUnit.SECONDS);
+        assertThatThrownBy(() -> conflict.get(10, TimeUnit.SECONDS))
+                .isInstanceOf(ExecutionException.class)
+                .hasCauseInstanceOf(IllegalStateException.class);
 
         assertThat(recorded(same)).containsExactly("DELIVERED:null");
         assertThat(recorded(other)).containsExactly("DELIVERED:null");
@@ -286,14 +281,5 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
                 .param("id", review)
                 .query((row, number) -> Objects.requireNonNull(row.getString(1)))
                 .list();
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(60, TimeUnit.SECONDS)) throw new IllegalStateException("The latch stayed closed");
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }

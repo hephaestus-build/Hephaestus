@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.WORDS;
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.AppInstal
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -42,8 +42,6 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** What the admin reads before a GitHub or GitLab disconnect is what the disconnect does. */
 class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    private static final long INSTALLATION = 5_001L;
 
     @Autowired
     private DisconnectErasureCheck check;
@@ -81,36 +79,40 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     @Autowired
     private JdbcTemplate jdbc;
 
-    private long nextId = 880_301L;
+    private final String organizationLogin = Unique.name("acme");
+
+    private String words = "";
 
     @ParameterizedTest
     @EnumSource(names = {"GITHUB", "GITLAB"})
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsTheSource(IntegrationKind kind) {
         boolean github = kind == IntegrationKind.GITHUB;
+        long installation = Unique.id();
         IdentityProvider provider = github ? ensureGitHubProvider() : ensureGitLabProvider();
         Workspace workspace = github
                 ? WorkspaceTestFixtures.persistInstallationWorkspace(
                         workspaces,
                         connections,
-                        WorkspaceTestFixtures.installationWorkspace(INSTALLATION, "acme"),
-                        INSTALLATION)
+                        WorkspaceTestFixtures.installationWorkspace(installation, organizationLogin),
+                        installation)
                 : WorkspaceTestFixtures.persistGitLabWorkspace(
                         workspaces,
                         connections,
-                        WorkspaceTestFixtures.gitLabPatWorkspace("acme"),
+                        WorkspaceTestFixtures.gitLabPatWorkspace(organizationLogin),
                         provider.getServerUrl());
         long workspaceId = workspace.getId();
+        words = DisconnectErasureCheck.words(workspaceId);
         Connection connection = connections.findByWorkspaceId(workspaceId).getFirst();
         connection.setCredentials(
-                github ? new AppInstallationCredential(INSTALLATION, "app") : new BearerToken("glpat-effects", null),
+                github ? new AppInstallationCredential(installation, "app") : new BearerToken("glpat-effects", null),
                 credentials);
         connection = connections.saveAndFlush(connection);
         long person = Objects.requireNonNull(persistAccount("Source admin").getId());
         long contributor = persistUser("contributor").getId();
 
-        Repository repository = persistRepository(provider, "acme/own");
+        Repository repository = persistRepository(provider, organizationLogin + "/own");
         monitor(workspace, repository);
-        PullRequest pullRequest = pullRequests.save(work(new PullRequest(), repository, WORDS));
+        PullRequest pullRequest = pullRequests.save(work(new PullRequest(), repository, words));
         seedPullRequest(provider, repository, pullRequest, contributor);
         seedOrganization(workspace, provider, repository, contributor);
         seedReaderAndActivity(workspaceId, provider, repository);
@@ -132,9 +134,9 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "item_version",
                         "v1",
                         "evidence",
-                        "{\"title\":\"" + WORDS + "\"}"));
+                        "{\"title\":\"" + words + "\"}"));
         check.seedSync(workspaceId, Objects.requireNonNull(connection.getId()), kind);
-        shareRepositoryWithAnotherWorkspace(workspace, provider);
+        long shared = shareRepositoryWithAnotherWorkspace(workspace, provider);
 
         var tables = DisconnectErasureCheck.derivedTables();
         tables.put(
@@ -178,9 +180,11 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "workspace_team_label_filter",
                         "workspace_team_repository_settings"));
         tables.put(Erased.ACTIVITY, Set.of("activity_event"));
-        var kept = DisconnectErasureCheck.keptEverywhere();
+        var kept = DisconnectErasureCheck.keptEverywhere(workspaceId);
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "chat.thread"));
-        kept.put(Kept.SHARED_WORK, "SELECT count(*) FROM issue WHERE title = 'Shared issue'");
+        kept.put(
+                Kept.SHARED_WORK,
+                "SELECT count(*) FROM issue WHERE title = 'Shared issue' AND repository_id = " + shared);
 
         ConnectionStrategy strategy = strategies.stream()
                 .filter(candidate -> candidate.kind() == kind)
@@ -189,19 +193,24 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         check.verify(connection, strategy, github, person, tables, kept);
     }
 
-    /** The first workspace follows the repository too: its disconnect must leave the other workspace's copy. */
-    private void shareRepositoryWithAnotherWorkspace(Workspace workspace, IdentityProvider provider) {
-        Repository shared = persistRepository(provider, "acme/shared");
+    /**
+     * The first workspace follows the repository too: its disconnect must leave the other workspace's copy.
+     *
+     * @return the ID of the shared repository
+     */
+    private long shareRepositoryWithAnotherWorkspace(Workspace workspace, IdentityProvider provider) {
+        Repository shared = persistRepository(provider, organizationLogin + "/shared");
         issues.save(work(new Issue(), shared, "Shared issue"));
         monitor(workspace, shared);
         // A workspace keeps a repository only while it has an active connection to its provider.
-        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("keeps-shared-work"));
+        Workspace other = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("keeps-shared-work")));
         if (provider.getType() == IdentityProviderType.GITHUB) {
-            WorkspaceTestFixtures.connectGitHubApp(connections, other, INSTALLATION + 1);
+            WorkspaceTestFixtures.connectGitHubApp(connections, other, Unique.id());
         } else {
             WorkspaceTestFixtures.connectGitLab(connections, other, provider.getServerUrl());
         }
         monitor(other, shared);
+        return Objects.requireNonNull(shared.getId());
     }
 
     private void seedPullRequest(
@@ -211,12 +220,12 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         insert(
                 "repository_collaborator",
                 Map.of("repository_id", repository.getId(), "user_id", contributor, "permission", "READ"));
-        long label = nextId++;
+        long label = Unique.id();
         insert(
                 "label",
                 Map.of("id", label, "native_id", label, "provider_id", source, "repository_id", repository.getId()));
         insert("issue_label", Map.of("issue_id", request, "label_id", label));
-        long milestone = nextId++;
+        long milestone = Unique.id();
         insert(
                 "milestone",
                 Map.of(
@@ -233,9 +242,9 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "state",
                         "OPEN",
                         "description",
-                        WORDS));
+                        words));
         insert("issue_assignee", Map.of("issue_id", request, "user_id", contributor));
-        long comment = nextId++;
+        long comment = Unique.id();
         insert(
                 "issue_comment",
                 Map.of(
@@ -250,8 +259,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "author_id",
                         contributor,
                         "body",
-                        WORDS));
-        long review = nextId++;
+                        words));
+        long review = Unique.id();
         insert(
                 "pull_request_review",
                 Map.of(
@@ -268,8 +277,8 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "state",
                         "APPROVED",
                         "body",
-                        WORDS));
-        long thread = nextId++;
+                        words));
+        long thread = Unique.id();
         insert(
                 "pull_request_review_thread",
                 Map.of(
@@ -283,7 +292,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         request,
                         "state",
                         "UNRESOLVED"));
-        long note = nextId++;
+        long note = Unique.id();
         insert(
                 "pull_request_review_comment",
                 Map.of(
@@ -302,12 +311,12 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "author_id",
                         contributor,
                         "body",
-                        WORDS));
+                        words));
         insert(
                 "git_commit",
                 Map.of(
                         "id",
-                        nextId++,
+                        Unique.id(),
                         "repository_id",
                         repository.getId(),
                         "author_id",
@@ -315,14 +324,14 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                         "sha",
                         "0123456789abcdef0123456789abcdef01234567",
                         "message",
-                        WORDS));
+                        words));
     }
 
     private void seedOrganization(
             Workspace workspace, IdentityProvider provider, Repository repository, long contributor) {
         Organization organization = new Organization();
-        organization.setNativeId(nextId++);
-        organization.setLogin("acme");
+        organization.setNativeId(Unique.id());
+        organization.setLogin(organizationLogin);
         organization.setName("Acme");
         organization.setProviderId(Objects.requireNonNull(provider.getId()));
         organization.setCreatedAt(Instant.now());
@@ -336,12 +345,12 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 Map.of("organization_id", organization.getId(), "user_id", contributor, "role", "MEMBER"));
 
         Team team = new Team();
-        team.setNativeId(nextId++);
+        team.setNativeId(Unique.id());
         team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setName("backend");
         team.setSlug("backend");
         team.setOrganization(organization);
-        team.setHtmlUrl(provider.getServerUrl() + "/orgs/acme/teams/backend");
+        team.setHtmlUrl(provider.getServerUrl() + "/orgs/" + organizationLogin + "/teams/backend");
         team.setCreatedAt(Instant.now());
         team.setUpdatedAt(Instant.now());
         team = teams.save(team);
@@ -356,7 +365,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
                 "resource_reader",
                 Map.of(
                         "id",
-                        nextId++,
+                        Unique.id(),
                         "workspace_id",
                         workspaceId,
                         "repository_to_monitor_id",
@@ -383,7 +392,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     private Repository persistRepository(IdentityProvider provider, String nameWithOwner) {
         Repository repository = new Repository();
-        repository.setNativeId(nextId++);
+        repository.setNativeId(Unique.id());
         repository.setName(nameWithOwner.substring(nameWithOwner.indexOf('/') + 1));
         repository.setNameWithOwner(nameWithOwner);
         repository.setHtmlUrl(provider.getServerUrl() + "/" + nameWithOwner);
@@ -397,7 +406,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private <T extends Issue> T work(T item, Repository repository, String title) {
-        item.setNativeId(nextId++);
+        item.setNativeId(Unique.id());
         item.setNumber(1);
         item.setTitle(title);
         item.setState(Issue.State.OPEN);

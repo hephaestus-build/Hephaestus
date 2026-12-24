@@ -5,19 +5,22 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -26,6 +29,9 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The stores of a person's commits, milestones and review comments. */
     private PersonDataService service;
 
     @Autowired
@@ -40,11 +46,27 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @BeforeEach
+    void eraseOnlyTheCopies() {
+        service = TestErasure.of(beans)
+                .only(
+                        "user",
+                        "git_repository_history",
+                        "milestone",
+                        "git_commit",
+                        "git_commit_committer",
+                        "git_commit_authored_content",
+                        "commit_contributor",
+                        "commit_file_change",
+                        "pull_request_review_comment")
+                .build();
+    }
+
     @Test
     void shouldEraseExactAuthoredCopiesAndKeepAnotherAuthorsWorkWhenOnlyItsCommitterIsErased() {
         databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://scm-copies.example.test"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://scm-copies.example.test");
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var other = users.saveAndFlush(TestUserFactory.createUser(84L, "other", provider));
         var administrator = new Account("Administrator");
@@ -194,7 +216,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("target-path");
         assertThat(export.toString()).doesNotContain("Other milestone content", "other-path", "Other commit");
         service.requestErasure(preview.request().getId(), adminId, true, false);
-        service.run(preview.request().getId());
+        ErasureFixtures.run(service, preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(jdbc.queryForObject(
@@ -221,7 +243,8 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE id=995609", Long.class))
                 .isZero();
         assertThat(jdbc.queryForList(
-                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git_commit c ON c.id=q.commit_id",
+                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git_commit c ON c.id=q.commit_id"
+                                + " WHERE q.repository_id=995601",
                         String.class))
                 .as("a waiting row of the queue names the commit, and no email is left on it")
                 .containsExactly((String) null);
@@ -234,10 +257,10 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseAndExportThePersonsCommitSignerLoginAndKeepTheDiffContextOfTheirReviewComment() {
         databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://signer.example.test"));
-        long otherProviderId = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.signer.example.test"))
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://signer.example.test");
+        long otherProviderId = Objects.requireNonNull(IdentityProviderFixtures.provider(
+                        providers, IdentityProviderType.GITLAB, "https://gitlab.signer.example.test")
                 .getId());
         long providerId = Objects.requireNonNull(provider.getId());
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "signing-target", provider));
@@ -363,7 +386,7 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                         .isEqualTo("signing-target"));
         assertThat(export.toString()).doesNotContain("signing-other");
         service.requestErasure(preview.request().getId(), adminId, true, false);
-        service.run(preview.request().getId());
+        ErasureFixtures.run(service, preview.request().getId());
         assertThat(service.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
 

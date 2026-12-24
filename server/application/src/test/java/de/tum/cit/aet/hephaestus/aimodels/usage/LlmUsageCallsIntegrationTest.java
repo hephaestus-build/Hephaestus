@@ -22,9 +22,9 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPrice;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
-import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -32,19 +32,17 @@ import java.math.BigDecimal;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.YearMonth;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ThreadLocalRandom;
-import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -56,7 +54,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Tag("integration")
 class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final LlmPriceSnapshot PRICED = new LlmPriceSnapshot(
+    static final LlmPriceSnapshot PRICED = new LlmPriceSnapshot(
             UsageFundingSource.INSTANCE,
             UsagePricingState.PRICED,
             null,
@@ -65,9 +63,6 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
             new BigDecimal("8.00"),
             null,
             null);
-
-    @Autowired
-    private LlmUsageAdminService admin;
 
     @Autowired
     private LlmUsageRecorder recorder;
@@ -354,8 +349,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldPriceAnUnpricedVerifiedCallOfAnOlderMonth() {
         AgentRunLease lease = leasedRun("calls-reprice-older");
-        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection("calls-reprice-conn"));
-        LlmModel model = models.save(LlmCatalogTestFixtures.model(connection, "calls-reprice-model", "gpt-calls"));
+        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection(Unique.name("calls-reprice")));
+        LlmModel model =
+                models.save(LlmCatalogTestFixtures.model(connection, Unique.slug("calls-reprice-model"), "gpt-calls"));
         LlmModelPrice price = new LlmModelPrice();
         price.setModel(model);
         price.setPricingMode(PricingMode.UNPRICED);
@@ -465,8 +461,9 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldNeverRepriceAnUnmeasuredCallThatCountsAtItsBound() {
         AgentRunLease lease = leasedRun("calls-bound-reprice");
-        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection("calls-bound-conn"));
-        LlmModel model = models.save(LlmCatalogTestFixtures.model(connection, "calls-bound-model", "gpt-bound"));
+        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection(Unique.name("calls-bound")));
+        LlmModel model =
+                models.save(LlmCatalogTestFixtures.model(connection, Unique.slug("calls-bound-model"), "gpt-bound"));
         LlmModelPrice price = new LlmModelPrice();
         price.setModel(model);
         price.setPricingMode(PricingMode.PRICED);
@@ -629,6 +626,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @EnumSource(
             value = UsageSourceType.class,
             names = {"PERSONAL_CONVERSATION", "MENTOR_ATTEMPT"})
+    @ResourceLock(value = LlmCatalogTestFixtures.PERSONAL_PURSE, mode = ResourceAccessMode.READ)
     void shouldRequireTheMatchingPositiveEpochAndOpenBoundsWhenAMentorCallNamesARun(UsageSourceType source) {
         boolean personal = source == UsageSourceType.PERSONAL_CONVERSATION;
         String scope = personal ? "personal" : "team";
@@ -807,7 +805,11 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID openUnpricedProbe() {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(unpricedProbe())));
+    }
+
+    static LlmUsageRecorder.OpenCall unpricedProbe() {
+        return new LlmUsageRecorder.OpenCall(
                 null,
                 null,
                 null,
@@ -822,10 +824,14 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 LlmPriceSnapshot.unpricedInstance(),
                 null,
                 null,
-                Instant.now().plusSeconds(60)))));
+                Instant.now().plusSeconds(60));
     }
 
     private UUID openProbe(@Nullable Long workspaceId, Instant deadline) {
+        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(probe(workspaceId, deadline))));
+    }
+
+    static LlmUsageRecorder.OpenCall probe(@Nullable Long workspaceId, Instant deadline) {
         var price = new LlmPriceSnapshot(
                 workspaceId == null ? UsageFundingSource.INSTANCE : UsageFundingSource.WORKSPACE,
                 PRICED.pricingState(),
@@ -835,7 +841,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 PRICED.per1mOutputUsd(),
                 null,
                 null);
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return new LlmUsageRecorder.OpenCall(
                 workspaceId,
                 null,
                 null,
@@ -850,73 +856,19 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 price,
                 new BigDecimal("0.25"),
                 null,
-                deadline))));
+                deadline);
     }
 
-    @Test
-    void shouldHoldOnlyOneConcurrentDraftAndReportItsBoundApartFromMeasuredSpend() throws Exception {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0.27, 'ADMIN', 0)");
-        UUID probe = openProbe(null, Instant.now().plusSeconds(60));
-        transactions.executeWithoutResult(
-                tx -> recorder.complete(probe, null, new LlmUsageRecorder.CallUsage(10_000, 0, 0, 0, 0, 0)));
-        var workspace = leasedRun("installation-control");
-        open(workspace, workspace.epoch(), PRICED);
-        var first = draftRequest().row();
-        var second = draftRequest().row();
-        var holder = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> assertThat(recorder.openInstallation(first, recorder.lockInstallationBudget()))
-                        .isPresent());
-        var follower = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
-                tx -> assertThat(recorder.openInstallation(second, recorder.lockInstallationBudget()))
-                        .isEmpty()));
-        holder.commitAfter(
-                follower, () -> assertThat(holder.blockedStatements()).anyMatch(sql -> sql.contains("llm_budget")));
-        follower.get(10, TimeUnit.SECONDS);
-        assertThat(jdbc.queryForList(
-                        "SELECT source_id FROM llm_usage_event WHERE source_id IN (?,?) AND call_state='OPEN'",
-                        UUID.class,
-                        first.sourceId(),
-                        second.sourceId()))
-                .containsExactly(first.sourceId());
-        var month = YearMonth.now(ZoneOffset.UTC);
-        var report = admin.getReport(month).installation();
-        assertThat(report.resetsAt())
-                .isEqualTo(LlmBudgetService.MonthWindow.of(month).to());
-        assertThat(admin.getReport(month.minusMonths(1)).installation().resetsAt())
-                .isNull();
-        assertThat(report.choice()).isEqualTo(AdminLlmUsageReportDTO.InstallationBudgetChoice.ADMIN);
-        assertThat(report.monthlyBudgetUsd()).isEqualByComparingTo("0.27");
-        assertThat(report.confirmedCostUsd()).isEqualByComparingTo("0.02");
-        assertThat(report.unmeasured().upperBoundUsd()).isEqualByComparingTo("0.25");
-        assertThat(report.unknown()).isFalse();
-    }
-
-    @Test
-    void shouldRefuseABoundedDraftWhenAnEarlierProbeHasUnknownCost() {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 10, 'ADMIN', 0)");
-        openUnpricedProbe();
-        var call = draftRequest().row();
-        transactions.executeWithoutResult(
-                tx -> assertThat(recorder.openInstallation(call, recorder.lockInstallationBudget()))
-                        .isEmpty());
-        assertThat(jdbc.queryForList("SELECT id FROM llm_usage_event WHERE source_id=?", call.sourceId()))
-                .isEmpty();
-        assertThat(admin.getReport(YearMonth.now(ZoneOffset.UTC)).installation().unknown())
-                .isTrue();
-    }
-
-    private record DraftRequest(LlmUsageRecorder.OpenCall row, AgentRunLease lease) {}
+    record DraftRequest(LlmUsageRecorder.OpenCall row, AgentRunLease lease) {}
 
     private DraftCall openInstanceDraft() {
         return Objects.requireNonNull(transactions.execute(tx -> {
-            var request = draftRequest();
+            var request = draftRequest(runs, transactions);
             return new DraftCall(recorder.open(request.row()), request.lease());
         }));
     }
 
-    private DraftRequest draftRequest() {
+    static DraftRequest draftRequest(AgentRuns runs, TransactionTemplate transactions) {
         UUID report = UUID.randomUUID();
         String key = "draft:" + report + ":1";
         return Objects.requireNonNull(transactions.execute(tx -> {
@@ -969,7 +921,13 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private UUID open(AgentRunLease lease, int epoch, LlmPriceSnapshot price, @Nullable BigDecimal bound) {
-        return Objects.requireNonNull(transactions.execute(tx -> recorder.open(new LlmUsageRecorder.OpenCall(
+        return Objects.requireNonNull(
+                transactions.execute(tx -> recorder.open(reviewCall(lease, epoch, price, bound))));
+    }
+
+    static LlmUsageRecorder.OpenCall reviewCall(
+            AgentRunLease lease, int epoch, LlmPriceSnapshot price, @Nullable BigDecimal bound) {
+        return new LlmUsageRecorder.OpenCall(
                 lease.workspaceId(),
                 lease.runId(),
                 epoch,
@@ -982,7 +940,7 @@ class LlmUsageCallsIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 null,
                 "gpt-calls",
                 price,
-                bound))));
+                bound);
     }
 
     private void complete(AgentRunLease lease, UUID call, LlmUsageRecorder.@Nullable CallUsage usage) {

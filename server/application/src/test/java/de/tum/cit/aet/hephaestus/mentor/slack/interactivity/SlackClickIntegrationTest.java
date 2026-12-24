@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.interactivity;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -11,10 +11,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -36,29 +38,28 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
+import reactor.core.publisher.Flux;
 
 /**
  * A signed click on a button of Hephaestus in Slack, from the address to the database. The clicks name no channel and
  * no view, so nothing is sent to Slack.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
+@ResourceLock(OwnInbox.SLACK_WEBHOOKS)
 class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String SECRET = "test-signing-secret";
-    private static final String TEAM = "TCLICK";
+    private static final String SECRET = "test-slack-signing-secret-not-real";
     private static final String PERSON = "UCLICKING";
+    /** Whom the value of the button names. Only who clicks can choose, and only for themselves. */
+    private static final String ANOTHER = "UANOTHER";
+
     private static final String CHOSEN_AT = "1793000010.000100";
 
     @Autowired
@@ -85,22 +86,19 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private MeterRegistry meters;
 
+    private final String team = "T" + Unique.id();
     private long workspaceId;
 
     @BeforeEach
     void install() {
         workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("slack-click"))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-click")))
                 .getId());
         var connection = new Connection(
-                workspaceId, IntegrationKind.SLACK, new SlackConfig(TEAM, "UHEPHAESTUS", null, "Slack", null));
+                workspaceId, IntegrationKind.SLACK, new SlackConfig(team, "UHEPHAESTUS", null, "Slack", null));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);
-        if (providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .isEmpty()) {
-            providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
-        }
+        IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
     }
 
     @Test
@@ -109,8 +107,9 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         // The answer has arrived, and another connection to the database reads what it promises.
         assertThat(withdrawn()).containsExactly(true);
+        assertThat(withdrawn(ANOTHER)).isEmpty();
         assertThat(rows()).singleElement().satisfies(row -> {
-            assertThat(row).containsEntry("subject", "slack.TCLICK.workspace.block_actions");
+            assertThat(row).containsEntry("subject", "slack." + team + ".workspace.block_actions");
             assertThat(row).containsEntry("state", "DONE").containsEntry("payload", "{}");
             assertThat(row.values()).noneMatch(value -> String.valueOf(value).contains(PERSON));
         });
@@ -143,7 +142,7 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldConfirmNoWithdrawalThatItCouldNotStoreAndStoreItWhenThePersonPressesAgain() throws Exception {
         String withdrawal = withdrawal("trigger-failed");
         var other = HeldTransaction.holdIn(transactions, jdbc, this::storeAnotherChoice);
-        var refused = CompletableFuture.supplyAsync(() -> send(withdrawal));
+        var refused = CompletableFuture.supplyAsync(() -> send(withdrawal), Thread::startVirtualThread);
 
         other.commitAfter(
                 refused,
@@ -160,7 +159,8 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldStoreAWithdrawalAfterAShortWaitForAnotherWriter() throws Exception {
         var other = HeldTransaction.holdIn(transactions, jdbc, this::storeAnotherChoice);
-        var answered = CompletableFuture.supplyAsync(() -> send(withdrawal("trigger-waiting")));
+        var answered =
+                CompletableFuture.supplyAsync(() -> send(withdrawal("trigger-waiting")), Thread::startVirtualThread);
 
         // A message would give up after 100 ms.
         other.commitAfter(
@@ -183,17 +183,31 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(send(withdrawal("trigger-forged"), Instant.now(), "wrong-secret"))
                 .isEqualTo(HttpStatus.UNAUTHORIZED);
 
-        assertThat(refused()).isEqualTo(before + 1);
+        // The server counts for every workspace, and another test can send a wrong signature too.
+        assertThat(refused()).isGreaterThanOrEqualTo(before + 1);
         assertThat(withdrawn()).isEmpty();
         assertThat(rows()).isEmpty();
     }
 
     @Test
     void shouldAcceptAKindOfClickThatHephaestusDoesNotUse() {
-        assertThat(send("{\"type\":\"view_closed\",\"team\":{\"id\":\"" + TEAM + "\"}}"))
+        assertThat(send("{\"type\":\"view_closed\",\"team\":{\"id\":\"" + team + "\"}}"))
                 .isEqualTo(HttpStatus.OK);
 
         assertThat(rows()).isEmpty();
+    }
+
+    /** The bound on the body refuses it before anything keeps it in memory. */
+    @Test
+    void shouldRefuseAClickThatDoesNotSayItsLength() {
+        http.post()
+                .uri(ApiWebTestClient.root(context, "/webhooks/slack/interactivity"))
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED)
+                .body(Flux.just("payload=", "%7B%7D"), String.class)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.LENGTH_REQUIRED)
+                .expectBody(Void.class);
     }
 
     private void storeAnotherChoice() {
@@ -210,11 +224,15 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private List<@Nullable Boolean> withdrawn() {
+        return withdrawn(PERSON);
+    }
+
+    private List<@Nullable Boolean> withdrawn(String person) {
         return jdbc.queryForList(
                 "SELECT ingestion_opted_out FROM slack_participant_consent WHERE workspace_id = ? AND slack_user_id = ?",
                 Boolean.class,
                 workspaceId,
-                PERSON);
+                person);
     }
 
     private List<Map<String, @Nullable Object>> rows() {
@@ -225,11 +243,11 @@ class SlackClickIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 """, workspaceId);
     }
 
-    private static String withdrawal(String trigger) {
+    private String withdrawal(String trigger) {
         return """
                 {"type":"block_actions","trigger_id":"%s","team":{"id":"%s"},"user":{"id":"%s"},
-                 "actions":[{"action_id":"%s","action_ts":"%s"}]}
-                """.formatted(trigger, TEAM, PERSON, SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT, CHOSEN_AT);
+                 "actions":[{"action_id":"%s","action_ts":"%s","value":"%s"}]}
+                """.formatted(trigger, team, PERSON, SlackConsentBlocks.ACTION_PARTICIPANT_OPT_OUT, CHOSEN_AT, ANOTHER);
     }
 
     private HttpStatusCode send(String click) {

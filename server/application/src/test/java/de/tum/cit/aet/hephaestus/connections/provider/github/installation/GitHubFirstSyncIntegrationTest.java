@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
@@ -31,6 +33,9 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
@@ -52,15 +57,18 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProvisioningHook;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.core.task.SyncTaskExecutor;
 import org.springframework.core.task.support.TaskExecutorAdapter;
 import org.springframework.http.HttpHeaders;
@@ -68,9 +76,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
-import org.springframework.test.context.bean.override.convention.TestBean;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.ClientResponse;
@@ -78,6 +83,7 @@ import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 
 /** Every way to a source connection starts exactly one sync of the workspace. */
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
 class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String INITIAL = "INITIAL";
@@ -86,25 +92,22 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String GITLAB = "https://first-sync.gitlab.example.test";
 
     /** One thread, so a second request leaves a second job. Two threads could let the job lock hide it. */
-    @TestBean(name = "monitoringExecutor")
-    private @Nullable ThreadPoolTaskExecutor monitoringExecutor;
+    private final ThreadPoolTaskExecutor monitoring = new ThreadPoolTaskExecutor();
 
-    static ThreadPoolTaskExecutor monitoringExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(1);
-        executor.setMaxPoolSize(1);
-        executor.setThreadNamePrefix("test-monitoring-");
-        executor.initialize();
-        return executor;
-    }
+    @Autowired
+    @Qualifier("monitoringExecutor")
+    private AsyncTaskExecutor monitoringExecutor;
 
-    @MockitoSpyBean
+    @Autowired
+    private ApplicationContext application;
+
+    @OwnSpy
     private GitHubAppTokenService appTokens;
 
-    @MockitoBean
+    @OwnMock
     private GitHubDataSyncService dataSync;
 
-    @MockitoBean
+    @OwnMock
     private GitLabInitializationService gitLabInitialization;
 
     @Autowired
@@ -164,6 +167,16 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        monitoring.setMaxPoolSize(1);
+        monitoring.setThreadNamePrefix("test-monitoring-");
+        monitoring.setWaitForTasksToCompleteOnShutdown(true);
+        monitoring.setAwaitTerminationSeconds(30);
+        monitoring.initialize();
+        // Its thread belongs to the test that starts it.
+        monitoring.execute(() -> {});
+        OwnDoubles.use(monitoringExecutor, monitoring);
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
         ensureGitHubProvider();
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         accountId = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
@@ -173,6 +186,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @AfterEach
     void tearDown() {
+        monitoring.shutdown();
         repositories.reset();
     }
 
@@ -463,7 +477,15 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .getId();
     }
 
+    /** A server start looks at every workspace, and here only at that of this test. */
     private void startServer(WorkspaceProvisioning bootstrap, WorkspaceProvisioningHook... hooks) {
+        var own = mock(WorkspaceRepository.class, delegatesTo(workspaces));
+        doAnswer(call -> workspaces.findAllByKind(call.getArgument(0)).stream()
+                        .filter(workspace -> login.equals(workspace.getAccountLogin()))
+                        .toList())
+                .when(own)
+                .findAllByKind(any());
+        OwnDoubles.useWith(application, activation, own);
         new WorkspaceStartupListener(
                         bootstrap,
                         activation,
@@ -493,7 +515,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** Waits until the requested syncs ran, and then reads the workspace's jobs from the oldest. */
     private void assertJobs(long workspaceId, String... types) throws Exception {
-        Objects.requireNonNull(monitoringExecutor).submit(() -> {}).get(30, TimeUnit.SECONDS);
+        monitoring.submit(() -> {}).get(30, TimeUnit.SECONDS);
         assertThat(jdbc.queryForList(
                         "SELECT type FROM sync_job WHERE workspace_id = ? ORDER BY id", String.class, workspaceId))
                 .containsExactly(types);

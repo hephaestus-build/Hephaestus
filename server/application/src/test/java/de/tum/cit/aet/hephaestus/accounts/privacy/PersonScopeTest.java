@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class PersonScopeTest {
@@ -53,6 +55,16 @@ class PersonScopeTest {
         assertThatThrownBy(() -> new RowKey(Map.of())).isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new RowKey(Map.of("", "7"))).isInstanceOf(IllegalArgumentException.class);
         assertThat(new PersonDataSelection(List.of()).rows()).isEmpty();
+    }
+
+    /** The erasure stops at a stored key that lacks a value: it cannot name the row. */
+    @Test
+    void shouldRefuseAStoredKeyWithoutAValue() {
+        String stored = """
+                {"rows":[{"columns":{"workspace_id":"3","sandbox_ids":null}}]}""";
+        assertThatThrownBy(() -> JsonMapper.shared().readValue(stored, PersonDataSelection.class))
+                .isInstanceOf(JacksonException.class)
+                .hasRootCauseInstanceOf(NullPointerException.class);
     }
 
     @Test

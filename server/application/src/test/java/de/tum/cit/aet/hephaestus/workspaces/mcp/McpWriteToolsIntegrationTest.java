@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupService;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
+import de.tum.cit.aet.hephaestus.practices.catalog.InstanceCatalog;
 import de.tum.cit.aet.hephaestus.practices.mcp.AdoptCatalogGroupTool;
 import de.tum.cit.aet.hephaestus.practices.spi.PracticeTrials;
 import de.tum.cit.aet.hephaestus.reviews.review.report.TrialReport;
@@ -27,6 +28,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -51,6 +53,8 @@ import java.util.stream.StreamSupport;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -61,7 +65,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
@@ -73,7 +76,7 @@ import tools.jackson.databind.node.ObjectNode;
  * the HTTP handler it stands for, refuses what that handler refuses with the same reason, records the client on the
  * config audit row, and has a reverse. A grant without {@code practices:write} cannot call them.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
+@ResourceLock(value = InstanceCatalog.LOCK, mode = ResourceAccessMode.READ)
 class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String TRY = "try_practice";
@@ -218,9 +221,10 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
 
     private UUID insertTrial(String versionId, boolean running, long requester) {
         var item = jdbc.queryForObject(
-                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',43) RETURNING id",
+                "INSERT INTO item(workspace_id,kind,source_id) VALUES (?,'scm.pull_request',?) RETURNING id",
                 Long.class,
-                workspace.getId());
+                workspace.getId(),
+                Unique.id());
         var id = UUID.randomUUID();
         jdbc.update("""
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,requested_by_id,status,ordered_at,
@@ -313,7 +317,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {TRY, GET})
     void shouldReturnTheFindingWhenTheGrantScopeAndRoleStillHold(String tool) {
-        var result = answer(trialCall(tool, () -> {})).at("/result/structuredContent");
+        var result = answer(trialCall(tool, true, () -> {})).at("/result/structuredContent");
         assertThat(result.at("/summary").asString()).isEqualTo("Summary");
         assertThat(result.at("/explanation").asString()).isEqualTo("Explanation");
         assertThat(result.at("/problems/0/claim").asString()).isEqualTo(CLAIM);
@@ -349,8 +353,17 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         : Map.of("trialId", trial.toString()));
     }
 
-    /** Substitute a local trial for the provider call. Both tools still read its report. */
     private WebTestClient.ResponseSpec trialCall(String tool, Runnable change) {
+        return trialCall(tool, false, change);
+    }
+
+    /**
+     * Substitutes a local trial for the provider call. Both tools still read its report. The change commits while the
+     * call runs: after the start of a new trial, or during the read of a stored one.
+     *
+     * @param endsLater whether a new trial still runs at the first read, so that the tool waits and reads it again
+     */
+    private WebTestClient.ResponseSpec trialCall(String tool, boolean endsLater, Runnable change) {
         var draft =
                 structured(call(writeToken, "save_practice_draft", Map.of("slug", "explain", "files", draftFolder())));
         boolean running = TRY.equals(tool);
@@ -359,15 +372,15 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         MethodInterceptor duringRead = invocation -> {
             if (invocation.getMethod().getName().equals("start")
                     && Objects.equals(invocation.getArguments()[0], workspace.getId())) {
+                change.run();
+                if (!endsLater) storeFinding(trial);
                 return trial;
             }
             var result = invocation.proceed();
-            if (result instanceof TrialDTO read
-                    && read.id().equals(trial)
-                    && (!running || !read.status().isTerminal())) {
-                // Commit outside the read transaction, before the next poll or the return of a stored trial.
-                change.run();
-                if (running) storeFinding(trial);
+            // Commit outside the read transaction, before the next poll or the return of a stored trial.
+            if (result instanceof TrialDTO read && read.id().equals(trial)) {
+                if (!running) change.run();
+                else if (!read.status().isTerminal()) storeFinding(trial);
             }
             return result;
         };

@@ -148,7 +148,7 @@ class ReviewGatewayReplicasIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private RunModelUsage modelUsage;
 
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
     private static final byte[] CAPTURED = "the frozen captured input".getBytes(StandardCharsets.UTF_8);
     private static final byte[] PROGRAM = "export {};".getBytes(StandardCharsets.UTF_8);
     private final AttemptTokenIssuer issuer = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(KEY));

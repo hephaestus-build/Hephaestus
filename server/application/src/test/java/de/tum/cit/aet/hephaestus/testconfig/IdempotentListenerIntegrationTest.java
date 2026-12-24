@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 
 /**
  * The harness for an event listener of a mentoring module. The event publication registry delivers an event at least
@@ -21,6 +22,7 @@ import org.junit.jupiter.api.Test;
  * @param <E> the event type
  */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 public interface IdempotentListenerIntegrationTest<L, E> {
 
     /** Two events about subjects that no earlier call named, in the order their causes committed. */

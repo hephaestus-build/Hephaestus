@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.mockStatic;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
@@ -50,9 +49,11 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CheckoutKey;
@@ -118,7 +119,6 @@ import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
-import org.springframework.util.FileSystemUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -131,6 +131,11 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     private static final String RECORD = "{\"title\":\"COPIED-RECORD-CANARY\"}";
 
     private final AtomicLong sourceIds = new AtomicLong();
+
+    /** Together these names are longer than any path that Linux or macOS takes. */
+    private static final String LONG_NAME = "d".repeat(200);
+
+    private static final int LEVELS_OUT_OF_REACH = 25;
 
     @TempDir
     Path temporary;
@@ -404,13 +409,14 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteRecordedInputsWhenTheCaptureContainsAnErasedPerson() {
+        String origin = "https://" + Unique.name("suppressed-evidence") + ".example";
         var provider = context.getBean(IdentityProviderRepository.class)
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://suppressed-evidence.example"));
+                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, origin));
         databaseTestUtils.erase(Objects.requireNonNull(provider.getId()), "42", "");
         var job = runningJob("suppressed-capture-inputs");
         var a = new Server(temporary.resolve("suppressed"), job);
         a.files.beginPersonCapture(job);
-        a.recorder.recordIdentity(new PersonCopyIdentity("GITLAB", "https://suppressed-evidence.example", "42", null));
+        a.recorder.recordIdentity(new PersonCopyIdentity("GITLAB", origin, "42", null));
 
         assertThatThrownBy(() -> a.files.prepare(
                         job,
@@ -528,30 +534,47 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         var job = runningJob("failed-context-copy");
         var spool = new FabricLayout(temporary.resolve("context-copy").toString()).spool();
         EvidenceSpool.Copy copy;
-        var scope = spool.capture(job.getWorkspaceId(), fence::capture);
+        String session = Unique.name("context-copy");
+        var source = databaseAs(session);
+        var ownFence = new PostgresPersonDataCopyFence(source, new JdbcTemplate(source));
+        var scope = spool.capture(job.getWorkspaceId(), ownFence::capture);
         try (scope) {
             copy = spool.directory(job.getWorkspaceId());
-            Files.writeString(copy.path().resolve("private.java"), SOURCE);
         }
         try (copy) {
-            var io = mockStatic(FileSystemUtils.class, invocation -> {
-                if (invocation.getMethod().getName().equals("deleteRecursively")
-                        && copy.path().equals(invocation.getArgument(0))) throw new IOException("volume unavailable");
-                return invocation.callRealMethod();
-            });
-            try (io) {
-                assertThatThrownBy(copy::close).isInstanceOf(IOException.class);
-                var acquired = new TransactionTemplate(transactions)
-                        .execute(status ->
-                                jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
-                assertThat(acquired).isFalse();
-                assertThat(copy.path().resolve("private.java")).hasContent(SOURCE);
-            }
+            Path folder = Files.createDirectory(copy.path().resolve("source"));
+            Files.writeString(folder.resolve("private.java"), SOURCE);
+            putOutOfReach(folder);
+
+            assertThatThrownBy(copy::close).isInstanceOf(IOException.class);
+            assertThat(holdsCopyAdmission(session)).isTrue();
+
+            putInReach(folder);
+            assertThat(folder.resolve("private.java")).hasContent(SOURCE);
             assertThat(spool.reconcile()).isZero();
             assertThat(copy.path()).doesNotExist();
-            var acquired = new TransactionTemplate(transactions)
-                    .execute(status -> jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
-            assertThat(acquired).isTrue();
+            assertThat(holdsCopyAdmission(session)).isFalse();
+        }
+    }
+
+    /**
+     * Moves what {@code folder} holds below so many folders that its path is longer than the system takes. So nobody can
+     * remove it by its path, root included. Each move names a short path.
+     */
+    private void putOutOfReach(Path folder) throws IOException {
+        for (int level = 0; level < LEVELS_OUT_OF_REACH; level++) {
+            Path outer = Files.createDirectory(temporary.resolve("outer"));
+            Files.move(folder, outer.resolve(LONG_NAME));
+            Files.move(outer, folder);
+        }
+    }
+
+    private void putInReach(Path folder) throws IOException {
+        for (int level = 0; level < LEVELS_OUT_OF_REACH; level++) {
+            Path inner = temporary.resolve("inner");
+            Files.move(folder.resolve(LONG_NAME), inner);
+            Files.delete(folder);
+            Files.move(inner, folder);
         }
     }
 
@@ -604,15 +627,21 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         long administratorId = Objects.requireNonNull(context.getBean(AccountRepository.class)
                 .saveAndFlush(administrator)
                 .getId());
-        var personData = context.getBean(PersonDataService.class);
+        var personData = TestErasure.of(context)
+                .only("person_evidence_copy", "review_attempt_input")
+                .build();
         Path home = temporary.resolve("crashed-server");
         Path output = temporary.resolve("capture.log");
         var postgres = PostgreSQLTestContainer.getInstance();
+        String session = Unique.name("crashed-capture");
         try (var signal = new ServerSocket(0, 1, InetAddress.getLoopbackAddress())) {
             signal.setSoTimeout(30_000);
             var builder = new ProcessBuilder(
                             ProcessHandle.current().info().command().orElseThrow(),
                             "-Xmx128m",
+                            // The process lives for one capture, so it starts without the optimizing compiler.
+                            "-XX:TieredStopAtLevel=1",
+                            "-XX:+UseSerialGC",
                             "-cp",
                             System.getProperty("java.class.path"),
                             CrashedCapture.class.getName(),
@@ -625,6 +654,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     .redirectErrorStream(true)
                     .redirectOutput(output.toFile());
             builder.environment().put("SPOOL_TEST_JDBC_URL", postgres.getJdbcUrl());
+            builder.environment().put("SPOOL_TEST_JDBC_SESSION", session);
             builder.environment().put("SPOOL_TEST_JDBC_USER", postgres.getUsername());
             builder.environment().put("SPOOL_TEST_JDBC_PASSWORD", postgres.getPassword());
             Process capture = builder.start();
@@ -639,10 +669,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         job.getWorkspaceId());
                 assertThat(receipt.get("state")).isEqualTo("CAPTURING");
                 assertThat(String.valueOf(receipt.get("payload"))).contains(origin, "42");
-                var erasureAdmitted = new TransactionTemplate(transactions)
-                        .execute(status ->
-                                jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class));
-                assertThat(erasureAdmitted).isFalse();
+                assertThat(holdsCopyAdmission(session)).isTrue();
                 // Forced termination runs neither close nor finally, and leaves the receipt committed.
                 capture.destroyForcibly();
                 assertThat(capture.waitFor(30, TimeUnit.SECONDS)).isTrue();
@@ -651,7 +678,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                         null,
                         List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
                 personData.requestErasure(preview.request().getId(), administratorId, true, false);
-                personData.run(preview.request().getId());
+                ErasureFixtures.run(personData, preview.request().getId());
                 assertThat(personData.get(preview.request().getId()).request().getState())
                         .isEqualTo(PersonDataRequest.State.COMPLETE);
                 assertThat(jdbc.queryForObject(
@@ -685,6 +712,8 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
                     Objects.requireNonNull(System.getenv("SPOOL_TEST_JDBC_URL")),
                     Objects.requireNonNull(System.getenv("SPOOL_TEST_JDBC_USER")),
                     Objects.requireNonNull(System.getenv("SPOOL_TEST_JDBC_PASSWORD")));
+            source.setConnectionProperties(
+                    sessionName(Objects.requireNonNull(System.getenv("SPOOL_TEST_JDBC_SESSION"))));
             var jdbc = new JdbcTemplate(source);
             long workspace = Long.parseLong(args[2]);
             var job = Objects.requireNonNull(jdbc.queryForObject(
@@ -723,19 +752,51 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Whether another session takes the job's row lock, its review's row lock and the erasure side of copy admission. */
+    /** The database for sessions of this name, by which {@link #holdsCopyAdmission} tells them from other tests. */
+    private static DriverManagerDataSource databaseAs(String session) {
+        var postgres = PostgreSQLTestContainer.getInstance();
+        var source = new DriverManagerDataSource(postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        source.setConnectionProperties(sessionName(session));
+        return source;
+    }
+
+    private static Properties sessionName(String session) {
+        var properties = new Properties();
+        properties.setProperty("ApplicationName", session);
+        return properties;
+    }
+
+    /** Whether a session of this name holds the capture side of copy admission, which keeps every erasure out. */
+    private boolean holdsCopyAdmission(String session) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS(SELECT 1 FROM pg_locks held JOIN pg_stat_activity a ON a.pid = held.pid
+                    WHERE a.application_name = ? AND held.locktype = 'advisory' AND held.classid = 2165
+                      AND held.objid = 1 AND held.mode = 'ShareLock' AND held.granted)
+                """, Boolean.class, session));
+    }
+
+    /**
+     * Whether another session takes the job's row lock, its review's row lock and the erasure side of copy admission.
+     * It waits for the copies of other tests to end, while a hold of this caller would last longer than the wait.
+     */
     private boolean locksFree(ReviewJob job) {
-        return CompletableFuture.supplyAsync(() -> {
-                    try {
-                        return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> {
-                            jdbc.queryForList("SELECT id FROM review_job WHERE id=? FOR UPDATE NOWAIT", job.getId());
-                            jdbc.queryForList("SELECT id FROM review WHERE id=? FOR UPDATE NOWAIT", job.getReviewId());
-                            return jdbc.queryForObject("SELECT pg_try_advisory_xact_lock(2165,1)", Boolean.class);
-                        }));
-                    } catch (DataAccessException held) {
-                        return false;
-                    }
-                })
+        return CompletableFuture.supplyAsync(
+                        () -> {
+                            try {
+                                return Boolean.TRUE.equals(new TransactionTemplate(transactions).execute(status -> {
+                                    jdbc.queryForList(
+                                            "SELECT id FROM review_job WHERE id=? FOR UPDATE NOWAIT", job.getId());
+                                    jdbc.queryForList(
+                                            "SELECT id FROM review WHERE id=? FOR UPDATE NOWAIT", job.getReviewId());
+                                    jdbc.execute("SET LOCAL lock_timeout = '20s'");
+                                    jdbc.query("SELECT pg_advisory_xact_lock(2165,1)", rs -> {});
+                                    return true;
+                                }));
+                            } catch (DataAccessException held) {
+                                return false;
+                            }
+                        },
+                        Thread::startVirtualThread)
                 .orTimeout(30, TimeUnit.SECONDS)
                 .join();
     }
@@ -780,7 +841,7 @@ class EvidenceAcrossServersIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob runningJob(String name) {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug(name)));
         var work = modelFixtures.work(workspace, name, "chat.thread", sourceIds.incrementAndGet());
         var job = work.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);

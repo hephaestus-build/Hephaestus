@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityChangeRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -44,11 +45,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  * an erasure removed from a commit stays removed, and the other people on it keep their part.
  */
 class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
-    private static final long ERASED_NATIVE_ID = 961_930_003L;
-    private static final String ERASED = "Erased@example.com";
-    private static final String OTHER = "other@example.com";
-    private static final String SHA = "a".repeat(40);
     private static final Instant AT = Instant.parse("2026-01-03T10:11:12Z");
+
+    private final long erasedNativeId = Unique.id();
+    private final String erasedEmail = Unique.name("Erased") + "@example.com";
+    private final String otherEmail = Unique.name("other") + "@example.com";
+    private final String sha = String.format("%040x", Unique.id());
 
     /** Where a commit holds the person. */
     private enum Place {
@@ -93,16 +95,16 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void aRepository() {
-        databaseTestUtils.cleanDatabase();
         provider = Objects.requireNonNull(
                 IdentityProviderFixtures.gitHub(providers).getId());
-        repository = Objects.requireNonNull(jdbc.queryForObject("""
+        repository = Objects.requireNonNull(
+                jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,
                   html_url,pushed_at,visibility)
-                VALUES (961930101,?,'repo','commits-stay/erased',false,false,false,'https://example.com/repo',now(),
+                VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),
                   'PUBLIC')
                 RETURNING id
-                """, Long.class, provider));
+                """, Long.class, Unique.id(), provider, Unique.name("commits-stay") + "/erased"));
     }
 
     @ParameterizedTest
@@ -114,7 +116,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         readAgain(commit, place);
 
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
-        assertThat(emailsOf(commit)).as("the other people keep their emails").containsOnly(OTHER);
+        assertThat(emailsOf(commit)).as("the other people keep their emails").containsOnly(otherEmail);
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
     }
@@ -144,7 +146,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
         assertThat(filesOf(commit)).isEqualTo(place.wrote() ? List.of() : List.of("secret-plan.md"));
         // An unlinked co-author who is already stored stays: nothing says which co-author the provider named.
-        if (place != Place.CO_AUTHOR) assertThat(emailsOf(commit)).containsOnly(OTHER);
+        if (place != Place.CO_AUTHOR) assertThat(emailsOf(commit)).containsOnly(otherEmail);
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
     }
@@ -156,14 +158,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             names = {"AUTHOR", "COMMITTER"})
     void shouldKeepAnErasedPersonsPartRemovedWhenOnlyTheirContributorRowNamedThem(Place place) {
         long commit = commit(place);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         linkContributor(commit, erased);
         restrict();
         eraseLinked(erased);
 
         readAgain(commit, place);
 
-        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(emailsOf(commit)).containsOnly(otherEmail);
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
     }
@@ -172,9 +174,9 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheLiveAuthorOfACommitWhoseContributorRowNamesTheErasedPerson() {
         long commit = commit(Place.AUTHOR);
-        long live = user(961_930_005L, "live");
-        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", live, OTHER, commit);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long live = user(Unique.id(), "live");
+        jdbc.update("UPDATE git_commit SET author_id = ?, author_email = ? WHERE id = ?", live, otherEmail, commit);
+        long erased = user(erasedNativeId, "erased");
         linkContributor(commit, erased);
         restrict();
 
@@ -183,22 +185,22 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForObject("SELECT author_id FROM git_commit WHERE id = ?", Long.class, commit))
                 .isEqualTo(live);
         assertThat(marksOf(commit)).isEqualTo("true false false");
-        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(emailsOf(commit)).containsOnly(otherEmail);
     }
 
     /** The contributor row and the commit can hold different emails. The other one belongs to somebody else. */
     @Test
     void shouldKeepAnotherPersonsEmailOnACommitWhoseContributorRowNamesTheErasedPerson() {
         long commit = commit(Place.COMMITTER);
-        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", OTHER, commit);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", otherEmail, commit);
+        long erased = user(erasedNativeId, "erased");
         linkContributor(commit, erased);
         restrict();
 
         eraseLinked(erased);
 
         assertThat(jdbc.queryForObject("SELECT committer_email FROM git_commit WHERE id = ?", String.class, commit))
-                .isEqualTo(OTHER);
+                .isEqualTo(otherEmail);
         assertThat(marksOf(commit)).isEqualTo("false false false");
     }
 
@@ -209,7 +211,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     void shouldRemoveTheFileListWhenACommitThatStillNamesAnErasedAuthorIsWrittenAgain() {
         long commit = commit(Place.AUTHOR);
         assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
         restrict();
 
@@ -223,10 +225,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreNoFileListWhenTheCaptureItselfNamesTheErasedAuthor() {
         long commit = commit(Place.AUTHOR);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         restrict();
 
-        assertThat(capture(Place.AUTHOR, email -> ERASED.equals(email) ? erased : null))
+        assertThat(capture(Place.AUTHOR, email -> erasedEmail.equals(email) ? erased : null))
                 .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
         assertThat(filesOf(commit)).isEmpty();
@@ -260,13 +262,13 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     void shouldKeepACommitThatACorrectionGivesToAnotherPersonWhileTheErasureWaits(Place place) {
         long commit = commit(place);
         assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
-        correct(OTHER, user(961_930_006L, "colleague"));
+        correct(otherEmail, user(Unique.id(), "colleague"));
         long erased = link(commit, place);
         restrict();
         var erasure = new Erasure(erased);
         var emails = emailsOf(commit);
-        long live = user(961_930_005L, "live");
-        correct(ERASED, live);
+        long live = user(Unique.id(), "live");
+        correct(erasedEmail, live);
 
         assertThat(erasure.run().values())
                 .as("nothing is erased, so no receipt counts a row")
@@ -280,14 +282,15 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         "SELECT user_id FROM commit_contributor WHERE commit_id = ? AND email = ?",
                         Long.class,
                         commit,
-                        ERASED))
+                        erasedEmail))
                 .containsExactly(live);
     }
 
     /** The correction moves one role at a time, so the first move finds the other link still at the erased person. */
     @ParameterizedTest
-    @ValueSource(strings = {ERASED, "erased.work@example.com"})
-    void shouldKeepBothRolesWhenACorrectionMovesThemWhileTheErasureWaits(String committerEmail) {
+    @ValueSource(booleans = {true, false})
+    void shouldKeepBothRolesWhenACorrectionMovesThemWhileTheErasureWaits(boolean oneEmail) {
+        String committerEmail = oneEmail ? erasedEmail : "work." + erasedEmail;
         long commit = commit(Place.AUTHOR);
         assertThat(capture(Place.AUTHOR)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
         long erased = link(commit, Place.AUTHOR);
@@ -303,16 +306,17 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 commit);
         restrict();
         var erasure = new Erasure(erased);
-        long live = user(961_930_005L, "live");
+        long live = user(Unique.id(), "live");
         correct(committerEmail, live);
-        correct(ERASED, live);
+        correct(erasedEmail, live);
 
         erasure.run();
 
         assertThat(marksOf(commit)).isEqualTo("false false false");
         assertThat(textOf(commit)).isEqualTo("Headline Body");
         assertThat(filesOf(commit)).containsExactly("secret-plan.md");
-        assertThat(emailsOf(commit)).containsExactlyInAnyOrder(ERASED, committerEmail, ERASED, committerEmail);
+        assertThat(emailsOf(commit))
+                .containsExactlyInAnyOrder(erasedEmail, committerEmail, erasedEmail, committerEmail);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM git_commit WHERE id = ? AND author_id = ? AND committer_id = ?",
                         Long.class,
@@ -332,13 +336,15 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     void shouldKeepTheContributorRowOfAnotherPersonInAnErasedRole(Place place) {
         long commit = commit(place);
         long erased = link(commit, place);
-        long live = user(961_930_005L, "live");
+        String liveEmail = Unique.name("live") + "@example.com";
+        long live = user(Unique.id(), "live");
         linkContributor(commit, live);
         restrict();
 
         eraseLinked(erased);
-        contributors.upsertContributor(commit, live, place.name(), "Live", "live@example.com", 0);
-        contributors.upsertContributor(commit, null, place.name(), "Unknown", "unknown@example.com", 0);
+        contributors.upsertContributor(commit, live, place.name(), "Live", liveEmail, 0);
+        contributors.upsertContributor(
+                commit, null, place.name(), "Unknown", Unique.name("unknown") + "@example.com", 0);
 
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
@@ -348,7 +354,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         commit,
                         place.name()))
                 .as("the row that the other person had, and a later one")
-                .containsExactlyInAnyOrder(ERASED, "live@example.com");
+                .containsExactlyInAnyOrder(erasedEmail, liveEmail);
     }
 
     /** A link that the provider's answer only cleared names nobody else, so the commit can still be the person's. */
@@ -357,17 +363,17 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     void shouldEraseACommitWhoseLinkIsClearedWhileTheErasureWaits(Place place) {
         long commit = commit(place);
         assertThat(capture(place)).isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
-        correct(OTHER, user(961_930_006L, "colleague"));
+        correct(otherEmail, user(Unique.id(), "colleague"));
         long erased = link(commit, place);
         restrict();
         var erasure = new Erasure(erased);
-        correct(ERASED, 0);
+        correct(erasedEmail, 0);
 
         erasure.run();
 
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
         assertThat(filesOf(commit)).isEqualTo(place.wrote() ? List.of() : List.of("secret-plan.md"));
-        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(emailsOf(commit)).containsOnly(otherEmail);
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
     }
@@ -382,15 +388,15 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             names = {"AUTHOR", "COMMITTER"})
     void shouldKeepACommitOfAnotherPersonWhenAStoredEmailNamesTheErasedPerson(Place place) {
         long commit = commit(place);
-        long live = user(961_930_005L, "live");
+        long live = user(Unique.id(), "live");
         String column = place == Place.AUTHOR ? "author_id" : "committer_id";
         jdbc.update("UPDATE git_commit SET " + column + " = ? WHERE id = ?", live, commit);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         restrict();
 
         storeFromStoredEmail(place, erased);
         assertThat(textOf(commit)).as("before a Git capture").isEqualTo("Headline Body");
-        assertThat(capture(place, email -> ERASED.equals(email) ? erased : null))
+        assertThat(capture(place, email -> erasedEmail.equals(email) ? erased : null))
                 .isEqualTo(CommitDetailsPersister.Outcome.CAPTURED);
 
         assertThat(jdbc.queryForObject("SELECT " + column + " FROM git_commit WHERE id = ?", Long.class, commit))
@@ -398,7 +404,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(marksOf(commit)).isEqualTo("false false false");
         assertThat(textOf(commit)).isEqualTo("Headline Body");
         assertThat(filesOf(commit)).containsExactly("secret-plan.md");
-        assertThat(emailsOf(commit)).contains(ERASED);
+        assertThat(emailsOf(commit)).contains(erasedEmail);
     }
 
     /** Without a link to somebody else, the stored email decides. */
@@ -408,14 +414,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             names = {"AUTHOR", "COMMITTER"})
     void shouldMarkACommitThatNamesNobodyElseWhenAStoredEmailNamesTheErasedPerson(Place place) {
         long commit = commit(place);
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         restrict();
 
         storeFromStoredEmail(place, erased);
 
         assertThat(marksOf(commit))
                 .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
-        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(emailsOf(commit)).containsOnly(otherEmail);
     }
 
     /** A sync can store a contributor while an uncommitted erasure holds the commit, and must then see its mark. */
@@ -427,7 +433,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 commits.markErased(commit, true, false, false);
                 int erasurePid = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 Future<?> waiting = executor.submit(
-                        () -> contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0));
+                        () -> contributors.upsertContributor(commit, null, "AUTHOR", "Name", erasedEmail, 0));
                 // Ends once the insert waits for the erasure, or has already finished without it.
                 await().atMost(Duration.ofSeconds(30)).until(() -> waiting.isDone() || isBlockedBy(erasurePid));
                 return waiting;
@@ -435,23 +441,25 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
             insert.get(30, TimeUnit.SECONDS);
         }
 
-        assertThat(emailsOf(commit)).containsOnly(OTHER);
+        assertThat(emailsOf(commit)).containsOnly(otherEmail);
     }
 
     /** A live person's own row stays writable on a commit that lost another person's part. */
     @Test
     void shouldStillStoreALinkedCoAuthorOfACommitWhoseMessageIsErased() {
         long commit = commit(Place.AUTHOR);
-        long other = user(961_930_004L, "other");
+        String secondEmail = Unique.name("second") + "@example.com";
+        String unknownEmail = Unique.name("unknown") + "@example.com";
+        long other = user(Unique.id(), "other");
         erase(commit, Place.AUTHOR);
 
-        contributors.upsertContributor(commit, other, "CO_AUTHOR", "Other", "second@example.com", 2);
-        contributors.upsertContributor(commit, null, "CO_AUTHOR", "Unknown", "unknown@example.com", 3);
+        contributors.upsertContributor(commit, other, "CO_AUTHOR", "Other", secondEmail, 2);
+        contributors.upsertContributor(commit, null, "CO_AUTHOR", "Unknown", unknownEmail, 3);
 
         assertThat(emailsOf(commit))
-                .contains("second@example.com")
+                .contains(secondEmail)
                 .as("nothing says who an unlinked co-author is, so they can be the erased person")
-                .doesNotContain("unknown@example.com");
+                .doesNotContain(unknownEmail);
     }
 
     /** Links the person to their place on the commit, and erases them as a request does. */
@@ -462,7 +470,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     }
 
     private long link(long commit, Place place) {
-        long erased = user(ERASED_NATIVE_ID, "erased");
+        long erased = user(erasedNativeId, "erased");
         switch (place) {
             case AUTHOR -> jdbc.update("UPDATE git_commit SET author_id = ? WHERE id = ?", erased, commit);
             case COMMITTER -> jdbc.update("UPDATE git_commit SET committer_id = ? WHERE id = ?", erased, commit);
@@ -483,18 +491,18 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private void storeFromStoredEmail(Place place, long user) {
         new CommitObservation(
                         repository,
-                        SHA,
+                        sha,
                         "Headline",
                         "Body",
                         null,
                         AT,
                         AT,
                         place == Place.AUTHOR
-                                ? new CommitObservation.Actor(user, ERASED)
-                                : new CommitObservation.Actor(null, OTHER),
+                                ? new CommitObservation.Actor(user, erasedEmail)
+                                : new CommitObservation.Actor(null, otherEmail),
                         place == Place.COMMITTER
-                                ? new CommitObservation.Actor(user, ERASED)
-                                : new CommitObservation.Actor(null, OTHER))
+                                ? new CommitObservation.Actor(user, erasedEmail)
+                                : new CommitObservation.Actor(null, otherEmail))
                 .storeEmailResolvedCommit(commits);
     }
 
@@ -507,7 +515,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private void linkContributor(long commit, long user) {
         jdbc.update(
-                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND email = ?", user, commit, ERASED);
+                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND email = ?",
+                user,
+                commit,
+                erasedEmail);
     }
 
     private CommitDetailsPersister.Outcome capture(Place place) {
@@ -516,14 +527,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
 
     private CommitDetailsPersister.Outcome capture(Place place, Function<String, @Nullable Long> userIdByEmail) {
         var details = new CommitDetails(
-                SHA,
+                sha,
                 "Headline",
                 "Body",
                 "Name",
-                place == Place.AUTHOR ? ERASED : OTHER,
+                place == Place.AUTHOR ? erasedEmail : otherEmail,
                 AT,
                 "Name",
-                place == Place.COMMITTER ? ERASED : OTHER,
+                place == Place.COMMITTER ? erasedEmail : otherEmail,
                 AT,
                 1,
                 0,
@@ -533,10 +544,10 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 List.of(),
                 "Headline");
         var origin = new CommitDetailsPersister.Origin(
-                1L,
+                Unique.id(),
                 DataSource.WEBHOOK,
                 IdentityProviderType.GITHUB,
-                sha -> "https://example.com/" + sha,
+                commitSha -> "https://example.com/" + commitSha,
                 userIdByEmail);
         return persister.persist(details, repositories.findById(repository).orElseThrow(), origin, EventAttempt.none());
     }
@@ -551,7 +562,7 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                         + " VALUES (?,?,?,'','ERASED')",
                 UUID.randomUUID(),
                 provider,
-                Long.toString(ERASED_NATIVE_ID));
+                Long.toString(erasedNativeId));
     }
 
     /**
@@ -603,14 +614,14 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private void readAgain(long commit, Place place) {
         var read = new CommitObservation(
                 repository,
-                SHA,
+                sha,
                 "Headline",
                 "Body",
                 null,
                 AT,
                 AT,
-                new CommitObservation.Actor(null, place == Place.AUTHOR ? ERASED : OTHER),
-                new CommitObservation.Actor(null, place == Place.COMMITTER ? ERASED : OTHER));
+                new CommitObservation.Actor(null, place == Place.AUTHOR ? erasedEmail : otherEmail),
+                new CommitObservation.Actor(null, place == Place.COMMITTER ? erasedEmail : otherEmail));
         read.storeEmailResolvedCommit(commits);
         read.storeProviderCommit(commits, 1, 1, 1);
         read.storePush(commits, false, 1);
@@ -642,17 +653,17 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private long commit(Place place) {
         new CommitObservation(
                         repository,
-                        SHA,
+                        sha,
                         "Headline",
                         "Body",
                         null,
                         AT,
                         AT,
-                        new CommitObservation.Actor(null, place == Place.AUTHOR ? ERASED : OTHER),
-                        new CommitObservation.Actor(null, place == Place.COMMITTER ? ERASED : OTHER))
+                        new CommitObservation.Actor(null, place == Place.AUTHOR ? erasedEmail : otherEmail),
+                        new CommitObservation.Actor(null, place == Place.COMMITTER ? erasedEmail : otherEmail))
                 .storeProviderCommit(commits, 1, 1, 1);
         long commit = Objects.requireNonNull(
-                commits.findByShaAndRepositoryId(SHA, repository).orElseThrow().getId());
+                commits.findByShaAndRepositoryId(sha, repository).orElseThrow().getId());
         storeContributors(commit, place);
         return commit;
     }
@@ -660,7 +671,8 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
     private void storeContributors(long commit, Place place) {
         for (Place role : Place.values()) {
             if (role == Place.CO_AUTHOR && place != Place.CO_AUTHOR) continue;
-            contributors.upsertContributor(commit, null, role.name(), "Name", role == place ? ERASED : OTHER, 0);
+            contributors.upsertContributor(
+                    commit, null, role.name(), "Name", role == place ? erasedEmail : otherEmail, 0);
         }
     }
 
@@ -699,6 +711,6 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 nativeId,
                 provider,
-                login));
+                Unique.name(login)));
     }
 }

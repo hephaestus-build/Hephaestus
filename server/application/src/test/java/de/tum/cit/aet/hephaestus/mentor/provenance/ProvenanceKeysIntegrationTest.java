@@ -14,6 +14,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -22,6 +23,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * The bootstrap against PostgreSQL. The test cleanup keeps {@code provenance_signing_key}, so each case leaves a key
  * that the bootstrap made, as every other test of this context expects.
  */
+@Isolated("the instance has one set of signing keys")
 class ProvenanceKeysIntegrationTest extends BaseIntegrationTest {
 
     @Autowired

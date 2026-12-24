@@ -38,16 +38,16 @@ import java.util.concurrent.ConcurrentHashMap;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A copy of the database at its own address holds the subscription and the key of the installation that it was copied
  * from. The check runs with the real coordination, and only Outline is a fake.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
+@ResourceLock("instance.public.address") // A test here stores another address of the instance.
 class OutlineWebhookAddressIntegrationTest extends BaseIntegrationTest {
     private static final String OLD_ORIGIN = "https://original.example.test";
     private static final String OUTLINE = "https://outline.example.test";

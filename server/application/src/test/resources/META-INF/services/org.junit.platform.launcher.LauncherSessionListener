@@ -1,1 +1,3 @@
 de.tum.cit.aet.hephaestus.platform.logging.PersonalDataLogScan
+de.tum.cit.aet.hephaestus.testconfig.ProcessorTime
+de.tum.cit.aet.hephaestus.testconfig.EarlyDatabase

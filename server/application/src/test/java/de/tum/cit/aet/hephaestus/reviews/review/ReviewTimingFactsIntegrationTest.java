@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.spi.ItemMergeTimeQuery;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -24,7 +25,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 
 class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
@@ -36,22 +36,22 @@ class ReviewTimingFactsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JdbcClient jdbc;
 
-    @MockitoBean
+    @OwnMock
     ItemMergeTimeQuery mergeTimes;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
-    @MockitoBean
+    @OwnMock
     ReviewModelBindings models;
 
-    @MockitoBean
+    @OwnMock
     ReviewBudget budget;
 
-    @MockitoBean
+    @OwnMock
     ReviewAttemptGuard ownership;
 
-    @MockitoBean
+    @OwnMock
     HistoryCustodyQuery custody;
 
     ReviewIntegrationData.Scenario scenario;

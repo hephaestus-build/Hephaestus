@@ -130,19 +130,22 @@ class MentorEffectErasureIntegrationTest extends BaseIntegrationTest {
                 new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())));
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var holder = CompletableFuture.runAsync(() -> settling.executeWithoutResult(status -> {
-            owner.update("UPDATE mentor_effect SET settled_at = now() WHERE id = ?", answer);
-            held.countDown();
-            try {
-                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }));
+        var holder = CompletableFuture.runAsync(
+                () -> settling.executeWithoutResult(status -> {
+                    owner.update("UPDATE mentor_effect SET settled_at = now() WHERE id = ?", answer);
+                    held.countDown();
+                    try {
+                        assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException interrupted) {
+                        Thread.currentThread().interrupt();
+                    }
+                }),
+                Thread::startVirtualThread);
         try {
             assertThat(held.await(10, TimeUnit.SECONDS)).isTrue();
 
-            var pairs = CompletableFuture.supplyAsync(() -> erasure.retractForErasure(member))
+            var pairs = CompletableFuture.supplyAsync(
+                            () -> erasure.retractForErasure(member), Thread::startVirtualThread)
                     .get(10, TimeUnit.SECONDS);
 
             retractOf(pairs, answer);

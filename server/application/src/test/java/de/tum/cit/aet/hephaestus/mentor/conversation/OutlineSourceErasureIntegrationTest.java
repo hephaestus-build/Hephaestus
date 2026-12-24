@@ -33,7 +33,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -44,7 +43,6 @@ import tools.jackson.databind.node.ObjectNode;
  * what derives from those ({@code ConversationSourceErasure}). Each case enters through the real path that erases the
  * document: the tombstone, the collection removal and the disconnect.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final ZoneId BERLIN = ZoneId.of("Europe/Berlin");

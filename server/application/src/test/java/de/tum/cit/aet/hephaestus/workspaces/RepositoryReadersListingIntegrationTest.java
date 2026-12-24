@@ -412,20 +412,25 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         ReadersRead listingRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var otherReplica = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject(
-                    "SELECT id FROM repository_to_monitor WHERE id = ? FOR UPDATE", Long.class, monitor.getId());
-            jdbc.update(
-                    "UPDATE repository_to_monitor SET proof_generation = proof_generation + 1 WHERE id = ?",
-                    monitor.getId());
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var otherReplica = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    jdbc.queryForObject(
+                            "SELECT id FROM repository_to_monitor WHERE id = ? FOR UPDATE",
+                            Long.class,
+                            monitor.getId());
+                    jdbc.update(
+                            "UPDATE repository_to_monitor SET proof_generation = proof_generation + 1 WHERE id = ?",
+                            monitor.getId());
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> listing;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             listing = CompletableFuture.runAsync(
-                    () -> provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L))));
+                    () -> provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(11L))),
+                    Thread::startVirtualThread);
             await().atMost(Duration.ofSeconds(30))
                     .untilAsserted(() -> assertThat(jdbc.queryForObject(
                                     "SELECT count(*) FROM pg_stat_activity WHERE ? = ANY(pg_blocking_pids(pid))",
@@ -539,22 +544,25 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         ReadersRead listingRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
-            jdbc.update(
-                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
-                            + " VALUES (?,?,?,'','ERASED')",
-                    UUID.randomUUID(),
-                    gitHub,
-                    Long.toString(reader));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var erasure = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    fence.holdForErasure(List.of(new PersonIdentity(gitHub, Long.toString(reader), null)));
+                    jdbc.update(
+                            "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                                    + " VALUES (?,?,?,'','ERASED')",
+                            UUID.randomUUID(),
+                            gitHub,
+                            Long.toString(reader));
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> listing;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             listing = CompletableFuture.runAsync(
-                    () -> provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(reader))));
+                    () -> provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(reader))),
+                    Thread::startVirtualThread);
             awaitBlockedBy(holder, "the listing waits for the erasure's fence");
         } finally {
             release.countDown();
@@ -592,16 +600,19 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         ReadersRead listingRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(removed, stays)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var listing = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(removed, stays)));
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> removal;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             removal = CompletableFuture.runAsync(
-                    () -> syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)));
+                    () -> syncScope.recordReaderRemoved(gitHub, removed, List.of(repositoryNativeId)),
+                    Thread::startVirtualThread);
             awaitBlockedBy(holder, "the removal waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -623,16 +634,18 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         ReadersRead listingRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(reader)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var listing = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(reader)));
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> deletion;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            deletion =
-                    CompletableFuture.runAsync(() -> jdbc.update("DELETE FROM repository WHERE id = ?", repositoryId));
+            deletion = CompletableFuture.runAsync(
+                    () -> jdbc.update("DELETE FROM repository WHERE id = ?", repositoryId), Thread::startVirtualThread);
             awaitBlockedBy(holder, "the deletion waits for the listing's monitor lock");
         } finally {
             release.countDown();
@@ -789,27 +802,31 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         // now holds the second row that the removal needs, and neither transaction can commit.
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var removal = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.queryForObject(
-                    "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR UPDATE",
-                    Long.class,
-                    workspace,
-                    lower.getId());
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-            syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
-        }));
+        var removal = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    jdbc.queryForObject(
+                            "SELECT id FROM repository_to_monitor WHERE workspace_id = ? AND id = ? FOR UPDATE",
+                            Long.class,
+                            workspace,
+                            lower.getId());
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                    syncScope.recordReaderRemoved(gitHub, reader, List.of(repositoryNativeId, lowerNative));
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Integer> suspension;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            suspension = CompletableFuture.supplyAsync(() -> Objects.requireNonNull(transactions.execute(status -> {
-                jdbc.execute("SET LOCAL enable_indexscan = off");
-                jdbc.execute("SET LOCAL enable_bitmapscan = off");
-                return jdbc.update(
-                        "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
-                                + " ?",
-                        workspace);
-            })));
+            suspension = CompletableFuture.supplyAsync(
+                    () -> Objects.requireNonNull(transactions.execute(status -> {
+                        jdbc.execute("SET LOCAL enable_indexscan = off");
+                        jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                        return jdbc.update(
+                                "UPDATE connection SET problems = '{\"PROVIDER_SUSPENDED\":{\"revision\":1}}' WHERE workspace_id ="
+                                        + " ?",
+                                workspace);
+                    })),
+                    Thread::startVirtualThread);
             awaitBlockedBy(holder, "the suspension waits for the removal's first monitor");
         } finally {
             release.countDown();
@@ -854,11 +871,13 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                             lower.getId());
                 },
                 () -> recorder.report(connection, workspace, ConnectionProblemType.PROVIDER_SUSPENDED, false));
-        var recheck = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL enable_indexscan = off");
-            jdbc.execute("SET LOCAL enable_bitmapscan = off");
-            provider.recheckUnavailableRepositories(workspace);
-        }));
+        var recheck = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    jdbc.execute("SET LOCAL enable_indexscan = off");
+                    jdbc.execute("SET LOCAL enable_bitmapscan = off");
+                    provider.recheckUnavailableRepositories(workspace);
+                }),
+                Thread::startVirtualThread);
         suspension.commitAfter(recheck, () -> assertThat(recheck).isNotDone());
         recheck.get(30, TimeUnit.SECONDS);
 
@@ -881,7 +900,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(before.getUnavailableRetryAt()).isNotNull();
 
         var insert = holdScopeInsert(monitor);
-        var recheck = CompletableFuture.runAsync(() -> provider.recheckUnavailableRepositories(workspace));
+        var recheck = CompletableFuture.runAsync(
+                () -> provider.recheckUnavailableRepositories(workspace), Thread::startVirtualThread);
         insert.commitAfter(recheck, () -> assertThat(recheck).isCompleted());
 
         var stored = monitors.findById(monitor.getId()).orElseThrow();
@@ -897,9 +917,11 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         listed(monitor, 11L);
         long workspace = scope(monitor);
         var insert = holdScopeInsert(monitor);
-        var revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id = ?",
-                workspace));
+        var revocation = CompletableFuture.supplyAsync(
+                () -> jdbc.update(
+                        "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id = ?",
+                        workspace),
+                Thread::startVirtualThread);
         insert.commitAfter(revocation, () -> assertThat(revocation).isCompleted());
         assertThat(revocation.get()).isOne();
         assertThat(proof(monitor)).isEqualTo("UNPROVEN FAILED CREDENTIAL_REVOKED");
@@ -914,8 +936,10 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         var paths = List.of("build/**");
         var insert = holdScopeInsert(monitor);
         // The insert holds a key share lock on the workspace and on the monitor. Only the monitor lock is under test.
-        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
-                status -> commands.patchGeneratedPaths(workspace, Map.of(monitor.getId(), paths))));
+        var edit = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(
+                        status -> commands.patchGeneratedPaths(workspace, Map.of(monitor.getId(), paths))),
+                Thread::startVirtualThread);
         insert.commitAfter(edit, () -> assertThat(edit).isCompleted());
 
         assertThat(monitors.findById(monitor.getId()).orElseThrow().getGeneratedPaths())
@@ -987,10 +1011,12 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                                     + " workspace_id = ?",
                             workspace);
                 });
-        var edit = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            assertThat(workspaces.findByIdForUpdate(workspace)).isPresent();
-            commands.patchGeneratedPaths(workspace, paths);
-        }));
+        var edit = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    assertThat(workspaces.findByIdForUpdate(workspace)).isPresent();
+                    commands.patchGeneratedPaths(workspace, paths);
+                }),
+                Thread::startVirtualThread);
         writer.commitAfter(edit, () -> assertThat(edit).isNotDone());
         edit.get(30, TimeUnit.SECONDS);
 
@@ -1011,18 +1037,20 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
                 Objects.requireNonNull(existing.getWorkspace()), "course/new", repositoryNativeId + 1);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var revocation = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            jdbc.update(
-                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
-                            + " ?",
-                    workspace);
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var revocation = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    jdbc.update(
+                            "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                                    + " ?",
+                            workspace);
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<RepositoryToMonitor> insertion;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            insertion = CompletableFuture.supplyAsync(() -> monitors.saveAndFlush(added));
+            insertion = CompletableFuture.supplyAsync(() -> monitors.saveAndFlush(added), Thread::startVirtualThread);
             await().atMost(Duration.ofSeconds(30)).until(() -> insertion.isDone() || blockedWriters(holder) == 1);
         } finally {
             release.countDown();
@@ -1038,18 +1066,22 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         long workspace = scope(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            listed(monitor, 11L);
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var listing = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    listed(monitor, 11L);
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Integer> revocation;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
-            revocation = CompletableFuture.supplyAsync(() -> jdbc.update(
-                    "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
-                            + " ?",
-                    workspace));
+            revocation = CompletableFuture.supplyAsync(
+                    () -> jdbc.update(
+                            "UPDATE connection SET problems = '{\"CREDENTIAL_REFUSED\":{\"revision\":1}}' WHERE workspace_id ="
+                                    + " ?",
+                            workspace),
+                    Thread::startVirtualThread);
             awaitBlockedBy(holder, "the revocation waits for the listing's connection lock");
         } finally {
             release.countDown();
@@ -1092,16 +1124,19 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
         ReadersRead listingRead = read(monitor);
         var holderPid = new CompletableFuture<Integer>();
         var release = new CountDownLatch(1);
-        var listing = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(member)));
-            holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
-            awaitLatch(release);
-        }));
+        var listing = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    provider.recordRepositoryReaders(listingRead, new ReaderListing.Listed(Set.of(member)));
+                    holderPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    awaitLatch(release);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> removal;
         try {
             int holder = holderPid.get(30, TimeUnit.SECONDS);
             removal = CompletableFuture.runAsync(
-                    () -> syncScope.recordRepositoryReadersStale(gitHub, repositoryNativeId));
+                    () -> syncScope.recordRepositoryReadersStale(gitHub, repositoryNativeId),
+                    Thread::startVirtualThread);
             awaitBlockedBy(holder, "the team removal waits for the listing's monitor lock");
         } finally {
             release.countDown();

@@ -3,8 +3,10 @@ package de.tum.cit.aet.hephaestus.work.scm.workspace;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.RowTrigger;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -23,8 +26,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -48,7 +51,9 @@ import java.util.concurrent.Future;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Function;
+import org.hibernate.exception.GenericJDBCException;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -59,7 +64,11 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 
 class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest {
-    private static final String GITLAB = "https://bootstrap.gitlab.example.test";
+
+    private final String gitLab = "https://" + Unique.slug("bootstrap") + ".gitlab.example.test";
+
+    /** The database session of the bootstrap, once it asks for the copy fence. */
+    private final AtomicReference<@Nullable Integer> bootstrapSession = new AtomicReference<>();
 
     @Autowired
     private ApplicationContext context;
@@ -145,8 +154,12 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         var service = service(group, nativeId, connect, new AtomicInteger());
 
-        databaseTestUtils.withFailingCatalogCopy(() -> assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
-                .isInstanceOf(InvalidInputException.class));
+        try (var _ = RowTrigger.refusingPracticesOf(group)) {
+            assertThatThrownBy(service::bootstrapDefaultGitLabPatWorkspace)
+                    .isInstanceOf(GenericJDBCException.class)
+                    .rootCause()
+                    .hasMessageStartingWith("ERROR: refused by a test");
+        }
         assertThat(workspaces.findAllByAccountLoginIgnoreCase(group)).isEmpty();
 
         service.bootstrapDefaultGitLabPatWorkspace();
@@ -175,7 +188,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldRefuseAnErasedPatOwnerBeforeAnyLoginIsFreed() {
-        databaseTestUtils.cleanDatabase();
         long providerId = gitHubProviderId();
         String reportedLogin = "held-" + UUID.randomUUID();
         long holderId = insertUser(ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE), reportedLogin);
@@ -197,7 +209,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldReReadThePatOwnerByNativeIdWhenTheDatabaseRewroteItsLogin() {
-        databaseTestUtils.cleanDatabase();
         long providerId = gitHubProviderId();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         // The erasure commits after the bootstrap's own check: the upsert's trigger stores the tombstone, not the
@@ -216,7 +227,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldHoldNoOwnerWhileTheGitHubBootstrapWaitsForAnErasure() throws Exception {
-        databaseTestUtils.cleanDatabase();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         String login = "pat-" + UUID.randomUUID();
         var service = gitHubService(login, context.getBean(ErasedScmPeople.class), nativeId, login);
@@ -230,7 +240,6 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldCreateNoWorkspaceWhenTheErasureThatTheBootstrapWaitedForErasedTheOwner() {
-        databaseTestUtils.cleanDatabase();
         long nativeId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         long providerId = gitHubProviderId();
         String login = "pat-" + UUID.randomUUID();
@@ -252,7 +261,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
         String group = "waits-" + UUID.randomUUID();
         long providerId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> context.getBean(IdentityProviderLookup.Registration.class)
-                        .registerIdentityProvider(IdentityProviderType.GITLAB, GITLAB)));
+                        .registerIdentityProvider(IdentityProviderType.GITLAB, gitLab)));
         var service = service(group, nativeId, connect, new AtomicInteger());
 
         assertOwnerFreeWhileWaiting(
@@ -280,7 +289,7 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                 copies.holdForErasure();
                 int backend = Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                 Future<?> started = thread.submit(bootstrap);
-                awaitASessionBlockedBy(backend, started);
+                awaitTheBootstrapBehind(backend, started);
                 identities.holdForErasure(List.of(owner));
                 assertThat(jdbc.queryForList(
                                 "SELECT id FROM account WHERE id = ? FOR UPDATE NOWAIT", Long.class, account))
@@ -295,16 +304,19 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
     }
 
     /** Reads pg_locks: pg_stat_activity would keep its first list of sessions until this transaction ends. */
-    private void awaitASessionBlockedBy(int backend, Future<?> contender) {
+    private void awaitTheBootstrapBehind(int backend, Future<?> contender) {
         await().atMost(Duration.ofSeconds(30)).pollInSameThread().until(() -> {
             assertThat(contender.isDone())
                     .as("the bootstrap must wait for the erasure")
                     .isFalse();
-            return Boolean.TRUE.equals(jdbc.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'"
-                            + " AND ? = ANY(pg_blocking_pids(pid)))",
-                    Boolean.class,
-                    backend));
+            Integer session = bootstrapSession.get();
+            return session != null
+                    && Boolean.TRUE.equals(jdbc.queryForObject(
+                            "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE NOT granted AND locktype = 'advisory'"
+                                    + " AND pid = ? AND ? = ANY(pg_blocking_pids(pid)))",
+                            Boolean.class,
+                            session,
+                            backend));
         });
     }
 
@@ -344,30 +356,24 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
                     "https://github.com/" + reportedLogin,
                     null);
         };
-        var settings = new WorkspaceProperties(
-                true,
-                new WorkspaceProperties.DefaultProperties(login, "pat-token", List.of()),
-                false,
-                null,
-                WorkspaceProperties.CreationPolicy.SELF_SERVICE);
-        return new WorkspaceProvisioningService(
-                settings,
-                context.getBean(WorkspaceRoots.class),
-                context.getBean(WorkspaceLookup.class),
-                context.getBean(RepositoryMonitorCommands.class),
-                context.getBean(WorkspaceService.class),
-                context.getBean(WorkspaceSlugService.class),
-                context.getBean(UserRepository.class),
+        return service(
+                new WorkspaceProperties(
+                        true,
+                        new WorkspaceProperties.DefaultProperties(login, "pat-token", List.of()),
+                        false,
+                        null,
+                        WorkspaceProperties.CreationPolicy.SELF_SERVICE),
+                onlyWorkspacesOf(login),
                 erasure,
-                context.getBean(IdentityProviderLookup.class),
-                context.getBean(IdentityProviderLookup.Registration.class),
-                copies,
-                context.getBean(WorkspaceMemberships.class),
-                context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github),
-                context.getBean(SourceConnections.class),
-                transactions,
-                List.of());
+                new UnaskedSource(IntegrationKind.GITHUB, "https://github.com", connect, () -> {}, github));
+    }
+
+    /** Only the first workspace of an instance is made from the GitHub token, and other tests have theirs. */
+    private WorkspaceLookup onlyWorkspacesOf(String login) {
+        var every = context.getBean(WorkspaceLookup.class);
+        var own = mock(WorkspaceLookup.class, delegatesTo(every));
+        doAnswer(call -> !every.findByAccountLogin(login).isEmpty()).when(own).anyExists();
+        return own;
     }
 
     private WorkspaceProvisioningService service(
@@ -379,30 +385,51 @@ class WorkspaceBootstrapTransactionsIntegrationTest extends BaseIntegrationTest 
             calls.incrementAndGet();
             return new FirstSource.Owner(nativeId, group, "Bootstrap owner", null, null, false);
         };
-        var settings = new WorkspaceProperties(
-                false,
-                null,
-                true,
-                new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, GITLAB),
-                null);
+        return service(
+                new WorkspaceProperties(
+                        false,
+                        null,
+                        true,
+                        new WorkspaceProperties.GitLabDefaultProperties(group, "token-of-" + group, gitLab),
+                        null),
+                context.getBean(WorkspaceLookup.class),
+                context.getBean(ErasedScmPeople.class),
+                new UnaskedSource(IntegrationKind.GITLAB, gitLab, connector, calls::incrementAndGet, gitlab));
+    }
+
+    private WorkspaceProvisioningService service(
+            WorkspaceProperties settings, WorkspaceLookup lookup, ErasedScmPeople erased, FirstSource source) {
         return new WorkspaceProvisioningService(
                 settings,
                 context.getBean(WorkspaceRoots.class),
-                context.getBean(WorkspaceLookup.class),
+                lookup,
                 context.getBean(RepositoryMonitorCommands.class),
                 context.getBean(WorkspaceService.class),
                 context.getBean(WorkspaceSlugService.class),
                 context.getBean(UserRepository.class),
-                context.getBean(ErasedScmPeople.class),
+                erased,
                 context.getBean(IdentityProviderLookup.class),
                 context.getBean(IdentityProviderLookup.Registration.class),
-                copies,
+                bootstrapFence(),
                 context.getBean(WorkspaceMemberships.class),
                 context.getBean(MembershipService.class),
-                new UnaskedSource(IntegrationKind.GITLAB, GITLAB, connector, calls::incrementAndGet, gitlab),
+                source,
                 context.getBean(SourceConnections.class),
                 transactions,
                 List.of());
+    }
+
+    /** The fence itself, which also tells the session in which the bootstrap asks for it. */
+    private PersonDataCopyFence bootstrapFence() {
+        var told = mock(PersonDataCopyFence.class, delegatesTo(copies));
+        doAnswer(call -> {
+                    bootstrapSession.set(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    copies.holdForCapture();
+                    return null;
+                })
+                .when(told)
+                .holdForCapture();
+        return told;
     }
 
     /** Confirms every token without a provider, and connects as the real one does. */

@@ -6,14 +6,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.spy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
@@ -40,7 +37,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
@@ -66,7 +62,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.ErrorResponseException;
 import tools.jackson.databind.ObjectMapper;
@@ -76,11 +71,6 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * #5277: the {@code GET …/context} handoff binds each Outline document of the documents archive to the attempt's basis
  * before the archive leaves, and a tombstone that commits during the build refuses the handoff.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
-        })
 class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String TEAM = "team-docs";
     private static final String SERVER = "https://wiki.example.com";
@@ -152,20 +142,10 @@ class TurnContextOutlineSourceIntegrationTest extends AbstractWorkspaceIntegrati
         // The permission check names the document's people through the instance's identity provider.
         if (providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
-                .isEmpty()) providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER));
+                .isEmpty()) IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, SERVER);
         sandboxes = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                AgentRunsFixtures.withoutTurnCap(beans));
-        held = new ConversationTurns(
-                turnAccess,
-                beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
-                beans.getBean(PersonDataCopyFence.class),
-                runs,
-                turns,
-                sandboxes,
-                transactions);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), AgentRunsFixtures.withoutTurnCap(beans));
+        held = ConversationTurnFixtures.turns(beans, sandboxes);
     }
 
     /** The served context's archive holds the document, and the attempt's basis names it with its file. */

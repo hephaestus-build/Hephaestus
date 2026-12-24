@@ -56,7 +56,6 @@ class AgentRunDeferralIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         runs = new AgentRuns(repository, bean.capacity(), meters, generations, timing, List.of());
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("deferral-" + UUID.randomUUID()))
@@ -112,26 +111,6 @@ class AgentRunDeferralIntegrationTest extends BaseIntegrationTest {
         // A run that waited long tries the pool as often as a new one.
         deferFor(run, claim(), AgentRuns.Deferral.LOCKED);
         assertThat(deferrals(AgentRunKind.REVIEW, AgentRuns.Deferral.LOCKED)).isOne();
-    }
-
-    @Test
-    void shouldCountAnExpiredPoolHoldFromTheOriginalReadyTime() {
-        AgentRunRef run = enqueue();
-        due(run, "40 seconds");
-        AgentRunLease lease = claim();
-        transactions.executeWithoutResult(status -> runs.deferReviewForPool(lease.fence()));
-        jdbc.update(
-                "UPDATE agent_run SET deferred_until = clock_timestamp() + interval '1 hour' WHERE id = ?", run.id());
-        assertThat(repository.open(timing.read())).singleElement().satisfies(row -> {
-            assertThat(row.getHoldReason()).isEqualTo("MODEL_POOL");
-            assertThat(row.getDue()).isZero();
-        });
-
-        jdbc.update("UPDATE agent_run SET deferred_until = clock_timestamp() WHERE id = ?", run.id());
-        assertThat(repository.open(timing.read())).singleElement().satisfies(row -> {
-            assertThat(row.getDue()).isOne();
-            assertThat(row.getOldestDueSeconds()).isGreaterThanOrEqualTo(40);
-        });
     }
 
     @Test

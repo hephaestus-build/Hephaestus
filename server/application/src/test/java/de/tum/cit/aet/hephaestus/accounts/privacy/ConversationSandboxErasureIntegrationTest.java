@@ -15,7 +15,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PersonalSpaceFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.adapter.WorkspacePersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
@@ -47,8 +47,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -91,10 +89,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 accountRepository.saveAndFlush(administrator).getId());
         var claims = new PhysicalClaims(root);
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), beans.getBean(AgentRuns.class), claims);
         var copy = owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         var other = owner.ensure(
                 otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
@@ -109,7 +104,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         transactions.executeWithoutResult(
                 status -> offline.requestErasure(request.getId(), administratorId, true, false));
 
-        offline.run(request.getId());
+        ErasureFixtures.run(offline, request.getId());
 
         assertThat(offline.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertNoAcknowledgement(request.getId());
@@ -167,10 +162,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 accountRepository.saveAndFlush(administrator).getId());
         var claims = new PhysicalClaims(root);
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), beans.getBean(AgentRuns.class), claims);
         String subject = "conversation:" + UUID.randomUUID();
         var original = owner.ensure(workspace.getId(), subject, AgentSandboxKind.CONVERSATION);
         Path copiedPerson = claims.copy(original.claimName());
@@ -191,7 +183,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(claims.names()).contains(original.claimName());
         var offline = service(SandboxOwnerFixtures.revocations(beans, null));
 
-        offline.run(request.getId());
+        ErasureFixtures.run(offline, request.getId());
 
         assertThat(offline.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertNoAcknowledgement(request.getId());
@@ -252,10 +244,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 accountRepository.saveAndFlush(administrator).getId());
         var claims = new PhysicalClaims(root);
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), beans.getBean(AgentRuns.class), claims);
         var copy = owner.ensure(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
         var other = owner.ensure(
                 otherWorkspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
@@ -270,7 +259,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         transactions.executeWithoutResult(
                 status -> service.requestErasure(request.getId(), administratorId, true, false));
 
-        service.run(request.getId());
+        ErasureFixtures.run(service, request.getId());
 
         assertThat(service.get(request.getId()).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertNoAcknowledgement(request.getId());
@@ -321,13 +310,14 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 accountRepository.saveAndFlush(administrator).getId());
         var claims = new PhysicalClaims(root);
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), beans.getBean(AgentRuns.class), claims);
         var copy = owner.ensure(spaceId, "conversation:" + conversation, AgentSandboxKind.CONVERSATION);
         Path copiedPerson = claims.copy(copy.claimName());
-        var service = productionService(SandboxOwnerFixtures.revocations(beans, owner));
+        var copies = SandboxOwnerFixtures.revocations(beans, owner);
+        var service = service(List.of(
+                conversationCatalog(copies),
+                beans.getBean(WorkspacePersonDataCatalog.class),
+                beans.getBean("coreAccountPersonDataCatalog", PersonDataCatalog.class)));
         var request = Objects.requireNonNull(
                         transactions.execute(status -> service.preview(administratorId, personId, List.of())))
                 .request();
@@ -374,13 +364,8 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
     }
 
     /** A stored workspace key without its frozen sandboxes is invalid: the erasure stops instead of skipping a copy. */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "selections_json::jsonb #- '{%s,rows,0,columns,sandbox_ids}'",
-                "jsonb_set(selections_json::jsonb, '{%s,rows,0,columns,sandbox_ids}', 'null')"
-            })
-    void shouldStopTheErasureWhenAStoredWorkspaceKeyLacksItsSandboxes(String withoutSandboxes) {
+    @Test
+    void shouldStopTheErasureWhenAStoredWorkspaceKeyLacksItsSandboxes() {
         String slug = "sandboxless-copy-" + System.nanoTime();
         var person = persistUser(slug);
         var workspace = createWorkspace(slug, "Copy", "sandboxless-copy-org", AccountType.ORG, person);
@@ -391,10 +376,7 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 accountRepository.saveAndFlush(administrator).getId());
         var claims = new PhysicalClaims(root);
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                beans.getBean(AgentRuns.class),
-                claims);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), beans.getBean(AgentRuns.class), claims);
         var copy = owner.ensure(workspace.getId(), "conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         Path copiedPerson = claims.copy(copy.claimName());
         var online = service(SandboxOwnerFixtures.revocations(beans, owner));
@@ -404,8 +386,9 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
         transactions.executeWithoutResult(
                 status -> online.requestErasure(request.getId(), administratorId, true, false));
         jdbc.update(
-                "UPDATE person_data_request SET selections_json=(%s)::text WHERE id=?"
-                        .formatted(withoutSandboxes.formatted(ConversationEntryRepository.COPIES_PERSON_DATA_STORE)),
+                "UPDATE person_data_request SET selections_json="
+                        + "(selections_json::jsonb #- '{%s,rows,0,columns,sandbox_ids}')::text WHERE id=?"
+                                .formatted(ConversationEntryRepository.COPIES_PERSON_DATA_STORE),
                 request.getId());
         ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
 
@@ -442,6 +425,10 @@ class ConversationSandboxErasureIntegrationTest extends AbstractWorkspaceIntegra
                 beans.getBeansOfType(PersonDataCatalog.class).values());
         catalogs.removeIf(ConversationPersonDataCatalog.class::isInstance);
         catalogs.add(conversationCatalog(copies));
+        return service(catalogs);
+    }
+
+    private PersonDataService service(List<PersonDataCatalog> catalogs) {
         return new PersonDataService(
                 beans.getBean(PersonDataScopeResolver.class),
                 new PersonDataRegistry(catalogs),

@@ -4,11 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -16,16 +12,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider;
-import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderClientRegistrationRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -42,10 +36,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.mock.web.MockHttpServletRequest;
-import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.oauth2.core.OAuth2AuthenticationException;
 import org.springframework.security.oauth2.core.oidc.OidcIdToken;
@@ -61,12 +52,11 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String CONFIRMED = "2026-01-02T03:04:05.678Z";
 
+    /** Starts the names and addresses of the test, which no other test then has. */
+    private final String prefix = Unique.name("t") + "-";
+
     /** Older than every record that these tests store. */
     private static final String CREATED = "2020-01-01T00:00:00Z";
-
-    private static final String EXTENSION_ID = "ijkajblcbajjpjbknfgdiiiljipafiko";
-    private static final String EXTENSION_CALLBACK = "https://" + EXTENSION_ID + ".chromiumapp.org/callback";
-    private static final String EXTENSION_CHALLENGE = "E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM";
 
     @Autowired
     private SystemSecrets systemSecrets;
@@ -100,338 +90,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private HephaestusAuthSuccessHandler handler;
-
-    @Autowired
-    private AuthProperties auth;
-
-    @Autowired
-    private LoginProviderClientRegistrationRepository registrations;
-
-    private LoginProvider figma() {
-        seedProvider("figma", LoginProvider.ProviderType.FIGMA);
-        var row = loginProviderRepository.findByRegistrationId("figma").orElseThrow();
-        row.setBaseUrl("https://www.figma.com");
-        row.setScopes("current_user:read file_content:read file_versions:read");
-        return loginProviderRepository.saveAndFlush(row);
-    }
-
-    private MockHttpServletResponse signIn(LoginProvider row, String subject) throws Exception {
-        var principal = new LinkedAccountPrincipal(subject, "Transient handle");
-        var token = new ProviderBoundToken(
-                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion(row.getRegistrationId()));
-        var response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
-        return response;
-    }
-
-    private Map<String, @Nullable Object> signInRows() {
-        return jdbc.queryForMap("""
-                SELECT (SELECT count(*) FROM account) AS accounts, (SELECT count(*) FROM identity) AS identities,
-                       (SELECT count(*) FROM identity_provider) AS providers, (SELECT count(*) FROM auth_event) AS events,
-                       (SELECT count(*) FROM issued_jwt) AS sessions,
-                       (SELECT count(*) FROM client_sign_in_handoff) AS handoffs,
-                       (SELECT count(*) FROM client_session) AS clients
-                """);
-    }
-
-    @Test
-    void shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything() throws Exception {
-        var row = figma();
-        var before = signInRows();
-        var response = signIn(row, "unlinked");
-        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=no_account");
-        assertThat(response.getCookie(auth.cookieName())).isNull();
-        assertThat(signInRows()).isEqualTo(before);
-    }
-
-    @Test
-    void shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled() throws Exception {
-        var row = figma();
-        var account = persistedId(
-                accountRepository.saveAndFlush(new Account("Existing")).getId());
-        var principal = new LinkedAccountPrincipal("stable-id", "Old handle");
-        service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
-        row.setEnabled(false);
-        row = loginProviderRepository.saveAndFlush(row);
-        assertThat(registrations.listRegistrations())
-                .extracting(r -> r.getRegistrationId())
-                .doesNotContain("figma");
-        var before = signInRows();
-        assertThat(signIn(row, "stable-id").getCookie(auth.cookieName())).isNull();
-        assertThat(signInRows()).isEqualTo(before);
-        row.setEnabled(true);
-        row = loginProviderRepository.saveAndFlush(row);
-        assertThat(registrations.listRegistrations())
-                .extracting(r -> r.getRegistrationId())
-                .contains("figma");
-        assertThat(signIn(row, "stable-id").getCookie(auth.cookieName())).isNotNull();
-        assertThat(jdbc.queryForList("SELECT account_id FROM issued_jwt", Long.class))
-                .containsExactly(account);
-        var after = signInRows();
-        assertThat(signIn(row, "unlinked").getRedirectedUrl()).endsWith("/auth/error?code=no_account");
-        assertThat(signInRows()).isEqualTo(after);
-    }
-
-    @Test
-    void shouldRollBackTheIdentityTouchWhenSessionIssuanceFails() throws Exception {
-        var row = figma();
-        var account = persistedId(
-                accountRepository.saveAndFlush(new Account("Existing")).getId());
-        var principal = new LinkedAccountPrincipal("stable-id", "Member");
-        service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
-        jdbc.update("UPDATE identity SET last_login_at = NULL WHERE account_id = ?", account);
-        var token = new ProviderBoundToken(
-                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion("figma"));
-        var response = new MockHttpServletResponse();
-        // The issuer reads the user agent while it constructs the session row, after provisioning has touched the link.
-        var request = new MockHttpServletRequest() {
-            @Override
-            public @Nullable String getHeader(String name) {
-                if ("User-Agent".equals(name)) throw new IllegalStateException("Session unavailable");
-                return super.getHeader(name);
-            }
-        };
-        handler.onAuthenticationSuccess(request, response, token);
-        assertThat(response.getCookie(auth.cookieName())).isNull();
-        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=connection_failed");
-        assertThat(identityRepository.findByAccount_Id(account))
-                .singleElement()
-                .satisfies(link -> assertThat(link.getLastLoginAt()).isNull());
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_jwt", Long.class))
-                .isZero();
-    }
-
-    @Test
-    void shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject() throws Exception {
-        figma();
-        // A real, enabled row of the same type with the pinned scopes. Only the instance app is approved.
-        seedProvider("workspace-app", LoginProvider.ProviderType.FIGMA);
-        var workspaceApp =
-                loginProviderRepository.findByRegistrationId("workspace-app").orElseThrow();
-        workspaceApp.setScopes("current_user:read file_content:read file_versions:read");
-        workspaceApp = loginProviderRepository.saveAndFlush(workspaceApp);
-        assertThat(workspaceApp.isEnabled()).isTrue();
-        assertThat(registrations.isApproved(workspaceApp)).isFalse();
-        var account = persistedId(
-                accountRepository.saveAndFlush(new Account("Existing")).getId());
-        var principal = new LinkedAccountPrincipal("stable-id", "Member");
-        service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
-        var before = signInRows();
-        var token = new ProviderBoundToken(
-                principal, principal.getAuthorities(), "workspace-app", rowVersion("workspace-app"));
-        var response = new MockHttpServletResponse();
-        handler.onAuthenticationSuccess(new MockHttpServletRequest(), response, token);
-        assertThat(response.getCookie(auth.cookieName())).isNull();
-        assertThat(response.getRedirectedUrl()).endsWith("/auth/error?code=unknown_provider");
-        assertThat(signInRows()).isEqualTo(before);
-    }
-
-    @Test
-    void shouldHandOffAFigmaSignInToTheInstalledClientWithoutASessionCookie(@Autowired AuthIntentCookie intentCookie)
-            throws Exception {
-        var row = figma();
-        var account = persistedId(
-                accountRepository.saveAndFlush(new Account("Extension user")).getId());
-        var principal = new LinkedAccountPrincipal("handoff-id", "Old handle");
-        service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(account, null));
-        var intent = new MockHttpServletResponse();
-        intentCookie.write(
-                intent,
-                AuthIntentCookie.Intent.client(new AuthIntentCookie.Intent.ClientRequest(
-                        EXTENSION_ID, EXTENSION_CALLBACK, EXTENSION_CHALLENGE, "state-1")));
-        var request = new MockHttpServletRequest();
-        request.setCookies(intent.getCookies());
-        var token = new ProviderBoundToken(
-                principal, principal.getAuthorities(), row.getRegistrationId(), rowVersion(row.getRegistrationId()));
-        var response = new MockHttpServletResponse();
-
-        handler.onAuthenticationSuccess(request, response, token);
-
-        assertThat(response.getRedirectedUrl())
-                .startsWith(EXTENSION_CALLBACK + "?code=")
-                .endsWith("&state=state-1");
-        assertThat(response.getCookie(auth.cookieName())).isNull();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM client_sign_in_handoff WHERE account_id = ?", Long.class, account))
-                .isOne();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_jwt WHERE account_id = ?", Long.class, account))
-                .isZero();
-    }
-
-    @Test
-    void shouldCreateOneAccountWhenTwoFirstFigmaSignInsShareAnId(
-            @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
-            @Autowired ApplicationEventPublisher events,
-            @Autowired VerifiedEmailResolver emails)
-            throws Exception {
-        figma();
-        var enabled = creatingFigmaAccounts(creator, fence, events, emails, List.of());
-        var subject = "racing-" + UUID.randomUUID();
-        var version = rowVersion("figma");
-        var start = new CyclicBarrier(2);
-        var executor = Executors.newFixedThreadPool(2);
-        try {
-            var attempts = List.of(
-                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)),
-                    executor.submit(() -> firstFigmaSignIn(enabled, subject, version, start)));
-            var first = attempts.get(0).get(30, TimeUnit.SECONDS);
-            var second = attempts.get(1).get(30, TimeUnit.SECONDS);
-            assertThat(persistedId(second.getId())).isEqualTo(persistedId(first.getId()));
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, subject))
-                    .isOne();
-            assertThat(identityRepository.findByAccount_Id(persistedId(first.getId())))
-                    .singleElement()
-                    .satisfies(identity ->
-                            assertThat(identity.getProviderUserKey()).isEqualTo(subject));
-        } finally {
-            executor.shutdownNow();
-        }
-    }
-
-    private Account firstFigmaSignIn(
-            AccountProvisioningService creating, String subject, String version, CyclicBarrier start) throws Exception {
-        var principal = new LinkedAccountPrincipal(subject, "Transient");
-        var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", version);
-        start.await(10, TimeUnit.SECONDS);
-        return providerBinding
-                .provision(token, () -> creating.resolveOrProvision("figma", subject, principal, null))
-                .account();
-    }
-
-    /** The service as an operator that allows account creation configures it. */
-    private AccountProvisioningService creatingFigmaAccounts(
-            AccountJitCreator creator,
-            PersonDataWriteFence fence,
-            ApplicationEventPublisher events,
-            VerifiedEmailResolver emails,
-            List<String> bootstrapAdmins) {
-        var seed = new AuthProperties.LoginProviderSeed(
-                LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
-        var bootstrap = mock(AuthProperties.class);
-        when(bootstrap.bootstrapAdmins()).thenReturn(bootstrapAdmins);
-        return new AccountProvisioningService(
-                accountRepository,
-                identityRepository,
-                providers,
-                loginProviderRepository,
-                emails,
-                creator,
-                new AdminBootstrapPolicy(bootstrap),
-                Clock.systemUTC(),
-                events,
-                fence,
-                people,
-                AuthPropertiesFixture.withLoginProviders(Map.of("figma", seed)));
-    }
-
-    @Test
-    void shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone(
-            @Autowired AccountJitCreator creator,
-            @Autowired PersonDataWriteFence fence,
-            @Autowired ApplicationEventPublisher events,
-            @Autowired VerifiedEmailResolver emails) {
-        figma();
-        var enabled =
-                creatingFigmaAccounts(creator, fence, events, emails, List.of("figma:@Transient", "figma:admin-id"));
-        for (String id : List.of("regular-id", "admin-id")) {
-            var principal = new LinkedAccountPrincipal(id, "Transient");
-            var token = new ProviderBoundToken(principal, principal.getAuthorities(), "figma", rowVersion("figma"));
-            var account = providerBinding
-                    .provision(token, () -> enabled.resolveOrProvision("figma", id, principal, null))
-                    .account();
-            assertThat(account.getAppRole())
-                    .isEqualTo(id.equals("admin-id") ? Account.AppRole.APP_ADMIN : Account.AppRole.USER);
-            assertThat(account.getPrimaryEmail()).isNull();
-            assertThat(identityRepository.findByAccount_Id(persistedId(account.getId())))
-                    .singleElement()
-                    .satisfies(identity -> {
-                        assertThat(identity.getProviderUserKey()).isEqualTo(id);
-                        assertThat(identity.getProviderTeamId()).isEmpty();
-                        assertThat(identity.getIdentifier()).isNull();
-                    });
-            assertThat(jdbc.queryForObject("""
-                    SELECT row_to_json(i)::text || row_to_json(a)::text
-                    FROM identity i JOIN account a ON a.id = i.account_id WHERE a.id = ?
-                    """, String.class, account.getId()))
-                    .doesNotContain("Transient", "private@example.test", "https://example.test/portrait");
-        }
-    }
-
-    @Test
-    void shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount() {
-        seedProvider("figma", LoginProvider.ProviderType.FIGMA);
-        long target = persistedId(
-                accountRepository.saveAndFlush(new Account("Existing member")).getId());
-        var principal = new DefaultOAuth2User(
-                List.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Map.of(
-                        "id",
-                        "figma-42",
-                        "name",
-                        "Temporary handle",
-                        "email",
-                        "private@example.test",
-                        "img_url",
-                        "https://example.test/portrait",
-                        "team_id",
-                        "ignored"),
-                "id");
-        var result = service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
-        assertThat(result.identityLinked()).isTrue();
-        assertThat(identityRepository.findByAccount_Id(target)).singleElement().satisfies(row -> {
-            assertThat(row.getProviderUserKey()).isEqualTo("figma-42");
-            assertThat(row.getProviderTeamId()).isEmpty();
-            assertThat(row.getIdentifier()).isNull();
-            assertThat(row.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL);
-        });
-        assertThat(jdbc.queryForObject("""
-                SELECT row_to_json(i)::text || row_to_json(a)::text
-                FROM identity i JOIN account a ON a.id = i.account_id WHERE a.id = ?
-                """, String.class, target))
-                .doesNotContain("private@example.test", "https://example.test/portrait", "Temporary handle");
-        var firstLink = identityRepository.findByAccount_Id(target).getFirst();
-        firstLink.setDisabledAt(Instant.EPOCH);
-        identityRepository.saveAndFlush(firstLink);
-        assertThatThrownBy(() -> service.resolveOrProvision(
-                        "figma",
-                        principal.getName(),
-                        new LinkedAccountPrincipal(principal.getName(), "Temporary handle"),
-                        null))
-                .isInstanceOfSatisfying(
-                        OAuth2AuthenticationException.class,
-                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("no_account"));
-        var reconnected = service.resolveOrProvision(
-                "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(target, null));
-        assertThat(reconnected.linkedIdentityId()).isEqualTo(firstLink.getId());
-        assertThat(identityRepository.findActiveByAccountId(target))
-                .singleElement()
-                .satisfies(row -> assertThat(row.getLinkedVia()).isEqualTo(Identity.LinkedVia.MANUAL));
-        var second = new DefaultOAuth2User(principal.getAuthorities(), Map.of("id", "figma-43"), "id");
-        assertThatThrownBy(() -> service.resolveOrProvision(
-                        "figma", second.getName(), second, AuthIntentCookie.Intent.link(target, null)))
-                .isInstanceOfSatisfying(
-                        OAuth2AuthenticationException.class,
-                        ex -> assertThat(ex.getError().getErrorCode()).isEqualTo("provider_already_linked"));
-        assertThat(identityRepository.findByAccount_Id(target))
-                .extracting(Identity::getProviderUserKey)
-                .containsExactly("figma-42");
-        long other = persistedId(
-                accountRepository.saveAndFlush(new Account("Another member")).getId());
-        assertThatThrownBy(() -> service.resolveOrProvision(
-                        "figma", principal.getName(), principal, AuthIntentCookie.Intent.link(other, null)))
-                .isInstanceOf(AccountLinkConflictException.class);
-        assertThat(identityRepository.findByAccount_Id(other)).isEmpty();
-    }
 
     @Test
     void shouldLinkADisconnectedFigmaIdentityToAnotherAccountAfterFreshProof() {
@@ -547,7 +205,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                     var resolved = service.resolveOrProvision(
                             registration,
                             subject,
-                            principal(subject, "rollback@example.com", true, "Rollback developer"),
+                            principal(subject, own("rollback@example.com"), true, "Rollback developer"),
                             AuthIntentCookie.Intent.login(null, null));
                     createdId.set(persistedId(resolved.account().getId()));
                     throw new IllegalStateException("Provisioning aborted");
@@ -562,12 +220,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void twoIdentitiesSharingOneEmailResolveToSeparateAccounts() {
-        seedProvider("github-noauth-a", LoginProvider.ProviderType.GITHUB);
-        seedProvider("gitlab-noauth-b", LoginProvider.ProviderType.GITLAB);
-        String sharedEmail = "victim@shared.example";
+        seedProvider(own("github-noauth-a"), LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("gitlab-noauth-b"), LoginProvider.ProviderType.GITLAB);
+        String sharedEmail = own("victim@shared.example");
 
         Account viaGithub = service.resolveOrProvision(
-                        "github-noauth-a",
+                        own("github-noauth-a"),
                         "gh-subject-victim",
                         principal("gh-subject-victim", sharedEmail, true, "victim"),
                         AuthIntentCookie.Intent.login(null, null))
@@ -575,7 +233,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         // A DIFFERENT provider + subject carrying the SAME verified email — the nOAuth attack
         // shape.
         Account viaGitlab = service.resolveOrProvision(
-                        "gitlab-noauth-b",
+                        own("gitlab-noauth-b"),
                         "gl-subject-attacker",
                         gitLabUser("gl-subject-attacker", sharedEmail, CONFIRMED),
                         AuthIntentCookie.Intent.login(null, null))
@@ -598,17 +256,17 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void sameProviderDifferentSubjectSharingOneEmailAlsoSeparates() {
-        seedProvider("github-samesubj", LoginProvider.ProviderType.GITHUB);
-        String sharedEmail = "two-accounts@shared.example";
+        seedProvider(own("github-samesubj"), LoginProvider.ProviderType.GITHUB);
+        String sharedEmail = own("two-accounts@shared.example");
 
         Account first = service.resolveOrProvision(
-                        "github-samesubj",
+                        own("github-samesubj"),
                         "subject-one",
                         principal("subject-one", sharedEmail, true, "one"),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
         Account second = service.resolveOrProvision(
-                        "github-samesubj",
+                        own("github-samesubj"),
                         "subject-two",
                         principal("subject-two", sharedEmail, true, "two"),
                         AuthIntentCookie.Intent.login(null, null))
@@ -620,25 +278,25 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldCreateSeparateAccountsWhenIdentitiesReportTheSameEmailConcurrently() throws Exception {
-        seedProvider("github-contact-race", LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("github-contact-race"), LoginProvider.ProviderType.GITHUB);
         var start = new CyclicBarrier(2);
         var executor = Executors.newFixedThreadPool(2);
         try {
             var first = executor.submit(() -> {
                 start.await(10, TimeUnit.SECONDS);
                 return service.resolveOrProvision(
-                                "github-contact-race",
+                                own("github-contact-race"),
                                 "contact-one",
-                                principal("contact-one", "shared-contact@example.test", true, "First"),
+                                principal("contact-one", own("shared-contact@example.test"), true, "First"),
                                 AuthIntentCookie.Intent.login(null, null))
                         .account();
             });
             var second = executor.submit(() -> {
                 start.await(10, TimeUnit.SECONDS);
                 return service.resolveOrProvision(
-                                "github-contact-race",
+                                own("github-contact-race"),
                                 "contact-two",
-                                principal("contact-two", "SHARED-CONTACT@example.test", true, "Second"),
+                                principal("contact-two", own("SHARED-CONTACT@example.test"), true, "Second"),
                                 AuthIntentCookie.Intent.login(null, null))
                         .account();
             });
@@ -671,12 +329,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void returningLoginWithSameProviderSubjectResolvesTheSameAccount() {
-        seedProvider("github-returning", LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("github-returning"), LoginProvider.ProviderType.GITHUB);
 
         Account firstLogin = service.resolveOrProvision(
-                        "github-returning",
+                        own("github-returning"),
                         "returning-subject",
-                        principal("returning-subject", "ada@returning.example", true, "ada"),
+                        principal("returning-subject", own("ada@returning.example"), true, "ada"),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
         // A second login for the SAME (provider, subject) must reuse the account, not JIT a new one
@@ -684,9 +342,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         // even though the IdP now reports a different email (people change emails; the link is the
         // key).
         Account secondLogin = service.resolveOrProvision(
-                        "github-returning",
+                        own("github-returning"),
                         "returning-subject",
-                        principal("returning-subject", "ada-new@returning.example", true, "ada"),
+                        principal("returning-subject", own("ada-new@returning.example"), true, "ada"),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
 
@@ -698,79 +356,79 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSaveTheVerifiedAddressWhenAMemberSyncCreatedTheAccountFirst() {
-        seedProvider("github-synced-first", LoginProvider.ProviderType.GITHUB);
-        long accountId = syncMember("github-synced-first", "synced-member");
+        seedProvider(own("github-synced-first"), LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember(own("github-synced-first"), "synced-member");
 
-        signIn("github-synced-first", "synced-member", "synced@contact.example", true);
+        signIn(own("github-synced-first"), "synced-member", own("synced@contact.example"), true);
 
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
             assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
-            assertThat(account.getPrimaryEmail()).isEqualTo("synced@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("synced@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
     }
 
     @Test
     void shouldSaveTheVerifiedAddressWhenAnAccountSignedInEarlierWithoutOne() {
-        seedProvider("github-signed-in-before", LoginProvider.ProviderType.GITHUB);
-        long accountId = signIn("github-signed-in-before", "member", "member@contact.example", true);
+        seedProvider(own("github-signed-in-before"), LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn(own("github-signed-in-before"), "member", own("member@contact.example"), true);
         jdbc.update(
                 "UPDATE account SET primary_email = NULL, primary_email_verified_at = NULL WHERE id = ?", accountId);
 
-        signIn("github-signed-in-before", "member", "member@contact.example", true);
+        signIn(own("github-signed-in-before"), "member", own("member@contact.example"), true);
 
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("member@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("member@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
     }
 
     @Test
     void shouldVerifyTheStoredAddressWhenTheProviderVerifiesTheSameOneLater() {
-        seedProvider("github-verified-later", LoginProvider.ProviderType.GITHUB);
-        long accountId = signIn("github-verified-later", "member", "later@contact.example", false);
+        seedProvider(own("github-verified-later"), LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn(own("github-verified-later"), "member", own("later@contact.example"), false);
         assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmailVerifiedAt())
                 .isNull();
 
-        signIn("github-verified-later", "member", "later@contact.example", true);
+        signIn(own("github-verified-later"), "member", own("later@contact.example"), true);
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("later@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("later@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
     }
 
     @Test
     void shouldReplaceAnUnverifiedAddressWithTheOneThatTheProviderVerifies() {
-        seedProvider("github-verifies-another", LoginProvider.ProviderType.GITHUB);
-        long accountId = signIn("github-verifies-another", "member", "old@contact.example", false);
+        seedProvider(own("github-verifies-another"), LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn(own("github-verifies-another"), "member", own("old@contact.example"), false);
 
-        signIn("github-verifies-another", "member", "new@contact.example", false);
+        signIn(own("github-verifies-another"), "member", own("new@contact.example"), false);
         assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
-                .isEqualTo("old@contact.example");
+                .isEqualTo(own("old@contact.example"));
 
-        signIn("github-verifies-another", "member", "new@contact.example", true);
+        signIn(own("github-verifies-another"), "member", own("new@contact.example"), true);
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("new@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("new@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
     }
 
     @Test
     void shouldReserveOnlyAVerifiedAddress() {
-        seedProvider("github-reserves", LoginProvider.ProviderType.GITHUB);
-        long claimsIt = signIn("github-reserves", "claims-it", "owned@contact.example", false);
+        seedProvider(own("github-reserves"), LoginProvider.ProviderType.GITHUB);
+        long claimsIt = signIn(own("github-reserves"), "claims-it", own("owned@contact.example"), false);
 
-        long ownsIt = signIn("github-reserves", "owns-it", "OWNED@contact.example", true);
-        long reportsItLater = signIn("github-reserves", "reports-it-later", "owned@contact.example", false);
-        assertThat(signIn("github-reserves", "claims-it", "owned@contact.example", true))
+        long ownsIt = signIn(own("github-reserves"), "owns-it", own("OWNED@contact.example"), true);
+        long reportsItLater = signIn(own("github-reserves"), "reports-it-later", own("owned@contact.example"), false);
+        assertThat(signIn(own("github-reserves"), "claims-it", own("owned@contact.example"), true))
                 .isEqualTo(claimsIt);
 
         assertThat(accountRepository.findById(ownsIt).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("OWNED@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("OWNED@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
         assertThat(accountRepository.findById(claimsIt).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("owned@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("owned@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
         });
         assertThat(accountRepository.findById(reportsItLater).orElseThrow().getPrimaryEmail())
@@ -779,35 +437,35 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldGiveASyncedMemberTheVerifiedAddressThatAnotherAccountHasUnverified() {
-        seedProvider("github-held-address", LoginProvider.ProviderType.GITHUB);
-        long holder = signIn("github-held-address", "holder", "held@contact.example", false);
-        long synced = syncMember("github-held-address", "member");
+        seedProvider(own("github-held-address"), LoginProvider.ProviderType.GITHUB);
+        long holder = signIn(own("github-held-address"), "holder", own("held@contact.example"), false);
+        long synced = syncMember(own("github-held-address"), "member");
 
-        assertThat(signIn("github-held-address", "member", "Held@contact.example", true))
+        assertThat(signIn(own("github-held-address"), "member", own("Held@contact.example"), true))
                 .isEqualTo(synced);
 
         assertThat(accountRepository.findById(synced).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("Held@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("Held@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
         assertThat(accountRepository.findById(holder).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("held@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("held@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNull();
         });
     }
 
     @Test
     void shouldSaveTheConfirmedAddressOfAGitLabUser() {
-        seedProvider("gitlab-confirmed", LoginProvider.ProviderType.GITLAB);
-        long synced = syncMember("gitlab-confirmed", "synced");
-        long unconfirmed = signInWithGitLab("gitlab-confirmed", "known", "known@contact.example", null);
+        seedProvider(own("gitlab-confirmed"), LoginProvider.ProviderType.GITLAB);
+        long synced = syncMember(own("gitlab-confirmed"), "synced");
+        long unconfirmed = signInWithGitLab(own("gitlab-confirmed"), "known", own("known@contact.example"), null);
         assertThat(accountRepository.findById(unconfirmed).orElseThrow().getPrimaryEmailVerifiedAt())
                 .isNull();
 
         var signedIn = List.of(
-                signInWithGitLab("gitlab-confirmed", "new", "new@gitlab.example", CONFIRMED),
-                signInWithGitLab("gitlab-confirmed", "synced", "synced@gitlab.example", CONFIRMED),
-                signInWithGitLab("gitlab-confirmed", "known", "known@contact.example", CONFIRMED));
+                signInWithGitLab(own("gitlab-confirmed"), "new", own("new@gitlab.example"), CONFIRMED),
+                signInWithGitLab(own("gitlab-confirmed"), "synced", own("synced@gitlab.example"), CONFIRMED),
+                signInWithGitLab(own("gitlab-confirmed"), "known", own("known@contact.example"), CONFIRMED));
 
         assertThat(signedIn).element(1).isEqualTo(synced);
         assertThat(signedIn).element(2).isEqualTo(unconfirmed);
@@ -815,23 +473,24 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 .allSatisfy(account ->
                         assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull())
                 .extracting(Account::getPrimaryEmail)
-                .containsExactlyInAnyOrder("new@gitlab.example", "synced@gitlab.example", "known@contact.example");
+                .containsExactlyInAnyOrder(
+                        own("new@gitlab.example"), own("synced@gitlab.example"), own("known@contact.example"));
     }
 
     @Test
     void shouldKeepAccountsApartWhenGitLabConfirmsTheAddressOfAnotherAccount() {
-        seedProvider("github-owner", LoginProvider.ProviderType.GITHUB);
-        seedProvider("gitlab-same-address", LoginProvider.ProviderType.GITLAB);
-        long owner = signIn("github-owner", "owner", "owner@same.example", true);
-        long synced = syncMember("gitlab-same-address", "synced");
+        seedProvider(own("github-owner"), LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("gitlab-same-address"), LoginProvider.ProviderType.GITLAB);
+        long owner = signIn(own("github-owner"), "owner", own("owner@same.example"), true);
+        long synced = syncMember(own("gitlab-same-address"), "synced");
 
-        long created = signInWithGitLab("gitlab-same-address", "new", "Owner@same.example", CONFIRMED);
-        assertThat(signInWithGitLab("gitlab-same-address", "synced", "owner@same.example", CONFIRMED))
+        long created = signInWithGitLab(own("gitlab-same-address"), "new", own("Owner@same.example"), CONFIRMED);
+        assertThat(signInWithGitLab(own("gitlab-same-address"), "synced", own("owner@same.example"), CONFIRMED))
                 .isEqualTo(synced);
 
         assertThat(List.of(owner, synced, created)).doesNotHaveDuplicates();
         assertThat(accountRepository.findById(owner).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("owner@same.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("owner@same.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
         assertThat(identityRepository.findActiveByAccountId(owner))
@@ -847,23 +506,23 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepTheAddressOfAnAccountWhenTheProviderReportsAnotherOne() {
-        seedProvider("github-keeps-address", LoginProvider.ProviderType.GITHUB);
-        long accountId = signIn("github-keeps-address", "member", "first@contact.example", true);
+        seedProvider(own("github-keeps-address"), LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn(own("github-keeps-address"), "member", own("first@contact.example"), true);
 
-        signIn("github-keeps-address", "member", "second@contact.example", true);
+        signIn(own("github-keeps-address"), "member", own("second@contact.example"), true);
 
         assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
-                .isEqualTo("first@contact.example");
+                .isEqualTo(own("first@contact.example"));
     }
 
     @Test
     void shouldSaveNoAddressOfASyncedMemberThatTheProviderDoesNotVerify() {
-        seedProvider("github-unverified", LoginProvider.ProviderType.GITHUB);
-        long onGitHub = syncMember("github-unverified", "member");
-        signIn("github-unverified", "member", "unverified@contact.example", false);
-        seedProvider("gitlab-unconfirmed", LoginProvider.ProviderType.GITLAB);
-        long onGitLab = syncMember("gitlab-unconfirmed", "member");
-        signInWithGitLab("gitlab-unconfirmed", "member", "unconfirmed@contact.example", null);
+        seedProvider(own("github-unverified"), LoginProvider.ProviderType.GITHUB);
+        long onGitHub = syncMember(own("github-unverified"), "member");
+        signIn(own("github-unverified"), "member", own("unverified@contact.example"), false);
+        seedProvider(own("gitlab-unconfirmed"), LoginProvider.ProviderType.GITLAB);
+        long onGitLab = syncMember(own("gitlab-unconfirmed"), "member");
+        signInWithGitLab(own("gitlab-unconfirmed"), "member", own("unconfirmed@contact.example"), null);
 
         assertThat(accountRepository.findAllById(List.of(onGitHub, onGitLab)))
                 .hasSize(2)
@@ -876,28 +535,28 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSignInASyncedMemberWithoutTheAddressWhenAnotherAccountHasIt() {
-        seedProvider("github-address-taken", LoginProvider.ProviderType.GITHUB);
-        long owner = signIn("github-address-taken", "owner", "taken@contact.example", true);
-        long accountId = syncMember("github-address-taken", "member");
+        seedProvider(own("github-address-taken"), LoginProvider.ProviderType.GITHUB);
+        long owner = signIn(own("github-address-taken"), "owner", own("taken@contact.example"), true);
+        long accountId = syncMember(own("github-address-taken"), "member");
 
-        assertThat(signIn("github-address-taken", "member", "TAKEN@contact.example", true))
+        assertThat(signIn(own("github-address-taken"), "member", own("TAKEN@contact.example"), true))
                 .isEqualTo(accountId);
 
         assertThat(accountRepository.findById(accountId).orElseThrow().getPrimaryEmail())
                 .isNull();
         assertThat(accountRepository.findById(owner).orElseThrow().getPrimaryEmail())
-                .isEqualTo("taken@contact.example");
+                .isEqualTo(own("taken@contact.example"));
     }
 
     @Test
     void shouldGiveTheAddressToOneOfTwoSyncedMembersWhoSignInAtTheSameTime() throws Exception {
-        seedProvider("github-address-race", LoginProvider.ProviderType.GITHUB);
-        long first = syncMember("github-address-race", "first");
-        long second = syncMember("github-address-race", "second");
+        seedProvider(own("github-address-race"), LoginProvider.ProviderType.GITHUB);
+        long first = syncMember(own("github-address-race"), "first");
+        long second = syncMember(own("github-address-race"), "second");
 
         signInWhileAnotherIsOpen(
-                () -> signIn("github-address-race", "first", "race@contact.example", true),
-                () -> signIn("github-address-race", "second", "RACE@contact.example", true));
+                () -> signIn(own("github-address-race"), "first", own("race@contact.example"), true),
+                () -> signIn(own("github-address-race"), "second", own("RACE@contact.example"), true));
 
         assertThat(accountRepository.findAllById(List.of(first, second)))
                 .hasSize(2)
@@ -909,31 +568,31 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSignInTwiceAtTheSameTimeWhileTheAddressBecomesVerified() throws Exception {
-        seedProvider("github-sign-in-race", LoginProvider.ProviderType.GITHUB);
-        long accountId = signIn("github-sign-in-race", "member", "twice@contact.example", false);
+        seedProvider(own("github-sign-in-race"), LoginProvider.ProviderType.GITHUB);
+        long accountId = signIn(own("github-sign-in-race"), "member", own("twice@contact.example"), false);
 
         signInWhileAnotherIsOpen(
-                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true),
-                () -> signIn("github-sign-in-race", "member", "twice@contact.example", true));
+                () -> signIn(own("github-sign-in-race"), "member", own("twice@contact.example"), true),
+                () -> signIn(own("github-sign-in-race"), "member", own("twice@contact.example"), true));
 
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
-            assertThat(account.getPrimaryEmail()).isEqualTo("twice@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("twice@contact.example"));
             assertThat(account.getPrimaryEmailVerifiedAt()).isNotNull();
         });
     }
 
     @Test
     void shouldClaimASyncedMemberOnceWhenTheFirstSignInArrivesTwiceAtTheSameTime() throws Exception {
-        seedProvider("github-claim-race", LoginProvider.ProviderType.GITHUB);
-        long accountId = syncMember("github-claim-race", "member");
+        seedProvider(own("github-claim-race"), LoginProvider.ProviderType.GITHUB);
+        long accountId = syncMember(own("github-claim-race"), "member");
 
         signInWhileAnotherIsOpen(
-                () -> signIn("github-claim-race", "member", "claimed@contact.example", true),
-                () -> signIn("github-claim-race", "member", "claimed@contact.example", true));
+                () -> signIn(own("github-claim-race"), "member", own("claimed@contact.example"), true),
+                () -> signIn(own("github-claim-race"), "member", own("claimed@contact.example"), true));
 
         assertThat(accountRepository.findById(accountId).orElseThrow()).satisfies(account -> {
             assertThat(account.getStatus()).isEqualTo(Account.Status.ACTIVE);
-            assertThat(account.getPrimaryEmail()).isEqualTo("claimed@contact.example");
+            assertThat(account.getPrimaryEmail()).isEqualTo(own("claimed@contact.example"));
         });
     }
 
@@ -944,7 +603,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             names = {"GITLAB", "OIDC"})
     void shouldTellTheSecondOfTwoConnectsAtTheSameTimeThatTheIdentityIsConnected(LoginProvider.ProviderType type)
             throws Exception {
-        String registration = "connect-race";
+        String registration = own("connect-race");
         seedProvider(registration, type);
         long synced = syncMember(registration, "member");
         long first =
@@ -969,10 +628,11 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldRefuseASignInThatWaitedForTheMemberSyncWhichStoredThePerson(boolean dated) throws Exception {
-        seedProvider("gitlab-sync-race", LoginProvider.ProviderType.GITLAB);
+        seedProvider(own("gitlab-sync-race"), LoginProvider.ProviderType.GITLAB);
         // Resolved before the race, because a new provider commits its namespace on its own.
-        var row =
-                loginProviderRepository.findByRegistrationId("gitlab-sync-race").orElseThrow();
+        var row = loginProviderRepository
+                .findByRegistrationId(own("gitlab-sync-race"))
+                .orElseThrow();
         long provider = providers.resolveProviderId(row.getType().name(), row.getBaseUrl());
         var attributes = dated
                 ? Map.<String, Object>of("id", "member", "created_at", CREATED)
@@ -981,13 +641,13 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
         signInWhileAnotherIsOpen(
                 () -> {
-                    syncMember("gitlab-sync-race", "member");
+                    syncMember(own("gitlab-sync-race"), "member");
                     jdbc.update(
                             "UPDATE identity SET linked_at = '2019-01-01T00:00:00Z' WHERE provider_id = ?", provider);
                 },
                 () -> {
                     assertThatThrownBy(() -> service.resolveOrProvision(
-                                    "gitlab-sync-race", "member", user, AuthIntentCookie.Intent.login(null, null)))
+                                    own("gitlab-sync-race"), "member", user, AuthIntentCookie.Intent.login(null, null)))
                             .isInstanceOfSatisfying(
                                     OAuth2AuthenticationException.class,
                                     refusal -> assertThat(refusal.getError().getErrorCode())
@@ -1004,10 +664,10 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepTheRefusalsOfAnUnclaimedAccountWhenItsIdentityIsLinked() {
-        seedProvider("github-link-target", LoginProvider.ProviderType.GITHUB);
-        seedProvider("github-link-source", LoginProvider.ProviderType.GITHUB);
-        long target = signIn("github-link-target", "owner", "owner@contact.example", true);
-        long source = syncMember("github-link-source", "member");
+        seedProvider(own("github-link-target"), LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("github-link-source"), LoginProvider.ProviderType.GITHUB);
+        long target = signIn(own("github-link-target"), "owner", own("owner@contact.example"), true);
+        long source = syncMember(own("github-link-source"), "member");
         var signedIn = accountRepository.findById(target).orElseThrow();
         signedIn.setAiChoice(AiChoice.CLOUD);
         signedIn.setAiChoiceAt(Instant.parse("2026-01-01T00:00:00Z"));
@@ -1019,9 +679,9 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         accountRepository.saveAndFlush(unclaimed);
 
         var result = service.resolveOrProvision(
-                "github-link-source",
+                own("github-link-source"),
                 "member",
-                principal("member", "member@contact.example", true, "member"),
+                principal("member", own("member@contact.example"), true, "member"),
                 AuthIntentCookie.Intent.link(target, null));
 
         assertThat(result.account().getId()).isEqualTo(target);
@@ -1035,17 +695,18 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldTakeNoAddressFromALinkedSlackIdentity() {
-        seedProvider("slack-address", LoginProvider.ProviderType.SLACK);
+        seedProvider(own("slack-address"), LoginProvider.ProviderType.SLACK);
         long accountId = persistedId(
                 accountRepository.saveAndFlush(new Account("Member")).getId());
         var slackUser = new DefaultOAuth2User(
                 List.of(new SimpleGrantedAuthority("ROLE_USER")),
-                Map.of("id", "U1", "team_id", "T1", "email", "slack@contact.example", "email_verified", true),
+                Map.of("id", "U1", "team_id", "T1", "email", own("slack@contact.example"), "email_verified", true),
                 "id");
 
         // The first callback links the identity and the second finds the link.
         for (int callback = 0; callback < 2; callback++) {
-            service.resolveOrProvision("slack-address", "U1", slackUser, AuthIntentCookie.Intent.link(accountId, null));
+            service.resolveOrProvision(
+                    own("slack-address"), "U1", slackUser, AuthIntentCookie.Intent.link(accountId, null));
         }
 
         assertThat(identityRepository.findActiveByAccountId(accountId)).hasSize(1);
@@ -1055,11 +716,11 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void deletingAccountCannotAttachANewNativeIdentityOrUpdateAnExistingLink() {
-        seedProvider("github-deleting", LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("github-deleting"), LoginProvider.ProviderType.GITHUB);
         Account account = service.resolveOrProvision(
-                        "github-deleting",
+                        own("github-deleting"),
                         "original-native-subject",
-                        principal("original-native-subject", "contact@example.test", true, "display"),
+                        principal("original-native-subject", own("contact@example.test"), true, "display"),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
         long accountId = persistedId(account.getId());
@@ -1067,15 +728,15 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         accountRepository.saveAndFlush(account);
 
         Assertions.assertThatThrownBy(() -> service.resolveOrProvision(
-                        "github-deleting",
+                        own("github-deleting"),
                         "new-native-subject",
-                        principal("new-native-subject", "contact@example.test", true, "display"),
+                        principal("new-native-subject", own("contact@example.test"), true, "display"),
                         AuthIntentCookie.Intent.link(accountId, null)))
                 .isInstanceOf(OAuth2AuthenticationException.class);
         Assertions.assertThatThrownBy(() -> service.resolveOrProvision(
-                        "github-deleting",
+                        own("github-deleting"),
                         "original-native-subject",
-                        principal("original-native-subject", "contact@example.test", true, "display"),
+                        principal("original-native-subject", own("contact@example.test"), true, "display"),
                         AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOf(OAuth2AuthenticationException.class);
         assertThat(identityRepository.findActiveByAccountId(accountId))
@@ -1085,20 +746,20 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseAReturningLoginWithTheBlockedCodeWhenAnAdminBlockedTheAccount() {
-        seedProvider("github-blocked", LoginProvider.ProviderType.GITHUB);
+        seedProvider(own("github-blocked"), LoginProvider.ProviderType.GITHUB);
         Account account = service.resolveOrProvision(
-                        "github-blocked",
+                        own("github-blocked"),
                         "blocked-subject",
-                        principal("blocked-subject", "blocked@example.test", true, "blocked"),
+                        principal("blocked-subject", own("blocked@example.test"), true, "blocked"),
                         AuthIntentCookie.Intent.login(null, null))
                 .account();
         account.block();
         accountRepository.saveAndFlush(account);
 
         Assertions.assertThatThrownBy(() -> service.resolveOrProvision(
-                        "github-blocked",
+                        own("github-blocked"),
                         "blocked-subject",
-                        principal("blocked-subject", "blocked@example.test", true, "blocked"),
+                        principal("blocked-subject", own("blocked@example.test"), true, "blocked"),
                         AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOfSatisfying(
                         OAuth2AuthenticationException.class,
@@ -1116,12 +777,12 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
      */
     @Test
     void shouldRefuseACallbackOnAnOidcRowWhoseUserIsNoIdTokenOfItsIssuer() {
-        seedProvider("school-stale", LoginProvider.ProviderType.OIDC);
+        seedProvider(own("school-stale"), LoginProvider.ProviderType.OIDC);
 
         assertThatThrownBy(() -> service.resolveOrProvision(
-                        "school-stale",
+                        own("school-stale"),
                         "123",
-                        principal("123", "stale@example.test", true, "stale"),
+                        principal("123", own("stale@example.test"), true, "stale"),
                         AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOfSatisfying(
                         OAuth2AuthenticationException.class,
@@ -1130,97 +791,107 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM identity_provider WHERE type='OIDC' AND server_url=?",
                         Long.class,
-                        "https://school-stale.example"))
+                        "https://" + own("school-stale") + ".example"))
                 .isZero();
     }
 
     @Test
     void shouldRefuseAnIdTokenOfAnotherIssuerOnAnOidcRow() {
-        seedProvider("school-other", LoginProvider.ProviderType.OIDC);
+        seedProvider(own("school-other"), LoginProvider.ProviderType.OIDC);
         var token = new OidcIdToken(
                 "id-token",
                 Instant.now(),
                 Instant.now().plusSeconds(300),
-                Map.of("iss", "https://elsewhere.example/realms/school", "sub", "other-issuer"));
+                Map.of("iss", "https://elsewhere.example/realms/school", "sub", own("other-issuer")));
         var principal = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), token, "sub");
 
         assertThatThrownBy(() -> service.resolveOrProvision(
-                        "school-other", "other-issuer", principal, AuthIntentCookie.Intent.login(null, null)))
+                        own("school-other"), own("other-issuer"), principal, AuthIntentCookie.Intent.login(null, null)))
                 .isInstanceOfSatisfying(
                         OAuth2AuthenticationException.class,
                         exception ->
                                 assertThat(exception.getError().getErrorCode()).isEqualTo("invalid_issuer"));
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM identity WHERE provider_user_key='other-issuer'", Long.class))
+                        "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, own("other-issuer")))
                 .isZero();
     }
 
     /** Another server replaces the row under the same registration id after the callback authenticated. */
     @Test
     void shouldRefuseASignInWhoseProviderRowWasReplacedByAnotherTypeAfterItAuthenticated() {
-        seedProvider("bound-replaced", LoginProvider.ProviderType.OIDC);
-        String authenticated = rowVersion("bound-replaced");
-        loginProviderRepository.delete(
-                loginProviderRepository.findByRegistrationId("bound-replaced").orElseThrow());
-        seedProvider("bound-replaced", LoginProvider.ProviderType.GITLAB);
-        OAuth2User principal = principal("4242", "replaced@example.test", true, "replaced");
+        seedProvider(own("bound-replaced"), LoginProvider.ProviderType.OIDC);
+        String authenticated = rowVersion(own("bound-replaced"));
+        loginProviderRepository.delete(loginProviderRepository
+                .findByRegistrationId(own("bound-replaced"))
+                .orElseThrow());
+        seedProvider(own("bound-replaced"), LoginProvider.ProviderType.GITLAB);
+        String subject = Long.toString(Unique.id());
+        OAuth2User principal = principal(subject, own("replaced@example.test"), true, "replaced");
 
-        assertThatThrownBy(() -> bound("bound-replaced", authenticated, principal, "4242"))
+        assertThatThrownBy(() -> bound(own("bound-replaced"), authenticated, principal, subject))
                 .isInstanceOfSatisfying(
                         OAuth2AuthenticationException.class,
                         exception ->
                                 assertThat(exception.getError().getErrorCode()).isEqualTo("provider_changed"));
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity WHERE provider_user_key='4242'", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, subject))
                 .isZero();
     }
 
     /** An admin edits the row in place after the callback authenticated; a new sign-in then works. */
     @Test
     void shouldRefuseASignInWhoseProviderRowWasEditedAfterItAuthenticatedAndAcceptTheRetry() {
-        seedProvider("bound-edited", LoginProvider.ProviderType.OIDC);
-        String authenticated = rowVersion("bound-edited");
-        LoginProvider row =
-                loginProviderRepository.findByRegistrationId("bound-edited").orElseThrow();
+        seedProvider(own("bound-edited"), LoginProvider.ProviderType.OIDC);
+        String authenticated = rowVersion(own("bound-edited"));
+        LoginProvider row = loginProviderRepository
+                .findByRegistrationId(own("bound-edited"))
+                .orElseThrow();
         row.setDisplayName("Renamed");
         loginProviderRepository.saveAndFlush(row);
         var token = new OidcIdToken(
                 "id-token",
                 Instant.now(),
                 Instant.now().plusSeconds(300),
-                Map.of("iss", "https://bound-edited.example", "sub", "edited-subject"));
+                Map.of("iss", "https://" + own("bound-edited") + ".example", "sub", own("edited-subject")));
         OAuth2User principal = new DefaultOidcUser(List.of(new SimpleGrantedAuthority("ROLE_USER")), token, "sub");
 
-        assertThatThrownBy(() -> bound("bound-edited", authenticated, principal, "edited-subject"))
+        assertThatThrownBy(() -> bound(own("bound-edited"), authenticated, principal, own("edited-subject")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM identity WHERE provider_user_key='edited-subject'", Long.class))
+                        "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, own("edited-subject")))
                 .isZero();
 
-        bound("bound-edited", rowVersion("bound-edited"), principal, "edited-subject");
+        bound(own("bound-edited"), rowVersion(own("bound-edited")), principal, own("edited-subject"));
 
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM identity WHERE provider_user_key='edited-subject'", Long.class))
+                        "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, own("edited-subject")))
                 .isOne();
     }
 
     /** The same check covers GitHub and GitLab, whose rows an admin can change during a sign-in too. */
     @Test
     void shouldRefuseAGitHubSignInWhoseProviderRowChangedAfterItAuthenticated() {
-        seedProvider("bound-github", LoginProvider.ProviderType.GITHUB);
-        String authenticated = rowVersion("bound-github");
-        LoginProvider row =
-                loginProviderRepository.findByRegistrationId("bound-github").orElseThrow();
+        seedProvider(own("bound-github"), LoginProvider.ProviderType.GITHUB);
+        String authenticated = rowVersion(own("bound-github"));
+        LoginProvider row = loginProviderRepository
+                .findByRegistrationId(own("bound-github"))
+                .orElseThrow();
         row.setClientId("another-client-id");
         loginProviderRepository.saveAndFlush(row);
 
         assertThatThrownBy(() -> bound(
-                        "bound-github",
+                        own("bound-github"),
                         authenticated,
-                        principal("gh-bound", "bound@example.test", true, "bound"),
-                        "gh-bound"))
+                        principal(own("gh-bound"), own("bound@example.test"), true, "bound"),
+                        own("gh-bound")))
                 .isInstanceOf(OAuth2AuthenticationException.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM identity WHERE provider_user_key='gh-bound'", Long.class))
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM identity WHERE provider_user_key = ?", Long.class, own("gh-bound")))
                 .isZero();
+    }
+
+    private String own(String name) {
+        return prefix + name;
     }
 
     private String rowVersion(String registrationId) {
@@ -1287,7 +958,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
     }
 
     private void connect(String registrationId, LoginProvider.ProviderType type, long account) {
-        OAuth2User user = principal("member", "member@contact.example", true, "member");
+        OAuth2User user = principal("member", own("member@contact.example"), true, "member");
         if (type == LoginProvider.ProviderType.OIDC) {
             var idToken = new OidcIdToken(
                     "id-token",

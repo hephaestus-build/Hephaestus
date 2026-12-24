@@ -34,11 +34,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** The practice tools of the workspace MCP endpoint, called with a real MCP client token. */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpPracticeToolsIntegrationTest extends RealAuthIntegrationTest {
 
     /** A word shaped like a tool name: a verb that starts a tool name, an underscore, and a noun. */

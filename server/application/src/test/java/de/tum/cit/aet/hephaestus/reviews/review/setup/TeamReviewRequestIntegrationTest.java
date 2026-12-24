@@ -218,7 +218,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReviewOnlyTheLivePracticeAndKeepTheSetupWhenAnAdminStoppedTheOther() {
+    void shouldReviewOnlyTheLivePracticeOfTheSetupUntilAnAdminStartsTheOtherAgain() {
         long stopped = practice();
         setup = offered(team, List.of(practiceId, stopped));
         setReviewer(stopped, ReviewedByKind.NOBODY);
@@ -235,6 +235,16 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         UUID retry = requested(bob, version);
         assertThat(retry).isNotEqualTo(review);
         assertThat(practicesOf(retry)).containsExactly(practiceId);
+
+        // An admin starts the practice again, with no change to the setup.
+        setReviewer(stopped, ReviewedByKind.HEPHAESTUS);
+        UUID withIt = requested(bob, version);
+
+        assertThat(withIt).isNotEqualTo(retry);
+        assertThat(practicesOf(retry)).containsExactly(practiceId);
+        assertThat(practicesOf(withIt)).containsExactly(practiceId, stopped);
+        assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, withIt))
+                .isEqualTo(setup);
     }
 
     @Test
@@ -265,24 +275,6 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReviewAStoppedPracticeAgainOnceAnAdminStartsItWithNoChangeToTheSetup() {
-        long stopped = practice();
-        setup = offered(team, List.of(practiceId, stopped));
-        setReviewer(stopped, ReviewedByKind.NOBODY);
-        var version = submit(alice);
-        UUID withoutIt = requested(alice, version);
-
-        setReviewer(stopped, ReviewedByKind.HEPHAESTUS);
-        UUID withIt = requested(bob, version);
-
-        assertThat(withIt).isNotEqualTo(withoutIt);
-        assertThat(practicesOf(withoutIt)).containsExactly(practiceId);
-        assertThat(practicesOf(withIt)).containsExactly(practiceId, stopped);
-        assertThat(jdbc.queryForObject("SELECT setup_id FROM review WHERE id = ?", UUID.class, withIt))
-                .isEqualTo(setup);
-    }
-
-    @Test
     void shouldReturnTheSameReviewWhenTheSameOrAnotherMemberRequestsTheVersionAgain() {
         var version = submit(alice);
 
@@ -291,29 +283,27 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         assertThat(requested(alice, version)).isEqualTo(first);
         assertThat(requested(bob, version)).isEqualTo(first);
         assertThat(reviewsOf(version)).containsExactly(first);
+
+        end(first, "COMPLETE");
+        assertThat(requested(bob, version)).as("a complete review").isEqualTo(first);
+        assertThat(reviewsOf(version)).containsExactly(first);
+
+        var other = submit(alice);
+        UUID cancelled = requested(alice, other);
+        end(cancelled, "CANCELLED");
+        assertThat(requested(bob, other)).as("a cancelled review").isEqualTo(cancelled);
+        assertThat(reviewsOf(other)).containsExactly(cancelled);
     }
 
     @Test
     void shouldMakeOneReviewWhenTwoMembersRequestTheVersionAtOnce() throws Exception {
         var version = submit(alice);
 
-        var byAlice = CompletableFuture.supplyAsync(() -> requested(alice, version));
-        var byBob = CompletableFuture.supplyAsync(() -> requested(bob, version));
+        var byAlice = CompletableFuture.supplyAsync(() -> requested(alice, version), Thread::startVirtualThread);
+        var byBob = CompletableFuture.supplyAsync(() -> requested(bob, version), Thread::startVirtualThread);
 
         UUID review = byAlice.get(30, TimeUnit.SECONDS);
         assertThat(byBob.get(30, TimeUnit.SECONDS)).isEqualTo(review);
-        assertThat(reviewsOf(version)).containsExactly(review);
-    }
-
-    @Test
-    void shouldReturnTheReviewWhileItIsQueuedOrOnceItIsComplete() {
-        var version = submit(alice);
-        UUID review = requested(alice, version);
-
-        assertThat(requested(bob, version)).isEqualTo(review);
-        end(review, "COMPLETE");
-
-        assertThat(requested(bob, version)).isEqualTo(review);
         assertThat(reviewsOf(version)).containsExactly(review);
     }
 
@@ -352,17 +342,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReturnACancelledReviewAndStartNothingNew() {
-        var version = submit(alice);
-        UUID review = requested(alice, version);
-        end(review, "CANCELLED");
-
-        assertThat(requested(bob, version)).isEqualTo(review);
-        assertThat(reviewsOf(version)).containsExactly(review);
-    }
-
-    @Test
-    void shouldRefuseAWithdrawnOrExpiredVersionAndStartNothing() {
+    void shouldRefuseAnEndedVersionAndWhileTheWorkspaceForbidsTheReviewAndStartNothing() {
         var withdrawn = submit(alice);
         var expired = submit(alice);
         jdbc.update(
@@ -374,12 +354,31 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
 
         assertThat(reviewsOf(withdrawn)).isEmpty();
         assertThat(reviewsOf(expired)).isEmpty();
+
+        var version = submit(alice);
+        jdbc.update("UPDATE workspace SET practice_review_request_enabled = false WHERE id = ?", workspace());
+        request(alice, version).expectStatus().isEqualTo(422).expectBody(Void.class);
+        jdbc.update("UPDATE workspace SET practice_review_request_enabled = true WHERE id = ?", workspace());
+
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+        var detail = json(request(alice, version).expectStatus().isEqualTo(422));
+        assertThat(detail).containsEntry("detail", TeamAiPermission.NOT_PERMITTED);
+
+        assertThat(reviewsOf(version)).isEmpty();
+        assertThat(requestRows(alice)).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM review_job WHERE workspace_id = ?", Long.class, workspace()))
+                .isZero();
+
+        // The version itself can be reviewed, so each refusal above came from its rule.
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
+        requested(alice, version);
     }
 
     @Test
     void shouldAnswerEverythingTheCallerMayNotSeeWithTheSameNotFound() {
         var version = submit(alice);
-        // A workspace member in no team. An account outside the workspace never reaches the route (below).
+        // A workspace member in no team. An account outside the workspace never reaches the route.
         long outsider = member(true);
         long staff = staff();
         long former = member();
@@ -399,6 +398,15 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 body(request(alice, UUID.randomUUID(), version.versionId(), setup)));
 
         assertThat(bodies).allSatisfy(body -> assertThat(body).isEqualTo(bodies.getFirst()));
+
+        var unknown = body(request(alice, team, UUID.randomUUID(), null));
+        for (long caller : List.of(outsider, staff, former, stranger))
+            assertThat(body(request(caller, team, version.versionId(), null)))
+                    .as("account %s, with no setup named", caller)
+                    .isEqualTo(unknown);
+
+        request(member(false), version).expectStatus().isNotFound().expectBody(Void.class);
+
         assertThat(reviewsOf(version)).isEmpty();
         assertThat(reviewsOf(elsewhere)).isEmpty();
     }
@@ -409,8 +417,10 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         var version = submit(alice);
         setup = offered(team, List.of(practice()));
 
-        var click = CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version));
-        var secondClick = CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version));
+        var click =
+                CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version), Thread::startVirtualThread);
+        var secondClick =
+                CompletableFuture.supplyAsync(() -> requestedWithoutSetup(alice, version), Thread::startVirtualThread);
 
         UUID review = click.get(30, TimeUnit.SECONDS);
         assertThat(secondClick.get(30, TimeUnit.SECONDS)).isEqualTo(review);
@@ -421,43 +431,7 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseEveryoneOutsideTheTeamAlikeWhenNoSetupIsNamed() {
-        var version = submit(alice);
-        long former = member();
-        jdbc.update("DELETE FROM project_team_member WHERE account_id = ?", former);
-        long stranger = member(team("Mugs"));
-
-        var unknown = body(request(alice, team, UUID.randomUUID(), null));
-
-        assertThat(List.of(
-                        body(request(former, team, version.versionId(), null)),
-                        body(request(stranger, team, version.versionId(), null)),
-                        body(request(staff(), team, version.versionId(), null))))
-                .containsOnly(unknown);
-        assertThat(reviewsOf(version)).isEmpty();
-    }
-
-    @Test
-    void shouldTellAMemberThatTheTeamHasNoSetupWhenNoSetupIsNamed() {
-        var version = submit(alice);
-        withdraw(team);
-
-        assertThat(body(request(alice, team, version.versionId(), null)))
-                .isEqualTo("404 Not Found Your team has no review setup now. Ask a workspace admin to offer one.");
-        assertThat(reviewsOf(version)).isEmpty();
-    }
-
-    @Test
-    void shouldAnswerNotFoundToAnAccountOutsideTheWorkspaceBeforeTheRouteIsReached() {
-        var version = submit(alice);
-
-        request(member(false), version).expectStatus().isNotFound().expectBody(Void.class);
-
-        assertThat(reviewsOf(version)).isEmpty();
-    }
-
-    @Test
-    void shouldAnswerNotFoundWhenTheTeamWasRemovedOrHasNoSetup() {
+    void shouldAnswerNotFoundForAStaleSetupAndWhenTheTeamHasNoSetupOrWasRemoved() {
         var version = submit(alice);
         UUID bare = team("Mugs");
         long member = member(bare);
@@ -472,22 +446,16 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
+
+        offered(team, List.of(practice()));
+        request(alice, version).expectStatus().isNotFound().expectBody(Void.class);
+        withdraw(team);
+        assertThat(body(request(alice, team, version.versionId(), null)))
+                .isEqualTo("404 Not Found Your team has no review setup now. Ask a workspace admin to offer one.");
+        setup = offered(team, List.of(practiceId));
         jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team);
 
         request(alice, version).expectStatus().isNotFound().expectBody(Void.class);
-        assertThat(reviewsOf(version)).isEmpty();
-    }
-
-    @Test
-    void shouldAnswerNotFoundForAStaleSetupAfterANewOffer() {
-        var version = submit(alice);
-        offered(team, List.of(practice()));
-
-        request(alice, team, version.versionId(), setup)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-
         assertThat(reviewsOf(version)).isEmpty();
     }
 
@@ -508,31 +476,19 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStartAReviewOfEachVersionAndKeepEarlierReviewsRunning() {
+    void shouldStartAReviewOfEachVersionAndKeepEarlierReviewsRunningWhateverTheMemberChose() {
+        directory.setAiChoice(alice, AiChoice.NO_AI);
         var first = submit(alice);
         var second = submit(alice, first);
 
         UUID reviewOfFirst = requested(alice, first);
+        // The second request is of the same item while the first review still runs, which a person's review refuses.
         UUID reviewOfSecond = requested(alice, second);
 
         assertThat(reviewOfSecond).isNotEqualTo(reviewOfFirst);
         assertThat(status(reviewOfFirst)).isIn("QUEUED", "RUNNING");
         // Version 1 can still be asked for while version 2 is the newest.
         assertThat(requested(bob, first)).isEqualTo(reviewOfFirst);
-    }
-
-    @Test
-    void shouldStartTheReviewWhateverTheMemberChoseAndWhileAnotherReviewOfTheItemRuns() {
-        directory.setAiChoice(alice, AiChoice.NO_AI);
-        var first = submit(alice);
-        var second = submit(alice, first);
-
-        UUID one = requested(alice, first);
-        UUID two = requested(alice, second);
-
-        // The second request is of the same item while the first review still runs, which a person's review refuses.
-        assertThat(status(one)).isIn("QUEUED", "RUNNING");
-        assertThat(List.of(one, two)).doesNotHaveDuplicates();
     }
 
     @Test
@@ -551,40 +507,11 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAMemberWhenTheTeamAiRuleIsOffAndWriteNoReviewJobOrRequestRow() {
-        var version = submit(alice);
-        long requestsBefore = requestRows(alice);
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
-
-        var detail = json(request(alice, version).expectStatus().isEqualTo(422));
-
-        assertThat(detail).containsEntry("detail", TeamAiPermission.NOT_PERMITTED);
-        assertThat(reviewsOf(version)).isEmpty();
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM review_job j JOIN review r ON r.id = j.review_id"
-                                + " WHERE r.workspace_id = ? AND r.item_version = ?",
-                        Long.class,
-                        workspace(),
-                        version.versionId().toString()))
-                .isZero();
-        assertThat(requestRows(alice)).isEqualTo(requestsBefore);
-    }
-
-    @Test
-    void shouldRefuseWhenTheWorkspaceTurnedRequestedReviewsOff() {
-        var version = submit(alice);
-        jdbc.update("UPDATE workspace SET practice_review_request_enabled = false WHERE id = ?", workspace());
-
-        request(alice, version).expectStatus().isEqualTo(422).expectBody(Void.class);
-
-        assertThat(reviewsOf(version)).isEmpty();
-    }
-
-    @Test
-    void shouldBindTheTeamReviewToTheModelWithoutAPersonWhateverTheMembersChose() {
+    void shouldBindAndQueueTheTeamReviewForTheModelWithoutAPersonWhateverTheMembersChose() {
         directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY);
         directory.setAiChoice(bob, AiChoice.NO_AI);
         var version = submit(alice);
+        priceTheReviewModel();
 
         UUID review = requested(alice, version);
 
@@ -596,16 +523,6 @@ class TeamReviewRequestIntegrationTest extends BaseIntegrationTest {
         List<@Nullable Long> nobody = Collections.singletonList(null);
         assertThat(frozen.models()).isEqualTo(reviewModels.models(workspace(), nobody));
         assertThat(frozen.models().getFirst().model()).isNotNull();
-    }
-
-    @Test
-    void shouldQueueTheTeamsReviewForItsModelWhenAMemberRequestsASubmittedVersion() {
-        directory.setAiChoice(alice, AiChoice.IN_HOUSE_ONLY);
-        directory.setAiChoice(bob, AiChoice.NO_AI);
-        var version = submit(alice);
-        priceTheReviewModel();
-
-        UUID review = requested(alice, version);
 
         // What the agent runtime's listener does before the request commits: queue the review's job. The review of a
         // team board must queue, not fail for want of an owner that says whose work the board is.

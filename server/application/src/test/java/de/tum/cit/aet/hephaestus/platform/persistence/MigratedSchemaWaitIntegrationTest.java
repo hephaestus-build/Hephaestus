@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.platform.persistence;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.Application;
 import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
@@ -12,36 +15,49 @@ import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
 import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import java.time.Duration;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.boot.SpringApplication;
+import org.springframework.boot.liquibase.autoconfigure.LiquibaseProperties;
+import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.core.io.DefaultResourceLoader;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 
-/** The application started the way every role starts in production: Liquibase off, waiting for the migration. */
+/**
+ * What a process that does not migrate waits for. One test starts the application the way every role starts in
+ * production, with Liquibase off: the wait ends before Hibernate reads the schema. The others ask the wait itself. Each
+ * waits for one change set of the changelog, and {@code ScrapeContractIntegrationTest} starts on the whole current one.
+ */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class MigratedSchemaWaitIntegrationTest {
+
+    private static final String CHANGELOG =
+            "classpath:db/changelog/next/20261104092825-feat-no-binding-concurrency-cap.xml";
 
     @Test
     void shouldStartWithoutMigratingWhenTheSchemaIsCurrent() {
-        TestDatabase database = PostgreSQLTestContainer.createApplicationDatabase("hephaestus_wait_current");
+        var database = PostgreSQLTestContainer.createApplicationDatabase("hephaestus_wait_current");
+        var jdbc = jdbc(database);
+        String history = "SELECT count(*) FROM databasechangelog";
+        Long before = jdbc.queryForObject(history, Long.class);
 
-        try (ConfigurableApplicationContext context = start(database)) {
-            assertThat(context.getBean(MigratedSchemaWait.class)).isNotNull();
-        }
+        assertThatCode(() -> waitFor(database)).doesNotThrowAnyException();
+
+        assertThat(jdbc.queryForObject(history, Long.class)).isEqualTo(before);
     }
 
     @Test
     void shouldStopBeforeServingWhenOnlyTheSweepKeyIsMissing() {
         var database = PostgreSQLTestContainer.createApplicationDatabase("hephaestus_wait_sweep_key");
-        var jdbc = new JdbcTemplate(
-                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
-        assertThat(jdbc.update("DELETE FROM system_secret WHERE name = ?", RowSweepAdmissionKey.NAME))
+        assertThat(jdbc(database).update("DELETE FROM system_secret WHERE name = ?", RowSweepAdmissionKey.NAME))
                 .isEqualTo(1);
 
-        assertThatThrownBy(() -> start(database).close())
-                .rootCause()
+        assertThatThrownBy(() -> waitFor(database))
                 .hasMessageContaining("has not installed the owner sweep admission key");
     }
 
@@ -55,9 +71,13 @@ class MigratedSchemaWaitIntegrationTest {
                     PostgreSQLTestContainer.administrator().username(),
                     PostgreSQLTestContainer.administrator().password())
         }) {
-            assertThatThrownBy(() -> start(privileged).close())
-                    .rootCause()
-                    .hasMessageContaining("must use the restricted hephaestus_app role");
+            new ApplicationContextRunner()
+                    .withBean(JdbcTemplate.class, () -> jdbc(privileged))
+                    .withUserConfiguration(DatabaseRoleGuard.class)
+                    .run(application -> assertThat(application)
+                            .getFailure()
+                            .rootCause()
+                            .hasMessageContaining("must use the restricted hephaestus_app role"));
         }
     }
 
@@ -76,9 +96,9 @@ class MigratedSchemaWaitIntegrationTest {
         // Port 1 refuses at once, as PostgreSQL does while it starts beside the server of a first install.
         var unreachable = new TestDatabase("jdbc:postgresql://127.0.0.1:1/hephaestus", "hephaestus", "unused");
 
-        assertThatThrownBy(() -> start(unreachable).close())
+        assertThatThrownBy(() -> waitFor(unreachable))
                 .hasStackTraceContaining("The database refused a connection")
-                .hasStackTraceContaining("The wait ended after PT1S");
+                .hasStackTraceContaining("The wait ended after PT0.1S");
     }
 
     @Test
@@ -87,11 +107,31 @@ class MigratedSchemaWaitIntegrationTest {
         TestDatabase database = PostgreSQLTestContainer.createMigratedDatabase("hephaestus_wait_role");
         var withoutRole = new TestDatabase(database.jdbcUrl(), "hephaestus_role_not_created", "unused");
 
-        assertThatThrownBy(() -> start(withoutRole).close())
+        assertThatThrownBy(() -> waitFor(withoutRole))
                 .hasStackTraceContaining("The database refused a connection")
                 .hasStackTraceContaining("Check the database address and credentials")
                 .rootCause()
                 .hasMessageContaining("hephaestus_role_not_created");
+    }
+
+    /** The wait of a process with this pool, as Spring runs it when it creates the bean. */
+    private static void waitFor(TestDatabase database) throws Exception {
+        var changelog = new LiquibaseProperties();
+        changelog.setChangeLog(CHANGELOG);
+        try (var pool = new HikariDataSource()) {
+            pool.setJdbcUrl(database.jdbcUrl());
+            pool.setUsername(database.username());
+            pool.setPassword(database.password());
+            pool.setMaximumPoolSize(1);
+            var wait = new MigratedSchemaWait(
+                    pool, changelog, new DefaultResourceLoader(), Duration.ofMillis(100), "test");
+            wait.afterPropertiesSet();
+        }
+    }
+
+    private static JdbcTemplate jdbc(TestDatabase database) {
+        return new JdbcTemplate(
+                new DriverManagerDataSource(database.jdbcUrl(), database.username(), database.password()));
     }
 
     private static ConfigurableApplicationContext start(TestDatabase database) {
@@ -110,7 +150,9 @@ class MigratedSchemaWaitIntegrationTest {
                 "--spring.datasource.password=" + database.password(),
                 "--spring.datasource.hikari.maximum-pool-size=4",
                 "--spring.liquibase.enabled=false",
-                "--hephaestus.database.migration-wait=1s",
+                "--spring.liquibase.change-log=" + CHANGELOG,
+                // Nothing migrates this database, so a longer wait ends in the same way.
+                "--hephaestus.database.migration-wait=100ms",
                 "--server.port=0",
                 "--management.server.port=0",
                 "--hephaestus.llm.display-currency=",

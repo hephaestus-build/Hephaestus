@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -46,9 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 @RequiredArgsConstructor
 public class DisconnectErasureCheck {
 
-    /** Stands in each seeded text that the disconnect must erase, also where the row around it stays. */
-    public static final String WORDS = "words-that-the-disconnect-erases";
-
     private static final String OTHER_WORK = "a-result-about-other-work-stays";
 
     private final JdbcTemplate jdbc;
@@ -60,6 +58,14 @@ public class DisconnectErasureCheck {
 
     @PersistenceContext
     private @Nullable EntityManager entities;
+
+    /**
+     * Stands in each seeded text that the disconnect of this workspace must erase, also where the row around it stays.
+     * A search for the words of one workspace finds no text of another one.
+     */
+    public static String words(long workspaceId) {
+        return "words-that-the-disconnect-of-" + workspaceId + "-erases";
+    }
 
     /** The tables of the categories that every integration declares: what a review wrote from its data. */
     public static Map<Erased, Set<String>> derivedTables() {
@@ -92,16 +98,19 @@ public class DisconnectErasureCheck {
         return tables;
     }
 
-    /** Counts the seeded rows of the categories that every integration keeps. */
-    public static Map<Kept, String> keptEverywhere() {
+    /** Counts the seeded rows of this workspace in the categories that every integration keeps. */
+    public static Map<Kept, String> keptEverywhere(long workspaceId) {
         var counts = new EnumMap<Kept, String>(Kept.class);
         counts.put(
-                Kept.WORKSPACE, "SELECT count(*) FROM membership m JOIN practice p ON p.workspace_id = m.workspace_id");
+                Kept.WORKSPACE,
+                "SELECT count(*) FROM membership m JOIN practice p ON p.workspace_id = m.workspace_id"
+                        + " WHERE m.workspace_id = " + workspaceId);
         counts.put(
                 Kept.CONVERSATIONS,
-                "SELECT count(*) FROM conversation_entry WHERE kind = 'USER' AND surface = 'APP' AND redacted_at IS NULL");
-        counts.put(Kept.REVIEW_RECORDS, "SELECT count(*) FROM review");
-        counts.put(Kept.CONNECTION_HISTORY, "SELECT count(*) FROM sync_job");
+                "SELECT count(*) FROM conversation_entry WHERE kind = 'USER' AND surface = 'APP' AND redacted_at IS NULL"
+                        + " AND workspace_id = " + workspaceId);
+        counts.put(Kept.REVIEW_RECORDS, "SELECT count(*) FROM review WHERE workspace_id = " + workspaceId);
+        counts.put(Kept.CONNECTION_HISTORY, "SELECT count(*) FROM sync_job WHERE workspace_id = " + workspaceId);
         return counts;
     }
 
@@ -130,7 +139,8 @@ public class DisconnectErasureCheck {
         assertThat(keptBefore)
                 .allSatisfy((category, rows) ->
                         assertThat(rows).as("seeded rows of %s", category).isPositive());
-        var withWords = tablesWithWords();
+        String words = words(connection.getWorkspaceId());
+        var withWords = tablesWith(words);
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             status.setRollbackOnly();
@@ -145,7 +155,7 @@ public class DisconnectErasureCheck {
             Objects.requireNonNull(entities).flush();
             jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
 
-            assertThat(tablesWithWords())
+            assertThat(tablesWith(words))
                     .as("tables that still have a text that must go")
                     .isEmpty();
             assertThat(counts(kept)).as("rows that must stay").isEqualTo(keptBefore);
@@ -174,12 +184,13 @@ public class DisconnectErasureCheck {
      * @return the person's conversation
      */
     public UUID seedReview(Workspace workspace, long person, String itemKind, long sourceId) {
+        String words = words(workspace.getId());
         var work = practices.work(workspace, "disconnected-practice", itemKind, sourceId);
-        var result = practices.resultWithProblem(work, person, WORDS, WORDS);
-        var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, WORDS);
+        var result = practices.resultWithProblem(work, person, words, words);
+        var piece = practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, words);
         seedAdvice(result, person);
         UUID conversation = new ShownConversationAnswers(jdbc, transactions, owners)
-                .show(piece, WORDS)
+                .show(piece, words)
                 .conversation();
         seedQuestion(conversation, null, "How do I start a review?");
         return conversation;
@@ -191,13 +202,15 @@ public class DisconnectErasureCheck {
      * @return the count of its results and its feedback, which a disconnect of another tool keeps
      */
     public String seedOtherReview(Workspace workspace, long person, String itemKind) {
-        var work = practices.work(workspace, "other-practice", itemKind, 880_901L);
+        var work = practices.work(workspace, "other-practice", itemKind, Unique.id());
         var result = practices.resultWithProblem(work, person, OTHER_WORK, OTHER_WORK);
         practices.feedback(result, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, OTHER_WORK);
         return """
-                SELECT (SELECT count(*) FROM result whole_row WHERE whole_row::text LIKE '%%%1$s%%')
-                     * (SELECT count(*) FROM feedback whole_row WHERE whole_row::text LIKE '%%%1$s%%')
-                """.formatted(OTHER_WORK);
+                SELECT (SELECT count(*) FROM result whole_row
+                        WHERE workspace_id = %1$d AND whole_row::text LIKE '%%%2$s%%')
+                     * (SELECT count(*) FROM feedback whole_row
+                        WHERE workspace_id = %1$d AND whole_row::text LIKE '%%%2$s%%')
+                """.formatted(workspace.getId(), OTHER_WORK);
     }
 
     /** A message of the person, written in Slack when it has a Slack timestamp and in the app when it has none. */
@@ -223,7 +236,7 @@ public class DisconnectErasureCheck {
                 "sync_job",
                 Map.of(
                         "id",
-                        880_001L,
+                        Unique.id(),
                         "workspace_id",
                         workspaceId,
                         "connection_id",
@@ -278,7 +291,7 @@ public class DisconnectErasureCheck {
                         "number",
                         1,
                         "text",
-                        WORDS,
+                        words(workspaceId),
                         "review_id",
                         result.getReviewId(),
                         "cited_count",
@@ -321,7 +334,7 @@ public class DisconnectErasureCheck {
         return deleted;
     }
 
-    private Set<String> tablesWithWords() {
+    private Set<String> tablesWith(String words) {
         String everyTable = jdbc.queryForList("""
                         SELECT c.relname FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
                         WHERE n.nspname = 'public' AND c.relkind IN ('r', 'p') AND NOT c.relispartition
@@ -330,7 +343,7 @@ public class DisconnectErasureCheck {
                 .map(table -> """
                         SELECT '%1$s' AS name WHERE EXISTS (
                             SELECT 1 FROM public."%1$s" whole_row WHERE whole_row::text LIKE '%%%2$s%%')
-                        """.formatted(table, WORDS))
+                        """.formatted(table, words))
                 .collect(Collectors.joining(" UNION ALL "));
         return new HashSet<>(jdbc.queryForList(everyTable, String.class));
     }

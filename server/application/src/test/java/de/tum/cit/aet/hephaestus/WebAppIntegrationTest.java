@@ -23,6 +23,7 @@ import java.util.Objects;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.http.HttpHeaders;
@@ -139,6 +140,7 @@ class WebAppIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    @ResourceLock("the public usage page of the instance")
     void shouldTellThePageWhetherHephaestusInNumbersIsOnFromTheBackgroundRead() throws Exception {
         switchPublicUsage(true);
         readTheSwitchInTheBackground();

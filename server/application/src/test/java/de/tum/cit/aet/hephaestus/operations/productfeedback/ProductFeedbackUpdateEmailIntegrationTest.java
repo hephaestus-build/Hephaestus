@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.ProductFeedbackUpdateEmailRequested;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionKind;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationSubscriptionService;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.UpdateNotificationPreferencesDTO;
@@ -32,20 +31,20 @@ import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mail.MailSendException;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+@ResourceLock(ActionTestSupport.INSTANCE)
+@ResourceLock(value = AbstractProductFeedbackFilingIntegrationTest.DESTINATION, mode = ResourceAccessMode.READ)
 class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
     private static final String ISSUE = "https://github.com/example/feedback/issues/23";
 
@@ -251,7 +250,7 @@ class ProductFeedbackUpdateEmailIntegrationTest extends BaseIntegrationTest {
 
     /** The messages sent to the reporter once the outbox has carried out every due email. */
     private List<MimeMessage> sentTo(Account reporter) {
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         return mail.sent().stream()
                 .filter(message -> {
                     try {

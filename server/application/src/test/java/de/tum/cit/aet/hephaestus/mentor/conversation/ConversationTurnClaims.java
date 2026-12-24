@@ -1,14 +1,16 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import org.springframework.boot.test.context.TestComponent;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -20,22 +22,22 @@ import org.springframework.transaction.support.TransactionTemplate;
 public class ConversationTurnClaims {
 
     private final AgentRuns runs;
-    private final AgentRunReaper reaper;
     private final ConversationTurnService turns;
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
+    private final ApplicationContext beans;
 
     ConversationTurnClaims(
             AgentRuns runs,
-            AgentRunReaper reaper,
             ConversationTurnService turns,
             TransactionTemplate transactions,
-            JdbcTemplate jdbc) {
+            JdbcTemplate jdbc,
+            ApplicationContext beans) {
         this.runs = runs;
-        this.reaper = reaper;
         this.turns = turns;
         this.transactions = transactions;
         this.jdbc = jdbc;
+        this.beans = beans;
     }
 
     /** Starts the next turn that a claim offers, without a cap. */
@@ -55,18 +57,29 @@ public class ConversationTurnClaims {
 
     /** Starts this turn, as a claim of its conversation's next run does. */
     public ConversationTurn claim(ConversationTurn turn) {
-        return Objects.requireNonNull(transactions.execute(status -> runs.claimSubject(
-                                turn.getWorkspaceId(),
-                                "conversation:" + turn.getConversationId(),
-                                Set.of(AgentRunKind.TURN))
-                        .flatMap(lease -> turns.start(lease.workspaceId(), lease.runId(), lease.epoch()))))
+        ConversationTurn started = claimNextOf(turn.getWorkspaceId(), turn.getConversationId())
                 .orElseThrow(() -> new IllegalStateException("The turn's run was not the next of its conversation"));
+        if (!started.getId().equals(turn.getId()))
+            throw new IllegalStateException("Another turn of the conversation started first");
+        return started;
+    }
+
+    /** Starts the turn of this conversation that a claim offers next, if any. A turn of another test takes no slot of it. */
+    public Optional<ConversationTurn> claimNextOf(Conversation conversation) {
+        return claimNextOf(conversation.getWorkspaceId(), conversation.getId());
+    }
+
+    private Optional<ConversationTurn> claimNextOf(long workspaceId, UUID conversationId) {
+        return Objects.requireNonNull(transactions.execute(status -> AgentRunsFixtures.withoutTurnCap(beans)
+                .claimSubject(workspaceId, "conversation:" + conversationId, Set.of(AgentRunKind.TURN))
+                .flatMap(lease -> turns.start(lease.workspaceId(), lease.runId(), lease.epoch()))));
     }
 
     /** The holder of the turn is gone: its run's lease runs out, and the run reaper takes the turn back. */
     public void takeBack(ConversationTurn turn) {
         expireLease(turn);
-        reaper.reap();
+        AgentRunsFixtures.reaperOf(beans, Objects.requireNonNull(turn.getRunId()))
+                .reap();
     }
 
     /**

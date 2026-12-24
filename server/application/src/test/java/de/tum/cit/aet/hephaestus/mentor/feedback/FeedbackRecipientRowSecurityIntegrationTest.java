@@ -6,6 +6,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.Mockito.when;
 
+import com.zaxxer.hikari.HikariDataSource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.delivery.spi.ConversationCopyWriteFence;
@@ -19,14 +20,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyOutcome;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationCopyReceipt;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.reviews.handler.AgentHandlerTestDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer.TestDatabase;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles;
-import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
-import de.tum.cit.aet.hephaestus.testconfig.TestAsyncConfiguration;
-import de.tum.cit.aet.hephaestus.testconfig.TestSecurityConfig;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Connection;
 import java.sql.DriverManager;
@@ -40,61 +37,34 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.modulith.events.core.EventSerializer;
-import org.springframework.test.context.ActiveProfiles;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 /**
  * One workspace with two recipients, under the row-level security planned for the conversation tables: the application
- * role reads a conversation row only while the transaction is bound to the row's account. The policies live in this
- * class's own database, so no other test sees them. The pool holds one connection, so a read that needs a second
+ * role reads a conversation row only while the transaction is bound to the row's account. The policies stand in the
+ * database of the instance while this class runs. The pool has one free connection, so a read that needs a second
  * connection fails, and each claim reuses the connection of the one before it.
  */
-@SpringBootTest(
-        properties = {
-            "spring.datasource.hikari.maximum-pool-size=1",
-            "spring.datasource.hikari.minimum-idle=0",
-            "spring.datasource.hikari.connection-timeout=5000",
-        })
-@ActiveProfiles("test")
-@Import({
-    TestSecurityConfig.class,
-    TestAsyncConfiguration.class,
-    SharedEventRecorder.class,
-    StubInstallationRepositoryListing.class,
-    SharedTestDoubles.class,
-    AgentHandlerTestDoubles.class,
-})
-@Tag("integration")
-class FeedbackRecipientRowSecurityIntegrationTest {
-    private static final long WORKSPACE = 979_500;
-    private static final long PROVIDER = 979_501;
-    private static final AtomicLong ACCOUNTS = new AtomicLong(979_600);
-    private static final TestDatabase DATABASE = rowSecuredDatabase();
+@Isolated("it adds policies to tables of the instance and leaves its pool one connection")
+class FeedbackRecipientRowSecurityIntegrationTest extends BaseIntegrationTest {
+    private static final long WORKSPACE = Unique.id();
+    private static final long PROVIDER = Unique.id();
+    private static final List<String> SECURED = List.of("conversation", "conversation_entry", "conversation_turn");
 
-    @DynamicPropertySource
-    static void datasource(DynamicPropertyRegistry registry) {
-        registry.add("spring.liquibase.enabled", () -> false);
-        registry.add("spring.datasource.url", DATABASE::jdbcUrl);
-        registry.add("spring.datasource.username", DATABASE::username);
-        registry.add("spring.datasource.password", DATABASE::password);
-    }
+    private static int poolSize;
 
     @Autowired
     ConversationClaims claims;
@@ -139,8 +109,57 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     @Autowired
     JdbcTemplate application;
 
-    @MockitoBean
+    @OwnMock
     FeedbackGate gate;
+
+    @BeforeAll
+    static void secureTheRows(@Autowired JdbcTemplate application) throws SQLException {
+        var policies = new StringBuilder();
+        for (String table : SECURED) {
+            policies.append("""
+                    ALTER TABLE public.%1$s ENABLE ROW LEVEL SECURITY;
+                    CREATE POLICY %1$s_owner ON public.%1$s TO hephaestus_app
+                        USING (account_id = public.current_owner_account())
+                        WITH CHECK (account_id = public.current_owner_account());
+                    """.formatted(table));
+        }
+        asAdministrator(policies + """
+                INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
+                VALUES (%1$d, '%3$s', 'Recipient rows', '%3$s', 'ORG', 'ACTIVE');
+                INSERT INTO identity_provider (id, type, server_url)
+                VALUES (%2$d, 'GITHUB', 'https://%3$s.example.test');
+                INSERT INTO item (id, workspace_id, kind, source_id) VALUES (%1$d, %1$d, 'scm.pull_request', %1$d);
+                """.formatted(WORKSPACE, PROVIDER, Unique.slug("recipient-rows")));
+        var pool = pool(application);
+        poolSize = pool.getMaximumPoolSize();
+        var connections = pool.getHikariPoolMXBean();
+        connections.softEvictConnections();
+        pool.setMaximumPoolSize(connections.getTotalConnections() + 1);
+    }
+
+    @AfterAll
+    static void giveTheInstanceBack(@Autowired JdbcTemplate application) throws SQLException {
+        if (poolSize > 0) pool(application).setMaximumPoolSize(poolSize);
+        var policies = new StringBuilder();
+        for (String table : SECURED) {
+            policies.append("""
+                    DROP POLICY IF EXISTS %1$s_owner ON public.%1$s;
+                    ALTER TABLE public.%1$s DISABLE ROW LEVEL SECURITY;
+                    """.formatted(table));
+        }
+        asAdministrator(policies.toString());
+        // No question stands behind these turns, so no pass of another test may take one back.
+        administrator()
+                .queryForList(
+                        "SELECT id FROM conversation_turn WHERE workspace_id = ? AND status = 'RUNNING'",
+                        UUID.class,
+                        WORKSPACE)
+                .forEach(turn -> asAdministrator(ConversationTurnRunRows.endDone(Objects.requireNonNull(turn))));
+    }
+
+    private static HikariDataSource pool(JdbcTemplate application) throws SQLException {
+        return Objects.requireNonNull(application.getDataSource()).unwrap(HikariDataSource.class);
+    }
 
     @BeforeEach
     void allowEveryDelivery() {
@@ -471,7 +490,7 @@ class FeedbackRecipientRowSecurityIntegrationTest {
     private record Recipient(long account, UUID conversation, UUID turn, UUID feedback, UUID copy) {}
 
     private static Recipient recipient() {
-        long account = ACCOUNTS.getAndIncrement();
+        long account = Unique.id();
         var recipient =
                 new Recipient(account, UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID(), UUID.randomUUID());
         UUID run = UUID.randomUUID();
@@ -569,46 +588,17 @@ class FeedbackRecipientRowSecurityIntegrationTest {
                 .queryForObject("SELECT state FROM feedback_copy WHERE id = ?", String.class, recipient.copy()));
     }
 
-    /**
-     * The migrated database with the conversation tables under row-level security for the application role, and one
-     * workspace with an item. The superuser that writes the fixtures bypasses the policies.
-     */
-    private static TestDatabase rowSecuredDatabase() {
-        var database = PostgreSQLTestContainer.createApplicationDatabase("feedback_recipient_rows");
-        var policies = new StringBuilder();
-        for (String table : new String[] {"conversation", "conversation_entry", "conversation_turn"}) {
-            policies.append("""
-                    ALTER TABLE public.%1$s ENABLE ROW LEVEL SECURITY;
-                    CREATE POLICY %1$s_owner ON public.%1$s TO hephaestus_app
-                        USING (account_id = public.current_owner_account())
-                        WITH CHECK (account_id = public.current_owner_account());
-                    """.formatted(table));
-        }
-        asAdministrator(database, policies + """
-                INSERT INTO workspace (id, slug, display_name, account_login, account_type, status)
-                VALUES (%1$d, 'recipient-rows', 'Recipient rows', 'recipient-rows', 'ORG', 'ACTIVE');
-                INSERT INTO identity_provider (id, type, server_url)
-                VALUES (%2$d, 'GITHUB', 'https://recipient-rows.example.test');
-                INSERT INTO item (id, workspace_id, kind, source_id) VALUES (%1$d, %1$d, 'scm.pull_request', 42);
-                """.formatted(WORKSPACE, PROVIDER));
-        return database;
-    }
-
     private static JdbcTemplate administrator() {
         var administrator = PostgreSQLTestContainer.administrator();
-        return new JdbcTemplate(
-                new DriverManagerDataSource(DATABASE.jdbcUrl(), administrator.username(), administrator.password()));
-    }
-
-    private static void asAdministrator(String sql) {
-        asAdministrator(DATABASE, sql);
+        return new JdbcTemplate(new DriverManagerDataSource(
+                administrator.jdbcUrl(), administrator.username(), administrator.password()));
     }
 
     /** Runs {@code sql} as the container's superuser in one transaction. */
-    private static void asAdministrator(TestDatabase database, String sql) {
+    private static void asAdministrator(String sql) {
         var administrator = PostgreSQLTestContainer.administrator();
-        try (Connection connection =
-                DriverManager.getConnection(database.jdbcUrl(), administrator.username(), administrator.password())) {
+        try (Connection connection = DriverManager.getConnection(
+                administrator.jdbcUrl(), administrator.username(), administrator.password())) {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute(sql);

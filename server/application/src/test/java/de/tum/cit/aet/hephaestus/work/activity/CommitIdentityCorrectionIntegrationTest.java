@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.activity;
 import static de.tum.cit.aet.hephaestus.connections.connection.SourceConnectionFixtures.gitHubToken;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -14,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolution;
@@ -90,7 +93,6 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void fixture() {
-        databaseTestUtils.cleanDatabase();
         String unique = UUID.randomUUID().toString();
         serverUrl = "https://" + unique + ".example.com";
         providerId = Objects.requireNonNull(providers
@@ -151,7 +153,8 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
     void shouldRollBackSourceQueueAndActivityWhenDerivedCorrectionFails() {
         ApplicationListener<ApplicationEvent> failure = candidate -> {
             if (candidate instanceof PayloadApplicationEvent<?> payload
-                    && payload.getPayload() instanceof ScmDomainEvent.CommitIdentityCorrected) {
+                    && payload.getPayload() instanceof ScmDomainEvent.CommitIdentityCorrected corrected
+                    && corrected.resolutionId() == resolution) {
                 throw new IllegalStateException("Derived correction failed");
             }
         };
@@ -267,12 +270,20 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("PENDING");
     }
 
+    /** The job, for which only the repository of this test waits. */
     private CommitIdentityResolutionJob job() {
-        RepositoryScopeProvider scopes =
-                (_, nativeIds) -> nativeIds.stream().collect(Collectors.toMap(Function.identity(), _ -> List.of(1L)));
+        var queue = mock(CommitIdentityResolutionRepository.class, delegatesTo(resolutions));
+        doAnswer(_ -> resolutions.findPendingRepositories().stream()
+                        .filter(waiting -> waiting.getRepositoryId() == repositoryId)
+                        .toList())
+                .when(queue)
+                .findPendingRepositories();
+        long workspace = Unique.id();
+        RepositoryScopeProvider scopes = (_, nativeIds) ->
+                nativeIds.stream().collect(Collectors.toMap(Function.identity(), _ -> List.of(workspace)));
         var connections = mock(SourceConnections.class);
-        when(connections.findForRequests(1L)).thenReturn(Optional.of(gitHubToken(1L, serverUrl)));
-        when(connections.hasToken(1L, IntegrationKind.GITHUB)).thenReturn(true);
+        when(connections.findForRequests(workspace)).thenReturn(Optional.of(gitHubToken(workspace, serverUrl)));
+        when(connections.hasToken(workspace, IntegrationKind.GITHUB)).thenReturn(true);
         CommitIdentityProvider provider = new CommitIdentityProvider() {
             @Override
             public IntegrationKind kind() {
@@ -288,7 +299,7 @@ class CommitIdentityCorrectionIntegrationTest extends BaseIntegrationTest {
             }
         };
         return new CommitIdentityResolutionJob(
-                resolutions,
+                queue,
                 pauses,
                 service,
                 new CommitIdentityResolutionProperties(true, 1),

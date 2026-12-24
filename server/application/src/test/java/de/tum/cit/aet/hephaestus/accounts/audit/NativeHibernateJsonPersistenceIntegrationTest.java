@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeGroup;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
@@ -49,7 +50,7 @@ class NativeHibernateJsonPersistenceIntegrationTest extends BaseIntegrationTest 
     void shouldPreserveAllFourTextFieldsAfterFlushClearAndReload() {
         var currentEntityManager = Objects.requireNonNull(entityManager);
         var now = Instant.parse("2026-10-01T12:00:00Z");
-        var workspace = WorkspaceTestFixtures.activeWorkspace("native-json-text");
+        var workspace = WorkspaceTestFixtures.activeWorkspace(Unique.name("native-json-text"));
         currentEntityManager.persist(workspace);
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubPatConfig(null));
         currentEntityManager.persist(connection);

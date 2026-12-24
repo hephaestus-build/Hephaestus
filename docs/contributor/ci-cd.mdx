@@ -97,7 +97,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 
 | Job                                                                     | Checks                                                                                                                                                                                                    | Local command                                                            |
 | ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
+| Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination, architecture debt and faults in tests. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
 | Quality → Tooling and docs                                              | toolchain and agent-runtime pins, the runner and lint contracts, `gate:agents`, load-test format and syntax, agent specs, instruction mirrors, retired paths, docs format and `docs:lint`, Mermaid parse. The pinned ShellCheck on every tracked `.sh` script and the Git hooks, none of which turns errexit or pipefail off | `vp run gate:agents`, `gate:docs`, `test:agents`, `gate:shell`, `gate:no-legacy` |
 | Quality → Webapp                                                        | `vp check`, presentational components, prose, docs color tokens, ADR confirmations, retired terms, docs addresses, Vite build with a `routeTree.gen.ts` diff and the bundle budget against the base build                                                               | `vp run check:webapp`, `test:webapp`, `verification:webapp-build`        |
 | Quality → Webapp tests (1 of 3) to (3 of 3), Webapp test report | One third of the web app's unit tests each. The report merges the three, checks the [coverage floors](testing.mdx#web-app-coverage) on the whole suite and runs the lint-rule tests. It merges each shard's newest attempt, so **Re-run failed jobs** on one shard still reports the whole suite | `vp run test:webapp` |
@@ -2029,7 +2029,7 @@ A test opts in by its name:
 - The integration tests in the `architecture` package check the [personal-data map](./database-migration.mdx#personal-data-map) and the security filters.
 - `ScrapeContractIntegrationTest` checks that the server exports every metric that the alert rules read.
 - `*CostIntegrationTest` bounds the SQL statements of one read or request.
-- `ScheduledWorkAcrossReplicasIntegrationTest` checks scheduler locks with two server contexts that share a database.
+- `ScheduledWorkAcrossReplicasIntegrationTest` checks scheduler locks with two lock providers that share a database.
 
 Every pull request that selects the server suites runs the `review` shard, outside the [draft tier](#draft-tier).
 Most of their cost is the start of the test contexts that they bring.
@@ -2068,7 +2068,7 @@ Locally, `vp run test:server:integration` runs `review` and each numbered shard 
 One JVM for the whole tier would cache more test contexts than its 4 GB heap holds.
 Each shard's reports move to `server/application/build/test-results/integrationTest-<shard>` and `build/reports/tests/integrationTest-<shard>`.
 The command runs every shard and then names the reports of each failed shard.
-With `HEPHAESTUS_INTEGRATION_SHARD` set, as in a CI job, or with a test selection (`--tests` or `-PcriteriaCases`), the command makes one Gradle run with the default report locations.
+With `HEPHAESTUS_INTEGRATION_SHARD` set, as in a CI job, or with a test selection (`--tests`), the command makes one Gradle run with the default report locations.
 
 The file is committed, so every run of a commit partitions the same way, locally too.
 A partition that changed on each push would move hundreds of classes into new JVMs at once.
@@ -2456,7 +2456,10 @@ For local shard profiling, use the same `HEPHAESTUS_INTEGRATION_SHARD` selector 
 and the Java version pinned in `.java-version`. Compare the same suite, runtime and cache state.
 Compare a local shard only with the weekly history of the same shard.
 
-`SpringTestContextArchitectureTest` enforces the reviewed Spring context keys. The weekly
+`vp run gate:test-faults` refuses one more context annotation or mock bean in the tests.
+It does not see a changed argument, which can start one more context too.
+
+The weekly
 **CI / Server clean-build reference** workflow profiles generation, compilation, and unit and architecture execution
 in one job, with the build cache disabled. It compares two clean generated-client JARs.
 When that job ends, each integration shard runs in a separate job, one at a time.

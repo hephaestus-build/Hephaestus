@@ -27,9 +27,11 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.aopalliance.intercept.MethodInterceptor;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.aop.framework.Advised;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
@@ -43,6 +45,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
  * and the caps belong to the whole instance, so each test sets both before it runs.
  */
 @Tag("integration")
+@ResourceLock(LlmCatalogTestFixtures.PERSONAL_PURSE)
 class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String PERSON = "mock-jwt-token-for-test-user";
     private static final String SCOPE = "/user/personal-ai/scope";
@@ -89,6 +92,13 @@ class PersonalAiControllerIntegrationTest extends AbstractWorkspaceIntegrationTe
                 "UPDATE account SET status = 'ACTIVE', ai_choice = NULL, ai_choice_at = NULL,"
                         + " ai_personal_scope_at = NULL WHERE id = ?",
                 account);
+    }
+
+    @AfterEach
+    void turnPersonalAiOffAgain() {
+        assignments.deleteAll();
+        jdbc.update("UPDATE instance_llm_settings SET personal_monthly_budget_usd = NULL,"
+                + " personal_account_monthly_budget_usd = NULL");
     }
 
     @Test

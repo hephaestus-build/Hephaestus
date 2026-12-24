@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -43,10 +44,11 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Test
     @WithAdminUser
     void shouldPreserveValidDnsLabelWhenWorkspaceIsCreated() {
-        var owner = persistUser("dns-label-owner");
-        var workspace = createWorkspace("a-b", "DNS label", "dns-label", AccountType.ORG, owner);
+        String label = Unique.slug("a-b");
+        var workspace =
+                workspaceRepository.saveAndFlush(Workspace.create(label, "DNS label", "dns-label", AccountType.ORG));
         assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getWorkspaceSlug())
-                .isEqualTo("a-b");
+                .isEqualTo(label);
     }
 
     @Test
@@ -55,17 +57,18 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         User owner = persistUser("chain-owner");
         Workspace workspace = createWorkspace("chain-first", "Chain", "chain", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
-        workspaceService.renameSlug(workspace.getId(), "chain-second");
-        workspaceService.renameSlug(workspace.getId(), "chain-current");
+        String current = Unique.slug("chain-current");
+        workspaceService.renameSlug(workspace.getId(), Unique.slug("chain-second"));
+        workspaceService.renameSlug(workspace.getId(), current);
         webTestClient
                 .get()
-                .uri("/workspaces/chain-first?range=1y")
+                .uri("/workspaces/{slug}?range=1y", workspace.getWorkspaceSlug())
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.PERMANENT_REDIRECT)
                 .expectHeader()
-                .valueEquals("Location", "/api/workspaces/chain-current?range=1y")
+                .valueEquals("Location", "/api/workspaces/" + current + "?range=1y")
                 .expectBody(Void.class);
     }
 
@@ -75,21 +78,22 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         User owner = persistUser("migrated-slug-owner");
         Workspace workspace = createWorkspace("migrated-current", "Migrated", "migrated", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
+        String legacy = Unique.slug("legacy--name");
         var history = new WorkspaceSlugHistory();
         history.setWorkspace(workspace);
-        history.setOldSlug("legacy--name");
+        history.setOldSlug(legacy);
         history.setNewSlug(workspace.getWorkspaceSlug());
         history.setChangedAt(Instant.now().minus(365, ChronoUnit.DAYS));
         workspaceSlugHistoryRepository.save(history);
         webTestClient
                 .get()
-                .uri("/workspaces/legacy--name")
+                .uri("/workspaces/{slug}", legacy)
                 .headers(TestAuthUtils.withCurrentUser())
                 .exchange()
                 .expectStatus()
                 .isEqualTo(HttpStatus.PERMANENT_REDIRECT)
                 .expectHeader()
-                .valueEquals("Location", "/api/workspaces/migrated-current")
+                .valueEquals("Location", "/api/workspaces/" + workspace.getWorkspaceSlug())
                 .expectBody(Void.class);
     }
 
@@ -100,18 +104,19 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace = createWorkspace("old-slug", "Old", "old", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
-        Workspace updated = workspaceService.renameSlug(workspace.getId(), "new-slug");
+        String newSlug = Unique.slug("new-slug");
+        Workspace updated = workspaceService.renameSlug(workspace.getId(), newSlug);
 
         Workspace persisted = workspaceRepository.findById(workspace.getId()).orElseThrow();
 
-        assertThat(updated.getWorkspaceSlug()).isEqualTo("new-slug");
-        assertThat(persisted.getWorkspaceSlug()).isEqualTo("new-slug");
+        assertThat(updated.getWorkspaceSlug()).isEqualTo(newSlug);
+        assertThat(persisted.getWorkspaceSlug()).isEqualTo(newSlug);
 
         List<WorkspaceSlugHistory> history =
                 workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(persisted);
         assertThat(history).hasSize(1);
-        assertThat(history.getFirst().getOldSlug()).isEqualTo("old-slug");
-        assertThat(history.getFirst().getNewSlug()).isEqualTo("new-slug");
+        assertThat(history.getFirst().getOldSlug()).isEqualTo(workspace.getWorkspaceSlug());
+        assertThat(history.getFirst().getNewSlug()).isEqualTo(newSlug);
     }
 
     @Test
@@ -121,8 +126,9 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace = createWorkspace("slug-0", "Slug", "slug", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
+        String slug = workspace.getWorkspaceSlug();
         for (int i = 1; i <= 6; i++) {
-            workspaceService.renameSlug(workspace.getId(), "slug-" + i);
+            workspaceService.renameSlug(workspace.getId(), slug + "-" + i);
         }
 
         Workspace persisted = workspaceRepository.findById(workspace.getId()).orElseThrow();
@@ -130,8 +136,8 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
                 workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(persisted);
 
         assertThat(history).hasSize(6);
-        assertThat(history.getFirst().getNewSlug()).isEqualTo("slug-6");
-        assertThat(history.getLast().getOldSlug()).isEqualTo("slug-0");
+        assertThat(history.getFirst().getNewSlug()).isEqualTo(slug + "-6");
+        assertThat(history.getLast().getOldSlug()).isEqualTo(slug);
     }
 
     @Test
@@ -147,9 +153,9 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureOwnerMembership(workspaceB);
 
         // Create history entry in workspace B using service to ensure redirect records
-        workspaceService.renameSlug(workspaceB.getId(), "beta-renamed");
+        workspaceService.renameSlug(workspaceB.getId(), Unique.slug("beta-renamed"));
 
-        assertThatThrownBy(() -> workspaceService.renameSlug(workspaceA.getId(), "beta"))
+        assertThatThrownBy(() -> workspaceService.renameSlug(workspaceA.getId(), workspaceB.getWorkspaceSlug()))
                 .isInstanceOf(WorkspaceSlugConflictException.class);
     }
 
@@ -163,10 +169,10 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         ensureOwnerMembership(workspaceA);
 
         // Rename to create history entry for the old slug
-        workspaceService.renameSlug(workspaceA.getId(), "history-alpha-renamed");
+        workspaceService.renameSlug(workspaceA.getId(), Unique.slug("history-alpha-renamed"));
 
         CreateWorkspaceRequestDTO request = new CreateWorkspaceRequestDTO(
-                "history-alpha",
+                workspaceA.getWorkspaceSlug(),
                 "Beta",
                 "beta-account",
                 null,
@@ -192,17 +198,16 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
     @WithAdminUser
     void installationCreationCollidingWithHistoryFailsFast() {
         User owner = persistUser("install-owner");
-        User installationAccount = persistUser("install-alpha");
         Workspace workspace = createWorkspace("install-alpha", "Alpha", "alpha", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
+        String slug = workspace.getWorkspaceSlug();
 
-        workspaceService.renameSlug(workspace.getId(), "install-alpha-renamed");
+        workspaceService.renameSlug(workspace.getId(), Unique.slug("install-alpha-renamed"));
 
-        Workspace created = installationReported(
-                999L, installationAccount.getNativeId(), "install-alpha", WorkspaceSetup.AccountType.USER, null);
+        Workspace created = installationReported(Unique.id(), Unique.id(), slug, WorkspaceSetup.AccountType.USER, null);
 
         assertThat(created).as("workspace should be created with fallback slug").isNotNull();
-        assertThat(created.getWorkspaceSlug()).isNotEqualTo("install-alpha");
+        assertThat(created.getWorkspaceSlug()).isNotEqualTo(slug);
         assertThat(created.getWorkspaceSlug()).startsWith("install-alpha".substring(0, 3));
         // provider mode lives on the Connection registry now, not on Workspace.
         assertThat(sources.findActive(created.getId()).map(SourceConnection::installationId))
@@ -216,20 +221,22 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         User existingOwner = persistUser("existing-owner");
         Workspace existing = createWorkspace("collision", "Collision", "collision", AccountType.ORG, existingOwner);
         ensureOwnerMembership(existing);
+        String slug = existing.getWorkspaceSlug();
+        long organizationId = Unique.id();
         existing.setOrganizationId(organizationService
                 .upsertIdentity(
-                        1112L,
-                        "collision",
+                        organizationId,
+                        slug,
                         Objects.requireNonNull(ensureGitHubProvider().getId()))
                 .getId());
         workspaceRepository.saveAndFlush(existing);
 
         Workspace linked =
-                installationReported(1111L, 1112L, "collision", WorkspaceSetup.AccountType.ORGANIZATION, null);
+                installationReported(Unique.id(), organizationId, slug, WorkspaceSetup.AccountType.ORGANIZATION, null);
 
         assertThat(linked).isNotNull();
         assertThat(linked.getId()).isEqualTo(existing.getId());
-        assertThat(linked.getWorkspaceSlug()).isEqualTo("collision");
+        assertThat(linked.getWorkspaceSlug()).isEqualTo(slug);
         assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(existing))
                 .isEmpty();
     }
@@ -241,15 +248,16 @@ class WorkspaceSlugRenameIntegrationTest extends AbstractWorkspaceIntegrationTes
         Workspace workspace = createWorkspace("ttl-old", "Old", "old", AccountType.ORG, owner);
         ensureOwnerMembership(workspace);
 
-        workspaceService.renameSlug(workspace.getId(), "ttl-new");
+        String oldSlug = workspace.getWorkspaceSlug();
+        workspaceService.renameSlug(workspace.getId(), Unique.slug("ttl-new"));
 
         WorkspaceSlugHistory history = workspaceSlugHistoryRepository
-                .findFirstByOldSlugOrderByChangedAtDesc("ttl-old")
+                .findFirstByOldSlugOrderByChangedAtDesc(oldSlug)
                 .orElseThrow();
         history.setChangedAt(Instant.now().minus(365, ChronoUnit.DAYS));
         workspaceSlugHistoryRepository.save(history);
 
-        assertThatThrownBy(() -> workspaceService.renameSlug(workspace.getId(), "ttl-old"))
+        assertThatThrownBy(() -> workspaceService.renameSlug(workspace.getId(), oldSlug))
                 .isInstanceOf(WorkspaceSlugConflictException.class);
     }
 }

@@ -7,10 +7,7 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
@@ -30,7 +27,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.sandbox.TurnContextLoads;
-import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnStarts;
@@ -112,18 +108,8 @@ class TurnContextRepositorySourceIntegrationTest extends AbstractWorkspaceIntegr
         workspace = createWorkspace("repo-ctx-" + suffix, "Repositories", "repo-org", AccountType.ORG, developer);
         conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
         sandboxes = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                AgentRunsFixtures.withoutTurnCap(beans));
-        held = new ConversationTurns(
-                turnAccess,
-                beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
-                beans.getBean(PersonDataCopyFence.class),
-                runs,
-                turns,
-                sandboxes,
-                transactions);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), AgentRunsFixtures.withoutTurnCap(beans));
+        held = ConversationTurnFixtures.turns(beans, sandboxes);
     }
 
     /** The issue's repository and the repository of a related item both get a row, and the sandbox is marked. */

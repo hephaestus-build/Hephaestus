@@ -162,10 +162,8 @@ class SignedInApiReadCostData {
         for (var member : members) authors.add(author(provider, member));
 
         if (memberCount > 10) {
-            var gitLab = providers
-                    .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                    .orElseGet(() -> providers.saveAndFlush(
-                            new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+            var gitLab =
+                    IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://gitlab.com");
             author(gitLab, owner.account());
         }
 

@@ -11,40 +11,40 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRo
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Clock;
 import java.util.Collection;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.junit.jupiter.api.Test;
 
 /** The commands that need the composer's new words refuse until MB-5006 and write nothing (CARD-COMMANDS § 6). */
 class CardCommandNotYetAvailableIntegrationTest extends AbstractCardCommandIntegrationTest {
 
     // The mocks of CardOfReplacedFeedbackIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @MockitoSpyBean
+    @OwnSpy
     Clock clock;
 
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     /**
@@ -63,23 +63,27 @@ class CardCommandNotYetAvailableIntegrationTest extends AbstractCardCommandInteg
                         .collect(Collectors.toSet()));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"REQUEST_NEW_COPY", "EXCLUDE_PROBLEM", "INCLUDE_PROBLEM"})
-    void shouldRefuseACommandThatIsNotYetAvailableAndWriteNothing(String command) {
+    @Test
+    void shouldRefuseACommandThatIsNotYetAvailableAndWriteNothing() {
         var page = posted();
         bind(feedback.findById(page).orElseThrow(), supportingResult);
         var card = card(page);
         var problems = card.path("problems");
         assertThat(problems.isEmpty()).isFalse();
-        UUID problemId = command.equals("REQUEST_NEW_COPY")
-                ? null
-                : UUID.fromString(problems.get(0).path("problemId").asString());
+        UUID problemId = UUID.fromString(problems.get(0).path("problemId").asString());
         long writes = writes();
 
-        assertThat(rejected(send(page, UUID.randomUUID(), card.path("revision").asString(), command, problemId)))
-                .isEqualTo("card-command.rejected.not-yet-available");
-
-        assertThat(writes()).isEqualTo(writes);
-        assertThat(card(page).path("revision")).isEqualTo(card.path("revision"));
+        for (String command : List.of("REQUEST_NEW_COPY", "EXCLUDE_PROBLEM", "INCLUDE_PROBLEM")) {
+            assertThat(rejected(send(
+                            page,
+                            UUID.randomUUID(),
+                            card.path("revision").asString(),
+                            command,
+                            command.equals("REQUEST_NEW_COPY") ? null : problemId)))
+                    .as(command)
+                    .isEqualTo("card-command.rejected.not-yet-available");
+            assertThat(writes()).as(command).isEqualTo(writes);
+            assertThat(card(page).path("revision")).as(command).isEqualTo(card.path("revision"));
+        }
     }
 }

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
@@ -24,21 +25,25 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LoggedEvents;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.RestrictedSweeps;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -53,6 +58,9 @@ import tools.jackson.databind.ObjectMapper;
  * not know: a release that adds a store is a stopped upgrade, so this happens only after a downgrade.
  */
 class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private ApplicationContext beans;
+
     @Autowired
     private PersonDataReplyDeletions replyDeletions;
 
@@ -103,12 +111,14 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     private IdentityProvider provider;
     private User target;
     private long adminId;
+    private RestrictedSweeps.Pause sweep;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://rolling.example.test"));
+        // The sweep removes the profile of an erased person at once, also while the erasure is unfinished.
+        sweep = RestrictedSweeps.pause(beans);
+        provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("rolling") + ".example.test");
         target = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         jdbc.update(
                 "UPDATE \"user\" SET name='Target profile', avatar_url='https://avatar.example.test/42' WHERE id=?",
@@ -136,11 +146,16 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         tx = new TransactionTemplate(transactions);
     }
 
+    @AfterEach
+    void resumeTheSweep() {
+        sweep.close();
+    }
+
     @Test
     void shouldFailARequestThatNamesAStoreThisServerDoesNotKnow() {
         UUID id = admit(newer);
 
-        older.run(id);
+        ErasureFixtures.run(older, id);
 
         assertFailed(id);
         assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
@@ -150,9 +165,9 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFailWhenAReceiptOfAnUnknownStoreAppearsBeforeAStoreStep() {
         UUID id = admit(newer);
-        var pass = serviceWithGhostReceiptAt(id, 3);
+        var pass = serviceWithGhostReceiptAfter(id, "profile_step");
 
-        pass.run(id);
+        ErasureFixtures.run(pass, id);
 
         assertFailed(id);
         assertThat(profileName()).as("the first store is erased").isNull();
@@ -163,9 +178,9 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldFailWhenAReceiptOfAnUnknownStoreAppearsBeforeCompletion() {
         UUID id = admit(newer);
-        var pass = serviceWithGhostReceiptAt(id, 4);
+        var pass = serviceWithGhostReceiptAfter(id, "avatar_step");
 
-        pass.run(id);
+        ErasureFixtures.run(pass, id);
 
         assertFailed(id);
         assertThat(profileName()).isNull();
@@ -183,18 +198,20 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         var latest = service(
                 new LatestCatalog(List.of(contributors.get(0), contributors.get(1), link)), new SimpleMeterRegistry());
 
-        var failures = LoggedEvents.during(PersonDataService.class, "person_data.erasure.failed", () -> latest.run(id));
+        var failures = LoggedEvents.during(
+                PersonDataService.class, "person_data.erasure.failed", () -> ErasureFixtures.run(latest, id));
 
         var stopped = requests.findById(id).orElseThrow();
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("SELECTION_INCOMPLETE");
         assertThat(failures)
+                .filteredOn(event -> id.equals(event.get("person_data.request.id")))
                 .singleElement()
                 .satisfies(event -> assertThat(event).containsEntry("person_data.store", "link_step"));
         assertThat(profileName()).as("no store is erased").isEqualTo("Target profile");
 
         tx.executeWithoutResult(status -> latest.requestErasure(id, adminId, true, false));
-        latest.run(id);
+        ErasureFixtures.run(latest, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(profileName()).isNull();
@@ -206,7 +223,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     void shouldEraseALiveStoreThatAnOlderRequestLacks() {
         UUID id = admit(older);
 
-        newer.run(id);
+        ErasureFixtures.run(newer, id);
 
         var request = requests.findById(id).orElseThrow();
         assertThat(request.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -224,7 +241,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
         UUID id = admit(older);
         jdbc.update("UPDATE \"user\" SET avatar_url='https://avatar.example.test/late' WHERE id=?", target.getId());
 
-        newer.run(id);
+        ErasureFixtures.run(newer, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(avatar()).isNull();
@@ -252,7 +269,7 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
                 fence.holdForWrite(List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null))));
         assertThat(accountHeld).isFalse();
         assertThat(identityHeld).isFalse();
-        newer.run(id);
+        ErasureFixtures.run(newer, id);
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
@@ -290,21 +307,20 @@ class PersonDataStoreInventoryIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The newer service, whose {@code call}-th journal check, the one after the store steps before it, commits a receipt
-     * of a store that it does not know, as a server of another release could.
+     * The newer service, whose journal check after the given store's step commits a receipt of a store that it does not
+     * know, as a server of another release could.
      */
-    private PersonDataService serviceWithGhostReceiptAt(UUID id, int call) {
+    private PersonDataService serviceWithGhostReceiptAfter(UUID id, String step) {
         var shipping = mock(PrivacyJournalShipping.class);
-        var calls = new AtomicInteger();
         when(shipping.erasurePending(id)).thenAnswer(invocation -> {
-            if (calls.incrementAndGet() == call)
-                jdbc.update(
-                        "UPDATE person_data_request SET completed_json=(completed_json::jsonb || CAST(? AS jsonb))::text"
-                                + " WHERE id=?",
-                        mapper.writeValueAsString(Map.of(
-                                "ghost_step",
-                                new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId))),
-                        id);
+            jdbc.update(
+                    "UPDATE person_data_request SET completed_json=(completed_json::jsonb || CAST(? AS jsonb))::text"
+                            + " WHERE id=? AND jsonb_exists(completed_json::jsonb, ?)",
+                    mapper.writeValueAsString(Map.of(
+                            "ghost_step",
+                            new PersonDataStoreReceipt(1, Instant.parse("2026-11-30T00:00:00Z"), adminId))),
+                    id,
+                    step);
             return false;
         });
         return service(new NewerCatalog(contributors), new SimpleMeterRegistry(), shipping);

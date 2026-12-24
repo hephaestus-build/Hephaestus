@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentContentSource;
@@ -54,17 +56,11 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionTemplate;
 
 @Transactional
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
-        })
 class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -342,9 +338,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connections.saveAndFlush(connection);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, serverUrl)));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, serverUrl);
         long providerId = Objects.requireNonNull(provider.getId());
         human(workspace, providerId, team, "creator");
         long collaborator = human(workspace, providerId, team, "collaborator");
@@ -436,7 +430,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
         if (providers
                 .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
                 .isEmpty()) {
-            providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com"));
+            IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, "https://wiki.example.com");
         }
 
         assertUnavailable(fixture.item(), ItemCaptureCode.ITEM_NOT_VISIBLE);
@@ -446,7 +440,7 @@ class DocumentItemSourceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNameADocumentsCollectionByItsNameAndNeverByItsUrlId() {
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("document-identity"));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("document-identity")));
         long workspaceId = workspace.getId();
         long connectionId =
                 OutlineTestFixtures.connection(connections, workspace).getId();

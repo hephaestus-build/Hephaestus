@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -41,6 +43,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
@@ -93,7 +96,6 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
     }
 
@@ -101,7 +103,8 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
     @CsvSource({"REVIEW_MODEL_UNBOUND,BACKFILL", "WORKSPACE_UNAVAILABLE,SCHEDULE"})
     void shouldRevisitAPrerequisitePauseWithoutBeingStarvedByAdministrativePauses(
             ReviewBatchPauseReason reason, ReviewBatchOrigin origin) {
-        var now = Instant.now();
+        // One tick takes the five longest unchanged pauses of the instance. These are older than those of other tests.
+        var now = Instant.EPOCH.plusSeconds(3600);
         var adminPauses = new ArrayList<ReviewBatch>();
         for (int i = 0; i < 5; i++) {
             adminPauses.add(
@@ -270,7 +273,7 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
 
     private ReviewBatchDriver driver(ReviewBatchSubmitter batchSubmitter, ReviewBatchProperties limits) {
         return new ReviewBatchDriver(
-                batches,
+                ownBatches(),
                 scope,
                 batchSubmitter,
                 WorkspacePortFixtures.queries(workspaces),
@@ -281,6 +284,33 @@ class ReviewBatchDriverIntegrationTest extends BaseIntegrationTest {
                 reviews,
                 spend,
                 ScanScopesFixtures.repositories());
+    }
+
+    /** The batches of the scenario's workspace. The driver of the instance takes the oldest ones of every test. */
+    private ReviewBatchRepository ownBatches() {
+        long workspaceId = scenario.workspace().getId();
+        var own = mock(ReviewBatchRepository.class, delegatesTo(batches));
+        doAnswer(call -> firstOf(
+                        workspaceId,
+                        batches.findByStatusOrderByUpdatedAtAscIdAsc(call.getArgument(0), Pageable.unpaged()),
+                        call.getArgument(1)))
+                .when(own)
+                .findByStatusOrderByUpdatedAtAscIdAsc(any(), any());
+        doAnswer(call -> firstOf(
+                        workspaceId,
+                        batches.findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(
+                                call.getArgument(0), call.getArgument(1), Pageable.unpaged()),
+                        call.getArgument(2)))
+                .when(own)
+                .findByStatusAndPauseReasonNotOrderByUpdatedAtAscIdAsc(any(), any(), any());
+        return own;
+    }
+
+    private static List<ReviewBatch> firstOf(long workspaceId, List<ReviewBatch> batches, Pageable page) {
+        return batches.stream()
+                .filter(batch -> batch.getWorkspaceId() == workspaceId)
+                .limit(page.getPageSize())
+                .toList();
     }
 
     private ReviewBatch paused(ReviewBatchPauseReason reason, ReviewBatchOrigin origin, Instant at) {

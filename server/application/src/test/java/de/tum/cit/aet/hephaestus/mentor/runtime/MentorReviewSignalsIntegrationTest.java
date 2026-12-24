@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 
@@ -27,6 +28,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * is asserted as an exact value in a fixture with no other waiting work, because the oldest work of any test would
  * otherwise set it.
  */
+@Isolated("the oldest work of the whole instance sets the age")
 class MentorReviewSignalsIntegrationTest extends BaseIntegrationTest {
     private static final int LIMIT = 20;
     /** The seconds that a step of a test may take between the seed and the read. */

@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops.StoppedProjects;
 import de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHint;
+import de.tum.cit.aet.hephaestus.work.sync.push.SyncEventHubFixture;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
@@ -49,8 +50,8 @@ class ActiveGitLabStopsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     private static final long PROJECT = 7001L;
     private static final long OTHER_PROJECT = 7002L;
     private static final Duration STREAM_WAIT = Duration.ofSeconds(10);
-    // The real hub coalesces for one second before writing. Silence must span that window.
-    private static final Duration QUIET_WINDOW = Duration.ofSeconds(2);
+    // The hub waits this long for more changes before it writes. Silence must span that window.
+    private static final Duration QUIET_WINDOW = SyncEventHubFixture.COALESCE_WINDOW.multipliedBy(5);
 
     @Autowired
     private ActiveGitLabStops stops;

@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignIn
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -15,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostSessionDTO;
 import java.net.URI;
@@ -34,7 +34,6 @@ import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -46,7 +45,6 @@ import org.springframework.web.util.UriComponentsBuilder;
  * rotation, full-lineage revocation and the boundaries that keep a client token out of the browser
  * session paths.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
@@ -74,9 +72,6 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private PlatformTransactionManager transactionManager;
 
     @Autowired
-    private AccountPurger accountPurger;
-
-    @Autowired
     private AccountService accountService;
 
     @Autowired
@@ -86,6 +81,9 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
     private String cookieName;
 
     private ClientSignInFlow flow;
+
+    /** Each test signs in accounts of its own. */
+    private final String suffix = Unique.name("");
 
     @BeforeEach
     void setUpFlow() {
@@ -111,7 +109,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldAuthenticateWithTheBearerAloneAndRotateWhenAClientSignsInAndRefreshes() {
-        ClientSignInFlow.Tokens first = flow.signIn("ext-alice");
+        ClientSignInFlow.Tokens first = flow.signIn("ext-alice" + suffix);
 
         flow.assertAccepted(first.accessToken());
         UUID sid = sidOf(first.accessToken());
@@ -130,7 +128,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheWholeSessionAndCommitThatWhenARotatedSecretIsPresentedAgain() {
-        ClientSignInFlow.Tokens first = flow.signIn("ext-reuse");
+        ClientSignInFlow.Tokens first = flow.signIn("ext-reuse" + suffix);
         ClientSignInFlow.Tokens second = flow.rotate(first.refreshToken());
         UUID sid = sidOf(second.accessToken());
 
@@ -151,7 +149,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRevokeTheLiveSessionWhenTheOldestSecretIsReplayedAfterTwoRotations() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-lineage");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-lineage" + suffix);
         ClientSignInFlow.Tokens r1 = flow.rotate(r0.refreshToken());
         ClientSignInFlow.Tokens r2 = flow.rotate(r1.refreshToken());
         flow.assertAccepted(r2.accessToken());
@@ -164,7 +162,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheLiveSessionWhenLoggingOutWithTheOldestSecretAfterTwoRotations() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-logout-old");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-logout-old" + suffix);
         ClientSignInFlow.Tokens r2 = flow.rotate(flow.rotate(r0.refreshToken()).refreshToken());
 
         flow.logout(r0.refreshToken()).expectStatus().isNoContent().expectBody(Void.class);
@@ -176,7 +174,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldAnswerNoContentAndChangeNothingWhenLoggingOutWithAnUnknownSecret() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-logout-unknown");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-logout-unknown" + suffix);
 
         flow.logout(Pkce.newSecret()).expectStatus().isNoContent().expectBody(Void.class);
 
@@ -185,10 +183,10 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheWholeSessionWhenSignedOutByItsSessionIdAfterTwoRotations() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-signed-out");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-signed-out" + suffix);
         UUID sid = sidOf(r0.accessToken());
         ClientSignInFlow.Tokens r2 = flow.rotate(flow.rotate(r0.refreshToken()).refreshToken());
-        ClientSignInFlow.Tokens other = flow.signIn("ext-signed-out");
+        ClientSignInFlow.Tokens other = flow.signIn("ext-signed-out" + suffix);
 
         webTestClient
                 .delete()
@@ -206,7 +204,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldNotFindAnotherAccountsClientSession() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-foreign");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-foreign" + suffix);
         Long otherAccount = Objects.requireNonNull(
                 accountRepository.save(new Account("Another account")).getId());
 
@@ -217,7 +215,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldListAClientSessionOnceWithItsDeadlineAndTheSameSessionIdWhenItHasRotated() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-list");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-list" + suffix);
         UUID sid = sidOf(r0.accessToken());
         assertThat(listSessions(r0.accessToken()))
                 .singleElement()
@@ -252,7 +250,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldBurnTheCodeAndCommitThatWhenTheVerifierIsWrong() {
-        ClientSignInFlow.Handoff handoff = flow.handoff("ext-verifier");
+        ClientSignInFlow.Handoff handoff = flow.handoff("ext-verifier" + suffix);
 
         flow.exchange(CLIENT_ID, CALLBACK, handoff.code(), Pkce.newSecret())
                 .expectStatus()
@@ -272,7 +270,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseAReplayedCodeWhenItWasAlreadyRedeemed() {
-        ClientSignInFlow.Handoff handoff = flow.handoff("ext-replay");
+        ClientSignInFlow.Handoff handoff = flow.handoff("ext-replay" + suffix);
         flow.exchange(CLIENT_ID, CALLBACK, handoff.code(), handoff.verifier())
                 .expectStatus()
                 .isOk()
@@ -310,7 +308,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldBurnTheCodeWhenAnotherClientOrCallbackRedeemsIt() {
-        ClientSignInFlow.Handoff handoff = flow.handoff("ext-mismatch");
+        ClientSignInFlow.Handoff handoff = flow.handoff("ext-mismatch" + suffix);
 
         flow.exchange(CLIENT_ID, CALLBACK + "x", handoff.code(), handoff.verifier())
                 .expectStatus()
@@ -321,7 +319,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .isBadRequest()
                 .expectBody(Void.class);
 
-        ClientSignInFlow.Handoff other = flow.handoff("ext-mismatch");
+        ClientSignInFlow.Handoff other = flow.handoff("ext-mismatch" + suffix);
         flow.exchange("abcdefghijklmnopabcdefghijklmnop", CALLBACK, other.code(), other.verifier())
                 .expectStatus()
                 .isBadRequest()
@@ -339,9 +337,9 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
         for (URI location : List.of(
                 flow.devLoginRedirect(
-                        "ext-x", otherId, "https://" + otherId + ".chromiumapp.org/callback", challenge, "s"),
-                flow.devLoginRedirect("ext-x", CLIENT_ID, "https://evil.example/callback", challenge, "s"),
-                flow.devLoginRedirect("ext-x", CLIENT_ID, CALLBACK + "/", challenge, "s"))) {
+                        "ext-x" + suffix, otherId, "https://" + otherId + ".chromiumapp.org/callback", challenge, "s"),
+                flow.devLoginRedirect("ext-x" + suffix, CLIENT_ID, "https://evil.example/callback", challenge, "s"),
+                flow.devLoginRedirect("ext-x" + suffix, CLIENT_ID, CALLBACK + "/", challenge, "s"))) {
             assertThat(location.toString()).endsWith("/auth/error?code=client_not_registered");
         }
         URI federated = webTestClient
@@ -367,8 +365,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
     // Case: a client session (extension) and a cookie session read the same account-scoped answer.
     @Test
     void shouldAnswerTheWorkReadAlikeForAClientSessionAndABrowserSession() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-work");
-        String webCookie = webLogin("ext-work");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-work" + suffix);
+        String webCookie = webLogin("ext-work" + suffix);
         String workUrl = "https://github.com/octo/app/pull/1";
 
         String viaClient = webTestClient
@@ -401,8 +399,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheClientEndpointsWhenTheRequestCarriesTheBrowserSessionCookie() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-cookie");
-        String webCookie = webLogin("ext-cookie");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-cookie" + suffix);
+        String webCookie = webLogin("ext-cookie" + suffix);
 
         webTestClient
                 .post()
@@ -444,7 +442,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
      */
     @Test
     void shouldSignTheClientInWithoutTouchingTheCookieWhenTheBrowserHoldsARevokedWebSession() {
-        String staleCookie = webLogin("web-stale");
+        String staleCookie = webLogin("web-stale" + suffix);
         Long staleAccountId = ClientSignInFlow.accountId(staleCookie);
         new TransactionTemplate(transactionManager)
                 .executeWithoutResult(status -> issuedJwtRepository.revokeAllForAccount(
@@ -454,7 +452,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         URI location = webTestClient
                 .get()
                 .uri(builder -> builder.path("/auth/dev-login/client")
-                        .queryParam("username", "ext-fresh")
+                        .queryParam("username", "ext-fresh" + suffix)
                         .queryParam("client_id", CLIENT_ID)
                         .queryParam("redirect_uri", CALLBACK)
                         .queryParam("code_challenge", ClientSignInFlow.challengeOf(verifier))
@@ -504,7 +502,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheCookieRefreshWhenTheBearerBelongsToAClientSession() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-web-refresh");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-web-refresh" + suffix);
 
         webTestClient
                 .post()
@@ -522,7 +520,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheWholeSessionWhenLoggingOutWithAClientAccessToken() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-bearer-logout");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-bearer-logout" + suffix);
 
         webTestClient
                 .post()
@@ -539,8 +537,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseRefreshAndExchangeAfterAnInstanceAdminBlocksTheAccount() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-suspended");
-        ClientSignInFlow.Handoff pending = flow.handoff("ext-suspended");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-suspended" + suffix);
+        ClientSignInFlow.Handoff pending = flow.handoff("ext-suspended" + suffix);
         UUID sid = sidOf(tokens.accessToken());
         Account account =
                 accountRepository.findById(session(sid).getAccountId()).orElseThrow();
@@ -557,7 +555,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .isBadRequest()
                 .expectBody(Void.class);
         URI refused = flow.devLoginRedirect(
-                "ext-suspended", CLIENT_ID, CALLBACK, ClientSignInFlow.challengeOf(Pkce.newSecret()), "s9");
+                "ext-suspended" + suffix, CLIENT_ID, CALLBACK, ClientSignInFlow.challengeOf(Pkce.newSecret()), "s9");
         assertThat(refused.toString()).isEqualTo(CALLBACK + "?error=account_inactive&state=s9");
     }
 
@@ -566,7 +564,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         URI location = webTestClient
                 .get()
                 .uri(builder -> builder.path("/auth/dev-login/client")
-                        .queryParam("username", "ext-plain")
+                        .queryParam("username", "ext-plain" + suffix)
                         .queryParam("client_id", CLIENT_ID)
                         .queryParam("redirect_uri", CALLBACK)
                         .queryParam("code_challenge", ClientSignInFlow.challengeOf(Pkce.newSecret()))
@@ -607,7 +605,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldAnswerEveryRefusalWithAProblemDetailAndNeverWithTokensWhenTheClientEndpointsRefuse() {
-        ClientSignInFlow.Handoff handoff = flow.handoff("ext-problem");
+        ClientSignInFlow.Handoff handoff = flow.handoff("ext-problem" + suffix);
         List<WebTestClient.ResponseSpec> refusals = List.of(
                 flow.refresh(Pkce.newSecret()),
                 flow.exchange(CLIENT_ID, CALLBACK, handoff.code(), Pkce.newSecret()),
@@ -672,7 +670,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
                 .expectHeader()
                 .valueEquals(HttpHeaders.ACCESS_CONTROL_ALLOW_ORIGIN, allowed)
                 .expectBody(Void.class);
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-cors");
+        ClientSignInFlow.Tokens tokens = flow.signIn("ext-cors" + suffix);
         webTestClient
                 .get()
                 .uri("/user")
@@ -710,7 +708,7 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldKeepEveryTokenRowOfALiveSessionWhenExpiredTokensArePruned() {
-        ClientSignInFlow.Tokens r0 = flow.signIn("ext-retention");
+        ClientSignInFlow.Tokens r0 = flow.signIn("ext-retention" + suffix);
         UUID j0 = jtiOf(r0.accessToken());
         ClientSignInFlow.Tokens r1 = flow.rotate(r0.refreshToken());
         jdbc.update(
@@ -728,8 +726,8 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldDeleteEndedSessionsWithTheirWholeFamilyAndKeepLiveOnesWhenTheCleanupRuns() {
-        ClientSignInFlow.Tokens ended = flow.signIn("ext-cleanup");
-        ClientSignInFlow.Tokens live = flow.signIn("ext-cleanup");
+        ClientSignInFlow.Tokens ended = flow.signIn("ext-cleanup" + suffix);
+        ClientSignInFlow.Tokens live = flow.signIn("ext-cleanup" + suffix);
         UUID endedSid = sidOf(ended.accessToken());
         flow.logout(ended.refreshToken()).expectStatus().isNoContent().expectBody(Void.class);
         jdbc.update(
@@ -746,31 +744,14 @@ class ClientSessionIntegrationTest extends RealAuthIntegrationTest {
         flow.rotate(live.refreshToken());
     }
 
-    @Test
-    void shouldEraseSessionsAndHandoffsWhenTheAccountIsPurged() {
-        ClientSignInFlow.Tokens tokens = flow.signIn("ext-purge");
-        flow.handoff("ext-purge");
-        Long accountId = session(sidOf(tokens.accessToken())).getAccountId();
-
-        accountPurger.purge(accountId);
-
-        for (String table : List.of("client_session", "client_sign_in_handoff", "issued_jwt")) {
-            assertThat(jdbc.queryForObject(
-                            "SELECT count(*) FROM " + table + " WHERE account_id = ?", Long.class, accountId))
-                    .as(table)
-                    .isZero();
-        }
-        flow.assertRejected(tokens.accessToken());
-    }
-
     // Case table A3, A4 and C12: an editor host and an extension are two kinds of installed client. Each kind's token
     // and refresh secret is refused at the other's doors, and the refusal ends nothing.
     @Test
     void shouldRefuseEachKindsTokenAndSecretAtTheOtherKindsDoors() {
-        ClientSignInFlow.Tokens extension = flow.signIn("ext-apart");
+        ClientSignInFlow.Tokens extension = flow.signIn("ext-apart" + suffix);
         UUID extensionSid = sidOf(extension.accessToken());
         var hostClient = new HostSessionClient(webTestClient, cookieName);
-        HostSessionDTO editor = hostClient.pair(webLogin("host-apart"));
+        HostSessionDTO editor = hostClient.pair(webLogin("host-apart" + suffix));
         UUID editorSid = sidOf(editor.accessToken());
 
         hostClient

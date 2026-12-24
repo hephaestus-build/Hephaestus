@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Clock;
@@ -31,29 +33,27 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
 /** Each reverse pair of the card's commands (CARD-COMMANDS § 4.3, § 12). */
 class CardCommandReverseIntegrationTest extends AbstractCardCommandIntegrationTest {
 
     // The mocks of CardOfReplacedFeedbackIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @MockitoSpyBean
+    @OwnSpy
     Clock clock;
 
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     /**

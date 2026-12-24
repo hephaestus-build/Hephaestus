@@ -135,7 +135,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var other = HeldTransaction.holdIn(transactions, jdbc, () -> installation.decideBy(OLD));
 
         var second = CompletableFuture.runAsync(
-                () -> installation.decideBy(urls.originUri("").toString()));
+                () -> installation.decideBy(urls.originUri("").toString()), Thread::startVirtualThread);
         other.commitAfter(second);
         second.get();
 
@@ -152,7 +152,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         + " WHERE id = 1"));
 
         var decision = CompletableFuture.runAsync(
-                () -> installation.decideBy(urls.originUri("").toString()));
+                () -> installation.decideBy(urls.originUri("").toString()), Thread::startVirtualThread);
         hold.commitAfter(decision);
         decision.get();
 
@@ -188,7 +188,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                                 + " WHERE id = 1 AND public_address IS NULL AND NOT provider_changes_held",
                         OLD));
 
-        var second = CompletableFuture.runAsync(startup::storeAddress);
+        var second = CompletableFuture.runAsync(startup::storeAddress, Thread::startVirtualThread);
         other.commitAfter(second);
         second.get();
 
@@ -206,7 +206,7 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
                         + " WHERE id = 1"));
 
-        var start = CompletableFuture.runAsync(startup::storeAddress);
+        var start = CompletableFuture.runAsync(startup::storeAddress, Thread::startVirtualThread);
         hold.commitAfter(start);
         start.get();
 
@@ -299,11 +299,13 @@ class PublicAddressIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 () -> jdbc.update("UPDATE instance_settings SET provider_changes_held = TRUE, version = version + 1"
                         + " WHERE id = 1"));
 
-        var confirmation = CompletableFuture.supplyAsync(() -> confirm(admin(), read.etag(), read.configuredAddress())
-                .expectBody(Void.class)
-                .returnResult()
-                .getStatus()
-                .value());
+        var confirmation = CompletableFuture.supplyAsync(
+                () -> confirm(admin(), read.etag(), read.configuredAddress())
+                        .expectBody(Void.class)
+                        .returnResult()
+                        .getStatus()
+                        .value(),
+                Thread::startVirtualThread);
         hold.commitAfter(confirmation);
 
         assertThat(confirmation.get()).isEqualTo(412);

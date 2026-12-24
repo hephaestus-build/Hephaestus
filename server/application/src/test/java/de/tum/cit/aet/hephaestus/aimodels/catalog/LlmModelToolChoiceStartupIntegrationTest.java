@@ -1,9 +1,12 @@
 package de.tum.cit.aet.hephaestus.aimodels.catalog;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
@@ -15,15 +18,19 @@ import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLookup;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
@@ -31,7 +38,10 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 
-/** The tool-choice test at start, driven by calling it: the test profile starts no background work. */
+/**
+ * The tool-choice test at start, driven by calling it: the test profile starts no background work. The pass finds the
+ * models that no test has decided with its own queries, and tests those of this test alone.
+ */
 class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @BeforeEach
@@ -44,7 +54,13 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
     private ActiveWorkspaceIds activeWorkspaces;
 
     @Autowired
-    private LlmModelToolChoiceStartup startup;
+    private WorkspaceLookup workspaceLookup;
+
+    @Autowired
+    private LlmModelToolChoiceTests tests;
+
+    private final Set<Long> ownModels = new HashSet<>();
+    private final Set<Long> ownWorkspaceModels = new HashSet<>();
 
     @Autowired
     private LlmModelCapabilityProbe capabilityProbe;
@@ -68,10 +84,12 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
     private WorkspaceModelAssignmentRepository assignments;
 
     private LlmModel instanceModel(String slug, @Nullable Boolean forcedToolChoice) {
-        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection(slug + "-conn"));
+        LlmConnection connection = connections.save(LlmCatalogTestFixtures.connection(Unique.slug(slug)));
         LlmModel model = LlmCatalogTestFixtures.model(connection, slug, slug + "-upstream");
         model.setForcedToolChoice(forcedToolChoice);
-        return models.save(model);
+        model = models.save(model);
+        ownModels.add(model.getId());
+        return model;
     }
 
     private WorkspaceLlmModel workspaceModel(Workspace workspace, String slug) {
@@ -90,7 +108,27 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         model.setDisplayName("Course model");
         model.setUpstreamModelId(slug + "-upstream");
         model.setEnabled(true);
-        return workspaceModels.save(model);
+        model = workspaceModels.save(model);
+        ownWorkspaceModels.add(model.getId());
+        return model;
+    }
+
+    /** The pass of the server's start, which sees only the undecided models that this test made. */
+    private void start() {
+        var instanceModels = mock(LlmModelRepository.class, delegatesTo(models));
+        doAnswer(call -> models.findUntestedEnabledIds().stream()
+                        .filter(ownModels::contains)
+                        .toList())
+                .when(instanceModels)
+                .findUntestedEnabledIds();
+        var modelsOfWorkspaces = mock(WorkspaceLlmModelRepository.class, delegatesTo(workspaceModels));
+        doAnswer(call -> workspaceModels.findUntestedEnabled().stream()
+                        .filter(model -> ownWorkspaceModels.contains(model.getId()))
+                        .toList())
+                .when(modelsOfWorkspaces)
+                .findUntestedEnabled();
+        new LlmModelToolChoiceStartup(instanceModels, modelsOfWorkspaces, workspaceLookup, capabilityProbe, tests)
+                .testUntestedModels();
     }
 
     private Workspace workspace(String slug) {
@@ -119,7 +157,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         when(capabilityProbe.probe(ofModel(untested.getId()), any(), anyString()))
                 .thenReturn(LlmModelCapabilitiesDTO.finished(false));
 
-        startup.testUntestedModels();
+        start();
 
         assertThat(stored(untested)).isFalse();
         assertThat(stored(tested)).isTrue();
@@ -132,7 +170,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         when(capabilityProbe.probe(ofModel(model.getId()), any(), anyString()))
                 .thenReturn(LlmModelCapabilitiesDTO.notFinished(ToolChoiceTestError.AUTH));
 
-        startup.testUntestedModels();
+        start();
 
         verify(capabilityProbe).probe(ofModel(model.getId()), any(), anyString());
         assertThat(stored(model)).isNull();
@@ -149,7 +187,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
             return LlmModelCapabilitiesDTO.finished(true);
         });
 
-        startup.testUntestedModels();
+        start();
 
         assertThat(stored(model)).isTrue();
         assertThat(contextWorkspace.get()).isEqualTo(workspace.getId());
@@ -191,7 +229,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         answerWithContext(firstModel, true, contexts, connectionsUsed);
         answerWithContext(secondModel, false, contexts, connectionsUsed);
 
-        startup.testUntestedModels();
+        start();
 
         assertThat(contexts)
                 .containsEntry(firstModel.getId(), first.getId())
@@ -215,7 +253,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         Map<Long, @Nullable Long> contexts = new HashMap<>();
         answerWithContext(openModel, true, contexts, new HashMap<>());
 
-        startup.testUntestedModels();
+        start();
 
         verify(capabilityProbe, never()).probe(ofModel(refusedModel.getId()), any(), anyString());
         assertThat(stored(refusedModel)).isNull();
@@ -229,7 +267,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         WorkspaceLlmModel model = workspaceModel(workspace, "start-refused-model");
         when(capabilityProbe.refusal(ofModel(model.getId()))).thenReturn("BUDGET");
 
-        startup.testUntestedModels();
+        start();
 
         verify(capabilityProbe, never()).probe(ofModel(model.getId()), any(), anyString());
         assertThat(stored(model)).isNull();
@@ -242,7 +280,7 @@ class LlmModelToolChoiceStartupIntegrationTest extends AbstractWorkspaceIntegrat
         workspace.suspend();
         workspaceRepository.save(workspace);
 
-        startup.testUntestedModels();
+        start();
 
         verify(capabilityProbe, never()).refusal(ofModel(model.getId()));
         verify(capabilityProbe, never()).probe(ofModel(model.getId()), any(), anyString());

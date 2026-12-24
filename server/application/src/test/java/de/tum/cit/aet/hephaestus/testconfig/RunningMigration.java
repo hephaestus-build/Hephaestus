@@ -18,6 +18,7 @@ public final class RunningMigration implements AutoCloseable {
     }
 
     public static RunningMigration start(DataSource dataSource) throws SQLException {
+        CurrentTest.requireAlone("A running migration");
         Connection session = dataSource.getConnection();
         try (var statement = session.createStatement()) {
             session.setAutoCommit(true);

@@ -182,6 +182,8 @@ class EventAttemptIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void shouldHoldATransactionOnlyWhileTheHandlerWrites() {
         var active = new ArrayList<Boolean>();
         handle(event(workspace.getId()), attempt -> {
+            // The event starts again when an erasure of another test holds the copies.
+            active.clear();
             active.add(TransactionSynchronizationManager.isActualTransactionActive());
             attempt.once(() -> active.add(TransactionSynchronizationManager.isActualTransactionActive()));
             active.add(TransactionSynchronizationManager.isActualTransactionActive());

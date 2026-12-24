@@ -8,9 +8,9 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailRenderer;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.Emails;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceClosing;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -31,17 +32,14 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * The hourly pass queues the emails about a closed workspace on the outbox. Their text is proven by
  * {@code ClosedWorkspaceEmailsTest}; this class proves who gets one, and when, through the real transactions.
  */
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -76,6 +74,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
 
     @Autowired
     private ActionExecutor executor;
+
+    @Autowired
+    private ApplicationContext context;
 
     @Autowired
     private CapturingJavaMailSender mailSender;
@@ -123,9 +124,9 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                 UUID.class, workspace.getId(), accountId(owner)));
         assertThat(executor.runNow(action))
                 .hasValueSatisfying(result -> assertThat(result).isInstanceOf(ActionResult.Done.class));
-        assertThat(mailSender.sent().getLast().getAllRecipients())
-                .extracting(Object::toString)
-                .containsExactly(accountRepository
+        assertThat(mailSender.sent())
+                .extracting(message -> message.getAllRecipients()[0].toString())
+                .containsOnlyOnce(accountRepository
                         .findById(accountId(owner))
                         .orElseThrow()
                         .getPrimaryEmail());
@@ -178,7 +179,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .matches(workspace -> !workspace.reopens());
     }
 
-    /** Moves the end of the action into the past and runs the outbox, which deletes what ended too long ago. */
+    /** Moves the end of the action into the past and deletes what ended too long ago, as the outbox does. */
     private void endedDaysAgo(UUID action, int days) {
         transactionTemplate.executeWithoutResult(status -> {
             // A trigger keeps an ended action as it is.
@@ -186,7 +187,7 @@ class ClosedWorkspaceEmailsIntegrationTest extends AbstractWorkspaceIntegrationT
             jdbc.update(
                     "UPDATE agent_action SET ended_at = now() - make_interval(days => ?) WHERE id = ?", days, action);
         });
-        executor.runDue();
+        ActionTestSupport.pruneEnded(context, Duration.ofDays(30));
     }
 
     /** The hourly pass, built here so that no scheduler lock skips it. The outbox sends through the bean. */

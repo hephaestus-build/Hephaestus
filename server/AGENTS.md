@@ -101,12 +101,11 @@ Streaming tests own their subscription and cancellation explicitly.
 Use `.returnResult(Void.class)` when only
 response headers or cookies are needed. A non-void `returnResult` leaves the body subscription to you.
 
-**Tests resolve no real hosts.** A test class whose JVM code resolves a real host fails
+**Tests resolve no real hosts.** A test whose JVM code resolves a real host fails
 ([Testing Guide](../docs/contributor/testing.mdx#gradle-recipes)).
 
 **Rows written by earlier tests are already there.** Assert on the row you created.
-Never assert on a count or on "the only" result.
-Never write cleanup that another test depends on having run.
+Outside the `database` tier, `vp run gate:test-faults` refuses a new test that clears or counts a whole table, and [other faults](../docs/contributor/testing.mdx#refused-in-a-new-test).
 
 ## Things that bite
 

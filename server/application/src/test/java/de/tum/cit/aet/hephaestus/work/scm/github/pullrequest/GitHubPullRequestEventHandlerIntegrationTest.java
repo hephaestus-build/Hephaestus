@@ -5,10 +5,14 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
@@ -27,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullReque
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -40,6 +45,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
@@ -114,6 +120,9 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private WorkspaceRepository workspaceRepository;
 
@@ -129,26 +138,28 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository testRepository;
     private IdentityProvider testProvider;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
-    // Event Key Tests
-
-    @Nested
-    class EventType {
-
-        @Test
-        void shouldReturnCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("repository.pull_request");
-        }
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
+
+    // Event Key Tests
 
     // Basic Lifecycle Events
 
@@ -598,14 +609,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryContextGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(testRepository.getId());
 
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
             assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // PR should not be persisted since context is null
-            assertThat(pullRequestRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
         }
 
         @Test
@@ -614,11 +625,11 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitHubPullRequestEventDTO event = loadPayload("pull_request.opened");
 
             handle(handler, event);
-            long countAfterFirst = pullRequestRepository.count();
+            long countAfterFirst = stored("issue");
 
             handle(handler, event);
 
-            assertThat(pullRequestRepository.count()).isEqualTo(countAfterFirst);
+            assertThat(stored("issue")).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -639,7 +650,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldCreateAllRelatedEntitiesFromOpenedEvent() throws Exception {
-            assertThat(userRepository.count()).isZero();
+            assertThat(stored("\"user\"")).isZero();
 
             handle(handler, loadPayload("pull_request.opened"));
 
@@ -669,7 +680,7 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThatCode(() -> handle(handler, event)).doesNotThrowAnyException();
 
             // PR should not be persisted
-            assertThat(pullRequestRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
         }
     }
 
@@ -839,11 +850,8 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        // Create GitHub provider
-        testProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        testProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
         IdentityProvider gitProvider = testProvider;
 
         // Create organization matching fixture data
@@ -874,14 +882,14 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(org.getId());
         workspace.setAccountLogin(FIXTURE_ORG_LOGIN);
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
     private Set<String> labelNames(PullRequest pr) {
@@ -890,6 +898,12 @@ class GitHubPullRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     private Set<String> userLogins(Set<User> users) {
         return users.stream().map(User::getLogin).collect(Collectors.toSet());
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, testProvider.getId()));
     }
 
     private Long testProviderId() {

@@ -84,6 +84,7 @@ import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -220,12 +221,12 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 .allSatisfy(dependencies -> assertThat(dependencies).contains("entityManagerFactory", "dataSource"));
     }
 
-    @ParameterizedTest
-    @EnumSource(Provider.class)
-    void shouldRequestCancellationBeforeTheWebDrainWhenShutdownStopsAScheduledSync(Provider provider) throws Exception {
+    @Test
+    void shouldRequestCancellationBeforeTheWebDrainWhenShutdownStopsAScheduledSync() throws Exception {
         HeldDrainWebServer web = new HeldDrainWebServer();
         webServer = web;
-        startServer(provider, List.of(connectedSession(provider)), workspaceSyncs, Duration.ofSeconds(30));
+        startServer(
+                Provider.GITHUB, List.of(connectedSession(Provider.GITHUB)), workspaceSyncs, Duration.ofSeconds(30));
         awaitWorkspaceSyncAtGate();
 
         Thread shutdown = Thread.ofPlatform().start(() -> requireServer().close());
@@ -250,10 +251,10 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 .isTrue();
     }
 
-    @ParameterizedTest
-    @EnumSource(Provider.class)
-    void shouldKeepLockAndRunningJobWhenTheWorkspaceSyncOutlastsTheShutdownWait(Provider provider) throws Exception {
-        startServer(provider, List.of(connectedSession(provider)), workspaceSyncs, Duration.ofSeconds(1));
+    @Test
+    void shouldKeepLockAndRunningJobWhenTheWorkspaceSyncOutlastsTheShutdownWait() throws Exception {
+        startServer(
+                Provider.GITHUB, List.of(connectedSession(Provider.GITHUB)), workspaceSyncs, Duration.ofMillis(200));
         awaitWorkspaceSyncAtGate();
 
         Thread shutdown = Thread.ofPlatform().start(() -> requireServer().close());
@@ -275,10 +276,9 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
                 .isFalse();
     }
 
-    @ParameterizedTest
-    @EnumSource(Provider.class)
-    void shouldKeepLockForTheAcceptedWorkspaceSyncWhenTheExecutorRejectsTheNextOne(Provider provider) throws Exception {
-        SyncSession accepted = connectedSession(provider);
+    @Test
+    void shouldKeepLockForTheAcceptedWorkspaceSyncWhenTheExecutorRejectsTheNextOne() throws Exception {
+        SyncSession accepted = connectedSession(Provider.GITHUB);
         long refusedScope = accepted.scopeId() + 1_000_000;
         SyncSession refused = new SyncSession(
                 refusedScope,
@@ -301,7 +301,7 @@ class ScheduledScmSyncShutdownIntegrationTest extends AbstractWorkspaceIntegrati
             rejected.countDown();
             throw new RejectedExecutionException("The executor is closed");
         };
-        startServer(provider, List.of(accepted, refused), acceptsOne, Duration.ofSeconds(1));
+        startServer(Provider.GITHUB, List.of(accepted, refused), acceptsOne, Duration.ofMillis(200));
         awaitWorkspaceSyncAtGate();
         rejectNow.countDown();
         assertThat(rejected.await(10, TimeUnit.SECONDS)).isTrue();

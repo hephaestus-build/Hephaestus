@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailNotice.Prepared;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
@@ -28,6 +27,8 @@ import de.tum.cit.aet.hephaestus.workspaces.ProviderSyncLocks;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AssignRoleRequestDTO;
 import java.time.Instant;
+import java.util.Arrays;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -39,10 +40,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -52,8 +51,6 @@ import tools.jackson.databind.ObjectMapper;
  * A committed role change queues one email per recipient on the outbox. The emails' text is proven by
  * {@code RoleChangeEmailListenerTest}; this class proves who gets one, through the real transactions.
  */
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
 class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -98,6 +95,9 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private InstanceSettingsService settings;
 
+    /** The people of this test that can receive an email. */
+    private final Set<Long> own = new HashSet<>();
+
     @BeforeEach
     void releaseSilentMode() {
         var current = settings.get();
@@ -125,11 +125,10 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThat(jdbc.queryForObject("SELECT state FROM agent_action WHERE id=?", String.class, action))
                 .isEqualTo("DONE");
-        assertThat(mailSender.sent()).isNotEmpty();
-        assertThat(mailSender.sent().getLast().getAllRecipients())
-                .extracting(Object::toString)
-                .containsExactly(
-                        accountRepository.findById(target).orElseThrow().getPrimaryEmail());
+        String address = accountRepository.findById(target).orElseThrow().getPrimaryEmail();
+        assertThat(mailSender.sent())
+                .extracting(message -> Arrays.toString(message.getAllRecipients()))
+                .containsOnlyOnce("[" + address + "]");
     }
 
     @Test
@@ -362,11 +361,11 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         accountService.adminSetRole(target, "APP_ADMIN", actor);
         accountService.adminSetRole(target, "APP_ADMIN", actor);
 
-        assertThat(recipients(target)).containsExactlyInAnyOrder(target, other);
+        assertThat(ownRecipients(target)).containsExactlyInAnyOrder(target, other);
 
         accountService.adminSetRole(target, "USER", actor);
 
-        assertThat(recipients(target)).containsExactlyInAnyOrder(target, other, target, other);
+        assertThat(ownRecipients(target)).containsExactlyInAnyOrder(target, other, target, other);
     }
 
     @Test
@@ -378,7 +377,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         accountService.adminSetRole(self, "APP_ADMIN", self);
 
-        assertThat(recipients(self)).containsExactlyInAnyOrder(self, other);
+        assertThat(ownRecipients(self)).containsExactlyInAnyOrder(self, other);
     }
 
     @Test
@@ -417,7 +416,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
             events.publishEvent(removal);
         });
 
-        assertThat(recipients(target)).containsExactlyInAnyOrder(target, other, target, other);
+        assertThat(ownRecipients(target)).containsExactlyInAnyOrder(target, other, target, other);
     }
 
     private void assign(Workspace workspace, User user, WorkspaceRole role) {
@@ -440,6 +439,7 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         account.setPrimaryEmail("role-" + UUID.randomUUID() + "@hephaestus.test");
         account.setPrimaryEmailVerifiedAt(Instant.now());
         accountRepository.save(account);
+        own.add(accountId);
         return accountId;
     }
 
@@ -450,6 +450,11 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 WHERE kind = 'EMAIL' AND payload ->> 'kind' = 'ROLE_CHANGED'
                   AND (payload -> 'event' -> 'change' ->> 'accountId')::bigint = ?
                 """, (row, index) -> row.getLong(1), affectedAccountId);
+    }
+
+    /** {@link #recipients} without the instance admins of other tests, who also receive a notice about an instance role. */
+    private List<Long> ownRecipients(long affectedAccountId) {
+        return recipients(affectedAccountId).stream().filter(own::contains).toList();
     }
 
     @Test
@@ -483,11 +488,13 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var payloads = jdbc.query(
                 """
                 SELECT payload -> 'event' FROM agent_action WHERE kind='EMAIL'
-                  AND payload #>> '{event,change,changeId}' = ?
+                  AND payload #>> '{event,change,changeId}' = ? AND subject_account_id IN (?, ?)
                 """,
                 (row, index) ->
                         mapper.readValue(Objects.requireNonNull(row.getString(1)), RoleChangeEmailRequested.class),
-                change.changeId().toString());
+                change.changeId().toString(),
+                target,
+                witness);
         assertThat(payloads).hasSize(2).allSatisfy(notice -> {
             assertThat(notice.change().actorAccountId()).isNull();
             assertThat(notice.change().actorAnonymized()).isTrue();
@@ -542,8 +549,8 @@ class RoleChangeEmailIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .contains(
                         "Blocked role actor made this change",
                         "Blocked role subject’s instance admin role was removed");
-        if (blockActor) assertThat(recipients(target)).containsExactlyInAnyOrder(target, witness);
-        else assertThat(recipients(target)).containsExactly(witness);
+        if (blockActor) assertThat(ownRecipients(target)).containsExactlyInAnyOrder(target, witness);
+        else assertThat(ownRecipients(target)).containsExactly(witness);
     }
 
     private void eraseNoticeReferences(long accountId) {

@@ -7,17 +7,13 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.
 import de.tum.cit.aet.hephaestus.work.activity.overview.WorkItemQueryRepository.TeamReviewRequest;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO;
-import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ReviewerDTO.ReviewerState;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.TeamRefDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.WorkItemListDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.RequestedReviewer.ReviewState;
-import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserInfoDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceRepositoryMonitors;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -43,19 +39,6 @@ public class OpenWorkService {
 
     /** Enough to see what is waiting; the provider's own lists are one link away. */
     static final int LIMIT = 50;
-
-    /**
-     * Comments precede verdicts. An undated standing GitLab approval is the current approvedBy state,
-     * so it takes precedence over dated history; the provider's stated reviewer state still wins.
-     */
-    private static final Comparator<StandingReview> STANDING = Comparator.comparing(
-                    (StandingReview review) -> review.getState() != PullRequestReview.State.COMMENTED)
-            .thenComparing(StandingReview::getSubmittedAt, Comparator.nullsLast(Comparator.naturalOrder()))
-            .thenComparing(StandingReview::getId);
-
-    private static final Comparator<ReviewerDTO> LISTED = Comparator.comparing(ReviewerDTO::state)
-            .thenComparing(reviewer -> reviewer.user().name(), ActivityScopeResolver.NAMES)
-            .thenComparing(reviewer -> reviewer.user().login(), ActivityScopeResolver.NAMES);
 
     private final WorkItemQueryRepository workItems;
     private final ActivityScopeResolver scopes;
@@ -117,77 +100,29 @@ public class OpenWorkService {
                                         .toList())));
     }
 
-    /**
-     * Each pull request's reviewers besides its author, listed by {@link ReviewerState}, then by name.
-     *
-     * <ul>
-     *   <li>GitHub lists only the reviewers it is waiting for, so a listed reviewer is REQUESTED.
-     *   <li>GitLab keeps every reviewer listed and says where each review stands; asking a reviewer again sets
-     *       them back to unreviewed, so that state is the reviewer's. Where GitLab stated none, a standing review
-     *       is taken over the request.
-     *   <li>Anyone else reviewing stands where their latest verdict left them, or their latest comment when they
-     *       gave no verdict.
-     * </ul>
-     */
     private Map<Long, List<ReviewerDTO>> reviewers(List<PullRequest> pullRequests) {
         if (pullRequests.isEmpty()) {
             return Map.of();
         }
         Set<Long> ids = pullRequests.stream().map(PullRequest::getId).collect(Collectors.toSet());
-        Map<Long, Map<Long, ReviewerDTO>> reviewed = new HashMap<>();
-        workItems.findStandingReviews(ids).stream()
-                .sorted(STANDING)
-                .forEach(review -> reviewed.computeIfAbsent(review.getPullRequestId(), id -> new HashMap<>())
-                        .put(review.getReviewer().getId(), reviewer(review.getReviewer(), state(review))));
-        var requests = workItems.findRequestedReviewers(ids);
+        var reviews = workItems.findStandingReviews(ids).stream()
+                .collect(Collectors.groupingBy(StandingReview::getPullRequestId));
+        var requests = workItems.findRequestedReviewers(ids).stream()
+                .collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
         var instances = providers.requireByIds(
-                requests.stream().map(ReviewRequest::getProviderId).collect(Collectors.toSet()));
-        var requested = requests.stream().collect(Collectors.groupingBy(ReviewRequest::getPullRequestId));
+                pullRequests.stream().map(PullRequest::getProviderId).collect(Collectors.toSet()));
         Map<Long, List<ReviewerDTO>> reviewers = new HashMap<>();
         for (PullRequest pullRequest : pullRequests) {
-            Map<Long, ReviewerDTO> byUser = new HashMap<>(reviewed.getOrDefault(pullRequest.getId(), Map.of()));
-            for (ReviewRequest request : requested.getOrDefault(pullRequest.getId(), List.of())) {
-                User user = request.getReviewer();
-                ReviewState stated = request.getReviewState();
-                if (stated != null) {
-                    byUser.put(user.getId(), reviewer(user, state(stated)));
-                } else if (!byUser.containsKey(user.getId())
-                        || Objects.requireNonNull(instances.get(request.getProviderId()))
-                                        .type()
-                                != IdentityProviderType.GITLAB) {
-                    byUser.put(user.getId(), reviewer(user, ReviewerState.REQUESTED));
-                }
-            }
-            User author = pullRequest.getAuthor();
-            if (author != null) {
-                byUser.remove(author.getId());
-            }
+            var instance = Objects.requireNonNull(instances.get(pullRequest.getProviderId()));
             reviewers.put(
-                    pullRequest.getId(), byUser.values().stream().sorted(LISTED).toList());
+                    pullRequest.getId(),
+                    ReviewerStandings.of(
+                            pullRequest.getAuthor(),
+                            reviews.getOrDefault(pullRequest.getId(), List.of()),
+                            requests.getOrDefault(pullRequest.getId(), List.of()),
+                            instance.type() == IdentityProviderType.GITLAB));
         }
         return reviewers;
-    }
-
-    private static ReviewerDTO reviewer(User user, ReviewerState state) {
-        return new ReviewerDTO(Objects.requireNonNull(UserInfoDTO.fromUser(user)), state);
-    }
-
-    /** Where GitLab says a reviewer stands: not begun, begun but not submitted, or withdrawn is still requested. */
-    private static ReviewerState state(ReviewState stated) {
-        return switch (stated) {
-            case UNREVIEWED, REVIEW_STARTED, UNAPPROVED -> ReviewerState.REQUESTED;
-            case REVIEWED -> ReviewerState.COMMENTED;
-            case APPROVED -> ReviewerState.APPROVED;
-            case REQUESTED_CHANGES -> ReviewerState.CHANGES_REQUESTED;
-        };
-    }
-
-    private static ReviewerState state(StandingReview review) {
-        return switch (review.getState()) {
-            case APPROVED -> ReviewerState.APPROVED;
-            case CHANGES_REQUESTED -> ReviewerState.CHANGES_REQUESTED;
-            default -> ReviewerState.COMMENTED;
-        };
     }
 
     private static WorkItemListDTO list(

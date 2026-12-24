@@ -2,20 +2,22 @@ package de.tum.cit.aet.hephaestus.workspaces.project;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.project.adapter.HostPairingPersonDataCatalog;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -23,6 +25,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -41,10 +44,10 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
-    @Autowired
-    private AccountPurger accountPurger;
+    /** The stores of the sessions and pairings of a person, and the account. */
+    private PersonDataService personData;
 
     @Autowired
     private AccountRepository accounts;
@@ -63,6 +66,10 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
+        personData = TestErasure.of(beans)
+                .only("issued_jwt", "client_session", "host_pairing", "account")
+                .firstLook(Duration.ZERO)
+                .build();
         databaseTestUtils.cleanDatabase();
         student = account();
         classmate = account();
@@ -87,7 +94,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         UUID pairing = approvedPairing(student);
 
-        accountPurger.purge(student);
+        ErasureFixtures.eraseAccount(personData, student);
 
         assertThat(count("SELECT count(*) FROM host_pairing WHERE id = ?", pairing))
                 .isZero();
@@ -170,7 +177,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
         var preview = personData.preview(administratorId, subject, List.of());
         UUID id = preview.request().getId();
         personData.requestErasure(id, administratorId, true, false);
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

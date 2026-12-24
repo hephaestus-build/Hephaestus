@@ -3,10 +3,11 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.TeamQuestions;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorIntake;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.util.HashMap;
@@ -17,11 +18,11 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -46,7 +47,7 @@ class TeamQuestionAnsweringIntegrationTest extends AbstractTeamDiscussionStorage
     private WebTestClient web;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private ObjectMapper mapper;
@@ -109,7 +110,7 @@ class TeamQuestionAnsweringIntegrationTest extends AbstractTeamDiscussionStorage
         var second = asking(author, key);
 
         // One request took the last place under the limit and waits for the thread; its repeat waits for the team.
-        holder.commitAfter(CompletableFuture.anyOf(first, second), this::awaitTwoWaitingWriters);
+        holder.commitAfter(CompletableFuture.anyOf(first, second), () -> holder.awaitBlocked(2));
 
         assertThat(mapper.readTree(first.get(20, TimeUnit.SECONDS)))
                 .isEqualTo(mapper.readTree(second.get(20, TimeUnit.SECONDS)));
@@ -186,7 +187,8 @@ class TeamQuestionAnsweringIntegrationTest extends AbstractTeamDiscussionStorage
                 jdbc,
                 () -> jdbc.update(
                         "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, author));
-        var asking = CompletableFuture.supplyAsync(() -> refusal(ask(author, review, UUID.randomUUID(), TEXT)));
+        var asking = CompletableFuture.supplyAsync(
+                () -> refusal(ask(author, review, UUID.randomUUID(), TEXT)), Thread::startVirtualThread);
 
         leaving.commitAfter(asking, () -> assertThat(asking).isNotDone());
 
@@ -240,23 +242,21 @@ class TeamQuestionAnsweringIntegrationTest extends AbstractTeamDiscussionStorage
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         long administratorId =
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        var personData = TestErasure.of(beans)
+                .only(
+                        "mentor_attempt_basis_edge",
+                        "mentor_attempt_basis",
+                        "mentor_attempt",
+                        "mentor_request",
+                        "mentor_source",
+                        "team_message")
+                .build();
         UUID request = personData
                 .preview(administratorId, subject, List.of())
                 .request()
                 .getId();
         personData.requestErasure(request, administratorId, true, false);
-        personData.run(request);
-    }
-
-    private void awaitTwoWaitingWriters() {
-        Awaitility.await().atMost(20, TimeUnit.SECONDS).until(() -> {
-            jdbc.execute("SELECT pg_stat_clear_snapshot()");
-            return Objects.requireNonNull(jdbc.queryForObject(
-                            "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database()"
-                                    + " AND wait_event_type = 'Lock'",
-                            Long.class))
-                    >= 2;
-        });
+        ErasureFixtures.run(personData, request);
     }
 
     private HeldTransaction holdTheThread() throws InterruptedException {
@@ -267,7 +267,7 @@ class TeamQuestionAnsweringIntegrationTest extends AbstractTeamDiscussionStorage
     }
 
     private CompletableFuture<byte[]> asking(long asker, UUID key) {
-        return CompletableFuture.supplyAsync(() -> accepted(asker, key, TEXT));
+        return CompletableFuture.supplyAsync(() -> accepted(asker, key, TEXT), Thread::startVirtualThread);
     }
 
     private static String refusal(WebTestClient.ResponseSpec answer) {

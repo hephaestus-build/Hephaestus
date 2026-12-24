@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabReviews;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
@@ -33,7 +34,10 @@ import org.springframework.transaction.support.TransactionTemplate;
  * place: GitHub issued its ID, and #6209 is about GitLab's derived ones.
  */
 class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
-    private static final long PULL_REQUEST = 996950L;
+    private final long pullRequest = Unique.id();
+    private final long erasedReview = Unique.id();
+    private final long liveReview = Unique.id();
+    private final long gitHubReview = Unique.id();
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -62,12 +66,11 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void seed() {
-        databaseTestUtils.cleanDatabase();
-        var gitLab = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.readers.example.test"));
+        var gitLab = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("gitlab") + ".example.test");
         gitLabId = Objects.requireNonNull(gitLab.getId());
-        gitHubId = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.readers.example.test"))
+        gitHubId = Objects.requireNonNull(IdentityProviderFixtures.provider(
+                        providers, IdentityProviderType.GITHUB, "https://" + Unique.name("github") + ".example.test")
                 .getId());
         reviewerId =
                 Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(4243L, "live-reviewer", gitLab))
@@ -79,16 +82,16 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
                     "issue",
                     Map.of(
                             "id",
-                            PULL_REQUEST,
+                            pullRequest,
                             "issue_type",
                             "PULL_REQUEST",
                             "native_id",
-                            PULL_REQUEST,
+                            pullRequest,
                             "provider_id",
                             gitLabId));
-            rows.insert("pull_request_review", review(996951L, -996951L, gitLabId, null));
-            rows.insert("pull_request_review", review(996952L, 996952L, gitLabId, reviewerId));
-            rows.insert("pull_request_review", review(996953L, 996953L, gitHubId, null));
+            rows.insert("pull_request_review", review(erasedReview, -erasedReview, gitLabId, null));
+            rows.insert("pull_request_review", review(liveReview, liveReview, gitLabId, reviewerId));
+            rows.insert("pull_request_review", review(gitHubReview, gitHubReview, gitHubId, null));
         });
     }
 
@@ -96,31 +99,31 @@ class ErasedGitLabReviewReadersIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAnErasedGitLabReviewOutOfTheReviewsThatTheCaptureReads() {
         var read = transactions.execute(status -> erasedReviews
                 .without(reviews.findRecentByPullRequestIdWithAuthor(
-                        PULL_REQUEST, true, List.of(PullRequestReview.State.PENDING), Pageable.unpaged()))
+                        pullRequest, true, List.of(PullRequestReview.State.PENDING), Pageable.unpaged()))
                 .stream()
                 .map(PullRequestReview::getId)
                 .toList());
 
-        assertThat(read).containsExactlyInAnyOrder(996952L, 996953L);
+        assertThat(read).containsExactlyInAnyOrder(liveReview, gitHubReview);
     }
 
     @Test
     void shouldRefuseAnErasedGitLabReviewAsGoneToSnapshotsAndDropItFromListings() {
         transactions.executeWithoutResult(status -> {
-            assertThatThrownBy(() -> workLookup.review(996951L)).isInstanceOf(ItemCaptureException.class);
-            assertThat(workLookup.review(996952L).getId()).isEqualTo(996952L);
-            assertThat(workLookup.review(996953L).getId()).isEqualTo(996953L);
-            assertThat(workLookup.unattributable(List.of(996951L, 996952L, 996953L)))
-                    .containsExactly(996951L);
+            assertThatThrownBy(() -> workLookup.review(erasedReview)).isInstanceOf(ItemCaptureException.class);
+            assertThat(workLookup.review(liveReview).getId()).isEqualTo(liveReview);
+            assertThat(workLookup.review(gitHubReview).getId()).isEqualTo(gitHubReview);
+            assertThat(workLookup.unattributable(List.of(erasedReview, liveReview, gitHubReview)))
+                    .containsExactly(erasedReview);
         });
     }
 
-    private static Map<String, Object> review(long id, long nativeId, long providerId, @Nullable Long author) {
+    private Map<String, Object> review(long id, long nativeId, long providerId, @Nullable Long author) {
         var row = new HashMap<String, Object>();
         row.put("id", id);
         row.put("native_id", nativeId);
         row.put("provider_id", providerId);
-        row.put("pull_request_id", PULL_REQUEST);
+        row.put("pull_request_id", pullRequest);
         row.put("state", "APPROVED");
         row.put("is_dismissed", false);
         if (author != null) row.put("author_id", author);

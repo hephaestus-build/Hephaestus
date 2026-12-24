@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatIllegalArgumentException;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
-import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.Admission;
@@ -62,8 +61,6 @@ import java.util.concurrent.ThreadLocalRandom;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
 import org.springframework.dao.CannotAcquireLockException;
@@ -220,7 +217,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldWriteTheNoticeAndASuppressedReceiptForAPersonsFirstQuestionOnABinding() {
+    void shouldWriteTheNoticeWithAPersonsFirstQuestionOnABindingAndADelayedReceiptWithALaterOne() {
         String message = message();
         UUID request = ask(message);
 
@@ -262,102 +259,88 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                                 "U" + account)
                         .fingerprint());
         assertThat(actionCount(receiptKey(message))).isZero();
-    }
 
-    @Test
-    void shouldWriteADelayedReceiptAndNoSecondNoticeForALaterQuestion() {
-        ask(message());
-        String message = message();
-        ask(message);
+        String later = message();
+        ask(later);
 
-        String key = receiptKey(message);
-        var receipt = effect(key);
-        assertThat(receipt).containsEntry("kind", "RECEIPT").containsEntry("outcome", null);
+        String key = receiptKey(later);
+        var delayed = effect(key);
+        assertThat(delayed)
+                .containsEntry("kind", "RECEIPT")
+                .containsEntry("outcome", null)
+                .doesNotContainKey("marker");
         var action = action(key);
-        assertThat(action).containsEntry("id", receipt.get("action_id")).containsEntry("state", "ADMITTED");
+        assertThat(action).containsEntry("id", delayed.get("action_id")).containsEntry("state", "ADMITTED");
         assertThat(((Timestamp) Objects.requireNonNull(action.get("next_attempt_at"))).toInstant())
                 .isAfter(Instant.now().plus(MentorEffects.RECEIPT_DELAY).minusSeconds(5));
+        assertThat(owner.queryForObject(
+                        "SELECT delivery_key FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
+                        String.class,
+                        workspace,
+                        key))
+                .as("the effect key is the action's delivery key")
+                .isEqualTo(key)
+                .startsWith("slack:v1:");
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'RETENTION_NOTICE'",
                         Integer.class,
                         account))
+                .as("no second notice")
                 .isEqualTo(1);
     }
 
+    /** The notice ends in each undelivered way, an erasure deletes one, and the last one is delivered and stays. */
     @Test
-    void shouldWriteANewNoticeWhenAnErasureDeletedTheOldOneAndItsActionEnded() {
+    void shouldWriteANewNoticeUntilOneIsDelivered() {
         ask(message());
         String key = noticeKey();
+        for (String outcome : List.of("REFUSED", "EXPIRED", "UNCONFIRMED")) {
+            Object ended = effect(key).get("id");
+            endNotice(key, outcome);
+
+            String message = message();
+            ask(message);
+
+            assertANewNotice(outcome, ended);
+            assertThat(effect(receiptKey(message)))
+                    .as("after %s, the new notice is the question's receipt", outcome)
+                    .containsEntry("outcome", "REFUSED")
+                    .containsEntry("outcome_reason", "SUPPRESSED")
+                    .containsEntry("action_id", null);
+        }
+
         Object erased = effect(key).get("id");
-        owner.update("""
-                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
-                 WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
+        endNoticeAction(key);
         owner.update("DELETE FROM mentor_effect WHERE account_id = ? AND effect_key = ?", account, key);
-
         ask(message());
+        assertANewNotice("an erasure", erased);
 
-        var notice = effect(key);
-        assertThat(notice.get("id")).isNotEqualTo(erased);
-        assertThat(action(key))
-                .containsEntry("id", notice.get("action_id"))
-                .containsEntry("state", "ADMITTED")
-                .containsEntry(
-                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"REFUSED", "EXPIRED", "UNCONFIRMED"})
-    void shouldWriteANewNoticeWhenTheOldOneEndedUndelivered(String outcome) {
-        ask(message());
-        String key = noticeKey();
-        Object ended = effect(key).get("id");
-        endNotice(key, outcome);
-
-        String message = message();
-        ask(message);
-
-        var notice = effect(key);
-        assertThat(notice.get("id")).isNotEqualTo(ended);
-        assertThat(notice).containsEntry("outcome", null);
-        assertThat(action(key))
-                .containsEntry("id", notice.get("action_id"))
-                .containsEntry("state", "ADMITTED")
-                .containsEntry(
-                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
-        assertThat(effect(receiptKey(message)))
-                .as("the new notice is the question's receipt")
-                .containsEntry("outcome", "REFUSED")
-                .containsEntry("outcome_reason", "SUPPRESSED")
-                .containsEntry("action_id", null);
-    }
-
-    @Test
-    void shouldKeepADeliveredNoticeAndWriteADelayedReceipt() {
-        ask(message());
-        String key = noticeKey();
         Object delivered = effect(key).get("id");
         endNotice(key, "DELIVERED");
-
         String message = message();
         ask(message);
 
         assertThat(effect(key)).containsEntry("id", delivered).containsEntry("outcome", "DELIVERED");
-        assertThat(effect(receiptKey(message))).containsEntry("outcome", null);
+        assertThat(effect(receiptKey(message)))
+                .as("the delayed receipt beside a delivered notice")
+                .containsEntry("outcome", null);
         assertThat(actionCount(receiptKey(message))).isOne();
     }
 
-    @Test
-    void shouldStoreAnAdmittedReceiptWithoutASeparateMarker() {
-        String message = message();
-        ask(message);
-
-        assertThat(effect(receiptKey(message))).doesNotContainKey("marker");
+    private void assertANewNotice(String after, @Nullable Object ended) {
+        var notice = effect(noticeKey());
+        assertThat(notice.get("id")).as("the notice after %s", after).isNotEqualTo(ended);
+        assertThat(notice).as("the notice after %s", after).containsEntry("outcome", null);
+        assertThat(action(noticeKey()))
+                .as("the notice's action after %s", after)
+                .containsEntry("id", notice.get("action_id"))
+                .containsEntry("state", "ADMITTED")
+                .containsEntry(
+                        "effect_id", Objects.requireNonNull(notice.get("id")).toString());
     }
 
     @Test
-    void shouldWriteOneTerminalEffectAndOneActionKeyedByTheEffectKeyWhenAnAnswerCommits() {
+    void shouldWriteOneTerminalEffectThatCoversItsSourceAndSuppressAnUnsentReceiptWhenAnAnswerCommits() {
         String message = message();
         UUID request = ask(message);
         var basis = new BasisRef(UUID.randomUUID());
@@ -384,33 +367,41 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(
                         "effect_id", Objects.requireNonNull(terminal.get("id")).toString());
         assertThat(actionCount(key)).isEqualTo(1);
-    }
+        assertThat(coverage(message))
+                .as("the answer covers its source with its own key")
+                .containsEntry("delivery_key", key)
+                .containsEntry("request_id", request)
+                .containsEntry("account_id", account);
 
-    @Test
-    void shouldSuppressAnUnsentReceiptWhenTheAnswerCommits() {
-        answer(ask(message()), personalAnswer());
-        String message = message();
-        UUID request = ask(message);
-
-        answer(request, personalAnswer());
-
-        assertThat(effect(receiptKey(message)))
+        String unsent = message();
+        UUID second = ask(unsent);
+        assertThat(effect(receiptKey(unsent))).as("before the answer").containsEntry("outcome", null);
+        answer(second, personalAnswer());
+        assertThat(effect(receiptKey(unsent)))
+                .as("a receipt that was not sent")
                 .containsEntry("outcome", "REFUSED")
                 .containsEntry("outcome_reason", "SUPPRESSED");
-    }
 
-    @Test
-    void shouldLeaveAReceiptWhoseActionAlreadyRanWhenTheAnswerCommits() {
-        answer(ask(message()), personalAnswer());
-        String message = message();
-        UUID request = ask(message);
-        String key = receiptKey(message);
-        owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", key);
+        String ran = message();
+        UUID third = ask(ran);
+        owner.update("UPDATE agent_action SET attempts = 1 WHERE idempotency_key = ?", receiptKey(ran));
+        answer(third, personalAnswer());
+        assertThat(effect(receiptKey(ran)))
+                .as("a receipt whose action already ran")
+                .containsEntry("outcome", null);
+        assertThat(effect(answerKey(ran))).containsEntry("kind", "ANSWER");
 
-        answer(request, personalAnswer());
-
-        assertThat(effect(key)).containsEntry("outcome", null);
-        assertThat(effect(answerKey(message))).containsEntry("kind", "ANSWER");
+        // An ended personal grant is no refusal: the answer from the default list commits, and its effect is written.
+        String ungranted = message();
+        UUID fourth = ask(ungranted);
+        grantEnded = true;
+        assertThat(answer(fourth, personalAnswer()))
+                .as("the personal grant ended")
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(effect(answerKey(ungranted)))
+                .as("the personal grant ended")
+                .containsEntry("kind", "ANSWER")
+                .containsEntry("outcome", null);
     }
 
     @Test
@@ -434,7 +425,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRollBackTheAnswerTextAndTheEffectTogether() {
+    void shouldRollBackTheAnswerTextWithItsEffectAndAddNothingWhenTheCommitIsReplayed() {
         String message = message();
         UUID request = ask(message);
         AttemptLease lease = held();
@@ -451,13 +442,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForList("SELECT id FROM mentor_place WHERE account_id = ?", UUID.class, account))
                 .isEmpty();
         assertThat(effectCount(answerKey(message))).isZero();
-    }
 
-    @Test
-    void shouldAddNothingWhenTheCommitIsReplayed() {
-        String message = message();
-        UUID request = ask(message);
-        AttemptLease lease = held();
         var answered = personalAnswer();
         commit(lease, answered);
         String key = answerKey(message);
@@ -491,36 +476,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(actionCount(key)).isEqualTo(1);
     }
 
-    /** An ended personal grant is no refusal: the answer from the default list commits, and its effect is written. */
     @Test
-    void shouldCommitTheAnswerAndWriteItsTerminalEffectWhenThePersonalGrantEnded() {
-        String message = message();
-        UUID request = ask(message);
-        grantEnded = true;
-
-        assertThat(answer(request, personalAnswer()))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(effect(answerKey(message))).containsEntry("kind", "ANSWER").containsEntry("outcome", null);
-    }
-
-    @Test
-    void shouldWriteNoTerminalEffectWhenAStopSettlesTheQuestion() {
-        String message = message();
-        UUID request = ask(message);
-        AttemptLease lease = held();
-        admit(IngressKind.CONTROL_STOP, "s" + message, message);
-
-        assertThat(commit(lease, personalAnswer()))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
-        assertThat(messages(request)).isEmpty();
-        assertThat(actionCount(answerKey(message))).isZero();
-        assertThat(effectCount(answerKey(message))).isZero();
-        assertThat(effectCount(failureKey(message))).isZero();
-        assertThat(requestRow(request)).containsEntry("state", "STOPPED");
-    }
-
-    @Test
-    void shouldWriteOnlyTheFixedFailureWhenTheBasisIsStale() {
+    void shouldWriteNoAnswerWhenTheBasisIsStaleTheAskerLostTheirAuthorityOrAStopSettledTheQuestion() {
         String message = message();
         UUID request = ask(message);
         when(evidence.isCurrentForAttempt(any(), any(), any(), any(), anyLong()))
@@ -536,30 +493,44 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(effect(failureKey(message)))
                 .containsEntry("kind", "TERMINAL_FAILURE")
                 .containsEntry("basis_id", null);
-    }
 
-    @Test
-    void shouldWriteNoTerminalEffectButSuppressTheReceiptWhenTheAskerLostTheirAuthority() {
-        answer(ask(message()), personalAnswer());
-        String message = message();
-        UUID request = ask(message);
-        AttemptLease lease = held();
+        when(evidence.isCurrentForAttempt(any(), any(), any(), any(), anyLong()))
+                .thenReturn(true);
+        String refused = message();
+        UUID unauthorized = ask(refused);
+        AttemptLease refusedLease = held();
         authorized = false;
 
-        assertThat(commit(lease, personalAnswer()))
+        assertThat(commit(refusedLease, personalAnswer()))
+                .as("the asker lost their authority")
                 .isEqualTo(new CommitResult.Settled(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
-        assertThat(messages(request)).isEmpty();
-        assertThat(effectCount(answerKey(message))).isZero();
-        assertThat(effectCount(failureKey(message))).isZero();
-        assertThat(actionCount(failureKey(message))).isZero();
-        assertThat(effect(receiptKey(message)))
+        assertThat(messages(unauthorized)).isEmpty();
+        assertThat(effectCount(answerKey(refused))).isZero();
+        assertThat(effectCount(failureKey(refused))).isZero();
+        assertThat(actionCount(failureKey(refused))).isZero();
+        assertThat(effect(receiptKey(refused)))
                 .containsEntry("outcome", "REFUSED")
                 .containsEntry("outcome_reason", "SUPPRESSED");
+
+        authorized = true;
+        String halted = message();
+        UUID stopped = ask(halted);
+        AttemptLease stoppedLease = held();
+        admit(IngressKind.CONTROL_STOP, "s" + halted, halted);
+
+        assertThat(commit(stoppedLease, personalAnswer()))
+                .as("a Stop settled the question")
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.FENCED, MentorRequest.State.STOPPED));
+        assertThat(messages(stopped)).isEmpty();
+        assertThat(actionCount(answerKey(halted))).isZero();
+        assertThat(effectCount(answerKey(halted))).isZero();
+        assertThat(effectCount(failureKey(halted))).isZero();
+        assertThat(requestRow(stopped)).containsEntry("state", "STOPPED");
     }
 
     @Test
-    void shouldWriteTheFixedFailureWhenTheControlPassEndsAQuestionThatRanOutOfWorkTime() {
+    void shouldWriteTheFixedFailureWhenAQuestionRanOutOfWorkTimeOrPrepareRefusesItsRoute() {
         String message = message();
         ask(message);
         AttemptLease lease = held();
@@ -582,32 +553,49 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(action(key)).containsEntry("lane_key", "mentor-effect:" + binding + ":" + account);
         assertThat(actionCount(key)).isOne();
         assertThat(coverageCount(message)).as("a failure line covers nothing").isZero();
-    }
 
-    @Test
-    void shouldWriteTheFixedFailureWhenPrepareRefusesTheQuestionsRoute() {
-        String message = message();
-        ask(message);
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
-        AttemptLease lease = leases.getFirst();
+        String unroutable = message();
+        ask(unroutable);
+        AttemptLease unprepared = claim().getFirst();
 
-        var prepared = new TransactionTemplate(transactions).execute(status -> attempts.prepare(lease));
+        var prepared = new TransactionTemplate(transactions).execute(status -> attempts.prepare(unprepared));
 
         assertThat(prepared)
                 .isInstanceOfSatisfying(
                         PrepareResult.Refused.class,
                         refused -> assertThat(refused.request()).isEqualTo(MentorRequest.State.FAILED));
-        assertThat(effect(failureKey(message)))
+        assertThat(effect(failureKey(unroutable)))
+                .as("prepare refused the question's route")
                 .containsEntry("kind", "TERMINAL_FAILURE")
                 .containsEntry("basis_id", null);
-        assertThat(actionCount(failureKey(message))).isOne();
-        assertThat(coverageCount(message)).as("a failure line covers nothing").isZero();
+        assertThat(actionCount(failureKey(unroutable))).isOne();
+        assertThat(coverageCount(unroutable))
+                .as("a failure line covers nothing")
+                .isZero();
     }
 
-    /** Claims the question's attempt, freezes its route and binds an observation, then commits {@code outcome}. */
     @Test
-    void shouldWriteOneUnpromptedNoticeAndItsActionForADecisionAndNothingOnItsRetry() {
+    void shouldWriteOneUnpromptedNoticeForADecisionAndNoneWithoutThePersonsSlackAuthorityOrOnARetry() {
+        MentorAuthorization refusing = mock(MentorAuthorization.class);
+        when(refusing.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Refused());
+        MentorAuthorization busy = mock(MentorAuthorization.class);
+        when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
+
+        assertThat(unprompted(
+                        new MentorEffects(effectRows, places, actions, refusing, coverage, coverageRows, meters, clock),
+                        "refused"))
+                .isEmpty();
+        assertThatThrownBy(() -> unprompted(
+                        new MentorEffects(effectRows, places, actions, busy, coverage, coverageRows, meters, clock),
+                        "busy"))
+                .as("a busy guard fails the transaction for a retry, and is no refusal")
+                .isInstanceOf(CannotAcquireLockException.class);
+        assertThat(owner.queryForObject(
+                        "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'UNPROMPTED_NOTICE'",
+                        Integer.class,
+                        account))
+                .isZero();
+
         Optional<UUID> written = unprompted(effects, "decision-1");
         Optional<UUID> retried = unprompted(effects, "decision-1");
 
@@ -637,33 +625,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                 .containsEntry(
                         "effect_id", Objects.requireNonNull(notice.get("id")).toString());
         assertThat(actionCount(key)).isOne();
-    }
 
-    @Test
-    void shouldWriteNoUnpromptedNoticeWithoutThePersonsSlackAuthority() {
-        MentorAuthorization refusing = mock(MentorAuthorization.class);
-        when(refusing.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Refused());
-        MentorAuthorization busy = mock(MentorAuthorization.class);
-        when(busy.captureSlack(any(), any(), any())).thenReturn(new MentorAuthorization.Capture.Busy());
-
-        assertThat(unprompted(
-                        new MentorEffects(effectRows, places, actions, refusing, coverage, coverageRows, meters, clock),
-                        "refused"))
-                .isEmpty();
-        assertThatThrownBy(() -> unprompted(
-                        new MentorEffects(effectRows, places, actions, busy, coverage, coverageRows, meters, clock),
-                        "busy"))
-                .as("a busy guard fails the transaction for a retry, and is no refusal")
-                .isInstanceOf(CannotAcquireLockException.class);
-        assertThat(owner.queryForObject(
-                        "SELECT count(*) FROM mentor_effect WHERE account_id = ? AND kind = 'UNPROMPTED_NOTICE'",
-                        Integer.class,
-                        account))
-                .isZero();
-    }
-
-    @Test
-    void shouldCheckAnUnpromptedNoticeWhenItsDecisionPredatesTheLift() {
+        // A decision from before a restore was lifted waits for the check of what was already sent.
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             jdbc.update("""
                 INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
@@ -684,79 +647,7 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAnUnpromptedNoticeKeyThatDoesNotFitTheEffectKey() {
-        var where = new Binding(workspace, binding, "T" + binding);
-        Instant occurrence = Instant.now();
-        Instant deadline = occurrence.plusSeconds(60);
-
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> new MentorEffects.UnpromptedNotice(account, where, "U1", "", occurrence, deadline));
-        assertThatIllegalArgumentException()
-                .isThrownBy(() -> new MentorEffects.UnpromptedNotice(
-                        account, where, "U1", "k".repeat(MentorEffects.MAX_UNPROMPTED_KEY + 1), occurrence, deadline));
-        assertThat(MentorEffects.slackTs(Instant.parse("2026-12-02T12:00:00.000042Z")))
-                .isEqualTo("1796212800.000042");
-    }
-
-    @Test
-    void shouldDeriveEachSlackKeyFromTheQuestionsSourceKey() {
-        String message = message();
-        String source = "slack:T" + binding + ":D" + binding + ":" + message;
-
-        assertThat(receiptKey(message))
-                .isEqualTo(DeliveryKeys.key(
-                        DeliveryKeys.Kind.SLACK, workspace, "T" + binding, "D" + binding, "RECEIPT", source));
-        assertThat(answerKey(message))
-                .isEqualTo(DeliveryKeys.key(DeliveryKeys.Kind.SLACK, workspace, "T" + binding, "D" + binding, source));
-        assertThat(failureKey(message))
-                .isEqualTo(DeliveryKeys.key(
-                        DeliveryKeys.Kind.SLACK, workspace, "T" + binding, "D" + binding, "FAILURE", source));
-        assertThat(MentorEffectKeys.terminalKey(EffectKind.CONTINUATION, route(message)))
-                .isEqualTo(DeliveryKeys.key(
-                        DeliveryKeys.Kind.SLACK, workspace, "T" + binding, "D" + binding, "CONTINUATION", source, "0"));
-        assertThat(noticeKey())
-                .isEqualTo(DeliveryKeys.key(
-                        DeliveryKeys.Kind.NOTIFY, workspace, "retention:" + account + ":" + binding, "D" + binding));
-        assertThat(unpromptedKey("decision-1"))
-                .isEqualTo(DeliveryKeys.key(
-                        DeliveryKeys.Kind.NOTIFY,
-                        workspace,
-                        "unprompted:" + account + ":decision-1",
-                        "dm-user:T" + binding + ":U" + account));
-    }
-
-    @Test
-    void shouldRecordTheEffectKeyAsTheActionsDeliveryKey() {
-        // The first question's receipt is the notice, so it has no action; the second one's receipt has.
-        ask(message());
-        String message = message();
-        ask(message);
-
-        String key = receiptKey(message);
-        assertThat(owner.queryForObject(
-                        "SELECT delivery_key FROM agent_action WHERE workspace_id = ? AND idempotency_key = ?",
-                        String.class,
-                        workspace,
-                        key))
-                .isEqualTo(key)
-                .startsWith("slack:v1:");
-    }
-
-    @Test
-    void shouldCoverTheSourceWithTheAnswersKeyWhenTheAnswerCommits() {
-        String message = message();
-        UUID request = ask(message);
-
-        answer(request, personalAnswer());
-
-        assertThat(coverage(message))
-                .containsEntry("delivery_key", answerKey(message))
-                .containsEntry("request_id", request)
-                .containsEntry("account_id", account);
-    }
-
-    @Test
-    void shouldEndTheQuestionAlreadyAnsweredWithNoAnswerWhenAnotherPostCoversItsSource() {
+    void shouldEndAQuestionThatAnotherPostAnswersWithoutAnAnswerAtTheCommitAndAtTheClaim() {
         String message = message();
         UUID request = ask(message);
         AttemptLease lease = held();
@@ -779,31 +670,26 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         assertThat(attemptRow(lease.attemptId())).containsEntry("end_reason", "ALREADY_ANSWERED");
         assertThat(coverage(message)).containsEntry("delivery_key", other);
         assertThat(alreadyAnswered()).isGreaterThanOrEqualTo(before + 1);
-    }
 
-    @Test
-    void shouldStartNoAttemptForAQuestionThatAnotherPostAnswers() {
-        String message = message();
-        UUID request = ask(message);
-        cover(message, request, "slack:v1:" + "b".repeat(40));
+        String unstarted = message();
+        UUID never = ask(unstarted);
+        cover(unstarted, never, "slack:v1:" + "b".repeat(40));
 
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        assertThat(claim()).as("a covered question starts no attempt").isEmpty();
 
-        assertThat(leases).isEmpty();
-        assertThat(requestRow(request))
+        assertThat(requestRow(never))
                 .containsEntry("state", "ANSWERED")
                 .containsEntry("end_reason", "ALREADY_ANSWERED");
         assertThat(owner.queryForList(
                         "SELECT state, end_reason, claims FROM mentor_attempt WHERE account_id = ? AND request_id = ?",
                         account,
-                        request))
+                        never))
                 .singleElement()
                 .satisfies(attempt -> assertThat(attempt)
                         .containsEntry("state", "ENDED")
                         .containsEntry("end_reason", "ALREADY_ANSWERED")
                         .containsEntry("claims", 0));
-        assertThat(effectCount(answerKey(message))).isZero();
+        assertThat(effectCount(answerKey(unstarted))).isZero();
     }
 
     /** An attempt that another transition holds keeps the covered question live; the next claim ends it. */
@@ -824,16 +710,14 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
                     account,
                     request);
 
-            var held = Objects.requireNonNull(new TransactionTemplate(transactions)
-                    .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+            var held = claim();
 
             assertThat(held).isEmpty();
             assertThat(requestRow(request)).containsEntry("state", "OPEN").containsEntry("end_reason", null);
             holder.rollback();
         }
 
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        var leases = claim();
 
         assertThat(leases).isEmpty();
         assertThat(requestRow(request))
@@ -870,9 +754,21 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
         return commit(lease, outcome);
     }
 
+    /**
+     * One claim. A claim passes over an owner row that another writer holds, as a sweep over all people does, so this one
+     * first waits for the row: what it then leases or refuses is the rule's answer.
+     */
+    private List<AttemptLease> claim() {
+        return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+            assertThat(fence.holdForAccountWrite(account)).isTrue();
+            owners.ofJob(account);
+            assertThat(attemptRows.lockOwner(account)).isPresent();
+            return attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE);
+        }));
+    }
+
     private AttemptLease held() {
-        var leases = Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(account, WorkClass.INTERACTIVE, 1, LEASE)));
+        var leases = claim();
         assertThat(leases).hasSize(1);
         AttemptLease lease = leases.getFirst();
         owner.update("""
@@ -1020,17 +916,21 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
 
     /** Ends the notice's action and records the outcome that the outbox's settlement would. */
     private void endNotice(String key, String outcome) {
-        owner.update("""
-                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
-                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
-                 WHERE workspace_id = ? AND idempotency_key = ?
-                """, workspace, key);
+        endNoticeAction(key);
         owner.update("""
                 UPDATE mentor_effect SET outcome = ?, settled_at = clock_timestamp(),
                        outcome_reason = CASE WHEN ? = 'REFUSED' THEN 'NOTICE_FAILED' END,
                        outcome_provider_ref = CASE WHEN ? = 'DELIVERED' THEN '1700000000.000200' END
                  WHERE account_id = ? AND effect_key = ?
                 """, outcome, outcome, outcome, account, key);
+    }
+
+    private void endNoticeAction(String key) {
+        owner.update("""
+                UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,
+                       ended_at = clock_timestamp(), updated_at = clock_timestamp()
+                 WHERE workspace_id = ? AND idempotency_key = ?
+                """, workspace, key);
     }
 
     private int control() {
@@ -1062,9 +962,8 @@ class MentorEffectIntentsIntegrationTest extends BaseIntegrationTest {
     /** The write fence admits an account with a linked identity only. */
     private long linkedAccount() {
         Account saved = accounts.saveAndFlush(new Account("Mentor asker"));
-        IdentityProvider slack = providers
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider slack =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://slack.com");
         Identity identity = new Identity();
         identity.setAccount(saved);
         identity.setProviderId(Objects.requireNonNull(slack.getId()));

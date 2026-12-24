@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -265,10 +265,7 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreAndReleaseTheOrganizationLink() {
         var own = data.scenario().workspace().getId();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var organization = new Organization();
         organization.setNativeId(own + 940_000L);
         organization.setLogin("org-" + own);

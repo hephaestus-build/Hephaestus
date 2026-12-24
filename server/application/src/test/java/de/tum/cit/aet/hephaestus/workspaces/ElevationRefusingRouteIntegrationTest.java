@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.platform.web.RequestReference;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewController;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceEchoControllers.WorkspaceContextSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectReadController;
@@ -78,7 +79,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     @ParameterizedTest(name = "admin passkey required: {0}")
     @ValueSource(booleans = {false, true})
     void shouldAnswerNotFoundAndRecordNoElevationOnEveryRouteThatRefusesElevation(boolean passkeyRequired) {
-        var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-routes-" + passkeyRequired);
+        var workspace = WorkspaceTestFixtures.activeWorkspace(Unique.name("refusing-routes"));
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
@@ -117,7 +118,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     @ValueSource(booleans = {false, true})
     void shouldAnswerNotFoundAndRecordNoElevationForAnUnmatchedRequestToAPathThatRefusesElevation(
             boolean passkeyRequired) {
-        var workspace = WorkspaceTestFixtures.activeWorkspace("refusing-paths-" + passkeyRequired);
+        var workspace = WorkspaceTestFixtures.activeWorkspace(Unique.name("refusing-paths"));
         workspace.setAdminPasskeyRequired(passkeyRequired);
         String slug = workspaces.saveAndFlush(workspace).getWorkspaceSlug();
         String csrf = TestAuthUtils.fetchCsrfToken(webTestClient);
@@ -163,7 +164,7 @@ class ElevationRefusingRouteIntegrationTest extends AbstractWorkspaceIntegration
     @Test
     void shouldStillElevateTheInstanceAdminOnARouteThatAcceptsElevation() {
         String slug = workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("accepting-route"))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("accepting-route")))
                 .getWorkspaceSlug();
 
         var snapshot = webTestClient

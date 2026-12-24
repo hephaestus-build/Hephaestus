@@ -5,10 +5,12 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -57,13 +59,16 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@ResourceLock("github.misfiled.work") // Both classes read how far this counter of the server rises.
 class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
     // IDs from the actual GitHub webhook fixtures
@@ -123,6 +128,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository testRepository;
     private Workspace testWorkspace;
     private Organization testOrganization;
@@ -130,16 +138,15 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
     private void setupTestData() {
-        githubProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A server of its own, so the recorded names and ids belong to this test alone.
+        githubProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
 
         // Create organization matching fixture data
         testOrganization = new Organization();
@@ -169,7 +176,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         testRepository = repositoryRepository.save(testRepository);
 
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("hephaestus-test");
+        testWorkspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         testWorkspace.setDisplayName("Hephaestus Test");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
@@ -627,8 +634,8 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldKeepTheSameNumericIdOwnedByAnotherProviderSeparate() {
-            IdentityProvider otherProvider = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com"));
+            IdentityProvider otherProvider = IdentityProviderFixtures.provider(
+                    gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.example.com");
             Repository otherRepository = new Repository();
             otherRepository.setProviderId(Objects.requireNonNull(otherProvider.getId()));
             otherRepository.setNativeId(730_001L);
@@ -1043,7 +1050,7 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldCreateAuthorWhenProcessingNewPullRequest() {
-            assertThat(userRepository.count()).isZero();
+            assertThat(stored("\"user\"")).isZero();
             GitHubPullRequestDTO dto = createBasicPullRequestDto(FIXTURE_PR_ID, 26);
 
             PullRequest result = processor.process(dto, createContext());
@@ -1729,6 +1736,12 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUnlabeled.class, testRepository.getId()))
                     .hasSize(1);
         }
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, githubProvider.getId()));
     }
 
     private Long providerId() {

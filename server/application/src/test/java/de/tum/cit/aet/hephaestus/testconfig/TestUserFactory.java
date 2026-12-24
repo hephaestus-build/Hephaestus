@@ -29,6 +29,15 @@ public final class TestUserFactory {
 
     /** Creates an active identity during setup; disabled links are not reactivated. */
     public static void ensureAccountForUser(AccountRepository accounts, IdentityRepository identities, User actor) {
+        ensureAccountForUser(
+                accounts,
+                identities,
+                actor,
+                "admin".equals(actor.getLogin()) ? Account.AppRole.APP_ADMIN : Account.AppRole.USER);
+    }
+
+    public static void ensureAccountForUser(
+            AccountRepository accounts, IdentityRepository identities, User actor, Account.AppRole role) {
         Long providerId = actor.getProviderId();
         assertNotNull(providerId);
         String subject = actor.getNativeId().toString();
@@ -36,9 +45,7 @@ public final class TestUserFactory {
             return;
         }
         var account = new Account(actor.getLogin());
-        if ("admin".equals(actor.getLogin())) {
-            account.setAppRole(Account.AppRole.APP_ADMIN);
-        }
+        account.setAppRole(role);
         account = accounts.saveAndFlush(account);
         var link = new Identity();
         link.setAccount(account);

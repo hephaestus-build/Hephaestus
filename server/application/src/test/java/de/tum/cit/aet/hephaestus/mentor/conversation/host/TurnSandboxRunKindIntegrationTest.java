@@ -17,7 +17,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
@@ -30,7 +29,6 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtu
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunState;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
@@ -57,6 +55,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRetentionSweepe
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSearch;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationAccess;
@@ -78,6 +77,7 @@ import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.Serial;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -90,6 +90,7 @@ import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.Mockito;
@@ -109,6 +110,7 @@ import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.ObjectNode;
 
 /** A conversation sandbox claims only its subject's turn, and the server fences every proposal on that claim. */
+@ResourceLock("the retention of conversations")
 class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -153,18 +155,8 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         workspace = createWorkspace("sandbox-turn-" + suffix, "Turn", "turn-org", AccountType.ORG, developer);
         conversation = conversations.findOrCreateMain(workspace.getId(), accountId(developer));
         sandboxes = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                AgentRunsFixtures.withoutTurnCap(beans));
-        held = new ConversationTurns(
-                turnAccess,
-                beans.getBean(ConversationAccess.class),
-                beans.getBean(PersonDataWriteFence.class),
-                beans.getBean(PersonDataCopyFence.class),
-                runs,
-                turns,
-                sandboxes,
-                transactions);
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), AgentRunsFixtures.withoutTurnCap(beans));
+        held = ConversationTurnFixtures.turns(beans, sandboxes);
         kind = new TurnSandboxRunKind(
                 ConversationTurnStarts.admitting(beans, meters),
                 beans.getBean(TurnRunsAdapter.class),
@@ -192,6 +184,14 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                         UUID.randomUUID().toString(),
                         null,
                         null));
+    }
+
+    /** Sends a partial answer of the run's turn. It waits for an erasure of another test, which drops the frame. */
+    private void updatePartial(SandboxRun run, UUID turnId, ConversationTurnProgress.Update update) {
+        try (var _ = beans.getBean(PersonDataCopyFence.class).capture()) {
+            turns.updatePartial(
+                    workspace.getId(), turnId, run.fence().epoch(), run.fence().runId(), update);
+        }
     }
 
     private AgentSandboxes.LiveSandbox sandbox(Conversation in) {
@@ -245,7 +245,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
     void shouldStartOnlyTheSubjectsNextQuestionAndBoundItsWork() {
         ConversationTurn first = ask("First");
         ConversationTurn second = ask("Second");
-        SandboxRun run = claim(() -> jdbc.execute("SELECT pg_sleep(2)"));
+        SandboxRun run = claim(() -> jdbc.execute("SELECT pg_sleep(0.2)"));
         assertThat(run.fence().runId()).isEqualTo(first.getRunId());
         assertThat(held.held(run, false).turnId()).isEqualTo(first.getId());
         assertThat(turnRows.findById(second.getId()).orElseThrow().getStatus())
@@ -254,7 +254,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 turnRows.findById(first.getId()).orElseThrow().getStartedAt());
         var leased = runs.find(run.fence().run()).orElseThrow();
         Instant leasedAt = Objects.requireNonNull(leased.getStartedAt());
-        assertThat(leasedAt).isAfterOrEqualTo(startedAt.plusSeconds(2));
+        assertThat(leasedAt).isAfterOrEqualTo(startedAt.plusMillis(200));
         assertThat(held.workDeadline(run))
                 .as("the wait before leasing leaves the full model timeout")
                 .isEqualTo(leasedAt.plusSeconds(
@@ -269,13 +269,19 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEmpty();
     }
 
+    /** An exception of this class only: the captured output also holds the lines of other tests. */
+    private static final class StartFailed extends RuntimeException {
+        @Serial
+        private static final long serialVersionUID = 1L;
+    }
+
     @Test
     @ExtendWith(OutputCaptureExtension.class)
     void shouldCountAStartFailureAndLetOnlyCommonAdviceLogIt(CapturedOutput output) throws Exception {
         ConversationTurn turn = ask("Question");
         var sandbox = sandbox();
         var starter = mock(ConversationTurnStarter.class);
-        when(starter.startClaimed(any())).thenThrow(new UnsupportedOperationException("start failed"));
+        when(starter.startClaimed(any())).thenThrow(new StartFailed());
         var failures = new SimpleMeterRegistry();
         var failingKind = new TurnSandboxRunKind(
                 starter,
@@ -293,7 +299,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 List.of(failingKind),
                 AgentReviewDrainFixtures.started(beans),
                 AgentNextWaitsFixtures.immediate(beans));
-        var keys = AttemptKeyFixtures.keyring(AttemptSigningKey.generate());
+        var keys = AttemptKeyFixtures.keyring();
         var issuer = new AttemptTokenIssuer(keys);
         var verifier = new AttemptTokenVerifier(keys, failures);
         var gateway = MockMvcBuilders.standaloneSetup(controller)
@@ -317,7 +323,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                         .count())
                 .isEqualTo(1);
         assertThat(output.getAll())
-                .containsOnlyOnce("Caught unhandled exception: exceptionType=UnsupportedOperationException")
+                .containsOnlyOnce("Caught unhandled exception: exceptionType=StartFailed")
                 .doesNotContain("Could not claim a conversation turn");
         assertThat(turnRows.findById(turn.getId()).orElseThrow().getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
         assertThat(runs.find(new AgentRunRef(turn.getRunId(), workspace.getId()))
@@ -591,7 +597,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
             assertThat(untouched.getAttempt()).isEqualTo(live.getAttempt());
         });
 
-        beans.getBean(AgentRunReaper.class).reap();
+        AgentRunsFixtures.reaperOf(beans, fence.runId()).reap();
 
         assertThat(runs.find(fence.run()).orElseThrow().getStopReason()).isEqualTo(AgentRunStopReason.DEADLINE);
         var ended = turnRows.findById(turn.getId()).orElseThrow();
@@ -606,7 +612,8 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var sandbox = sandbox();
         transactions.executeWithoutResult(status -> {
             kind.beforeWrite(sandbox);
-            var lease = runs.claimSubject(workspace.getId(), sandbox.subjectKey(), Set.of(AgentRunKind.TURN))
+            var lease = AgentRunsFixtures.withoutTurnCap(beans)
+                    .claimSubject(workspace.getId(), sandbox.subjectKey(), Set.of(AgentRunKind.TURN))
                     .orElseThrow();
             assertThat(turns.start(workspace.getId(), lease.runId(), lease.epoch()))
                     .isPresent();
@@ -658,12 +665,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         var replicas = List.of(new ConversationReplica(beans), new ConversationReplica(beans));
         for (var reply : List.of(activeRun, otherRun)) {
             var id = reply.equals(activeRun) ? active.getId() : otherTurn.getId();
-            turns.updatePartial(
-                    workspaceId,
-                    id,
-                    reply.fence().epoch(),
-                    reply.fence().runId(),
-                    reply.equals(activeRun) ? update : control);
+            updatePartial(reply, id, reply.equals(activeRun) ? update : control);
             var frames = published.of(
                     ConversationLedgerEvents.ProgressChanged.class,
                     ConversationLedgerEvents.ProgressChanged::turnId,
@@ -708,12 +710,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                         activeRun.fence().runId()))
                 .isFalse();
         assertThatThrownBy(() -> kind.context(activeRun)).isInstanceOf(StaleRunException.class);
-        assertThatThrownBy(() -> turns.updatePartial(
-                        workspaceId,
-                        active.getId(),
-                        activeRun.fence().epoch(),
-                        activeRun.fence().runId(),
-                        update))
+        assertThatThrownBy(() -> updatePartial(activeRun, active.getId(), update))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThat(published.of(
                         ConversationLedgerEvents.ProgressChanged.class,
@@ -748,12 +745,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
         // A current lease cannot make an old-epoch frame current. It must leave the fresh partial intact.
         var fresh = ask(consumer, "A new reply").turn();
         var freshRun = claim(consumer);
-        turns.updatePartial(
-                workspaceId,
-                fresh.getId(),
-                freshRun.fence().epoch(),
-                freshRun.fence().runId(),
-                ConversationPartialUpdates.whole(partialAnswer(mapper, "new partial")));
+        updatePartial(freshRun, fresh.getId(), ConversationPartialUpdates.whole(partialAnswer(mapper, "new partial")));
         var freshFrames = published.of(
                 ConversationLedgerEvents.ProgressChanged.class,
                 ConversationLedgerEvents.ProgressChanged::turnId,
@@ -990,7 +982,7 @@ class TurnSandboxRunKindIntegrationTest extends AbstractWorkspaceIntegrationTest
                 turnAccess,
                 beans.getBean(ConversationAccess.class),
                 observedFence,
-                beans.getBean(PersonDataCopyFence.class),
+                ConversationTurnFixtures.waitingCopies(beans),
                 runs,
                 turns,
                 sandboxes,

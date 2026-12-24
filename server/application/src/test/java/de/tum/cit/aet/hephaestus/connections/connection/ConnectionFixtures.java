@@ -27,6 +27,9 @@ import org.springframework.test.util.ReflectionTestUtils;
  * before every event that a test sends.
  */
 public final class ConnectionFixtures {
+    /** The lock of the classes that sweep, because a pass erases every ended connection of the instance that is due. */
+    public static final String DUE_ERASURES = "the due erasures of ended connections";
+
     private ConnectionFixtures() {}
 
     /**

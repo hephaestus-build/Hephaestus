@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
@@ -69,13 +71,10 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("general-review-comments"));
+        workspace =
+                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("general-review-comments")));
 
-        provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        provider = ownProvider(IdentityProviderType.GITHUB);
 
         repository = new Repository();
         repository.setNativeId(nextNativeId());
@@ -149,10 +148,7 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
             value = IdentityProviderType.class,
             names = {"GITHUB", "GITLAB"})
     void shouldExcludeTombstonedDiscussionAndIncludeItAfterResurrection(IdentityProviderType type) {
-        String serverUrl = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.com";
-        provider = gitProviderRepository
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, serverUrl)));
+        provider = ownProvider(type);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repositoryRepository.saveAndFlush(repository);
         PullRequest pr = persistPullRequest(15);
@@ -183,6 +179,12 @@ class GeneralReviewCommentContentSourceIntegrationTest extends BaseIntegrationTe
 
         assertThat(files).containsKey(FILE_KEY);
         return objectMapper.readTree(files.get(FILE_KEY));
+    }
+
+    /** A server of this test alone, so its repositories and people need no names of their own. */
+    private IdentityProvider ownProvider(IdentityProviderType type) {
+        return IdentityProviderFixtures.provider(
+                gitProviderRepository, type, "https://" + Unique.name("scm") + ".example.test");
     }
 
     private static Instant at(String hourMinute) {

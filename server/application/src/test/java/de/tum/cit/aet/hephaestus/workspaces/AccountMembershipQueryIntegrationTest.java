@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
@@ -128,13 +130,10 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         addMember(member.getWorkspace(), visible, Membership.WorkspaceRole.MEMBER, null);
         var foreign = accounts.saveAndFlush(new Account("Different provider origin"));
         addMember(member.getWorkspace(), foreign, Membership.WorkspaceRole.MEMBER, null);
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com/"));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
+        var alias = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com/");
         var other =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://git.example.org"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://git.example.org");
         for (var account : List.of(erased, visible, foreign)) {
             var identity = new Identity();
             identity.setAccount(account);
@@ -361,8 +360,9 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         // An instance admin enters no personal space of someone else.
         long space = ((Number) entityManager
                         .createNativeQuery("INSERT INTO workspace (slug, display_name, account_login, account_type,"
-                                + " status, kind, personal_account_id) VALUES ('me--heldpersonalspac', 'Personal space',"
-                                + " 'me--heldpersonalspac', 'USER', 'ACTIVE', 'PERSONAL', :owner) RETURNING id")
+                                + " status, kind, personal_account_id) VALUES (:slug, 'Personal space',"
+                                + " :slug, 'USER', 'ACTIVE', 'PERSONAL', :owner) RETURNING id")
+                        .setParameter("slug", Unique.personalSlug())
                         .setParameter("owner", ordinary.getId())
                         .getSingleResult())
                 .longValue();
@@ -381,8 +381,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
     void shouldSelectOnlyCurrentAccountsWithAnEnabledIdentityOnTheRequestedProvider() {
         var human = accounts.saveAndFlush(new Account("Eligible human"));
         var member = membership(human, "batch-review-eligibility");
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://batch-review.example.com"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://batch-review.example.com");
         var identity = new Identity();
         identity.setAccount(human);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -442,8 +442,8 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         var workspace = member.getWorkspace();
         var unlinked = accounts.saveAndFlush(new Account("Unlinked developer"));
         addMember(workspace, unlinked, Membership.WorkspaceRole.MEMBER, null);
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://eligibility.example.com"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://eligibility.example.com");
         var identity = new Identity();
         identity.setAccount(linked);
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

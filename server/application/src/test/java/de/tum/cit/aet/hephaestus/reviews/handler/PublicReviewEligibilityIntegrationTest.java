@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,12 +13,12 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemService;
@@ -36,11 +35,10 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
-import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.beans.factory.annotation.Qualifier;
 
 /** Public feedback eligibility follows the feedback mode in force, while the gate stays the final word. */
 class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -50,10 +48,11 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
     @Autowired
     FeedbackGate gate;
 
-    @MockitoBean(name = "scmItemService", enforceOverride = true)
+    @OwnMock
+    @Qualifier("scmItemService")
     ScmItemService source;
 
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization authorization;
 
     @BeforeEach
@@ -68,7 +67,8 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
             ON CONFLICT(id) DO UPDATE SET silent_mode_engaged=false
             """);
         jdbc.update("UPDATE account SET feedback_delivery_enabled=true WHERE id=?", developerId);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
+        var item =
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null);
         when(source.supports(item)).thenReturn(true);
         when(source.pin(item, null))
                 .thenReturn(ItemFixtures.snapshot(item, Map.of("state", "open"))
@@ -86,11 +86,6 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
                 .thenAnswer(call -> call.<Collection<Result>>getArgument(1).stream()
                         .map(Result::getId)
                         .collect(Collectors.toSet()));
-    }
-
-    @AfterEach
-    void restoreInstanceDeliveryBrake() {
-        jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");
     }
 
     @Test
@@ -225,16 +220,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         return eligibility.publicResultIds(
-                job, Stream.of(admitted).map(this::snapshot).toList());
-    }
-
-    private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        when(candidate.practiceVersionId()).thenReturn(result.getPracticeVersionId());
-        when(candidate.itemId()).thenReturn(result.getItemId());
-        when(candidate.developerId()).thenReturn(result.getDeveloperId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+                job,
+                Stream.of(admitted)
+                        .map(result -> ReviewIntegrationData.admitted(result, result.getDeveloperId()))
+                        .toList());
     }
 
     private Feedback onWork(Result... support) {

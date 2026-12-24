@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -226,7 +227,8 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         HeldTransaction demotion = HeldTransaction.holdIn(
                 transactions, jdbc, () -> MembershipRows.demote(jdbc, workspace.getId(), accountId(admin)));
 
-        var response = CompletableFuture.supplyAsync(request::exchange);
+        // A thread of the common pool keeps the test that first used it, and with it that test's person.
+        var response = CompletableFuture.supplyAsync(request::exchange, Thread::startVirtualThread);
         demotion.commitAfter(response);
 
         response.get(20, TimeUnit.SECONDS)
@@ -269,7 +271,8 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
         User owner = persistUser("pat-token-app-owner");
         Workspace workspace = createWorkspace("pat-token-app", "App", "pat-token-app", AccountType.ORG, owner);
         ensureAdminMembership(workspace);
-        Connection app = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(200L, null));
+        Connection app =
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null));
         app.setDisplayName("pat-token-app");
         ConnectionFixtures.reachState(app, ConnectionState.ACTIVE);
         connectionRepository.save(app);

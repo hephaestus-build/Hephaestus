@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -15,7 +16,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopiedIdentities;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
-import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -80,9 +81,6 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ReviewRepository reviews;
 
-    @Autowired
-    private EvidenceFolderPersonDataCatalog evidence;
-
     private Scenario scenario;
     private IdentityProvider provider;
     private Result result;
@@ -90,104 +88,129 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-words.example"));
+        provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("copied-words") + ".example");
         scenario = data.scenario(DefinitionTestFixtures.definition());
         result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
         job = data.job(result);
     }
 
+    /** One erasure over one result of each record kind. Each result is of its own work, and names what decides it. */
     @Test
-    void shouldKeepAResultWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThemLater() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        receipt("COMPLETE", SUBJECT);
-        UUID feedback = feedback();
-        record(feedback, null, List.of(result.getId()));
-
-        erase(person(job));
-
-        assertThat(resultIsKept()).isTrue();
-        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", result.getId()))
-                .as("the review item that holds the result's copy record")
-                .isOne();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback))
-                .as("the feedback was written after the later read, and its record names the people of the receipt")
-                .isZero();
-    }
-
-    @Test
-    void shouldKeepAResultWhoseCompleteRecordOnlyListsAJobThatCopiedThePerson() {
-        UUID source = UUID.randomUUID();
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\",\"" + source + "\"]}");
-
-        erase(person(source));
-
-        assertThat(resultIsKept()).isTrue();
-    }
-
-    @Test
-    void shouldDeleteAResultWhoseOwnRecordNamesThePersonWhenNoReceiptDoes() {
+    void shouldDeleteExactlyTheResultsWhoseOwnRecordNamesThePerson() {
+        // A complete record that names the person, and no receipt that does.
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         copied(SUBJECT);
-        UUID feedback = feedback();
+        UUID unrecorded = feedback();
+        UUID composed = feedback();
+        composedFrom(composed);
 
-        erase(person());
+        var readLater = onOtherWork();
+        UUID readLaterJob = data.job(readLater);
+        record(readLater, readLaterJob, "{\"complete\":true,\"sourceJobIds\":[\"" + readLaterJob + "\"]}");
+        receipt(readLaterJob, "COMPLETE", SUBJECT);
+        UUID afterTheRead = feedback(readLater);
+        record(readLater, afterTheRead, null, List.of(readLater.getId()));
 
-        assertThat(resultIsKept()).isFalse();
-        assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId()))
-                .isZero();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
-    }
+        UUID copyingSource = UUID.randomUUID();
+        var listsTheSource = onOtherWork();
+        UUID listingJob = data.job(listsTheSource);
+        record(
+                listsTheSource,
+                listingJob,
+                "{\"complete\":true,\"sourceJobIds\":[\"" + listingJob + "\",\"" + copyingSource + "\"]}");
 
-    @Test
-    void shouldKeepAnotherResultOfTheJobWhoseResultCopiedThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        copied("another-person");
-        var copying = data.result(data.onOtherWork(scenario), ResultOutcome.MET, Instant.now());
-        record(copying, job, "{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        var sibling = onOtherWork();
+        UUID sharedJob = data.job(sibling);
+        record(sibling, sharedJob, "{\"complete\":true,\"sourceJobIds\":[\"" + sharedJob + "\"]}");
+        copied(sibling, "another-person");
+        var copying = onOtherWork();
+        record(copying, sharedJob, "{\"complete\":true,\"sourceJobIds\":[\"" + sharedJob + "\"]}");
         copied(copying, SUBJECT);
 
-        erase(person());
+        UUID incompleteSource = UUID.randomUUID();
+        var incomplete = onOtherWork();
+        UUID incompleteJob = data.job(incomplete);
+        record(incomplete, incompleteJob, "{\"complete\":false,\"sourceJobIds\":[\"" + incompleteSource + "\"]}");
+        copied(incomplete, "another-person");
 
-        assertThat(count("SELECT count(*) FROM result WHERE id=?", copying.getId()))
+        // The job is gone, and the result's own rows still name the person.
+        var withoutItsJob = Map.of(
+                "no record", withoutItsJob("{}"),
+                "an incomplete record",
+                        withoutItsJob("{\"custody\":{\"complete\":false,\"refused\":false,\"sourceJobIds\":[]}}"),
+                "a refused record",
+                        withoutItsJob("{\"custody\":{\"complete\":false,\"refused\":true,\"sourceJobIds\":[]}}"));
+
+        var earlierModel = onOtherWork();
+        record(earlierModel, data.job(earlierModel), "{\"complete\":true,\"sourceJobIds\":[]}");
+        asOwnerOfHistory(() -> jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", earlierModel.getId()));
+
+        erase(person(readLaterJob, copyingSource, incompleteJob, incompleteSource, earlierModel.getReviewId()));
+
+        assertThat(resultIsKept()).as("its complete record names the person").isFalse();
+        assertThat(count("SELECT count(*) FROM review_item WHERE review_id=?", result.getReviewId()))
+                .as("the review item of the deleted result")
                 .isZero();
-        assertThat(resultIsKept()).isTrue();
+        assertThat(feedbackIsKept(unrecorded))
+                .as("feedback without a record on the deleted result")
+                .isFalse();
+        assertThat(feedbackIsKept(composed))
+                .as("feedback on the deleted result whose complete record names nobody")
+                .isFalse();
+
+        assertThat(resultIsKept(readLater))
+                .as("its job read the person after the result, and its own record does not name them")
+                .isTrue();
+        assertThat(count("SELECT count(*) FROM review_item WHERE result_id=?", readLater.getId()))
+                .as("the review item that holds the kept result's copy record")
+                .isOne();
+        assertThat(feedbackIsKept(afterTheRead))
+                .as("the feedback was written after the later read, and its record names the people of the receipt")
+                .isFalse();
+
+        assertThat(resultIsKept(listsTheSource))
+                .as("its complete record only lists a job that copied the person")
+                .isTrue();
+        assertThat(resultIsKept(copying)).as("it copied the person").isFalse();
+        assertThat(resultIsKept(sibling))
+                .as("another result of the same job copied the person")
+                .isTrue();
+        assertThat(resultIsKept(incomplete))
+                .as("its incomplete record names another person, and only a job behind it names this one")
+                .isTrue();
+        withoutItsJob.forEach((kind, of) -> assertThat(resultIsKept(of))
+                .as("%s, whose own rows name the person", kind)
+                .isFalse());
+        assertThat(resultIsKept(earlierModel))
+                .as("a result from before the current model whose review copied the person")
+                .isFalse();
     }
 
-    /** The job is gone, and the result's own rows still name the person. */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{}",
-                "{\"custody\":{\"complete\":false,\"refused\":false,\"sourceJobIds\":[]}}",
-                "{\"custody\":{\"complete\":false,\"refused\":true,\"sourceJobIds\":[]}}"
-            })
-    void shouldDeleteAResultWithoutACompleteRecordWhoseOwnRowsNameThePerson(String detail) {
-        detail(result, job, detail);
-        copied(SUBJECT);
-        jdbc.update("DELETE FROM review_job WHERE id=?", job);
-
-        erase(person());
-
-        assertThat(resultIsKept()).isFalse();
+    private Result onOtherWork() {
+        return data.result(
+                data.onOtherWork(scenario), ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
     }
 
-    @Test
-    void shouldKeepAResultWithoutACompleteRecordWhenOnlyAJobBehindItNamesThePerson() {
-        UUID source = UUID.randomUUID();
-        recorded("{\"complete\":false,\"sourceJobIds\":[\"" + source + "\"]}");
-        copied("another-person");
-
-        erase(person(job, source));
-
-        assertThat(resultIsKept()).isTrue();
+    /** A result with this detail that copied the person, and whose job retention deleted. */
+    private Result withoutItsJob(String detail) {
+        var of = onOtherWork();
+        UUID produced = data.job(of);
+        detail(of, produced, detail);
+        copied(of, SUBJECT);
+        jdbc.update("DELETE FROM review_job WHERE id=?", produced);
+        return of;
     }
 
     /** The admission policy gives copy authority only to a job whose receipt names everyone whose words it copied. */
-    @ParameterizedTest
-    @ValueSource(strings = {"COMPLETE", "UNKNOWN"})
-    void shouldGiveCopyAuthorityOnlyToAJobWhoseReceiptVouches(String dependencies) {
+    @Test
+    void shouldGiveCopyAuthorityOnlyToAJobWhoseReceiptVouches() {
+        givesCopyAuthority("COMPLETE", true);
+        givesCopyAuthority("UNKNOWN", false);
+    }
+
+    private void givesCopyAuthority(String dependencies, boolean vouches) {
+        jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job);
         receipt(dependencies, SUBJECT);
         var review = reviews.findByIdAndWorkspaceId(result.getReviewId(), result.getWorkspaceId())
                 .orElseThrow();
@@ -195,97 +218,73 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         var assessment = Objects.requireNonNull(
                 transactions.execute(status -> admission.assess(result.getWorkspaceId(), review, job)));
 
-        boolean vouches = dependencies.equals("COMPLETE");
-        assertThat(assessment.copyAuthority().complete()).isEqualTo(vouches);
-        assertThat(assessment.authorityUnavailable()).isEqualTo(!vouches);
+        assertThat(assessment.copyAuthority().complete()).as(dependencies).isEqualTo(vouches);
+        assertThat(assessment.authorityUnavailable()).as(dependencies).isEqualTo(!vouches);
         if (!vouches) assertThat(assessment.reason(result.getDeveloperId())).isEqualTo("COPY_AUTHORITY_UNAVAILABLE");
     }
 
+    /**
+     * One erasure over feedback of each record kind on one result that stays. Feedback written after the erasure froze
+     * its selection is decided by its own record too. The sends of another developer's feedback stay when a person's
+     * erasure deletes that feedback: an uncertain send would then hold its work for good (#6460).
+     */
     @Test
-    void shouldDeleteAResultFromBeforeTheCurrentResultModelWhenItsReviewCopiedThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
-        asOwnerOfHistory(() -> jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", result.getId()));
-
-        erase(person(result.getReviewId()));
-
-        assertThat(resultIsKept()).isFalse();
-    }
-
-    @Test
-    void shouldDeleteFeedbackWrittenAfterTheAdmissionOnAResultThatStays() {
+    void shouldDeleteExactlyTheFeedbackWhoseRecordNamesThePersonAndReleaseItsWork() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        receipt("COMPLETE", SUBJECT);
+        UUID naming = feedback();
+        composedFrom(naming, "another-person", SUBJECT);
+        UUID namingAnother = feedback();
+        composedFrom(namingAnother, "another-person");
+        UUID namingNobody = feedback();
+        composedFrom(namingNobody);
+        UUID incomplete = feedback();
+        record(incomplete, null, List.of(result.getId()));
+        UUID released = uncertainSend(naming);
+        UUID held = uncertainSend(namingNobody);
         var person = person(job);
         var frozen = select(person);
-        UUID late = feedback();
-        record(late, null, List.of(result.getId()));
+        UUID lateNaming = feedback();
+        composedFrom(lateNaming, SUBJECT);
+        UUID lateSend = uncertainSend(lateNaming);
+        UUID lateOther = feedback();
+        composedFrom(lateOther, "another-person");
+        // The job read the person after the result was admitted, so only later feedback can hold their words.
+        receipt("COMPLETE", SUBJECT);
+        UUID lateAfterTheRead = feedback();
+        record(lateAfterTheRead, null, List.of(result.getId()));
 
         var erased = eraseInOrder(frozen, person);
 
         assertThat(resultIsKept()).isTrue();
-        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", late)).isZero();
+        assertThat(feedbackIsKept(naming)).as("its own record names the person").isFalse();
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", naming))
+                .as("the copy record of the deleted feedback")
+                .isZero();
+        assertThat(feedbackIsKept(namingAnother))
+                .as("its own record names another person, and its job read this one")
+                .isTrue();
+        assertThat(feedbackIsKept(namingNobody))
+                .as("its own record names nobody")
+                .isTrue();
+        assertThat(feedbackIsKept(incomplete))
+                .as("it has no complete record, and only its job names the person")
+                .isTrue();
+        assertThat(feedbackIsKept(lateNaming))
+                .as("late feedback whose record names the person")
+                .isFalse();
+        assertThat(feedbackIsKept(lateOther))
+                .as("late feedback whose record names another person")
+                .isTrue();
+        assertThat(feedbackIsKept(lateAfterTheRead))
+                .as("late feedback that names the people of the receipt")
+                .isFalse();
         assertThat(erased.get("result"))
                 .as("the result step counts the feedback that no feedback step selected")
-                .isOne();
-    }
-
-    @Test
-    void shouldKeepFeedbackWhoseOwnRecordDoesNotNameThePersonWhenItsJobReadThem() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID feedback = feedback();
-        composedFrom(feedback, "another-person");
-
-        erase(person(job));
-
-        assertThat(resultIsKept()).isTrue();
-        assertThat(feedbackIsKept(feedback)).isTrue();
-    }
-
-    @Test
-    void shouldDeleteFeedbackWhoseOwnRecordNamesThePersonWhenItsResultStays() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, "another-person", SUBJECT);
-        UUID other = feedback();
-        composedFrom(other);
-
-        erase(person());
-
-        assertThat(resultIsKept()).isTrue();
-        assertThat(feedbackIsKept(naming)).isFalse();
-        assertThat(feedbackIsKept(other)).isTrue();
-        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", naming))
-                .isZero();
-    }
-
-    /**
-     * The sends of another developer's feedback stay when a person's erasure deletes that feedback. An uncertain send
-     * would then hold its work for good (#6460).
-     */
-    @Test
-    void shouldReleaseTheWorkOfAnotherDevelopersFeedbackThatItDeletes() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
-        UUID kept = feedback();
-        composedFrom(kept);
-        UUID released = uncertainSend(naming);
-        UUID held = uncertainSend(kept);
-        var person = person();
-        var frozen = select(person);
-        UUID late = feedback();
-        composedFrom(late, SUBJECT);
-        UUID lateSend = uncertainSend(late);
-
-        eraseInOrder(frozen, person);
-
-        assertThat(feedbackIsKept(naming)).isFalse();
+                .isEqualTo(2);
         assertThat(resolution(released)).isEqualTo("ERASED");
-        assertThat(feedbackIsKept(late)).isFalse();
         assertThat(resolution(lateSend))
                 .as("the result step deletes the feedback that the selection does not name")
                 .isEqualTo("ERASED");
-        assertThat(feedbackIsKept(kept)).isTrue();
         assertThat(resolution(held))
                 .as("its feedback stays, so a check can prove it")
                 .isNull();
@@ -315,69 +314,32 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT uncertainty_resolution FROM agent_action WHERE id = ?", String.class, action);
     }
 
-    @Test
-    void shouldDeleteFeedbackWithACompleteRecordWhenItsResultCopiedThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
-        copied(SUBJECT);
-        UUID feedback = feedback();
-        composedFrom(feedback);
-
-        erase(person());
-
-        assertThat(feedbackIsKept(feedback)).isFalse();
-    }
-
-    /** Feedback written after the erasure froze its selection: its own record still decides. */
-    @Test
-    void shouldDeleteOnlyTheLateFeedbackThatNamesThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        var person = person(job);
-        var frozen = select(person);
-        UUID naming = feedback();
-        composedFrom(naming, SUBJECT);
-        UUID other = feedback();
-        composedFrom(other, "another-person");
-
-        var erased = eraseInOrder(frozen, person);
-
-        assertThat(feedbackIsKept(naming)).isFalse();
-        assertThat(feedbackIsKept(other)).isTrue();
-        assertThat(erased.get("result")).isOne();
-    }
-
     /**
      * The feedback names the people of its job's receipt for as long as it is stored. The receipt counts for the review
      * that composed the feedback, also when the feedback cites no result of that review.
      */
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldDeleteFeedbackThatKeepsThePeopleOfItsJobsReceipt(boolean citesItsOwnReview) {
+    @Test
+    void shouldDeleteFeedbackThatKeepsThePeopleOfItsJobsReceipt() {
         recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
         receipt("UNKNOWN", SUBJECT);
-        UUID feedback = feedback();
-        record(feedback, null, citesItsOwnReview ? List.of(result.getId()) : List.of());
+        UUID citing = feedback();
+        record(citing, null, List.of(result.getId()));
+        UUID citingNothing = feedback();
+        record(citingNothing, null, List.of());
         jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", job);
         jdbc.update("DELETE FROM review_job WHERE id=?", job);
-        assertThat(count("SELECT count(*) FROM feedback WHERE id=? AND copied_identities_recorded", feedback))
-                .as("the record does not claim to be complete")
-                .isZero();
+        for (UUID feedback : List.of(citing, citingNothing))
+            assertThat(count("SELECT count(*) FROM feedback WHERE id=? AND copied_identities_recorded", feedback))
+                    .as("the record does not claim to be complete")
+                    .isZero();
 
         erase(person());
 
         assertThat(resultIsKept()).isTrue();
-        assertThat(feedbackIsKept(feedback)).isFalse();
-    }
-
-    @Test
-    void shouldKeepFeedbackWithoutACompleteRecordWhenOnlyItsJobNamesThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
-        UUID feedback = feedback();
-        record(feedback, null, List.of(result.getId()));
-
-        erase(person(job));
-
-        assertThat(resultIsKept()).isTrue();
-        assertThat(feedbackIsKept(feedback)).isTrue();
+        assertThat(feedbackIsKept(citing)).as("it cites a result of its review").isFalse();
+        assertThat(feedbackIsKept(citingNothing))
+                .as("it cites no result of its review")
+                .isFalse();
     }
 
     /**
@@ -396,9 +358,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         UUID vouched = feedback(later);
         record(later, vouched, null, List.of(later.getId()));
         jdbc.update("DELETE FROM review_job WHERE id=?", laterJob);
-        evidence.retireReceiptsOfDeletedJobs(500);
-        assertThat(count("SELECT count(*) FROM person_evidence_copy WHERE job_id=?", laterJob))
-                .isZero();
+        // As the pass does that EvidenceReceiptRetentionIntegrationTest runs over the receipts of the instance.
+        assertThat(jdbc.update("DELETE FROM person_evidence_copy WHERE job_id=?", laterJob))
+                .isPositive();
         UUID piece = feedback(later);
 
         record(later, piece, null, List.of(later.getId()));
@@ -617,7 +579,11 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private boolean resultIsKept() {
-        return count("SELECT count(*) FROM result WHERE id=?", result.getId()) == 1;
+        return resultIsKept(result);
+    }
+
+    private boolean resultIsKept(Result of) {
+        return count("SELECT count(*) FROM result WHERE id=?", of.getId()) == 1;
     }
 
     /** The person as the resolver finds them: their GitLab identity and the jobs whose receipts name them. */

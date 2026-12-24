@@ -1,115 +1,77 @@
+# Trial branch only, never for main: the whole integration tier in one process on one GitHub runner.
+# A manual run takes the file of its branch, so main keeps its own version.
 name: CI / Server clean-build reference
 
 on:
   workflow_dispatch:
-  schedule:
-    - cron: "23 3 * * 2"
 
 permissions:
   contents: read
 
 concurrency:
-  group: server-clean-reference
+  group: one-integration-job-trial
   cancel-in-progress: false
 
 jobs:
-  verify:
-    name: Profile clean server phases
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-
-      - uses: ./.github/actions/setup-caches
-
-      - uses: ./.github/actions/setup-toolchain
-        with:
-          install: "frozen"
-
-      - name: Profile generated clients
-        working-directory: server
-        run: |
-          mkdir -p ../ci-metrics
-          ./gradlew :generated-clients:clean :generated-clients:jar --no-build-cache --profile
-          cp generated-clients/build/libs/hephaestus-generated-clients-*.jar ../ci-metrics/generated-clients-first.jar
-
-      - name: Verify generated artifact reproducibility
-        working-directory: server
-        run: |
-          ./gradlew :generated-clients:clean :generated-clients:jar --no-build-cache --profile
-          cmp ../ci-metrics/generated-clients-first.jar generated-clients/build/libs/hephaestus-generated-clients-*.jar
-          sha256sum ../ci-metrics/generated-clients-first.jar generated-clients/build/libs/hephaestus-generated-clients-*.jar > ../ci-metrics/generated-clients-sha256.txt
-
-      - name: Profile application and test compilation
-        working-directory: server
-        run: ./gradlew :application:testClasses --no-build-cache --profile
-
-      - name: Verify test tier and shard discovery
-        run: vp run test:server:selection
-
-      - name: Profile unit and architecture execution
-        working-directory: server
-        run: ./gradlew :application:verification --no-build-cache --profile
-
-      - name: Upload phase profiles
-        if: always()
-        uses: ./.github/actions/upload-artifact-retry
-        with:
-          name: server-phase-reference-${{ github.run_id }}
-          path: |
-            ci-metrics
-            server/application/build/test-results
-            server/build/reports/profile
-          if-no-files-found: error
-          retention-days: 30
-
-  # The shards mirror the ci-tests.yml matrix, pinned by scripts/ci-contract*.test.ts. Each job compiles cold.
   integration:
-    name: Profile clean integration (${{ matrix.shard }})
-    needs: verify
-    if: ${{ !cancelled() }}
+    name: Integration, one job
     runs-on: ubuntu-latest
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - shard: review
-          - shard: "1"
-          - shard: "2"
-          - shard: "3"
-          - shard: "4"
-          - shard: "5"
-          - shard: "6"
-          - shard: "7"
-          - shard: "8"
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-
-      - uses: ./.github/actions/setup-caches
-
+      # The compilation below is longer than the build of the image.
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: start
+          base-sha: ${{ github.sha }}
+          image-changed: "true"
+          tag: hephaestus-postgres:ci
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
-
-      - name: Profile integration execution
+      - uses: ./.github/actions/pinned-images
+        with:
+          images: |
+            bitnamilegacy/minio:2025.7.23-debian-12-r5@sha256:6dabb4a2088c9a79908de3bc05f4586c23ad2182c8908e7e3acbf61c1467fb20
+            axllent/mailpit:v1.31.1@sha256:98b916bd3c8d61f7633a52d3ea2f58d00620cb01ca57ab59edde68c347a95365
+      - uses: ./.github/actions/setup-caches
+      # A pull request gets the compiled classes from its build job, so this step is not part of the number.
+      - name: Compile
+        working-directory: server
+        run: ./gradlew :application:testClasses
+      - uses: ./.github/actions/postgres-image
+        with:
+          phase: wait
+      - name: Start the readings of processor and memory
+        run: |
+          nproc; free -m; docker info --format '{{.Driver}}'
+          (while true; do echo "$(date -u +%T) $(cut -d' ' -f1-3 /proc/loadavg) $(free -m | awk '/^Mem/{print $3" used "$7" free"}') $(head -1 /proc/stat)"; sleep 10; done) \
+            </dev/null >"$RUNNER_TEMP/load.txt" 2>&1 &
+      - name: Run the whole integration tier
         working-directory: server
         env:
-          HEPHAESTUS_INTEGRATION_SHARD: ${{ matrix.shard }}
-        run: ./gradlew :application:integrationTest --no-build-cache --profile
-
-      - name: Upload phase profiles
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+          # The readings on the build host ran four tests beside each other on four cores.
+          HEPHAESTUS_TEST_PARALLELISM: "4"
+        run: ./gradlew :application:integrationTest --profile
+      - name: Keep the readings
+        if: always()
+        run: |
+          mkdir -p trial
+          cp "$RUNNER_TEMP/load.txt" trial/ || true
+          cp server/application/build/integrationTest-processor-time.txt trial/ || true
+          sort -k6 -n trial/load.txt | tail -1 || true
+      - name: Upload the results
         if: always()
         uses: ./.github/actions/upload-artifact-retry
         with:
-          name: server-phase-reference-integration-${{ matrix.shard }}-${{ github.run_id }}
+          name: one-integration-job-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
+            trial
             server/application/build/test-results/integrationTest
             server/build/reports/profile
           if-no-files-found: error
-          retention-days: 30
+          retention-days: 14

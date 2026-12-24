@@ -96,6 +96,7 @@ class ItemEventReviewListenerCaptureTest {
         "OCCASION_EVIDENCE_UNAVAILABLE, OCCASION_EVIDENCE_UNAVAILABLE",
         "UNREADABLE_FILE_KIND, OCCASION_EVIDENCE_UNAVAILABLE",
         "STORED_RECORD_INVALID, OCCASION_EVIDENCE_UNAVAILABLE",
+        "SOURCE_TOO_LARGE, EVIDENCE_TOO_LARGE",
     })
     void shouldRecordTheStopOfAnOccasionThatCanNeverBePinnedWithoutFailingThePublication(
             ItemCaptureCode code, ReviewRequestReason reason) {

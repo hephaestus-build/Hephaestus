@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ChoiceProblems;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -48,7 +49,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     private long classmate;
 
     private UUID review;
-    private UUID reviewedVersion;
     private UUID discussion;
 
     @BeforeEach
@@ -56,9 +56,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         teamMentoring(place, true);
         classmate = account(place, Account.Status.ACTIVE);
         addToTeam(place, team, classmate);
-        var reviewed = availableTeamReview(classmate);
-        review = reviewed.review();
-        reviewedVersion = reviewed.version();
+        review = availableTeamReview(classmate).review();
         discussion = thread(place, team, review);
     }
 
@@ -91,19 +89,31 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         body.jsonPath("$.entries.content[1].mentor.choicePoint.options.length()")
                 .isEqualTo(2);
         body.jsonPath("$.entries.content[1].mentor.answerUse.observations").isEqualTo(1);
+
+        // The result and practice behind the choice, only in its own workspace.
+        assertThat(choices.findIn(place.id(), List.of(seen.problem())))
+                .containsOnlyKeys(seen.problem())
+                .containsEntry(seen.problem(), new ChoiceProblems.Evidence(seen.result(), seen.practice()));
+        assertThat(choices.findIn(place.id(), List.of(UUID.randomUUID())))
+                .as("an unknown problem")
+                .isEmpty();
+        assertThat(choices.findIn(place.id() + 1_000_000, List.of(seen.problem())))
+                .as("another workspace")
+                .isEmpty();
     }
 
+    /**
+     * Only a current member reads: an administrator or owner outside the team, and a member after they leave, read
+     * nothing. A member who joined later reads the history. A read records nothing.
+     */
     @Test
-    void shouldAnswerEveryOtherReaderAsForAnUnknownReview() {
+    void shouldAnswerEveryReaderButACurrentMemberAsForAnUnknownReview() {
         insert(onThread(member(1)));
         long outsider = member(WorkspaceRole.MEMBER);
         assertThat(notFound(outsider, review))
                 .as("a member of the workspace outside the team")
                 .isEqualTo(notFound(author, UUID.randomUUID()));
-    }
 
-    @Test
-    void shouldAnswerAReviewOfAnotherWorkspaceAsForAnUnknownReview() {
         Place elsewhere = place();
         teamMentoring(elsewhere, true);
         memberships.createMembership(elsewhere.workspace(), author, WorkspaceRole.MEMBER);
@@ -111,12 +121,9 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         UUID theirReview = teamReview(elsewhere, theirTeam);
         thread(elsewhere, theirTeam, theirReview);
 
-        assertThat(notFound(author, theirReview)).isEqualTo(notFound(author, UUID.randomUUID()));
-    }
-
-    @Test
-    void shouldReadForAnAdminOrOwnerOnlyWhileTheyAreInTheTeam() {
-        insert(onThread(member(1)));
+        assertThat(notFound(author, theirReview))
+                .as("a review of another workspace")
+                .isEqualTo(notFound(author, UUID.randomUUID()));
 
         for (var role : new WorkspaceRole[] {WorkspaceRole.ADMIN, WorkspaceRole.OWNER}) {
             long staff = member(role);
@@ -124,11 +131,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
             addToTeam(place, team, staff);
             read(staff, review).expectStatus().isOk().expectBody(Void.class);
         }
-    }
 
-    @Test
-    void shouldReadTheHistoryBeforeTheyJoinedAndAnswer404TheNextReadAfterTheyLeave() {
-        insert(onThread(member(1)));
         long late = account(place, Account.Status.ACTIVE);
 
         read(late, review).expectStatus().isNotFound().expectBody(Void.class);
@@ -142,6 +145,21 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, late);
         read(late, review).expectStatus().isNotFound().expectBody(Void.class);
+
+        UUID other = availableTeamReview(classmate).review();
+
+        var body = read(author, other).expectStatus().isOk().expectBody();
+
+        body.jsonPath("$.threadId").doesNotExist();
+        body.jsonPath("$.entries.content.length()").isEqualTo(0);
+
+        long before = lastSeq();
+        var firstRead = read(author, review).expectBody().returnResult().getResponseBody();
+        var secondRead = read(author, review).expectBody().returnResult().getResponseBody();
+
+        assertThat(new String(Objects.requireNonNull(secondRead), StandardCharsets.UTF_8))
+                .isEqualTo(new String(Objects.requireNonNull(firstRead), StandardCharsets.UTF_8));
+        assertThat(lastSeq()).isEqualTo(before);
     }
 
     @Test
@@ -155,7 +173,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
             insertRow(onThread(with(member(2), "author_account_id", classmate)));
         });
         var inFlight = CompletableFuture.supplyAsync(
-                () -> read(author, review).expectStatus().isOk().expectBody());
+                () -> read(author, review).expectStatus().isOk().expectBody(), Thread::startVirtualThread);
 
         change.commitAfter(inFlight, () -> assertThat(inFlight).isNotDone());
         var body = inFlight.get(20, TimeUnit.SECONDS);
@@ -183,13 +201,10 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         // The page waits for this transaction after the guard has taken the read's snapshot.
         var finish = HeldTransaction.holdIn(transactions, jdbc, () -> {
             jdbc.execute("LOCK TABLE team_message IN ACCESS EXCLUSIVE MODE");
-            jdbc.update(
-                    "UPDATE person_data_request SET state = 'COMPLETE', completed_at = now(), selections_json = NULL"
-                            + " WHERE id = ?",
-                    request);
+            complete(request);
         });
         var inFlight = CompletableFuture.supplyAsync(
-                () -> read(author, review).expectStatus().isOk().expectBody());
+                () -> read(author, review).expectStatus().isOk().expectBody(), Thread::startVirtualThread);
 
         finish.commitAfter(inFlight, () -> assertThat(inFlight).isNotDone());
         var body = inFlight.get(20, TimeUnit.SECONDS);
@@ -210,9 +225,12 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         UUID question = insert(onThread(member(1)));
         UUID answer = insert(onThread(composed("ANSWER", 2)));
         rest(source(answer, 0, "MESSAGE", question));
+        var seen = teamProblem(place, team, classmate);
+        feedback(3, seen);
         jdbc.update(
                 "UPDATE team_message SET author_account_id = NULL, body = NULL, redacted_at = now() WHERE id = ?",
                 question);
+        end(seen.version(), "state = 'WITHDRAWN', title = NULL");
 
         var body = read(classmate, review).expectStatus().isOk().expectBody();
 
@@ -222,6 +240,9 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         body.jsonPath("$.entries.content[1].mentor.status").isEqualTo("STALE");
         body.jsonPath("$.entries.content[1].mentor.body").doesNotExist();
         body.jsonPath("$.entries.content[1].mentor.answerUse.messages").isEqualTo(0);
+        // The withdrawal redacted the feedback, whatever its stored status says.
+        body.jsonPath("$.entries.content[2].mentor.status").isEqualTo("STALE");
+        body.jsonPath("$.entries.content[2].mentor.body").doesNotExist();
     }
 
     @Test
@@ -255,75 +276,70 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
         end(seen.version(), "expires_at = now() - interval '1 minute'");
 
+        assertThat(row(feedback)).containsEntry("redacted_at", null);
         assertThat(row(nested)).containsEntry("redacted_at", null);
+        var again = read(author, review, 2, null).expectStatus().isOk().expectBody();
+        assertStale(again, 0);
+        assertStale(again, 1);
         var next = read(author, review, 2, cursor).expectStatus().isOk().expectBody();
         next.jsonPath("$.entries.content[0].id").isEqualTo(nested.toString());
         assertStale(next, 0);
     }
 
+    /**
+     * An erasure that holds a result hides what cites the result or its problem, and what uses guidance that rests on
+     * it, until the erasure is over. An expired version hides the same without a write.
+     */
     @Test
-    void shouldHideMessagesWithCircularSources() {
-        UUID first = insert(onThread(composed("ANSWER", 1)));
-        UUID second = insert(onThread(composed("ANSWER", 2)));
-        rest(source(first, 0, "MESSAGE", second), source(second, 0, "MESSAGE", first));
-
-        var body = read(author, review).expectStatus().isOk().expectBody();
-        assertStale(body, 0);
-        assertStale(body, 1);
-    }
-
-    @Test
-    void shouldHideACitedResultAndItsProblemWhileAnErasureHoldsTheResult() {
-        var seen = teamProblem(place, team, classmate);
-        UUID result = insert(onThread(composed("ANSWER", 1)));
+    void shouldHideWhatRestsOnAHeldResultOrAnExpiredVersionAlsoThroughGuidance() {
+        var guided = teamProblem(place, team, classmate);
+        UUID answer = answerFromGuidance(guided);
+        var seen = teamProblem(place, team, classmate, "key:problem-2");
+        UUID result = insert(onThread(composed("ANSWER", 2)));
         rest(
                 with(source(result, 0, "RESULT", seen.result()), "cited", true),
                 source(result, 1, "VERSION", seen.version()));
-        UUID problem = insert(onThread(composed("ANSWER", 2)));
+        UUID problem = insert(onThread(composed("ANSWER", 3)));
         rest(source(problem, 0, "PROBLEM", seen.problem()), source(problem, 1, "VERSION", seen.version()));
-        var before = read(author, review).expectStatus().isOk().expectBody();
-        before.jsonPath("$.entries.content[0].mentor.status").isEqualTo("COMPOSED");
-        before.jsonPath("$.entries.content[1].mentor.status").isEqualTo("COMPOSED");
+        UUID first = insert(onThread(composed("ANSWER", 4)));
+        UUID second = insert(onThread(composed("ANSWER", 5)));
+        rest(source(first, 0, "MESSAGE", second), source(second, 0, "MESSAGE", first));
+        assertComposedUntil(3, "no erasure and no end, but circular sources");
+
+        UUID failed = freezeResult(guided.result(), "FAILED");
+        assertThat(row(answer)).containsEntry("redacted_at", null);
+        assertStale(read(author, review).expectStatus().isOk().expectBody(), 0);
+        complete(failed);
+        assertComposedUntil(3, "the erasure is complete");
+
+        end(guided.version(), "expires_at = now() - interval '1 minute'");
+        assertThat(row(answer)).containsEntry("redacted_at", null);
+        var expired = read(author, review).expectStatus().isOk().expectBody();
+        assertStale(expired, 0);
+        expired.jsonPath("$.entries.content[1].mentor.status").isEqualTo("COMPOSED");
+        expired.jsonPath("$.entries.content[2].mentor.status").isEqualTo("COMPOSED");
 
         freezeResult(seen.result(), "ERASING");
+        var held = read(author, review).expectStatus().isOk().expectBody();
+        assertStale(held, 1);
+        assertStale(held, 2);
+    }
 
+    /** The first {@code composed} messages are shown, and each later one is stale. */
+    private void assertComposedUntil(int composed, String when) {
         var body = read(author, review).expectStatus().isOk().expectBody();
-        assertStale(body, 0);
-        assertStale(body, 1);
+        for (int index = 0; index < composed; index++) {
+            body.jsonPath("$.entries.content[" + index + "].mentor.status")
+                    .value(status -> assertThat(status).as(when).isEqualTo("COMPOSED"));
+        }
+        for (int index = composed; index < 5; index++) assertStale(body, index);
     }
 
-    @Test
-    void shouldHideAnAnswerWhenTheGuidanceItUsesRestsOnAnExpiredVersion() {
-        var seen = teamProblem(place, team, classmate);
-        UUID answer = answerFromGuidance(seen);
-        read(author, review)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.entries.content[0].mentor.status")
-                .isEqualTo("COMPOSED");
-
-        end(seen.version(), "expires_at = now() - interval '1 minute'");
-
-        assertThat(row(answer)).containsEntry("redacted_at", null);
-        assertStale(read(author, review).expectStatus().isOk().expectBody(), 0);
-    }
-
-    @Test
-    void shouldHideAnAnswerWhenAnErasureHoldsTheResultBehindItsGuidance() {
-        var seen = teamProblem(place, team, classmate);
-        UUID answer = answerFromGuidance(seen);
-        read(author, review)
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.entries.content[0].mentor.status")
-                .isEqualTo("COMPOSED");
-
-        freezeResult(seen.result(), "FAILED");
-
-        assertThat(row(answer)).containsEntry("redacted_at", null);
-        assertStale(read(author, review).expectStatus().isOk().expectBody(), 0);
+    private void complete(UUID request) {
+        jdbc.update(
+                "UPDATE person_data_request SET state = 'COMPLETE', completed_at = now(), selections_json = NULL"
+                        + " WHERE id = ?",
+                request);
     }
 
     @Test
@@ -370,50 +386,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
-    void shouldReadAMessageAsStaleWhenAVersionItCitesExpiredWithoutAWrite() {
-        var seen = teamProblem(place, team, classmate);
-        UUID feedback = feedback(1, seen);
-        end(seen.version(), "expires_at = now() - interval '1 minute'");
-
-        var body = read(author, review).expectStatus().isOk().expectBody();
-
-        assertThat(row(feedback)).containsEntry("redacted_at", null);
-        body.jsonPath("$.entries.content[0].mentor.status").isEqualTo("STALE");
-        body.jsonPath("$.entries.content[0].mentor.body").doesNotExist();
-        body.jsonPath("$.entries.content[0].mentor.citations.length()").isEqualTo(0);
-        body.jsonPath("$.entries.content[0].mentor.choicePoint").doesNotExist();
-    }
-
-    @Test
-    void shouldReadARedactedMessageAsStaleWhateverItsStatusSays() {
-        var seen = teamProblem(place, team, classmate);
-        feedback(1, seen);
-        end(seen.version(), "state = 'WITHDRAWN', title = NULL");
-
-        read(author, review)
-                .expectBody()
-                .jsonPath("$.entries.content[0].mentor.status")
-                .isEqualTo("STALE")
-                .jsonPath("$.entries.content[0].mentor.body")
-                .doesNotExist();
-    }
-
-    @Test
-    void shouldFindTheResultAndPracticeOfAChoiceProblemInItsWorkspace() {
-        var seen = teamProblem(place, team, classmate);
-
-        assertThat(choices.findIn(place.id(), List.of(seen.problem())))
-                .containsOnlyKeys(seen.problem())
-                .containsEntry(seen.problem(), new ChoiceProblems.Evidence(seen.result(), seen.practice()));
-        assertThat(choices.findIn(place.id(), List.of(UUID.randomUUID())))
-                .as("an unknown problem")
-                .isEmpty();
-        assertThat(choices.findIn(place.id() + 1_000_000, List.of(seen.problem())))
-                .as("another workspace")
-                .isEmpty();
-    }
-
-    @Test
     void shouldPageForwardAndRefuseMalformedCursorsAndCursorsFromAnotherDiscussion() {
         insert(onThread(member(1)));
         insert(onThread(member(2)));
@@ -442,17 +414,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     @Test
-    void shouldAnswerAsForAnUnknownReviewOnceTheReviewedVersionEnds() {
-        insert(onThread(member(1)));
-        read(author, review).expectStatus().isOk().expectBody(Void.class);
-
-        end(reviewedVersion, "state = 'WITHDRAWN', title = NULL");
-
-        assertThat(notFound(author, review)).isEqualTo(notFound(author, UUID.randomUUID()));
-    }
-
-    @Test
-    void shouldAnswerAsForAnUnknownReviewWhileTeamMentoringIsOffAndReadTheSameDiscussionOnceItIsBackOn() {
+    void shouldAnswerAsForAnUnknownReviewWhileTeamMentoringIsOffAndOnceItsWorkIsGone() {
         var seen = teamProblem(place, team, classmate);
         insert(onThread(member(1)));
         feedback(2, seen);
@@ -473,16 +435,20 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
 
         assertThat(body(read(author, review).expectStatus().isOk().expectBody()))
                 .isEqualTo(shown);
-    }
 
-    @Test
-    void shouldAnswerAsForAnUnknownReviewWhileTheSubmitterOfItsWorkIsRestricted() {
-        insert(onThread(member(1)));
+        var withdrawn = availableTeamReview(classmate);
+        insert(with(member(1), "thread_id", thread(place, team, withdrawn.review())));
+        read(author, withdrawn.review()).expectStatus().isOk().expectBody(Void.class);
+        end(withdrawn.version(), "state = 'WITHDRAWN', title = NULL");
+        assertThat(notFound(author, withdrawn.review()))
+                .as("the reviewed version was withdrawn")
+                .isEqualTo(notFound(author, UUID.randomUUID()));
+
         read(author, review).expectStatus().isOk().expectBody(Void.class);
-
         deleting(classmate);
-
-        assertThat(notFound(author, review)).isEqualTo(notFound(author, UUID.randomUUID()));
+        assertThat(notFound(author, review))
+                .as("the submitter of the work is restricted")
+                .isEqualTo(notFound(author, UUID.randomUUID()));
     }
 
     @Test
@@ -519,28 +485,6 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
         body.jsonPath("$.entries.content[5].mentor.status").isEqualTo("COMPOSED");
     }
 
-    @Test
-    void shouldAnswerAReviewWithoutADiscussionWithNoThreadAndNoMessage() {
-        UUID other = availableTeamReview(classmate).review();
-
-        var body = read(author, other).expectStatus().isOk().expectBody();
-
-        body.jsonPath("$.threadId").doesNotExist();
-        body.jsonPath("$.entries.content.length()").isEqualTo(0);
-    }
-
-    @Test
-    void shouldRecordNothingWhenItIsRead() {
-        insert(onThread(member(1)));
-        long before = lastSeq();
-        var firstRead = read(author, review).expectBody().returnResult().getResponseBody();
-        var secondRead = read(author, review).expectBody().returnResult().getResponseBody();
-
-        assertThat(new String(Objects.requireNonNull(secondRead), StandardCharsets.UTF_8))
-                .isEqualTo(new String(Objects.requireNonNull(firstRead), StandardCharsets.UTF_8));
-        assertThat(lastSeq()).isEqualTo(before);
-    }
-
     private void teamMentoring(Place in, boolean on) {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = ? WHERE id = ?", on, in.id());
     }
@@ -575,15 +519,7 @@ class TeamDiscussionIntegrationTest extends AbstractTeamDiscussionStorageIntegra
     }
 
     private UUID freezeResult(UUID result, String state) {
-        UUID request = UUID.randomUUID();
-        jdbc.update("""
-            INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,
-                counts_json, completed_json)
-            VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')
-            """, request, state, """
-            {"result":{"rows":[{"columns":{"id":"%s","workspace_id":"%d"}}]}}
-            """.formatted(result, place.id()));
-        return request;
+        return FrozenResults.freeze(jdbc, state, place.id(), result);
     }
 
     private void cite(UUID answer, Chosen seen, UUID snapshot) {

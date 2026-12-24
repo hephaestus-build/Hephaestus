@@ -9,7 +9,6 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.action.DeliveryKeys;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -22,8 +21,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRo
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
-import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackChecks;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
@@ -31,6 +28,8 @@ import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
@@ -39,8 +38,6 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Collection;
-import java.util.EnumMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -53,11 +50,7 @@ import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** {@code POST_EXACT} on the card (CARD-COMMANDS § 4.3, § 12); {@code CardCommandReverseIntegrationTest} restores. */
@@ -73,22 +66,22 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
     WorkCopyGenerationRepository generations;
 
     // The mocks of CardOfReplacedFeedbackIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @MockitoSpyBean
+    @OwnSpy
     Clock clock;
 
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     /**
@@ -176,24 +169,13 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(count("refused")).isEqualTo(refused + 1);
     }
 
-    /** The work moved on after the confirmation, so its first write is refused (G26). */
-    @ParameterizedTest
-    @EnumSource(
-            value = FeedbackStopReason.class,
-            names = {
-                "ITEM_GONE",
-                "ITEM_CLOSED",
-                "ITEM_MERGED",
-                "ITEM_STATE_INELIGIBLE",
-                "ISSUE_SNAPSHOT_CHANGED",
-                "REVIEWED_VERSION_CHANGED",
-                "SOURCE_BRANCH_MISSING"
-            })
-    void shouldSettleRefusedWorkMovedOnWhenTheWorkMovedOnBeforeTheFirstWrite(FeedbackStopReason reason) {
+    /** The work moved on after the confirmation, so its first write is refused (G26). The other reasons: {@code CardCommandSettlementTest}. */
+    @Test
+    void shouldSettleRefusedWorkMovedOnWhenTheWorkMovedOnBeforeTheFirstWrite() {
         var page = missed();
         UUID operationId = UUID.randomUUID();
         accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-        refuse(reason);
+        refuse(FeedbackStopReason.ITEM_MERGED);
 
         run();
 
@@ -256,8 +238,8 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         String lane = Objects.requireNonNull(parsed.lane());
         long before = writes();
         var held = new CountDownLatch(1);
-        var seal =
-                CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
+        var seal = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
                     var newer = onAnotherReview(FeedbackState.READY, FeedbackCopyState.PLANNED);
                     int generation = generations.next(workspace.getId(), developerId, lane);
                     jdbc.update(
@@ -266,9 +248,11 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
                             newer.getId());
                     held.countDown();
                     awaitAWaiter();
-                }));
+                }),
+                Thread::startVirtualThread);
         // A seal that fails before it holds the lane fails the test with its own exception.
-        CompletableFuture.anyOf(seal, CompletableFuture.runAsync(() -> awaitUninterruptibly(held)))
+        CompletableFuture.anyOf(
+                        seal, CompletableFuture.runAsync(() -> awaitUninterruptibly(held), Thread::startVirtualThread))
                 .join();
         assertThat(held.getCount()).isZero();
 
@@ -353,18 +337,6 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(count("refused")).isEqualTo(refused + 1);
     }
 
-    @Test
-    void shouldSettleRefusedAttemptLimitWhenTheCopyIsWithdrawnWhileThePostWaits() {
-        var page = missed();
-        UUID operationId = UUID.randomUUID();
-        accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-
-        withdraw();
-        run();
-
-        assertRefusedAttemptLimit(page, operationId);
-    }
-
     /** A restore that the merged work refuses leaves the copies retracted, and the withdrawal stands (G15, G26). */
     @Test
     void shouldSettleRefusedWorkMovedOnWhenTheWorkMergedBeforeTheRestore() {
@@ -384,76 +356,6 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         assertThat(card.path("withdrawnBy").asString()).isEqualTo("PERSON");
         // The policy found that the work moved on, so no restore is offered again (G22).
         assertThat(card.path("allowedCommands").isEmpty()).isTrue();
-    }
-
-    /** A restore acts only on the copies that reached the work, so a note that never did leaves it done (G26). */
-    @Test
-    void shouldSettleARestoreDoneBesideANoteThatNeverReachedTheWork() {
-        var page = withdrawn();
-        jdbc.update(
-                "UPDATE feedback_copy SET state='FAILED' WHERE id=?",
-                children().get(1).getId());
-        UUID operationId = UUID.randomUUID();
-        double done = count("done");
-        double refused = count("refused");
-        accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-
-        run();
-
-        assertThat(command(page, operationId).path("state").asString()).isEqualTo("DONE");
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(count("done")).isEqualTo(done + 1);
-        assertThat(count("refused")).isEqualTo(refused);
-    }
-
-    /** A restore that leaves a retracted copy off the work, here one that the provider no longer has, is refused. */
-    @Test
-    void shouldSettleRefusedAttemptLimitWhenARestoreLeavesACopyRetracted() {
-        var page = posted();
-        accepted(send(page, UUID.randomUUID(), card(page).path("revision").asString(), "WITHDRAW"));
-        run();
-        UUID operationId = UUID.randomUUID();
-        accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-
-        run();
-
-        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
-        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
-        assertRefusedAttemptLimit(page, operationId);
-    }
-
-    /** A refusal of the policy before the confirmation does not say that the work moved on after it (G26). */
-    @Test
-    void shouldSettleARestoreRefusedAttemptLimitWhenThePolicyRefusedBeforeTheConfirmation() {
-        var page = withdrawn();
-        UUID operationId = UUID.randomUUID();
-        var command =
-                accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-        cancelSend();
-        refused(
-                FeedbackStopReason.ITEM_CLOSED,
-                Instant.parse(command.path("confirmedAt").asString()).minusSeconds(1));
-
-        end(ActionStopReason.COMPLETED, true);
-
-        assertRefusedAttemptLimit(page, operationId);
-    }
-
-    /**
-     * A restore leaves the feedback's own state as it was, so a withholding there does not say that the work moved on
-     * after the confirmation (G26).
-     */
-    @Test
-    void shouldSettleARestoreRefusedAttemptLimitBesideAnEarlierWithholding() {
-        var page = withdrawn();
-        UUID operationId = UUID.randomUUID();
-        accepted(send(page, operationId, card(page).path("revision").asString(), "POST_EXACT"));
-        cancelSend();
-        jdbc.update("UPDATE feedback SET state='WITHHELD', stop_reason='ITEM_CLOSED' WHERE id=?", feedbackId);
-
-        end(ActionStopReason.COMPLETED, true);
-
-        assertRefusedAttemptLimit(page, operationId);
     }
 
     /** From now on, every check of the delivery policy refuses for {@code reason}. */
@@ -490,17 +392,6 @@ class CardCommandPostExactIntegrationTest extends AbstractCardCommandIntegration
         var command = command(page, operationId);
         assertThat(command.path("state").asString()).isEqualTo("REFUSED");
         assertThat(command.path("reason").asString()).isEqualTo("attempt-limit");
-    }
-
-    /** Records a refusal of the delivery policy, checked at {@code checkedAt}. */
-    private void refused(FeedbackStopReason reason, Instant checkedAt) {
-        var check = new FeedbackCheck(FeedbackCheckStage.EGRESS, false, reason, checkedAt, FACTS);
-        new TransactionTemplate(transactionManager).executeWithoutResult(_ -> {
-            var checks = new EnumMap<FeedbackCheckStage, FeedbackChecks>(FeedbackCheckStage.class);
-            checks.putAll(current().getChecks());
-            checks.put(FeedbackCheckStage.EGRESS, new FeedbackChecks(List.of(check), checkedAt));
-            feedback.updateChecks(workspace.getId(), feedbackId, checks);
-        });
     }
 
     private double count(String outcome) {

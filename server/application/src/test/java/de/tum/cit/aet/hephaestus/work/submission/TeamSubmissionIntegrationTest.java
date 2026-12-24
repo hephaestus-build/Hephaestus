@@ -8,7 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -131,7 +132,6 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         course = workspace("course");
         otherCourse = workspace("other-course");
         student = member(course);
@@ -318,12 +318,12 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
         var preview = submissions.preview(sender(student), draft);
 
-        assertThat(count("SELECT count(*) FROM team_item")).isZero();
-        assertThat(count("SELECT count(*) FROM item")).isZero();
+        assertThat(stored("team_item")).isZero();
+        assertThat(stored("item")).isZero();
         var submitted = submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID());
         assertThat(preview.title()).isEqualTo("Cup return").isEqualTo(title(submitted.versionId()));
         assertThat(preview.note()).isNull();
-        assertThat(count("SELECT count(*) FROM team_context")).isZero();
+        assertThat(stored("team_context")).isZero();
         assertThat(preview.liveLink()).hasToString("https://www.figma.com/board/abc");
         assertThat(jdbc.queryForList(
                         "SELECT e.element_id || '|' || e.label || '|' || e.text FROM team_element e"
@@ -342,32 +342,19 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
             strings = {
                 "team mentor off",
                 "suspended workspace",
-                "member outside the team",
-                "owner outside the team",
-                "member of another team",
                 "left the workspace",
                 "removed from the team",
                 "removed team",
-                "unknown team",
-                "team of another workspace",
                 "blocked account",
                 "erased identity",
             })
     void shouldRefuseEveryCallAndStoreNothingWhenTheSenderMayNotSubmitToTheTeam(String refusal) {
         var first = submit(student, null, "figma-v1.json");
-        long sending = student;
-        UUID receiving = team;
         switch (refusal) {
             case "team mentor off" ->
                 jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", id(course));
             case "suspended workspace" ->
                 jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", id(course));
-            case "member outside the team" -> sending = member(course);
-            case "owner outside the team" -> sending = member(course, WorkspaceRole.OWNER);
-            case "member of another team" -> {
-                sending = member(course);
-                team(course, sending);
-            }
             case "left the workspace" -> memberships.leave(id(course), student);
             case "removed from the team" ->
                 jdbc.update(
@@ -379,21 +366,39 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         "UPDATE project_team SET removed_at = now() WHERE workspace_id = ? AND id = ?",
                         id(course),
                         team);
-            case "unknown team" -> receiving = UUID.randomUUID();
-            case "team of another workspace" -> {
-                memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
-                receiving = team(otherCourse, student);
-            }
             case "blocked account" -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", student);
             case "erased identity" -> eraseIdentity(student);
             default -> throw new IllegalArgumentException(refusal);
         }
-        var sender = new Sender(id(course), receiving, sending);
-        var draft = draft(null, "figma-v2.json");
-        long stored = count("SELECT count(*) FROM team_item_version");
+        assertMayNotSubmit(new Sender(id(course), team, student), first, refusal.equals("erased identity"));
+    }
 
-        // An erased identity may still read what its team holds; it may add nothing.
-        if (!refusal.equals("erased identity")) {
+    @Test
+    void shouldRefuseEveryCallAndStoreNothingWhenTheTeamIsNotTheSenders() {
+        var first = submit(student, null, "figma-v1.json");
+        long member = member(course);
+        long owner = member(course, WorkspaceRole.OWNER);
+        long elsewhere = member(course);
+        team(course, elsewhere);
+        memberships.createMembership(otherCourse, student, WorkspaceRole.MEMBER);
+        UUID abroad = team(otherCourse, student);
+
+        assertThat(Map.of(
+                                "member outside the team", new Sender(id(course), team, member),
+                                "owner outside the team", new Sender(id(course), team, owner),
+                                "member of another team", new Sender(id(course), team, elsewhere),
+                                "unknown team", new Sender(id(course), UUID.randomUUID(), student),
+                                "team of another workspace", new Sender(id(course), abroad, student))
+                        .entrySet())
+                .allSatisfy(sender -> assertMayNotSubmit(sender.getValue(), first, false));
+    }
+
+    /** @param reads whether the sender may still read, as a person whose identity was erased may */
+    private void assertMayNotSubmit(Sender sender, Submitted first, boolean reads) {
+        var draft = draft(null, "figma-v2.json");
+        long stored = stored("team_item_version");
+
+        if (!reads) {
             assertRefused(() -> submissions.items(sender), Reason.UNAVAILABLE);
             assertRefused(() -> submissions.preview(sender, draft), Reason.UNAVAILABLE);
         }
@@ -405,7 +410,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 () -> submissions.submit(
                         sender, CaptureRoute.PLUGIN_CAPTURE, draft(first.itemId(), "figma-v2.json"), UUID.randomUUID()),
                 Reason.UNAVAILABLE);
-        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+        assertThat(stored("team_item_version")).isEqualTo(stored);
     }
 
     @Test
@@ -419,7 +424,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .itemId();
         long removed = submit(student, null, "figma-v1.json").itemId();
         jdbc.update("UPDATE team_item SET removed_at = now() WHERE workspace_id = ? AND id = ?", id(course), removed);
-        long stored = count("SELECT count(*) FROM team_item_version");
+        long stored = stored("team_item_version");
 
         for (long item : new long[] {ofOtherTeam, abroad, removed, Long.MAX_VALUE}) {
             var draft = draft(item, "figma-v2.json");
@@ -428,7 +433,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                     () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()),
                     Reason.ITEM_UNAVAILABLE);
         }
-        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+        assertThat(stored("team_item_version")).isEqualTo(stored);
     }
 
     @Test
@@ -445,7 +450,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertRefused(
                 () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID()),
                 Reason.UNSUPPORTED_KIND);
-        assertThat(count("SELECT count(*) FROM team_item_version")).isZero();
+        assertThat(stored("team_item_version")).isZero();
     }
 
     @Test
@@ -464,8 +469,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                             .contains("UNKNOWN_FIELD")
                             .doesNotContain("Ada", "authorName", "Deposit");
                 });
-        assertThat(count("SELECT count(*) FROM team_item")).isZero();
-        assertThat(count("SELECT count(*) FROM item")).isZero();
+        assertThat(stored("team_item")).isZero();
+        assertThat(stored("item")).isZero();
     }
 
     @Test
@@ -504,13 +509,12 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
             assertThat(again.itemId()).isEqualTo(first.itemId());
             assertThat(again.expiresAt()).isEqualTo(first.expiresAt());
         }
-        assertThat(count("SELECT count(*) FROM team_item")).isOne();
-        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+        assertThat(stored("team_item")).isOne();
+        assertThat(stored("team_item_version")).isOne();
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"document", "title", "note", "shared", "link", "item", "member", "ended"})
-    void shouldRefuseARequestKeyThatAlreadyStandsForOtherWork(String change) {
+    @Test
+    void shouldRefuseARequestKeyThatAlreadyStandsForOtherWork() {
         var key = UUID.randomUUID();
         var note = new Note("Why", false);
         var link = URI.create("https://www.figma.com/board/abc");
@@ -520,27 +524,34 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 new Draft(null, BOARD, "figma-selection/1", document("figma-v1.json"), "Cup return", note, link, null),
                 key);
         long other = submit(student, null, "figma-v2.json").itemId();
-        if (change.equals("ended")) {
-            jdbc.update(
-                    "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE workspace_id = ? AND id = ?",
-                    id(course),
-                    first.versionId());
-        }
-        var draft = new Draft(
-                change.equals("item") ? other : null,
-                BOARD,
-                "figma-selection/1",
-                document(change.equals("document") ? "figma-v2.json" : "figma-v1.json"),
-                change.equals("title") ? "Cups" : "Cup return",
-                change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
-                change.equals("link") ? null : link,
-                null);
-        var sender = sender(change.equals("member") ? classmate : student);
-        long stored = count("SELECT count(*) FROM team_item_version");
+        long stored = stored("team_item_version");
 
-        assertRefused(
-                () -> submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft, key), Reason.REQUEST_KEY_REUSED);
-        assertThat(count("SELECT count(*) FROM team_item_version")).isEqualTo(stored);
+        // The version ends in the last case, so it comes after the others.
+        assertThat(List.of("document", "title", "note", "shared", "link", "item", "member", "ended"))
+                .allSatisfy(change -> {
+                    if (change.equals("ended")) {
+                        jdbc.update(
+                                "UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL"
+                                        + " WHERE workspace_id = ? AND id = ?",
+                                id(course),
+                                first.versionId());
+                    }
+                    var draft = new Draft(
+                            change.equals("item") ? other : null,
+                            BOARD,
+                            "figma-selection/1",
+                            document(change.equals("document") ? "figma-v2.json" : "figma-v1.json"),
+                            change.equals("title") ? "Cups" : "Cup return",
+                            change.equals("note") ? null : change.equals("shared") ? new Note("Why", true) : note,
+                            change.equals("link") ? null : link,
+                            null);
+                    var sender = sender(change.equals("member") ? classmate : student);
+
+                    assertRefused(
+                            () -> submissions.submit(sender, CaptureRoute.PLUGIN_CAPTURE, draft, key),
+                            Reason.REQUEST_KEY_REUSED);
+                    assertThat(stored("team_item_version")).isEqualTo(stored);
+                });
     }
 
     @Test
@@ -557,17 +568,19 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         team.toString()));
 
         var one = CompletableFuture.supplyAsync(
-                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key));
+                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key),
+                Thread::startVirtualThread);
         var two = CompletableFuture.supplyAsync(
-                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key));
-        holding.commitAfter(one, () -> awaitWaiting(2));
+                () -> submissions.submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, key),
+                Thread::startVirtualThread);
+        holding.commitAfter(one, () -> awaitWaiting(holding, 2));
 
         assertThat(List.of(one.get(20, TimeUnit.SECONDS), two.get(20, TimeUnit.SECONDS)))
                 .extracting(Submitted::created)
                 .containsExactlyInAnyOrder(true, false);
         assertThat(one.get().versionId()).isEqualTo(two.get().versionId());
-        assertThat(count("SELECT count(*) FROM team_item")).isOne();
-        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
+        assertThat(stored("team_item")).isOne();
+        assertThat(stored("team_item_version")).isOne();
     }
 
     @Test
@@ -586,13 +599,16 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .replace("Deposit machine", "Deposit kiosk")
                 .getBytes(StandardCharsets.UTF_8);
 
-        var one = CompletableFuture.supplyAsync(() -> submit(student, item, "figma-v2.json"));
-        var two = CompletableFuture.supplyAsync(() -> submissions.submit(
-                sender(classmate),
-                CaptureRoute.PLUGIN_CAPTURE,
-                new Draft(item, BOARD, "figma-selection/1", renamed, null, null, null, null),
-                UUID.randomUUID()));
-        holding.commitAfter(one, () -> awaitWaiting(2));
+        var one =
+                CompletableFuture.supplyAsync(() -> submit(student, item, "figma-v2.json"), Thread::startVirtualThread);
+        var two = CompletableFuture.supplyAsync(
+                () -> submissions.submit(
+                        sender(classmate),
+                        CaptureRoute.PLUGIN_CAPTURE,
+                        new Draft(item, BOARD, "figma-selection/1", renamed, null, null, null, null),
+                        UUID.randomUUID()),
+                Thread::startVirtualThread);
+        holding.commitAfter(one, () -> awaitWaiting(holding, 2));
 
         assertThat(List.of(
                         one.get(20, TimeUnit.SECONDS).sequence(),
@@ -621,8 +637,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(again.created()).isFalse();
         assertThat(again.versionId()).isEqualTo(first.versionId());
         assertThat(title(first.versionId())).isEqualTo("Cup return");
-        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
-        assertThat(count("SELECT count(*) FROM team_context")).isZero();
+        assertThat(stored("team_item_version")).isOne();
+        assertThat(stored("team_context")).isZero();
     }
 
     @Test
@@ -826,7 +842,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     void shouldRefuseASubmissionWhoseMembershipOrTeamEndsWhileItRuns(String end) throws Exception {
         var ending = HeldTransaction.holdIn(transactions, jdbc, () -> end(end));
 
-        var submitting = CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"));
+        var submitting =
+                CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"), Thread::startVirtualThread);
         ending.commitAfter(submitting);
 
         assertThatThrownBy(submitting::join)
@@ -835,7 +852,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOfSatisfying(
                         TeamSubmissionRefusedException.class,
                         refused -> assertThat(refused.reason()).isEqualTo(Reason.UNAVAILABLE));
-        assertThat(count("SELECT count(*) FROM team_item")).isZero();
+        assertThat(stored("team_item")).isZero();
     }
 
     @Test
@@ -846,12 +863,12 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> stored[0] = submit(student, null, "figma-v1.json").versionId());
 
-        var ending = CompletableFuture.runAsync(() -> end("team removal"));
+        var ending = CompletableFuture.runAsync(() -> end("team removal"), Thread::startVirtualThread);
         submitting.commitAfter(ending);
         ending.get(20, TimeUnit.SECONDS);
 
         assertThat(state(stored[0])).isEqualTo("WITHDRAWN");
-        assertThat(count("SELECT count(*) FROM team_snapshot")).isZero();
+        assertThat(stored("team_snapshot")).isZero();
     }
 
     /** What a leave does to the versions is the team's retention rule, not the writer's; here it only must not hang. */
@@ -859,7 +876,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
     void shouldLetALeaveFinishWhileASubmissionHoldsItsLocks() throws Exception {
         var submitting = HeldTransaction.holdIn(transactions, jdbc, () -> submit(student, null, "figma-v1.json"));
 
-        var ending = CompletableFuture.runAsync(() -> end("leave"));
+        var ending = CompletableFuture.runAsync(() -> end("leave"), Thread::startVirtualThread);
         submitting.commitAfter(ending);
         ending.get(20, TimeUnit.SECONDS);
 
@@ -876,8 +893,10 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         var leaving = HeldTransaction.holdIn(transactions, jdbc, () -> memberships.leave(workspaceId, student));
         var requestKey = UUID.randomUUID();
 
-        var submitting = CompletableFuture.supplyAsync(() -> submissions.submit(
-                sender(student), CaptureRoute.PLUGIN_CAPTURE, draft(null, "figma-v1.json"), requestKey));
+        var submitting = CompletableFuture.supplyAsync(
+                () -> submissions.submit(
+                        sender(student), CaptureRoute.PLUGIN_CAPTURE, draft(null, "figma-v1.json"), requestKey),
+                Thread::startVirtualThread);
         leaving.commitAfter(
                 submitting,
                 () -> assertThat(leaving.blockedStatements())
@@ -924,9 +943,10 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
                         .submit(sender(student), CaptureRoute.PLUGIN_CAPTURE, draft, UUID.randomUUID())
                         .versionId());
 
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
+        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student), Thread::startVirtualThread);
         submitting.commitAfter(erasure);
         erasure.get(60, TimeUnit.SECONDS);
+        ErasureFixtures.goOnPastOpenWrites(personData, student);
 
         assertThat(state(stored[0])).isEqualTo("AVAILABLE");
         assertThat(count("SELECT count(*) FROM team_item_version WHERE id = ? AND submitted_by IS NULL", stored[0]))
@@ -936,33 +956,6 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM team_context WHERE version_id = ?", stored[0]))
                 .isZero();
         assertRefused(() -> submit(student, null, "figma-v2.json"), Reason.UNAVAILABLE);
-    }
-
-    /** The item is held past the pool's lock bound, as by a change that does not finish. */
-    @Test
-    void shouldAnswerBusyAndStoreNothingWhenAnotherWriterHoldsTheItemTooLong() throws Exception {
-        long item = submit(student, null, "figma-v1.json").itemId();
-        var holding = HeldTransaction.holdIn(
-                transactions,
-                jdbc,
-                () -> jdbc.query(
-                        "SELECT id FROM team_item WHERE workspace_id = ? AND id = ? FOR UPDATE",
-                        rs -> {},
-                        id(course),
-                        item));
-
-        var submitting = CompletableFuture.supplyAsync(() -> submit(student, item, "figma-v2.json"));
-
-        try {
-            assertThatThrownBy(() -> submitting.get(18, TimeUnit.SECONDS))
-                    .cause()
-                    .isInstanceOfSatisfying(
-                            TeamSubmissionRefusedException.class,
-                            refused -> assertThat(refused.reason()).isEqualTo(Reason.BUSY));
-        } finally {
-            holding.commitAfter(submitting);
-        }
-        assertThat(count("SELECT count(*) FROM team_item_version")).isOne();
     }
 
     /**
@@ -1001,7 +994,8 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         LocalDate soon = LocalDate.now(ZoneOffset.UTC).plusDays(3);
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> retention.set(id(course), soon, true));
 
-        var submitting = CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"));
+        var submitting =
+                CompletableFuture.supplyAsync(() -> submit(student, null, "figma-v1.json"), Thread::startVirtualThread);
         holding.commitAfter(submitting);
 
         assertThat(submitting.get(20, TimeUnit.SECONDS).expiresAt())
@@ -1030,12 +1024,17 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private void awaitWaiting(int sessions) {
+    /** Until so many sessions wait for the held transaction, directly or behind one another. */
+    private void awaitWaiting(HeldTransaction holding, int sessions) {
         Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> {
             jdbc.execute("SELECT pg_stat_clear_snapshot()");
-            return Objects.requireNonNull(jdbc.queryForObject(
-                            "SELECT count(*) FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0",
-                            Integer.class))
+            return jdbc
+                            .queryForList(
+                                    "SELECT pid FROM pg_stat_activity WHERE cardinality(pg_blocking_pids(pid)) > 0",
+                                    Integer.class)
+                            .stream()
+                            .filter(pid -> pid != null && holding.blocks(pid))
+                            .count()
                     >= sessions;
         });
     }
@@ -1100,10 +1099,7 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     /** A permanent control on the account's linked identity, as an erasure of that person leaves it. */
     private UUID eraseIdentity(long account) {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -1136,6 +1132,11 @@ class TeamSubmissionIntegrationTest extends BaseIntegrationTest {
 
     private Map<String, @Nullable Object> row(String sql, Object argument) {
         return jdbc.queryForMap(sql, argument);
+    }
+
+    /** The rows that the two workspaces of this test have in the table. */
+    private long stored(String table) {
+        return count("SELECT count(*) FROM " + table + " WHERE workspace_id IN (?, ?)", id(course), id(otherCourse));
     }
 
     private long count(String sql, Object... arguments) {

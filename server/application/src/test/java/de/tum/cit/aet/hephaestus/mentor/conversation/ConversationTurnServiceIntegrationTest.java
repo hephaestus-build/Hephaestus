@@ -4,8 +4,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.entry;
 
-import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.TurnRunsAdapter;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -18,11 +18,15 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.function.IntConsumer;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.JsonNodeFactory;
@@ -30,13 +34,10 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
-    private AgentCapacityProperties capacity;
-
-    @Autowired
     private TurnRunsAdapter turnRuns;
 
     @Autowired
-    private AgentRunReaper reaper;
+    private ApplicationContext context;
 
     @Autowired
     private ConversationTurnClaims claims;
@@ -58,6 +59,9 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
 
     @Autowired
     private ConversationEntryService entryService;
+
+    @Autowired
+    private PersonDataCopyFence copies;
 
     @Autowired
     private TransactionTemplate transactionTemplate;
@@ -91,7 +95,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldStoreNothingAndRefuseNewQuestionsWhenTheDevelopersErasureWasRequestedWhileTheAttemptRan() {
         ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
         requestErasure();
 
         turns.end(
@@ -150,20 +154,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldStoreTheQuestionAndAQueuedTurnWhenTheDeveloperAsks() {
-        ConversationTurnService.Submission submission = ask(main, "How did my last review go?");
-
-        ConversationEntry question =
-                entryRepository.findById(submission.question().getId()).orElseThrow();
-        assertThat(submission.created()).isTrue();
-        assertThat(question.getKind()).isEqualTo(ConversationEntry.Kind.USER);
-        assertThat(question.getTurnId()).isEqualTo(submission.turn().getId());
-        assertThat(question.getRequestId()).isEqualTo(submission.turn().getRequestId());
-        assertThat(stored(submission.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
-    }
-
-    @Test
-    void shouldReturnTheOriginalQuestionAndItsCompletedTurnOnRetry() {
+    void shouldStoreAQuestionOnceWithItsQueuedTurnAndRefuseAReusedIdAndAFourthFollowUp() {
         var question = new ConversationTurnService.Question(
                 ConversationTurn.Surface.APP,
                 "What should I try next?",
@@ -171,16 +162,26 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 null,
                 null);
         var first = turns.submit(workspace.getId(), main.getId(), question);
-        var running = claims.claim(first.turn());
-        turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+        ConversationEntry asked =
+                entryRepository.findById(first.question().getId()).orElseThrow();
+        assertThat(first.created()).isTrue();
+        assertThat(asked.getKind()).isEqualTo(ConversationEntry.Kind.USER);
+        assertThat(asked.getTurnId()).isEqualTo(first.turn().getId());
+        assertThat(asked.getRequestId()).isEqualTo(first.turn().getRequestId());
+        assertThat(stored(first.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
 
+        // The same question: only the conversation differs.
+        var thread =
+                conversations.openThread(workspace.getId(), first.question().getId());
+        assertRejected(
+                () -> turns.submit(workspace.getId(), thread.getId(), question),
+                ConversationRejectedException.Reason.REQUEST_ID_REUSED);
+        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
+                        workspace.getId(), thread.getId(), ConversationTurn.Status.QUEUED))
+                .isEmpty();
+
+        endEmpty(claims.claim(first.turn()));
         var retry = turns.submit(workspace.getId(), main.getId(), question);
-
         assertThat(retry.created()).isFalse();
         assertThat(retry.question().getId()).isEqualTo(first.question().getId());
         assertThat(retry.turn().getId()).isEqualTo(first.turn().getId());
@@ -188,74 +189,63 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
                         workspace.getId(), main.getId(), ConversationTurn.Status.QUEUED))
                 .isEmpty();
-    }
 
-    @Test
-    void shouldRejectAnAppQuestionIdFromAnotherConversation() {
-        var first = ask(main, "First");
-        var thread =
-                conversations.openThread(workspace.getId(), first.question().getId());
-        // The same words: only the conversation differs.
-        var other = new ConversationTurnService.Question(
-                ConversationTurn.Surface.APP, "First", first.turn().getRequestId(), null, null);
-
-        assertThatThrownBy(() -> turns.submit(workspace.getId(), thread.getId(), other))
-                .isInstanceOfSatisfying(
-                        ConversationRejectedException.class,
-                        rejected -> assertThat(rejected.reason())
-                                .isEqualTo(ConversationRejectedException.Reason.REQUEST_ID_REUSED));
-        assertThat(turnRepository.findByWorkspaceIdAndConversationIdAndStatus(
-                        workspace.getId(), thread.getId(), ConversationTurn.Status.QUEUED))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldRefuseAFourthFollowUpWhenThreeAlreadyWait() {
         ask(main, "One");
         ask(main, "Two");
         ask(main, "Three");
+        assertRejected(() -> ask(main, "Four"), ConversationRejectedException.Reason.FOLLOW_UPS_FULL);
+    }
 
-        assertThatThrownBy(() -> ask(main, "Four"))
+    private static void assertRejected(ThrowingCallable asking, ConversationRejectedException.Reason reason) {
+        assertThatThrownBy(asking)
                 .isInstanceOfSatisfying(
                         ConversationRejectedException.class,
-                        rejected -> assertThat(rejected.reason())
-                                .isEqualTo(ConversationRejectedException.Reason.FOLLOW_UPS_FULL));
+                        rejected -> assertThat(rejected.reason()).isEqualTo(reason));
     }
 
-    @Test
-    void shouldRunOneTurnPerConversationAndThreadsInParallelWhenWorkersClaim() {
-        ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        Conversation thread =
-                conversations.openThread(workspace.getId(), first.question().getId());
-        ConversationTurnService.Submission inThread = ask(thread, "About this");
-
-        ConversationTurn claimedFirst = claims.claimNext().orElseThrow();
-        ConversationTurn claimedSecond = claims.claimNext().orElseThrow();
-
-        assertThat(claimedFirst.getId()).isEqualTo(first.turn().getId());
-        assertThat(claimedSecond.getId()).isEqualTo(inThread.turn().getId());
-        claims.claimNext();
-        assertThat(stored(followUp.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
-        assertThat(stored(claimedFirst).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-        assertThat(stored(claimedFirst).getAttempt()).isEqualTo(1);
-        assertThat(stored(claimedFirst).getRunId()).isEqualTo(claimedFirst.getRunId());
-    }
-
-    @Test
-    void shouldStartTheFollowUpWhenTheRunningTurnEnds() {
-        ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        ConversationTurn running = claims.claimNext().orElseThrow();
-
+    /** Ends the turn as done with no entry of its host. */
+    private void endEmpty(ConversationTurn running) {
         turns.end(
                 running.getWorkspaceId(),
                 running.getId(),
                 running.getAttempt(),
                 Objects.requireNonNull(running.getRunId()),
                 new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+    }
 
-        assertThat(claims.claimNext())
+    @Test
+    void shouldRunOneTurnPerConversationAndStartTheFollowUpWhenItEnds() {
+        ConversationTurnService.Submission first = ask(main, "First");
+        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
+        Conversation thread =
+                conversations.openThread(workspace.getId(), first.question().getId());
+        ConversationTurnService.Submission inThread = ask(thread, "About this");
+        published.clear();
+
+        ConversationTurn claimedFirst = claims.claimNextOf(main).orElseThrow();
+        assertThat(publishedQueued(inThread))
+                .as("the start can have taken the last Hephaestus slot")
+                .isTrue();
+        ConversationTurn claimedSecond = claims.claimNextOf(thread).orElseThrow();
+
+        assertThat(claimedFirst.getId()).isEqualTo(first.turn().getId());
+        assertThat(claimedSecond.getId()).isEqualTo(inThread.turn().getId());
+        assertThat(claims.claimNextOf(main)).isEmpty();
+        assertThat(stored(followUp.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
+        assertThat(stored(claimedFirst).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
+        assertThat(stored(claimedFirst).getAttempt()).isEqualTo(1);
+        assertThat(stored(claimedFirst).getRunId()).isEqualTo(claimedFirst.getRunId());
+        assertThat(waits(1).waits(workspace.getId(), List.of(stored(followUp.turn()))))
+                .as("it waits for its own conversation, not for a free Hephaestus")
+                .isEmpty();
+
+        published.clear();
+        endEmpty(claimedFirst);
+
+        assertThat(publishedQueued(followUp))
+                .as("the follow-up is now the one its conversation starts next")
+                .isTrue();
+        assertThat(claims.claimNextOf(main))
                 .hasValueSatisfying(next ->
                         assertThat(next.getId()).isEqualTo(followUp.turn().getId()));
     }
@@ -276,10 +266,10 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 .setParameter("followUp", followUp.turn().getId())
                 .executeUpdate());
 
-        assertThat(claims.claimNext())
+        assertThat(claims.claimNextOf(main))
                 .hasValueSatisfying(
                         next -> assertThat(next.getId()).isEqualTo(first.turn().getId()));
-        assertThat(claims.claimNext())
+        assertThat(claims.claimNextOf(main))
                 .as("the follow-up waits for the question before it")
                 .isEmpty();
         assertThat(stored(followUp.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
@@ -329,33 +319,35 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         ConversationTurnService.Submission first = ask(main, "First");
         ConversationTurnService.Submission waiting = askElsewhere("ask-slots", "Elsewhere");
         ConversationTurn shown = stored(waiting.turn());
-        int slots = Objects.requireNonNull(capacity.turns());
-
-        assertThat(waits(slots).waits(shown.getWorkspaceId(), List.of(shown)))
-                .as("the slot is free, so the question may start at once")
-                .isEmpty();
+        inOneSnapshot(slots -> {
+            assertThat(waits(slots + 1).waits(shown.getWorkspaceId(), List.of(shown)))
+                    .as("the last slot is free, so the question may start at once")
+                    .isEmpty();
+        });
 
         claims.claim(first.turn());
-        assertThat(waits(slots + 1).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
-                .as("an additional slot would let this question start")
-                .isEmpty();
-        assertThat(waits(slots).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
-                .as("every workspace shares the configured slot, which is taken")
-                .containsExactly(entry(waiting.turn().getId(), ConversationTurn.WaitingFor.CAPACITY));
-        assertThat(waits(null).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
-                .as("without a capacity, the server does not know that every slot is taken")
-                .isEmpty();
+        inOneSnapshot(slots -> {
+            assertThat(slots).as("the slot of the first question").isPositive();
+            assertThat(waits(slots + 1).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
+                    .as("an additional slot would let this question start")
+                    .isEmpty();
+            assertThat(waits(slots).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
+                    .as("every workspace shares the configured slots, which are all taken")
+                    .containsExactly(entry(waiting.turn().getId(), ConversationTurn.WaitingFor.CAPACITY));
+            assertThat(waits(null).waits(shown.getWorkspaceId(), List.of(stored(waiting.turn()))))
+                    .as("without a capacity, the server does not know that every slot is taken")
+                    .isEmpty();
+        });
     }
 
-    @Test
-    void shouldGiveAFollowUpNoReasonWhileTheQuestionBeforeItWaitsOrRuns() {
-        ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        assertThat(claims.claimNext()).isPresent();
-
-        assertThat(waits(1).waits(workspace.getId(), List.of(stored(followUp.turn()))))
-                .as("it waits for its own conversation, not for a free Hephaestus")
-                .isEmpty();
+    /**
+     * Gives {@code check} the number of Hephaestus slots that the turns of the whole instance hold. The turns that other
+     * tests start or end meanwhile do not change what it reads.
+     */
+    private void inOneSnapshot(IntConsumer check) {
+        var snapshot = new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        snapshot.executeWithoutResult(status -> check.accept(Math.toIntExact(turnRepository.countHeld())));
     }
 
     /** Whether the turn was published as queued since the last {@code published.clear()}. */
@@ -368,25 +360,11 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldPublishTheQuestionsOfOtherConversationsAgainWhenATurnStarts() {
-        ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurnService.Submission inThread =
-                ask(conversations.openThread(workspace.getId(), first.question().getId()), "About this");
-        published.clear();
-
-        assertThat(claims.claimNext()).isPresent();
-
-        assertThat(publishedQueued(inThread))
-                .as("the start can have taken the last Hephaestus slot")
-                .isTrue();
-    }
-
-    @Test
     void shouldPublishTheQuestionsOfOtherConversationsAgainWhenALostAttemptIsQueuedAgain() {
         ConversationTurnService.Submission first = ask(main, "First");
         ConversationTurnService.Submission inThread =
                 ask(conversations.openThread(workspace.getId(), first.question().getId()), "About this");
-        startedTurn(first);
+        claims.claim(first.turn());
         published.clear();
 
         assertThat(turns.requeueRunning(workspace.getId(), main.getId())).isPresent();
@@ -398,53 +376,43 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldPublishOnlyTheFollowUpsOfItsConversationWhenAQueuedQuestionIsStopped() {
+    void shouldPublishOnlyTheFollowUpsOfItsConversationWhenAQueuedQuestionIsDeletedOrStopped() {
         ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        ConversationTurnService.Submission inThread =
-                ask(conversations.openThread(workspace.getId(), first.question().getId()), "About this");
+        ConversationTurnService.Submission second = ask(main, "Second");
+        ConversationTurnService.Submission third = ask(main, "Third");
+        ask(conversations.openThread(workspace.getId(), second.question().getId()), "About this");
+        published.clear();
+        entryService.deleteMessage(workspace.getId(), first.question().getId());
+        assertThat(publishedQueued(second)).as("after the deletion").isTrue();
         published.clear();
 
-        turns.stop(workspace.getId(), first.turn().getId());
+        ConversationTurn stopped = turns.stop(workspace.getId(), second.turn().getId());
 
-        assertThat(publishedQueued(followUp)).isTrue();
-        assertThat(publishedQueued(inThread))
+        assertThat(publishedQueued(third)).as("after the stop").isTrue();
+        // A slot that another test takes or gives back publishes the question in the thread too.
+        assertThat(published.of(
+                        ConversationTurnWaits.SlotsChanged.class,
+                        ConversationTurnWaits.SlotsChanged::workspaceId,
+                        workspace.getId()))
                 .as("a stop of a question that never started gives back no Hephaestus slot")
-                .isFalse();
-    }
-
-    @Test
-    void shouldPublishTheFollowUpAgainWhenTheTurnBeforeItEnds() {
-        ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        ConversationTurn running = startedTurn(first);
-        published.clear();
-
-        turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
-
-        assertThat(publishedQueued(followUp))
-                .as("the follow-up is now the one its conversation starts next")
-                .isTrue();
+                .isEmpty();
+        assertThat(stopped.getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+        assertThat(turns.isHeld(stored(stopped))).isFalse();
+        assertThat(entryRepository.findById(second.question().getId())).isPresent();
+        assertThat(claims.claimNextOf(main))
+                .hasValueSatisfying(
+                        next -> assertThat(next.getId()).isEqualTo(third.turn().getId()));
+        assertThat(stored(stopped).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
     }
 
     @Test
     void shouldPublishTheQuestionsOfOtherWorkspacesAgainWhenATurnEnds() {
         ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurn running = startedTurn(first);
+        ConversationTurn running = claims.claim(first.turn());
         ConversationTurnService.Submission elsewhere = askElsewhere("ask-slots-end", "Elsewhere");
         published.clear();
 
-        turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null));
+        endEmpty(running);
 
         assertThat(publishedQueued(elsewhere))
                 .as("every workspace shares the Hephaestus slot that the end gave back")
@@ -452,32 +420,29 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldPublishTheFollowUpAgainWhenTheQuestionBeforeItIsDeleted() {
-        ConversationTurnService.Submission first = ask(main, "First");
-        ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        published.clear();
-
-        entryService.deleteMessage(workspace.getId(), first.question().getId());
-
-        assertThat(publishedQueued(followUp)).isTrue();
-    }
-
-    /** Claims turns until the submitted one starts; a turn of another test that starts first is left running. */
-    private ConversationTurn startedTurn(ConversationTurnService.Submission submitted) {
-        while (true) {
-            ConversationTurn claimed = claims.claimNext().orElseThrow();
-            if (claimed.getId().equals(submitted.turn().getId())) {
-                return claimed;
-            }
-        }
-    }
-
-    @Test
-    void shouldRejectAWriteWhenTheAttemptNoLongerHoldsTheLease() {
+    void shouldAdmitTheOperationsOfOnlyTheAttemptThatHoldsALiveLeaseInItsWorkspace() {
         ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
+        UUID leaseId = Objects.requireNonNull(running.getRunId());
 
-        assertThatThrownBy(() -> turns.updatePartial(
+        assertThat(turnRepository.hasLiveLease(
+                        running.getId(), running.getWorkspaceId(), running.getAttempt(), leaseId))
+                .isTrue();
+        assertThat(turnRepository.hasLiveLease(
+                        running.getId(), running.getWorkspaceId() + 1, running.getAttempt(), leaseId))
+                .isFalse();
+        assertThat(turnRuns.renew(running.getWorkspaceId() + 1, leaseId, running.getAttempt()))
+                .isFalse();
+        assertThatThrownBy(() -> updatePartial(
+                        running.getWorkspaceId() + 1,
+                        running.getId(),
+                        running.getAttempt(),
+                        leaseId,
+                        ConversationPartialUpdates.whole(JsonNodeFactory.instance.objectNode())))
+                .isInstanceOf(ConversationLeaseLostException.class);
+
+        // Another run or another attempt.
+        assertThatThrownBy(() -> updatePartial(
                         running.getWorkspaceId(),
                         running.getId(),
                         running.getAttempt(),
@@ -491,17 +456,19 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         Objects.requireNonNull(running.getRunId()),
                         new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
-    }
 
-    @Test
-    void shouldRefuseEveryAttemptOperationAfterItsLeaseExpiresBeforeTheReaperRuns() {
-        ask(main, "Question");
-        ConversationTurn expired = claims.claimNext().orElseThrow();
-        claims.expireLease(expired);
-        UUID leaseId = Objects.requireNonNull(expired.getRunId());
-        long workspaceId = expired.getWorkspaceId();
-        UUID turnId = expired.getId();
-        int attempt = expired.getAttempt();
+        assertThat(turnRuns.renew(running.getWorkspaceId(), running.getRunId(), running.getAttempt()))
+                .isTrue();
+        AgentRunsFixtures.reaperOf(context, running.getRunId()).reap();
+        assertThat(stored(running).getStatus())
+                .as("the reaper leaves a renewed lease")
+                .isEqualTo(ConversationTurn.Status.RUNNING);
+
+        // The lease ran out, and the reaper has not run.
+        claims.expireLease(running);
+        long workspaceId = running.getWorkspaceId();
+        UUID turnId = running.getId();
+        int attempt = running.getAttempt();
         JsonNode partial = JsonNodeFactory.instance.objectNode().put("activity", "writing");
 
         assertThat(turnRepository.hasLiveLease(turnId, workspaceId, attempt, leaseId))
@@ -509,8 +476,8 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(turnRuns.renew(workspaceId, leaseId, attempt)).isFalse();
         assertThatThrownBy(() -> turns.admit(workspaceId, turnId, attempt, leaseId, partial))
                 .isInstanceOf(ConversationLeaseLostException.class);
-        assertThatThrownBy(() -> turns.updatePartial(
-                        workspaceId, turnId, attempt, leaseId, ConversationPartialUpdates.whole(partial)))
+        assertThatThrownBy(() ->
+                        updatePartial(workspaceId, turnId, attempt, leaseId, ConversationPartialUpdates.whole(partial)))
                 .isInstanceOf(ConversationLeaseLostException.class);
         assertThatThrownBy(() -> turns.end(
                         workspaceId,
@@ -519,38 +486,15 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         leaseId,
                         new ConversationTurnService.Ending(ConversationTurn.Status.DONE, List.of(), null, null)))
                 .isInstanceOf(ConversationLeaseLostException.class);
-        assertThat(stored(expired).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-    }
-
-    @Test
-    void shouldRefuseAnotherWorkspaceEvenWithTheCorrectLeaseIdentity() {
-        ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
-        UUID leaseId = Objects.requireNonNull(running.getRunId());
-
-        assertThat(turnRepository.hasLiveLease(
-                        running.getId(), running.getWorkspaceId(), running.getAttempt(), leaseId))
-                .isTrue();
-        assertThat(turnRepository.hasLiveLease(
-                        running.getId(), running.getWorkspaceId() + 1, running.getAttempt(), leaseId))
-                .isFalse();
-        assertThat(turnRuns.renew(running.getWorkspaceId() + 1, leaseId, running.getAttempt()))
-                .isFalse();
-        assertThatThrownBy(() -> turns.updatePartial(
-                        running.getWorkspaceId() + 1,
-                        running.getId(),
-                        running.getAttempt(),
-                        leaseId,
-                        ConversationPartialUpdates.whole(JsonNodeFactory.instance.objectNode())))
-                .isInstanceOf(ConversationLeaseLostException.class);
+        assertThat(stored(running).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
     }
 
     @Test
     void shouldRunTheNextAttemptUnderTheNextClaimOfTheTurnsRun() {
         ask(main, "Question");
-        ConversationTurn first = claims.claimNext().orElseThrow();
+        ConversationTurn first = claims.claimNextOf(main).orElseThrow();
         claims.takeBack(first);
-        ConversationTurn next = claims.claimNext().orElseThrow();
+        ConversationTurn next = claims.claimNextOf(main).orElseThrow();
 
         assertThat(next.getRunId()).isEqualTo(first.getRunId());
         assertThat(next.getAttempt()).isEqualTo(first.getAttempt() + 1);
@@ -562,9 +506,37 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldStoreThePiEntriesAndRecordTheQuestionsPiEntryWhenTheHostEndsTheTurn() {
+    void shouldKeepOnlyTheSummaryOfAFailedTurnAndStoreThePiEntriesOfTheNextOne() {
+        ConversationTurnService.Submission unanswered = ask(main, "Question");
+        ConversationTurn failing = claims.claimNextOf(main).orElseThrow();
+
+        turns.end(
+                failing.getWorkspaceId(),
+                failing.getId(),
+                failing.getAttempt(),
+                Objects.requireNonNull(failing.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.FAILED,
+                        List.of(
+                                ConversationLedgerFixtures.compaction(
+                                        ConversationLedgerFixtures.piId(),
+                                        "The summary.",
+                                        ConversationLedgerFixtures.piIdOf(unanswered.question())),
+                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "rendered prompt"),
+                                ConversationLedgerFixtures.answer(
+                                        ConversationLedgerFixtures.piId(), "PARTIAL-ANSWER-NOT-STORED")),
+                        null,
+                        "its Hephaestus host reported ERROR"));
+
+        List<ConversationEntry> ofFailed =
+                ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), failing.getId());
+        assertThat(ofFailed)
+                .extracting(ConversationEntry::getKind)
+                .containsExactly(ConversationEntry.Kind.USER, ConversationEntry.Kind.SUMMARY);
+        assertThat(ofFailed).extracting(ConversationEntry::getText).doesNotContain("PARTIAL-ANSWER-NOT-STORED");
+
         ConversationTurnService.Submission submission = ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
         String userPiId = ConversationLedgerFixtures.piId();
 
         turns.end(
@@ -600,40 +572,36 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldKeepOnlyTheSummaryOfAFailedTurnSoTheNextTurnStartsFromIt() {
-        ConversationTurnService.Submission submission = ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+    void shouldStoreNothingOfATurnWhoseQuestionWasErasedWhileHephaestusAnswered() {
+        // The Slack content of the workspace was erased.
+        ConversationTurnService.Submission inSlack = turns.submit(
+                workspace.getId(),
+                main.getId(),
+                new ConversationTurnService.Question(
+                        ConversationTurn.Surface.SLACK,
+                        "Question in Slack",
+                        UUID.randomUUID().toString(),
+                        "17.01",
+                        null));
+        ConversationTurn slackTurn = claims.claimNextOf(main).orElseThrow();
+        entryService.redactSlackEntries(workspace.getId());
 
         turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
+                slackTurn.getWorkspaceId(),
+                slackTurn.getId(),
+                slackTurn.getAttempt(),
+                Objects.requireNonNull(slackTurn.getRunId()),
                 new ConversationTurnService.Ending(
-                        ConversationTurn.Status.FAILED,
-                        List.of(
-                                ConversationLedgerFixtures.compaction(
-                                        ConversationLedgerFixtures.piId(),
-                                        "The summary.",
-                                        ConversationLedgerFixtures.piIdOf(submission.question())),
-                                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "rendered prompt"),
-                                ConversationLedgerFixtures.answer(
-                                        ConversationLedgerFixtures.piId(), "PARTIAL-ANSWER-NOT-STORED")),
-                        null,
-                        "its Hephaestus host reported ERROR"));
+                        ConversationTurn.Status.DONE, answerThatReadContext("An answer for Slack"), null, null));
 
-        List<ConversationEntry> stored =
-                ConversationLedgerFixtures.turnEntries(entityManager, workspace.getId(), running.getId());
-        assertThat(stored)
-                .extracting(ConversationEntry::getKind)
-                .containsExactly(ConversationEntry.Kind.USER, ConversationEntry.Kind.SUMMARY);
-        assertThat(stored).extracting(ConversationEntry::getText).doesNotContain("PARTIAL-ANSWER-NOT-STORED");
-    }
+        assertThat(storedFor(slackTurn))
+                .extracting(ConversationEntry::getId)
+                .containsExactly(inSlack.question().getId());
+        assertThat(stored(slackTurn).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
 
-    @Test
-    void shouldStoreNothingOfTheTurnWhenTheDeveloperDeletedTheQuestionWhileHephaestusAnswered() {
+        // The developer deleted the question.
         ConversationTurnService.Submission submission = ask(main, "Question with a secret");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
         entryService.deleteMessage(workspace.getId(), submission.question().getId());
 
         assertThatThrownBy(() -> turns.end(
@@ -658,54 +626,13 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldStoreNothingOfASlackTurnWhenItsSlackContentWasErasedWhileHephaestusAnswered() {
-        ConversationTurnService.Submission submission = turns.submit(
-                workspace.getId(),
-                main.getId(),
-                new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK,
-                        "Question in Slack",
-                        UUID.randomUUID().toString(),
-                        "17.01",
-                        null));
-        ConversationTurn running = claims.claimNext().orElseThrow();
-        entryService.redactSlackEntries(workspace.getId());
-
-        turns.end(
-                running.getWorkspaceId(),
-                running.getId(),
-                running.getAttempt(),
-                Objects.requireNonNull(running.getRunId()),
-                new ConversationTurnService.Ending(
-                        ConversationTurn.Status.DONE, answerThatReadContext("An answer for Slack"), null, null));
-
-        assertThat(storedFor(running))
-                .extracting(ConversationEntry::getId)
-                .containsExactly(submission.question().getId());
-        assertThat(stored(running).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
-    }
-
-    @Test
-    void shouldKeepNoFailureReasonWhenAStoppedTurnsLeaseExpires() {
-        ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
-        turns.stop(workspace.getId(), running.getId());
-
-        claims.takeBack(running);
-
-        ConversationTurn stopped = stored(running);
-        assertThat(stopped.getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
-        assertThat(stopped.getError()).isNull();
-    }
-
-    @Test
     void shouldSendThePartialAnswerWithoutWritingTheTurnAndRefuseOneAfterTheDeveloperStoppedIt() {
         ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
         var snapshot = JsonNodeFactory.instance.objectNode().put("text", "Thinking");
         String version = rowVersion(running);
 
-        turns.updatePartial(
+        updatePartial(
                 running.getWorkspaceId(),
                 running.getId(),
                 running.getAttempt(),
@@ -719,13 +646,27 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         running.getId()))
                 .isNotEmpty();
         turns.stop(workspace.getId(), running.getId());
-        assertThatThrownBy(() -> turns.updatePartial(
+        assertThatThrownBy(() -> updatePartial(
                         running.getWorkspaceId(),
                         running.getId(),
                         running.getAttempt(),
                         Objects.requireNonNull(running.getRunId()),
                         ConversationPartialUpdates.whole(snapshot)))
                 .isInstanceOf(ConversationLeaseLostException.class);
+
+        claims.takeBack(running);
+        assertThat(stored(running).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
+        assertThat(stored(running).getError())
+                .as("a stopped turn whose lease expires did not fail")
+                .isNull();
+    }
+
+    /** Sends a partial answer. It waits for an erasure of another test, which drops the frame unread. */
+    private void updatePartial(
+            long workspaceId, UUID turnId, int attempt, UUID runId, ConversationTurnProgress.Update update) {
+        try (var _ = copies.capture()) {
+            turns.updatePartial(workspaceId, turnId, attempt, runId, update);
+        }
     }
 
     private String rowVersion(ConversationTurn turn) {
@@ -738,27 +679,13 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldStopAQueuedTurnAtOnceAndKeepItsQuestionWhenTheDeveloperStopsIt() {
-        ConversationTurnService.Submission submission = ask(main, "Question");
-
-        ConversationTurn stopped =
-                turns.stop(workspace.getId(), submission.turn().getId());
-
-        assertThat(stopped.getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
-        assertThat(turns.isHeld(stored(stopped))).isFalse();
-        assertThat(entryRepository.findById(submission.question().getId())).isPresent();
-        claims.claimNext();
-        assertThat(stored(stopped).getStatus()).isEqualTo(ConversationTurn.Status.STOPPED);
-    }
-
-    @Test
     void shouldLetTheHostCommitTheAbortedAnswerBeforeTheNextTurnStartsWhenARunningTurnIsStopped() {
         ask(main, "First");
         ConversationTurnService.Submission followUp = ask(main, "Follow-up");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
 
         turns.stop(workspace.getId(), running.getId());
-        claims.claimNext();
+        claims.claimNextOf(main);
         assertThat(stored(followUp.turn()).getStatus()).isEqualTo(ConversationTurn.Status.QUEUED);
         turns.end(
                 running.getWorkspaceId(),
@@ -778,7 +705,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                         .orElseThrow()
                         .answerEntryId())
                 .isNotNull();
-        assertThat(claims.claimNext())
+        assertThat(claims.claimNextOf(main))
                 .hasValueSatisfying(next ->
                         assertThat(next.getId()).isEqualTo(followUp.turn().getId()));
     }
@@ -786,8 +713,8 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldRetryOnceAndThenFailWhenTheLeaseExpiresTwice() {
         ask(main, "Question");
-        ConversationTurn first = claims.claimNext().orElseThrow();
-        turns.updatePartial(
+        ConversationTurn first = claims.claimNextOf(main).orElseThrow();
+        updatePartial(
                 first.getWorkspaceId(),
                 first.getId(),
                 first.getAttempt(),
@@ -804,7 +731,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
                 .as("a lost attempt stored nothing")
                 .isNull();
 
-        ConversationTurn second = claims.claimNext().orElseThrow();
+        ConversationTurn second = claims.claimNextOf(main).orElseThrow();
         assertThat(second.getAttempt()).isEqualTo(2);
         claims.takeBack(second);
 
@@ -817,23 +744,11 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     }
 
     @Test
-    void shouldKeepTheTurnFromTheReaperWhenTheHostRenewsItsLease() {
-        ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
-
-        assertThat(turnRuns.renew(running.getWorkspaceId(), running.getRunId(), running.getAttempt()))
-                .isTrue();
-        reaper.reap();
-
-        assertThat(stored(running).getStatus()).isEqualTo(ConversationTurn.Status.RUNNING);
-    }
-
-    @Test
     void shouldRewriteTheRunningTurnInPlaceWhenItsHostAdmits() {
         ask(main, "Question");
 
         long[] counts = transactionTemplate.execute(tx -> {
-            ConversationTurn running = claims.claimNext().orElseThrow();
+            ConversationTurn running = claims.claimNextOf(main).orElseThrow();
             entityManager.flush();
             long[] before = turnUpdatesInThisTransaction();
             UUID leaseId = Objects.requireNonNull(running.getRunId());
@@ -849,14 +764,14 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
         });
 
         assertThat(counts)
-                .as("updates, and those that added no index entry (HOT)")
+                .as("updates, and those that added no index entry (HOT) or found a page that other tests had filled")
                 .containsExactly(1, 1);
     }
 
-    /** This transaction's updates of {@code conversation_turn}, and how many of them were HOT, so far. */
+    /** This transaction's updates of {@code conversation_turn} so far, and how many were HOT or left a full page. */
     private long[] turnUpdatesInThisTransaction() {
         Object[] row = (Object[]) entityManager
-                .createNativeQuery("SELECT n_tup_upd, n_tup_hot_upd FROM pg_stat_xact_user_tables"
+                .createNativeQuery("SELECT n_tup_upd, n_tup_hot_upd + n_tup_newpage_upd FROM pg_stat_xact_user_tables"
                         + " WHERE relid = 'conversation_turn'::regclass")
                 .getSingleResult();
         return new long[] {((Number) row[0]).longValue(), ((Number) row[1]).longValue()};
@@ -865,7 +780,7 @@ class ConversationTurnServiceIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void shouldNameTheLastAnswerAndOnlyTheFeedbackItShowedWhenTheTurnShowedSome() {
         ask(main, "Question");
-        ConversationTurn running = claims.claimNext().orElseThrow();
+        ConversationTurn running = claims.claimNextOf(main).orElseThrow();
         UUID shown = UUID.randomUUID();
         UUID refused = UUID.randomUUID();
         Map<String, UUID> calls = new LinkedHashMap<>();

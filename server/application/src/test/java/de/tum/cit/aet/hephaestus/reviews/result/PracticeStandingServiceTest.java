@@ -46,6 +46,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.Mockito;
 import tools.jackson.databind.json.JsonMapper;
@@ -476,21 +477,51 @@ class PracticeStandingServiceTest {
         assertThat(card().toWorkOn()).isEmpty();
     }
 
-    @Test
-    void shouldRetainEarlierLiveAssessmentWhenARequestedReviewHasNoVerdict() {
+    @ParameterizedTest
+    @CsvSource({
+        "DOES_NOT_APPLY, REPLACED",
+        "COULD_NOT_DETERMINE, REPLACED",
+        "DOES_NOT_APPLY, WORK_CHANGED",
+        "COULD_NOT_DETERMINE, WORK_CHANGED"
+    })
+    void shouldRetainEarlierLiveAssessmentWhenARequestedReviewHasNoVerdict(
+            ResultOutcome withoutVerdict, ResultEndReason reason) {
         add(1, ResultOutcome.NOT_MET);
         earlier(0);
+        var assessment = data.getFirst();
         var before = card().standing();
-        replace(data.getFirst(), 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST, ResultEndReason.REPLACED);
+        replace(assessment, 5, withoutVerdict, ReviewOrigin.REQUEST, reason);
 
         var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
         assertThat(standing.dto().standing()).isEqualTo(before);
         assertThat(standing.dto().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
+        assertThat(standing.evidence())
+                .extracting(view -> view.result().id())
+                .containsExactly(assessment.result().id());
         assertThat(standing.dto().toWorkOn()).isEmpty();
         assertThat(standing.dto().strengths()).isEmpty();
         assertThat(standing.dto().direction()).isNull();
         assertThat(standing.dto().trendSupport()).isNull();
         assertThat(standing.liveRuns()).isEmpty();
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ResultEndReason.class,
+            names = {"REPAIRED", "REMOVED"})
+    void shouldNotRestoreAnEarlierAssessmentThatARepairOrRemovalEnded(ResultEndReason reason) {
+        add(1, ResultOutcome.MET);
+        earlier(0);
+        var assessment = data.getFirst();
+        assertThat(card().basis()).isEqualTo(StandingBasis.EARLIER_REVIEWS);
+        replace(assessment, 5, ResultOutcome.DOES_NOT_APPLY, ReviewOrigin.REQUEST, reason);
+
+        var standing = only(service.getStandingSnapshots(1L, 7L, List.of(now)).getFirst());
+        assertThat(standing.dto().standing()).isEqualTo(PracticeStanding.NO_OPPORTUNITY);
+        assertThat(standing.dto().basis()).isNull();
+        assertThat(standing.evidence())
+                .extracting(view -> view.result().id())
+                .doesNotContain(assessment.result().id());
     }
 
     @Test

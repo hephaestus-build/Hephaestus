@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ExternalRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor.ExternalDelivery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
@@ -28,6 +29,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,15 +37,21 @@ import org.springframework.web.server.ResponseStatusException;
  * B40 / #5447 C: a person's erasure waits at the {@code mentor_effect} step while the mentor removes one of the
  * person's own Slack posts, erases once every removal deleted its post or found it gone, and lists for the
  * administrator each post whose removal ended without removing it (B40-WAIT-DESIGN v2). Each test drives the real
- * erasure passes and settles or ages the retract rows between them, as the outbox would.
+ * erasure passes and settles or ages the retract rows between them, as the outbox would. The passes run the mentor's
+ * stores and the two gates before them. One test erases {@link #throughEveryStore}, as the application does.
  */
 class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String POSTED = "1700000001.000200";
     /** The threshold of {@code HephaestusPersonErasureStuck} in {@code deploy/chart/hephaestus/files/hephaestus-alerts.yml}. */
     private static final double STUCK_ALERT_SECONDS = 90_000;
+    /** A pass that meets a held row gives up on it after this time. */
+    private static final Duration LOCK_LIMIT = Duration.ofMillis(200);
 
     @Autowired
-    private PersonDataService personData;
+    private PersonDataService everyStore;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataRegistry registry;
@@ -57,6 +65,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
+    private PersonDataService personData;
     private Workspace workspace;
     private User memberUser;
     private long member;
@@ -64,6 +73,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @BeforeEach
     void setUpPerson() {
+        personData = mentorStores().build();
         String suffix = UUID.randomUUID().toString().substring(0, 8);
         workspace = createWorkspace(
                 "retract-wait-" + suffix,
@@ -103,8 +113,8 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .as("a live retract action checks again in 30 s")
                 .isBetween(29.0, 31.0);
 
-        personData.run(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(owner.queryForObject(
@@ -115,7 +125,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEqualTo(2);
 
         endAction(retract);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(owner.queryForObject(
@@ -132,12 +142,13 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Test
     void shouldEraseOnceTheRetractDeletedThePost() {
+        throughEveryStore();
         UUID answer = deliveredAnswer();
         UUID request = erase();
         UUID retract = retractOf(answer);
 
         settle(retract, "DELIVERED", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
@@ -163,7 +174,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID request = erase();
 
         settle(retractOf(answer), "REFUSED", "ABSENT");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
     }
@@ -175,7 +186,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID retract = retractOf(answer);
 
         settle(retract, "REFUSED", "CANT_DELETE_MESSAGE");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer)).containsEntry("outcome", "NOT_DELETABLE");
@@ -187,7 +198,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         personData.requestErasure(request, administrator, true, false);
         assertThat(record(request, answer).get("resolved_at")).isNotNull();
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
@@ -200,7 +211,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID request = erase();
 
         settle(retractOf(answer), "REFUSED", "NO_CONNECTION");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer)).containsEntry("outcome", "NOT_CONFIGURED");
@@ -215,7 +226,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         endAction(retract);
         ageRecord(request, answer, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer))
@@ -233,7 +244,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID retract = retractOf(answer);
         endAction(retract);
         ageRecord(request, answer, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertFailedListing(request);
 
         settle(retract, "DELIVERED", null);
@@ -243,7 +254,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEmpty();
         personData.requestErasure(request, administrator, false, false);
         assertThat(record(request, answer)).containsEntry("outcome", "DELETED").containsEntry("resolved_at", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
     }
@@ -255,7 +266,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID retract = retractOf(answer);
         endAction(retract);
         ageRecord(request, answer, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         settle(retract, "REFUSED", "CANT_DELETE_MESSAGE");
 
@@ -276,7 +287,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         owner.update("DELETE FROM mentor_effect WHERE id IN (?, ?)", answer, retract);
         owner.update("DELETE FROM agent_action WHERE id = ?", action);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer))
@@ -295,7 +306,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         settle(answer, "DELIVERED", null, POSTED);
         settle(retract, "DELIVERED", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
     }
@@ -335,7 +346,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .containsEntry("outcome", null);
 
         settle(retract, "DELIVERED", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?, ?)", answer, retract, questionDeleted))
@@ -363,7 +374,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(record(request, answer)).containsEntry("action_id", action).containsEntry("outcome", null);
 
         settle(retract, "DELIVERED", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
@@ -388,7 +399,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                         "SELECT failure_code FROM person_data_request WHERE id = ?", String.class, request))
                 .isEqualTo("STORE_ERASURE_RETRY_PENDING");
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
     }
@@ -420,7 +431,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .as("the failed pass keeps the wait's start")
                 .isEqualTo(since);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(owner.queryForObject(
@@ -436,19 +447,14 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isGreaterThan(STUCK_ALERT_SECONDS);
     }
 
-    /** Fails one pass for a temporary reason: a query cancel (57014) from a trigger that only these tests install. */
+    /** Fails one pass for a temporary reason: a query cancel (57014) as the pass records the request's removal. */
     private void failPass(UUID request) {
-        owner.execute("""
-                CREATE FUNCTION test_cancel_removal_update() RETURNS trigger LANGUAGE plpgsql AS $$
-                BEGIN RAISE EXCEPTION 'temporary' USING ERRCODE = '57014'; END $$
-                """);
-        owner.execute("CREATE TRIGGER test_cancel_removal_update BEFORE UPDATE ON person_data_external_removal"
-                + " FOR EACH STATEMENT EXECUTE FUNCTION test_cancel_removal_update()");
-        try {
-            personData.run(request);
-        } finally {
-            owner.execute("DROP TRIGGER test_cancel_removal_update ON person_data_external_removal");
-            owner.execute("DROP FUNCTION test_cancel_removal_update()");
+        try (var _ = RowTrigger.before(
+                "person_data_external_removal",
+                "UPDATE",
+                "OLD.request_id = '" + request + "'",
+                "BEGIN RAISE EXCEPTION 'temporary' USING ERRCODE = '57014'; END")) {
+            ErasureFixtures.run(personData, request);
         }
     }
 
@@ -542,7 +548,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         personData.requestErasure(request, administrator, true, false);
 
         assertThat(record(request, answer)).containsEntry("resolved_at", null).containsEntry("outcome", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertState(request, "ERASING", "MENTOR_RETRACT");
     }
 
@@ -557,7 +563,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", administrator))
                 .isOne();
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(record(request, answer)).containsEntry("resolved_at", null).containsEntry("outcome", null);
@@ -565,7 +571,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEqualTo(2);
 
         settle(retract, "DELIVERED", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "COMPLETE", null);
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE id IN (?, ?)", answer, retract))
@@ -590,6 +596,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
      */
     @Test
     void shouldNotBlockOnASettlementInProgress() throws Exception {
+        personData = mentorStores().lockLimit(LOCK_LIMIT).build();
         UUID answer = deliveredAnswer();
         UUID request = erase();
         UUID retract = retractOf(answer);
@@ -604,7 +611,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
             }
             long started = System.nanoTime();
 
-            personData.run(request);
+            ErasureFixtures.run(personData, request);
 
             assertThat(Duration.ofNanos(System.nanoTime() - started)).isLessThan(Duration.ofSeconds(20));
             assertThat(owner.queryForObject(
@@ -612,7 +619,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .isEqualTo("ERASING");
             writer.commit();
         }
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertState(request, "COMPLETE", null);
     }
 
@@ -622,6 +629,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
      */
     @Test
     void shouldDeferWithoutADeadlockWhileAWriterHoldsTheOriginal() throws Exception {
+        personData = mentorStores().lockLimit(LOCK_LIMIT).build();
         UUID answer = deliveredAnswer();
         UUID request = erase();
         UUID retract = retractOf(answer);
@@ -635,7 +643,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 lock.executeQuery().close();
             }
 
-            personData.run(request);
+            ErasureFixtures.run(personData, request);
 
             assertThat(owner.queryForObject(
                             "SELECT state FROM person_data_request WHERE id = ?", String.class, request))
@@ -643,8 +651,30 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .isEqualTo("ERASING");
             writer.rollback();
         }
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertState(request, "COMPLETE", null);
+    }
+
+    private TestErasure mentorStores() {
+        return TestErasure.of(beans)
+                .only(
+                        SlackReplyDeletion.STORE,
+                        "conversation_entry",
+                        "conversation_turn",
+                        "conversation",
+                        "mentor_effect",
+                        "mentor_event",
+                        "mentor_attempt_basis_edge",
+                        "mentor_attempt_basis",
+                        "mentor_attempt",
+                        "mentor_request",
+                        "mentor_source",
+                        "mentor_owner");
+    }
+
+    /** The erasure of the application, which visits each store in its order. */
+    private void throughEveryStore() {
+        personData = everyStore;
     }
 
     private ExternalRemovals mentorEffectStore() {
@@ -664,10 +694,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
     void shouldRetractANoticeThatARearmAddedAfterPhaseOneInTheSamePass() {
         UUID answer = deliveredAnswer();
         UUID notice = UUID.randomUUID();
-        String function = "rearm_" + notice.toString().replace("-", "");
-        owner.execute("CREATE FUNCTION " + function + "() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$"
-                + " BEGIN IF NEW.kind = 'RETRACT' AND NEW.retracts_effect_id = '" + answer + "' THEN"
-                + " INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,"
+        String rearm = "BEGIN INSERT INTO mentor_effect(id, account_id, owner_kind, team_id, workspace_id, request_id,"
                 + " request_version, effect_key, kind, audience_transport, audience_container_id, transport,"
                 + " route_team_id, route_channel_id, route_source_ts, route_connection_id, route_linked_account_id,"
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
@@ -679,10 +706,8 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 + " route_native_asker_id, route_fingerprint, scope_account_generation, scope_reader_epoch,"
                 + " scope_consent_epoch, scope_authority, deadline, NULL, now(),"
                 + " 'DELIVERED', '1700000002.000300', now() FROM mentor_effect WHERE id = '" + answer + "';"
-                + " END IF; RETURN NEW; END $$");
-        owner.execute("CREATE TRIGGER " + function + " AFTER INSERT ON mentor_effect FOR EACH ROW EXECUTE FUNCTION "
-                + function + "()");
-        try {
+                + " RETURN NEW; END";
+        try (var _ = RowTrigger.after("mentor_effect", "INSERT", retracting(answer), rearm)) {
             UUID request = erase();
 
             assertState(request, "ERASING", "MENTOR_RETRACT");
@@ -692,9 +717,6 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .as("the step's own preparation retracted the re-armed notice")
                     .isOne();
             assertThat(record(request, notice)).containsEntry("outcome", null);
-        } finally {
-            owner.execute("DROP TRIGGER " + function + " ON mentor_effect");
-            owner.execute("DROP FUNCTION " + function + "()");
         }
     }
 
@@ -707,7 +729,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         settle(retract, "UNCONFIRMED", null);
         owner.update("UPDATE mentor_effect SET deadline = now() - interval '1 minute' WHERE id = ?", retract);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListingOf(request, noticeLocator());
         assertThat(record(request, notice)).containsEntry("outcome", "NOT_CONFIRMED_GONE");
@@ -720,7 +742,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID request = erase();
 
         settle(retractOf(notice), "REFUSED", "NO_CONNECTION");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListingOf(request, noticeLocator());
         assertThat(record(request, notice)).containsEntry("outcome", "NOT_CONFIGURED");
@@ -774,7 +796,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(personData.get(request).externalDeliveries()).isEmpty();
 
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
     }
@@ -792,7 +814,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isNull();
 
         ageRecord(request, answer, PersonDataReplyDeletions.LIMIT.plusMinutes(1));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer)).containsEntry("last_code", PersonDataExternalRemovals.WAIT_BOUND);
@@ -804,6 +826,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
      */
     @Test
     void shouldListAPostWhoseRowsWentWhileAnEarlierStepWaited() throws Exception {
+        personData = mentorStores().lockLimit(LOCK_LIMIT).build();
         UUID answer = deliveredAnswer();
         ensureMembership(workspace, memberUser, Membership.WorkspaceRole.MEMBER);
         var conversation = Objects.requireNonNull(conversations
@@ -820,7 +843,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 lock.executeQuery().close();
             }
 
-            personData.run(request);
+            ErasureFixtures.run(personData, request);
 
             assertThat(record(request, answer)).as("recorded before any step").containsEntry("outcome", null);
             writer.rollback();
@@ -831,7 +854,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         owner.update("DELETE FROM mentor_effect WHERE id IN (?, ?)", answer, retract);
         owner.update("DELETE FROM agent_action WHERE id = ?", action);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer)).containsEntry("last_code", PersonDataExternalRemovals.ROW_GONE);
@@ -846,7 +869,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
         settle(retractOf(deleted), "DELIVERED", null);
         endAction(retractOf(open));
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(record(request, deleted)).containsEntry("outcome", "DELETED");
@@ -886,7 +909,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         owner.update("DELETE FROM mentor_effect WHERE id IN (?, ?)", gone, goneRetract);
         owner.update("DELETE FROM agent_action WHERE id = ?", goneAction);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         assertThat(record(request, overdue)).containsEntry("last_code", PersonDataExternalRemovals.WAIT_BOUND);
@@ -901,7 +924,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         UUID request = erase();
         owner.update("UPDATE person_data_request SET waiting_for = 'SLACK_REPLY_DELETION' WHERE id = ?", request);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
     }
@@ -913,17 +936,12 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
     @Test
     void shouldListAPostWhoseRowsWentAsPhaseOneCommitted() {
         UUID answer = deliveredAnswer();
-        String function = "disconnect_" + answer.toString().replace("-", "");
-        owner.execute("CREATE FUNCTION " + function + "() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER AS $$"
-                + " DECLARE a uuid; BEGIN"
+        String disconnect = "DECLARE a uuid; BEGIN"
                 + " SELECT action_id INTO a FROM mentor_effect WHERE id = NEW.id;"
                 + " DELETE FROM mentor_effect WHERE id IN (NEW.id, NEW.retracts_effect_id);"
                 + " DELETE FROM agent_action WHERE id = a;"
-                + " RETURN NULL; END $$");
-        owner.execute("CREATE CONSTRAINT TRIGGER " + function + " AFTER INSERT ON mentor_effect DEFERRABLE INITIALLY"
-                + " DEFERRED FOR EACH ROW WHEN (NEW.kind = 'RETRACT' AND NEW.retracts_effect_id = '" + answer + "')"
-                + " EXECUTE FUNCTION " + function + "()");
-        try {
+                + " RETURN NULL; END";
+        try (var _ = RowTrigger.atCommit("mentor_effect", "INSERT", retracting(answer), disconnect)) {
             UUID request = erase();
 
             assertThat(count("SELECT count(*) FROM mentor_effect WHERE id = ?", answer))
@@ -931,9 +949,6 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     .isZero();
             assertFailedListing(request);
             assertThat(record(request, answer)).containsEntry("last_code", PersonDataExternalRemovals.ROW_GONE);
-        } finally {
-            owner.execute("DROP TRIGGER " + function + " ON mentor_effect");
-            owner.execute("DROP FUNCTION " + function + "()");
         }
     }
 
@@ -947,17 +962,12 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var preview = personData.preview(administrator, member, List.of());
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
-        String function = "crash_" + answer.toString().replace("-", "");
-        owner.execute("CREATE FUNCTION " + function + "() RETURNS trigger LANGUAGE plpgsql AS $$"
-                + " BEGIN RAISE EXCEPTION 'crash before commit'; END $$");
-        owner.execute("CREATE CONSTRAINT TRIGGER " + function + " AFTER INSERT ON person_data_external_removal"
-                + " DEFERRABLE INITIALLY DEFERRED FOR EACH ROW WHEN (NEW.request_id = '" + request + "')"
-                + " EXECUTE FUNCTION " + function + "()");
-        try {
-            personData.run(request);
-        } finally {
-            owner.execute("DROP TRIGGER " + function + " ON person_data_external_removal");
-            owner.execute("DROP FUNCTION " + function + "()");
+        try (var _ = RowTrigger.atCommit(
+                "person_data_external_removal",
+                "INSERT",
+                "NEW.request_id = '" + request + "'",
+                "BEGIN RAISE EXCEPTION 'crash before commit'; END")) {
+            ErasureFixtures.run(personData, request);
         }
 
         assertThat(count("SELECT count(*) FROM mentor_effect WHERE retracts_effect_id = ?", answer))
@@ -968,7 +978,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                 .isEqualTo("FAILED");
 
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertState(request, "ERASING", "MENTOR_RETRACT");
         UUID retract = retractOf(answer);
@@ -978,7 +988,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         owner.update("DELETE FROM mentor_effect WHERE id IN (?, ?)", answer, retract);
         owner.update("DELETE FROM agent_action WHERE id = ?", action);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertFailedListing(request);
         assertThat(record(request, answer)).containsEntry("last_code", PersonDataExternalRemovals.ROW_GONE);
@@ -1003,7 +1013,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         assertThat(record(request, answer))
                 .containsEntry("outcome", "NOT_DELETABLE")
                 .containsEntry("resolved_at", null);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertFailedListing(request);
     }
 
@@ -1011,7 +1021,7 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
         var preview = personData.preview(administrator, member, List.of());
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         return request;
     }
 
@@ -1089,6 +1099,11 @@ class MentorRetractWaitIntegrationTest extends AbstractWorkspaceIntegrationTest 
                     "UPDATE agent_action SET state = 'CANCELLED', stop_reason = 'WITHDRAWN', payload = NULL,"
                             + " ended_at = now() WHERE id = ? AND ended_at IS NULL",
                     action);
+    }
+
+    /** The insert of a retract of the effect. */
+    private static String retracting(UUID effect) {
+        return "NEW.kind = 'RETRACT' AND NEW.retracts_effect_id = '" + effect + "'";
     }
 
     /** The effect's outbox action, waiting, after {@code attempts} earlier attempts. */

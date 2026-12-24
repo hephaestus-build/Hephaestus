@@ -198,8 +198,10 @@ class SupportShareIntegrationTest extends AbstractWorkspaceIntegrationTest {
         transactions.executeWithoutResult(status -> {
             assertThat(repository.findById(share.id()).orElseThrow().getReadCount())
                     .isZero();
-            CompletableFuture.runAsync(() -> transactions.executeWithoutResult(
-                            read -> repository.markRead(share.id(), turn.admin(), Instant.now())))
+            CompletableFuture.runAsync(
+                            () -> transactions.executeWithoutResult(
+                                    read -> repository.markRead(share.id(), turn.admin(), Instant.now())),
+                            Thread::startVirtualThread)
                     .join();
             service.revoke(turn.person(), share.id());
         });

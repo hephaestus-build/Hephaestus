@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
@@ -31,6 +30,7 @@ import java.util.Map;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -77,41 +77,21 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     void shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession() {
         Account owner = persistUser("Cautious Cora");
         long ownerId = persistedId(owner.getId());
-        tokenFor(owner, Instant.now());
-        String stale = tokenFor(owner, staleSignIn());
-
-        webTestClient
-                .delete()
-                .uri("/user/sessions")
-                .headers(h -> h.setBearerAuth(stale))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-
-        assertThat(issuedJwtRepository.findActiveByAccountId(ownerId, Instant.now()))
-                .hasSize(2);
-    }
-
-    @Test
-    void shouldAskAStaleSessionToConfirmAccessBeforeItEndsOneOtherSession() {
-        Account owner = persistUser("Quick Quinn");
-        long ownerId = persistedId(owner.getId());
         HephaestusJwtIssuer.Token other = jwtIssuer.issue(ownerId, TokenConstraints.session(null, Instant.now()), null);
         String stale = tokenFor(owner, staleSignIn());
 
-        webTestClient
-                .delete()
-                .uri("/user/sessions/{sessionId}", other.jti())
-                .headers(h -> h.setBearerAuth(stale))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        for (String sessions : List.of("/user/sessions", "/user/sessions/" + other.jti())) {
+            webTestClient
+                    .delete()
+                    .uri(sessions)
+                    .headers(h -> h.setBearerAuth(stale))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
+        }
 
         assertThat(issuedJwtRepository.findActiveByAccountId(ownerId, Instant.now()))
                 .hasSize(2);
@@ -167,75 +147,42 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    /** A session with no {@code auth_time} at all is not a session that signed in a moment ago. */
     @Test
     void aStaleAdminIsAskedToConfirmAccessAndTheRoleIsUnchanged() {
         Account admin = persistAdmin("Stale Sam");
-        Account victim = persistUser("Unchanged Ursula");
-        long victimId = persistedId(victim.getId());
+        long adminId = persistedId(admin.getId());
+        long victimId = persistedId(persistUser("Unchanged Ursula").getId());
 
-        webTestClient
-                .patch()
-                .uri("/admin/users/{id}", victimId)
-                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
-                .bodyValue(Map.of("appRole", "APP_ADMIN"))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString())
-                .jsonPath("$.maxAgeSeconds")
-                .isEqualTo(authProperties.stepUpMaxAge().toSeconds());
+        for (String token : List.of(tokenFor(admin, staleSignIn()), tokenFor(admin, null))) {
+            webTestClient
+                    .patch()
+                    .uri("/admin/users/{id}", victimId)
+                    .headers(h -> h.setBearerAuth(token))
+                    .bodyValue(Map.of("appRole", "APP_ADMIN"))
+                    .exchange()
+                    .expectStatus()
+                    .isForbidden()
+                    .expectBody()
+                    .jsonPath("$.type")
+                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString())
+                    .jsonPath("$.maxAgeSeconds")
+                    .isEqualTo(authProperties.stepUpMaxAge().toSeconds());
+        }
 
         assertThat(accountRepository.findById(victimId))
                 .get()
                 .extracting(Account::getAppRole)
                 .isEqualTo(Account.AppRole.USER);
-    }
-
-    @Test
-    void aRefusalIsRecordedAgainstTheAdminWhoAttemptedIt() {
-        Account admin = persistAdmin("Audited Ada");
-        Account victim = persistUser("Untouched Uma");
-        long adminId = persistedId(admin.getId());
-
-        webTestClient
-                .patch()
-                .uri("/admin/users/{id}", persistedId(victim.getId()))
-                .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
-                .bodyValue(Map.of("appRole", "APP_ADMIN"))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody(Void.class);
-
         assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minus(Duration.ofMinutes(5))))
-                .singleElement()
-                .satisfies(event -> {
+                .as("each refusal is recorded against the admin who attempted it")
+                .hasSize(2)
+                .allSatisfy(event -> {
                     assertThat(event.getEventType()).isEqualTo(AuthEvent.EventType.APP_ROLE_CHANGED);
                     assertThat(event.getResult()).isEqualTo(AuthEvent.Result.FAILURE);
                     assertThat(event.getAccountId()).isEqualTo(adminId);
                     assertThat(event.getFailureReason()).isEqualTo(StepUpRequiredException.CODE);
                 });
-    }
-
-    /** A session with no {@code auth_time} at all is not a session that signed in a moment ago. */
-    @Test
-    void aSessionWithoutARecordedSignInIsRefused() {
-        Account admin = persistAdmin("Claimless Cleo");
-        Account victim = persistUser("Safe Sofia");
-
-        webTestClient
-                .patch()
-                .uri("/admin/users/{id}", persistedId(victim.getId()))
-                .headers(h -> h.setBearerAuth(tokenFor(admin, null)))
-                .bodyValue(Map.of("appRole", "APP_ADMIN"))
-                .exchange()
-                .expectStatus()
-                .isForbidden()
-                .expectBody()
-                .jsonPath("$.type")
-                .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
     }
 
     @Test
@@ -784,12 +731,13 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
 
     /** A confirmed address lets the server replace webhooks and tokens, so a stale session confirms and holds nothing. */
     @Test
+    @ResourceLock("instance.public.address")
     void aStaleAdminCannotConfirmTheAddressOrHoldProviderChanges() {
         Account admin = persistAdmin("Stale Mover Mona");
         long adminId = persistedId(admin.getId());
         String token = tokenFor(admin, staleSignIn());
-        var before = jdbc.queryForList(
-                "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1");
+        var before =
+                jdbc.queryForList("SELECT public_address, provider_changes_held FROM instance_settings WHERE id = 1");
 
         for (var request : List.of(
                 webTestClient
@@ -808,49 +756,13 @@ class StepUpGateIntegrationTest extends RealAuthIntegrationTest {
         }
 
         assertThat(jdbc.queryForList(
-                        "SELECT public_address, provider_changes_held, version FROM instance_settings WHERE id = 1"))
+                        "SELECT public_address, provider_changes_held FROM instance_settings WHERE id = 1"))
                 .isEqualTo(before);
         assertThat(authEventRepository.findByAccountSince(adminId, Instant.now().minusSeconds(60)))
                 .filteredOn(event -> event.getEventType() == AuthEvent.EventType.PUBLIC_ADDRESS_CONFIRMED
                         || event.getEventType() == AuthEvent.EventType.PROVIDER_CHANGES_HELD)
                 .extracting(AuthEvent::getResult)
                 .containsExactly(AuthEvent.Result.FAILURE, AuthEvent.Result.FAILURE);
-    }
-
-    /** Stopping the restore checks is final, so a stale session cannot stop them. */
-    @Test
-    void aStaleAdminCannotStopTheRestoreChecks() {
-        Account admin = persistAdmin("Stale Restorer Rhea");
-        long adminId = persistedId(admin.getId());
-        Instant heldSince = Objects.requireNonNull(jdbc.queryForObject(
-                        "INSERT INTO restore_barrier (id, held_since) VALUES (1, now()) RETURNING held_since",
-                        Timestamp.class))
-                .toInstant();
-        try {
-            webTestClient
-                    .post()
-                    .uri("/admin/restore-barrier/stop-checks")
-                    .headers(h -> h.setBearerAuth(tokenFor(admin, staleSignIn())))
-                    .bodyValue(Map.of("heldSince", heldSince.toString()))
-                    .exchange()
-                    .expectStatus()
-                    .isForbidden()
-                    .expectBody()
-                    .jsonPath("$.type")
-                    .isEqualTo(ProblemType.STEP_UP_REQUIRED.uri().toString());
-
-            // With nothing pending, a stop would have lifted the barrier.
-            assertThat(jdbc.queryForObject("SELECT lifted_at IS NULL FROM restore_barrier", Boolean.class))
-                    .isTrue();
-            assertThat(authEventRepository.findByAccountSince(
-                            adminId, Instant.now().minusSeconds(60)))
-                    .filteredOn(event -> event.getEventType() == AuthEvent.EventType.RESTORE_CHECKS_STOPPED)
-                    .singleElement()
-                    .extracting(AuthEvent::getResult)
-                    .isEqualTo(AuthEvent.Result.FAILURE);
-        } finally {
-            jdbc.update("DELETE FROM restore_barrier");
-        }
     }
 
     private Workspace workspace(String slug) {

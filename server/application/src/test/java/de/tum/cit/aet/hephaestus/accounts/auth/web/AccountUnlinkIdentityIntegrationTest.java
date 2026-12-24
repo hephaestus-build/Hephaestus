@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -21,6 +22,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.time.Instant;
 import java.util.List;
@@ -69,17 +71,20 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     @Test
     void shouldReadExactProviderProfilesForTheCurrentAccountAndLinkedIdentities() {
         var account = accountRepository.save(new Account("Profile owner"));
-        var github = seedLink(account, IdentityProviderType.GITHUB, "https://github.com", "42");
-        var gitlab = seedLink(account, IdentityProviderType.GITLAB, "https://gitlab.com", "42");
+        long person = Unique.id();
+        String hubProfile = Unique.name("hub-profile");
+        String labProfile = Unique.name("lab-profile");
+        var github = seedLinkAs(Long.toString(person), account, IdentityProviderType.GITHUB, "https://github.com");
+        var gitlab = seedLinkAs(Long.toString(person), account, IdentityProviderType.GITLAB, "https://gitlab.com");
         github.setLastLoginAt(Instant.now());
         identityRepository.saveAndFlush(github);
         users.saveAndFlush(TestUserFactory.createUser(
-                42,
-                "hub-profile",
+                person,
+                hubProfile,
                 gitProviderRepository.findById(github.getProviderId()).orElseThrow()));
         users.saveAndFlush(TestUserFactory.createUser(
-                42,
-                "lab-profile",
+                person,
+                labProfile,
                 gitProviderRepository.findById(gitlab.getProviderId()).orElseThrow()));
         String token = tokenFor(account);
         webTestClient
@@ -91,7 +96,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .isOk()
                 .expectBody()
                 .jsonPath("$.username")
-                .isEqualTo("hub-profile");
+                .isEqualTo(hubProfile);
         webTestClient
                 .get()
                 .uri("/user/identities")
@@ -102,7 +107,7 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
                 .expectBodyList(AccountWebController.IdentityViewDTO.class)
                 .value(views -> assertThat(views)
                         .extracting(AccountWebController.IdentityViewDTO::username)
-                        .containsExactlyInAnyOrder("hub-profile", "lab-profile"));
+                        .containsExactlyInAnyOrder(hubProfile, labProfile));
     }
 
     @Test
@@ -136,18 +141,19 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
             @Autowired AccountIdentityQuery links) {
         var owner = accountRepository.save(new Account("Owner"));
         var other = accountRepository.save(new Account("Other"));
+        String shared = Long.toString(Unique.id());
         long ownerId = persistedId(owner.getId());
         long otherId = persistedId(other.getId());
-        var remaining = seedLink(owner, IdentityProviderType.GITHUB, "https://github.com", "71");
-        var removed = seedLink(owner, IdentityProviderType.GITLAB, "https://gitlab.com", "42");
-        var sameSubject = seedLink(other, IdentityProviderType.GITHUB, "https://github.com", "42");
+        var remaining = seedLink(owner, IdentityProviderType.GITHUB, "https://github.com", "remaining");
+        var removed = seedLinkAs(shared, owner, IdentityProviderType.GITLAB, "https://gitlab.com");
+        var sameSubject = seedLinkAs(shared, other, IdentityProviderType.GITHUB, "https://github.com");
         var accounts = List.of(ownerId, otherId);
         var token = tokenFor(owner);
 
         var before = links.activeLinksForAccounts(List.of(ownerId));
         assertThat(before).containsOnlyKeys(ownerId);
         assertThat(before.get(ownerId)).containsExactlyInAnyOrder(viewOf(remaining), viewOf(removed));
-        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(removed.getProviderId(), shared, null))
                 .contains(ownerId);
 
         webTestClient
@@ -164,11 +170,11 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         assertThat(links.linksForAccounts(accounts))
                 .isEqualTo(Map.of(
                         ownerId, List.of(viewOf(remaining), viewOf(removed)), otherId, List.of(viewOf(sameSubject))));
-        assertThat(links.resolveActiveAccountId(removed.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(removed.getProviderId(), shared, null))
                 .isEmpty();
-        assertThat(links.resolveHolderAccountId(removed.getProviderId(), "42", removed.getProviderTeamId()))
+        assertThat(links.resolveHolderAccountId(removed.getProviderId(), shared, removed.getProviderTeamId()))
                 .contains(ownerId);
-        assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), "42", null))
+        assertThat(links.resolveActiveAccountId(sameSubject.getProviderId(), shared, null))
                 .contains(otherId);
     }
 
@@ -343,9 +349,10 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
     /** No mirror names an OIDC identity, so its login provider names it, and the issuer keeps its path. */
     @Test
     void shouldNameAnOidcIdentityByItsProviderAndReportItsExactIssuer() {
-        String issuer = "https://login.example.org/realms/students/";
+        String registration = Unique.name("students");
+        String issuer = "https://login.example.org/realms/" + registration + "/";
         LoginProvider provider = new LoginProvider();
-        provider.setRegistrationId("students");
+        provider.setRegistrationId(registration);
         provider.setType(LoginProvider.ProviderType.OIDC);
         provider.setDisplayName("School Login");
         provider.setBaseUrl(issuer);
@@ -469,10 +476,13 @@ class AccountUnlinkIdentityIntegrationTest extends RealAuthIntegrationTest {
         };
     }
 
-    private Identity seedLink(Account account, IdentityProviderType type, String serverUrl, String subject) {
-        IdentityProvider provider = gitProviderRepository
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> gitProviderRepository.save(new IdentityProvider(type, serverUrl)));
+    /** A link whose subject no other test has. */
+    private Identity seedLink(Account account, IdentityProviderType type, String serverUrl, String name) {
+        return seedLinkAs(Unique.name(name), account, type, serverUrl);
+    }
+
+    private Identity seedLinkAs(String subject, Account account, IdentityProviderType type, String serverUrl) {
+        IdentityProvider provider = IdentityProviderFixtures.provider(gitProviderRepository, type, serverUrl);
         Identity link = new Identity();
         link.setAccount(account);
         link.setProviderId(persistedId(provider.getId()));

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationPersonD
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -25,6 +26,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -33,6 +35,7 @@ import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -45,6 +48,7 @@ import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
 
+@ResourceLock("the retention of conversations")
 class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final Set<ConversationEntry.Surface> EVERY_SURFACE = ConversationTurn.Surface.APP.readable();
 
@@ -105,6 +109,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     @Autowired
     private AccountConversationExport accountExport;
 
+    private final String slackTeam = "T" + Unique.id();
     private Workspace workspace;
     private Conversation main;
     private long developerAccountId;
@@ -130,10 +135,11 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         ConversationEntry answer =
                 entries.append(workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer"));
         Conversation thread = conversations.openThread(workspace.getId(), answer.getId());
-        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-2"));
+        String request = Unique.name("wd-2");
+        entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest(request));
 
         assertThatThrownBy(() -> entries.appendOnce(
-                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.digest("wd-2")))
+                        workspace.getId(), thread.getId(), ConversationLedgerFixtures.digest(request)))
                 .isInstanceOfSatisfying(
                         ConversationRejectedException.class,
                         rejected -> assertThat(rejected.reason())
@@ -261,23 +267,30 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
             }));
             try {
                 assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
-                Future<?> end = executor.submit(() -> turns.end(
-                        running.getWorkspaceId(),
-                        running.getId(),
-                        running.getAttempt(),
-                        Objects.requireNonNull(running.getRunId()),
-                        new ConversationTurnService.Ending(
-                                ConversationTurn.Status.DONE,
-                                List.of(ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Fine")),
-                                null,
-                                null)));
+                var backend = new CompletableFuture<Integer>();
+                Future<?> end = executor.submit(() -> template.executeWithoutResult(status -> {
+                    backend.complete(jdbcTemplate.queryForObject("SELECT pg_backend_pid()", Integer.class));
+                    turns.end(
+                            running.getWorkspaceId(),
+                            running.getId(),
+                            running.getAttempt(),
+                            Objects.requireNonNull(running.getRunId()),
+                            new ConversationTurnService.Ending(
+                                    ConversationTurn.Status.DONE,
+                                    List.of(ConversationLedgerFixtures.answer(
+                                            ConversationLedgerFixtures.piId(), "Fine")),
+                                    null,
+                                    null));
+                }));
+                int ending = Objects.requireNonNull(backend.get(30, TimeUnit.SECONDS));
                 Awaitility.await()
                         .atMost(10, TimeUnit.SECONDS)
                         .until(() -> Integer.valueOf(1)
                                 .equals(schemaOwner.queryForObject(
                                         "SELECT count(*)::int FROM pg_locks WHERE locktype = 'advisory'"
-                                                + " AND classid = 2165 AND objid = 1 AND NOT granted",
-                                        Integer.class)));
+                                                + " AND classid = 2165 AND objid = 1 AND NOT granted AND pid = ?",
+                                        Integer.class,
+                                        ending)));
                 assertThat(end).isNotDone();
                 assertThat(schemaOwner.queryForObject(
                                 "SELECT 1 FROM account WHERE id = ? FOR UPDATE NOWAIT",
@@ -710,12 +723,15 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         .getId());
         Conversation erased =
                 conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-erased-owner")));
-        jdbcTemplate.update("""
+        // Other tests keep their entries, so there are nine erased ones for each of those.
+        long kept = Objects.requireNonNull(schemaOwner.queryForObject(
+                "SELECT count(*) FROM conversation_entry WHERE redacted_at IS NULL", Long.class));
+        filler("""
                 INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
                                                 created_at, redacted_at)
                 SELECT gen_random_uuid(), ?, ?, ?, s, 'ANSWER', 'APP', '', now(), now()
-                FROM generate_series(1, 5000) s
-                """, workspace.getId(), erased.getId(), erased.getAccountId());
+                FROM generate_series(1, 5000 + 9 * ?) s
+                """, workspace.getId(), erased.getId(), erased.getAccountId(), kept);
         schemaOwner.execute("ALTER TABLE conversation_entry SET (autovacuum_enabled = false)");
         try {
             schemaOwner.execute("ANALYZE conversation_entry");
@@ -729,8 +745,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         // PostgreSQL refuses a statement with more than 65,535 bind parameters.
         long first = entryRepository.findMaxSeqByWorkspaceIdAndConversationId(workspace.getId(), main.getId()) + 1;
         int messages = 150;
-        jdbcTemplate.update(
-                """
+        filler("""
                 INSERT INTO conversation_entry (id, workspace_id, conversation_id, account_id, seq, kind, surface, text,
                                           payload, created_at)
                 SELECT gen_random_uuid(), ?, ?, ?, s, CASE WHEN s < ? THEN 'ANSWER' ELSE 'TOOL_RESULT' END, 'APP',
@@ -780,6 +795,14 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 .allSatisfy(change -> assertThat(change.accountId()).isEqualTo(main.getAccountId()))
                 .extracting(change -> change.entryIds().size())
                 .containsExactly(1);
+    }
+
+    /** The filler names rows that exist, so a write of it needs no check of its foreign keys for each entry. */
+    private void filler(String sql, Object... values) {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbcTemplate.execute("SET LOCAL session_replication_role = replica");
+            jdbcTemplate.update(sql, values);
+        });
     }
 
     @Test
@@ -1075,7 +1098,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                 workspace.getId(),
                 conversation.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, text, "slack:T:D:" + ts, ts, null));
+                        ConversationTurn.Surface.SLACK, text, "slack:" + slackTeam + ":D:" + ts, ts, null));
     }
 
     private ConversationTurn runningTurn(Conversation conversation) {
@@ -1103,9 +1126,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     private ConversationTurn claim(ConversationTurnService.Submission submission) {
-        ConversationTurn claimed = claims.claimNext().orElseThrow();
-        assertThat(claimed.getId()).isEqualTo(submission.turn().getId());
-        return claimed;
+        return claims.claim(submission.turn());
     }
 
     /** A {@code search_conversation} result as the end of a turn carries it: the worker's hits as JSON text. */

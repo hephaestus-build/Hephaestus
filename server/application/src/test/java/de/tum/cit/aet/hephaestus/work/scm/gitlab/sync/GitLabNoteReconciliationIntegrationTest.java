@@ -6,9 +6,12 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabWebClients;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.AuthorAssociation;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -43,7 +46,6 @@ import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
-import java.util.stream.Stream;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -52,9 +54,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -69,7 +71,12 @@ import org.springframework.web.reactive.function.client.ExchangeFunction;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
+@ResourceLock(Resources.SYSTEM_OUT)
 class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
     @Autowired
     private GitLabProjectAdmission projectAdmission;
 
@@ -118,7 +125,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
 
     @BeforeEach
     void setUpNotes() {
-        var provider = ensureGitLabProvider();
+        var provider = IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
         repository = new Repository();
         repository.setNativeId(4001L);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -128,7 +135,10 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         repository.setVisibility(Repository.Visibility.PRIVATE);
         repository = repositories.save(repository);
         var workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("team"), provider.getServerUrl());
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("team").withSlug(Unique.slug("ws-gitlab-notes")),
+                gitLabUrl);
         workspaceId = Objects.requireNonNull(workspace.getId());
         var monitor = WorkspaceTestFixtures.repositoryMonitor(
                 workspace, repository.getNameWithOwner(), repository.getNativeId());
@@ -389,23 +399,32 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     }
 
     @ParameterizedTest
-    @MethodSource("unverifiableParents")
-    void shouldKeepEveryNoteAndThreadWhenTheParentCannotBeVerified(
-            boolean mergeRequest, HttpStatus status, String body) {
+    @ValueSource(booleans = {false, true})
+    void shouldKeepEveryNoteAndThreadWhenTheParentCannotBeVerified(boolean mergeRequest) {
         var stored = storedNotes(mergeRequest);
-        var service = service(
-                request -> Mono.just(page("[]", 0, 1, "")),
-                request -> Mono.just(ClientResponse.create(HttpStatus.NOT_FOUND).build()),
-                request -> Mono.just(ClientResponse.create(status)
-                        .header("Content-Type", "application/json")
-                        .body(body)
-                        .build()));
+        assertThat(List.of(
+                        new ParentAnswer(HttpStatus.NOT_FOUND, "{\"message\":\"404 Not found\"}"),
+                        new ParentAnswer(HttpStatus.SERVICE_UNAVAILABLE, "{}"),
+                        new ParentAnswer(HttpStatus.OK, "{}"),
+                        new ParentAnswer(HttpStatus.OK, "")))
+                .allSatisfy(answer -> {
+                    var service = service(
+                            request -> Mono.just(page("[]", 0, 1, "")),
+                            request -> Mono.just(
+                                    ClientResponse.create(HttpStatus.NOT_FOUND).build()),
+                            request -> Mono.just(ClientResponse.create(answer.status())
+                                    .header("Content-Type", "application/json")
+                                    .body(answer.body())
+                                    .build()));
 
-        var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
+                    var result = service.reconcileParent(workspaceId, repository, stored.parent(), null);
 
-        assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
-        assertUntouched(stored);
+                    assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
+                    assertUntouched(stored);
+                });
     }
+
+    private record ParentAnswer(HttpStatus status, String body) {}
 
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -428,15 +447,6 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(parentReads).hasValue(1 + 3);
         assertThat(result).isEqualTo(new GitLabNoteReconciliationService.Outcome(0, true, 1));
         assertUntouched(stored);
-    }
-
-    static Stream<Arguments> unverifiableParents() {
-        return Stream.of(false, true)
-                .flatMap(mergeRequest -> Stream.of(
-                        Arguments.of(mergeRequest, HttpStatus.NOT_FOUND, "{\"message\":\"404 Not found\"}"),
-                        Arguments.of(mergeRequest, HttpStatus.SERVICE_UNAVAILABLE, "{}"),
-                        Arguments.of(mergeRequest, HttpStatus.OK, "{}"),
-                        Arguments.of(mergeRequest, HttpStatus.OK, "")));
     }
 
     @Test
@@ -580,7 +590,7 @@ class GitLabNoteReconciliationIntegrationTest extends AbstractWorkspaceIntegrati
     private GitLabNoteReconciliationService service(
             ExchangeFunction exchange, ExchangeFunction confirmation, ExchangeFunction parent) {
         return service(
-                "https://gitlab.com",
+                gitLabUrl,
                 () -> WebClient.builder().exchangeFunction(request -> {
                     assertThat(request.url().getRawPath()).startsWith("/api/v4/projects/4001/");
                     if (request.url().getPath().matches(".*/(issues|merge_requests)/1"))

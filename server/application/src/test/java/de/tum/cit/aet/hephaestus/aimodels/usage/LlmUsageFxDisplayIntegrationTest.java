@@ -26,9 +26,11 @@ import java.util.List;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import tools.jackson.databind.ObjectMapper;
 
+@ResourceLock("the exchange rates of the instance")
 class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final YearMonth CURRENT = YearMonth.now(ZoneOffset.UTC);
@@ -65,6 +67,7 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @BeforeEach
     void setUpServices() {
+        fxRateRepository.deleteAll();
         LlmProperties properties = new LlmProperties(
                 "EUR",
                 new LlmProperties.Egress(false, List.of(), false),
@@ -104,15 +107,19 @@ class LlmUsageFxDisplayIntegrationTest extends AbstractWorkspaceIntegrationTest 
 
     @Test
     void shouldSerializeRateOnceOnAdminEnvelope() throws Exception {
-        seedEvent(workspace("fx-admin-a"), "1.00");
-        seedEvent(workspace("fx-admin-b"), "2.00");
+        Workspace first = workspace("fx-admin-a");
+        Workspace second = workspace("fx-admin-b");
+        seedEvent(first, "1.00");
+        seedEvent(second, "2.00");
         LocalDate today = seedTodaysRate();
 
         AdminLlmUsageReportDTO report = adminService.getReport(CURRENT);
         String json = objectMapper.writeValueAsString(report);
 
         assertThat(report.month()).isEqualTo(CURRENT.toString());
-        assertThat(report.workspaces()).hasSize(2);
+        assertThat(report.workspaces())
+                .extracting(AdminWorkspaceLlmUsageDTO::workspaceSlug)
+                .containsOnlyOnce(first.getWorkspaceSlug(), second.getWorkspaceSlug());
         assertThat(report.fx()).isNotNull();
         assertThat(report.fx().rateDate()).isEqualTo(today);
         assertThat(report.fx().source()).isEqualTo("ECB");

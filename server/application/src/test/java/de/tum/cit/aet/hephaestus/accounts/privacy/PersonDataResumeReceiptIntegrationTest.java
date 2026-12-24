@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.AdministratorWorkspaceHold;
@@ -22,9 +23,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournal;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -43,7 +45,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.namedparam.NamedParameterJdbcTemplate;
-import org.springframework.jdbc.support.JdbcTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -112,13 +113,15 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
     private long adminId;
     private long workspaceId;
     private long nextUser = 5000;
+    private final String grown = Unique.name("Grown");
+    private final long first = Unique.id();
+    private final long second = Unique.id();
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         tx = new TransactionTemplate(transactions);
-        provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://receipts.example.test"));
+        provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("receipts") + ".example.test");
         users.saveAndFlush(TestUserFactory.createUser(42L, "person", provider));
         var person = accounts.saveAndFlush(new Account("Person"));
         personId = Objects.requireNonNull(person.getId());
@@ -131,17 +134,17 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         administrator.setAppRole(Account.AppRole.APP_ADMIN);
         adminId = Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("receipts"))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("receipts")))
                 .getId());
         // A plain store that deletes by its keys. Its predicate matches rows that appear after the admission.
-        var grown = new JdbcPersonDataStore(
-                namedJdbc, mapper, "grown_step", "user", "t.name LIKE 'Grown %'", "id,name", "id", "", 1);
+        var grownStore = new JdbcPersonDataStore(
+                namedJdbc, mapper, "grown_step", "user", "t.name LIKE '" + grown + " %'", "id,name", "id", "", 1);
         var slackThread = registry.stores().stream()
                 .filter(store -> store.store().equals("slack_thread"))
                 .findFirst()
                 .orElseThrow();
         erasure = service(new ReceiptCatalog(List.of(
-                failing("first_step", -100, failFirst), grown, slackThread, failing("last_step", 100, failLast))));
+                failing("first_step", -100, failFirst), grownStore, slackThread, failing("last_step", 100, failLast))));
     }
 
     /**
@@ -153,7 +156,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         grownRows(40);
         UUID id = admit();
         failLast.set(true);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
         assertFailed(id);
         assertThat(receipt(id, "grown_step")).isEqualTo(40);
 
@@ -161,7 +164,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         resume(id);
         failLast.set(false);
         failFirst.set(true);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
         assertFailed(id);
         assertThat(receipts(id))
                 .as("the store did not run again, and the Resume handed its count to the selection")
@@ -170,11 +173,11 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         grownRows(1);
         resume(id);
         failFirst.set(false);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "grown_step")).isEqualTo(43);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE 'Grown %'", Long.class))
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM \"user\" WHERE name LIKE ?", Long.class, grown + " %"))
                 .isZero();
     }
 
@@ -184,13 +187,13 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         grownRows(4);
         UUID id = admit();
         failLast.set(true);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
         assertFailed(id);
         var before = receipts(id).get("grown_step");
 
         resume(id);
         failLast.set(false);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipts(id).get("grown_step")).isEqualTo(before);
@@ -203,14 +206,14 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         thread("2.0");
         UUID id = admit();
         failLast.set(true);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
         assertFailed(id);
         assertThat(receipt(id, "slack_thread")).isEqualTo(2);
 
         thread("3.0");
         resume(id);
         failLast.set(false);
-        erasure.run(id);
+        ErasureFixtures.run(erasure, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(receipt(id, "slack_thread")).isEqualTo(3);
@@ -235,37 +238,37 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
-        for (String table : ITEM_TEXT.keySet()) seedItemText(table, 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        for (String table : ITEM_TEXT.keySet()) seedItemText(table, first, person);
+        seedItemText("issue_comment", second, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
                 .getId();
         resume(items, id);
         failLast.set(true);
-        items.run(id);
+        ErasureFixtures.run(items, id);
         assertFailed(id);
         var before = receipts(id);
         assertThat(before.keySet())
                 .as("every item text step ran before the failing step")
                 .containsExactlyInAnyOrderElementsOf(ITEM_TEXT.keySet());
-        for (String table : ITEM_TEXT.keySet()) assertItemText(table, 1L, null, null, true);
+        for (String table : ITEM_TEXT.keySet()) assertItemText(table, first, null, null, true);
         // A release before the trigger wrote each row back; the second comment now names another author.
-        for (String table : ITEM_TEXT.keySet()) restoreItemText(table, 1L, person);
-        restoreItemText("issue_comment", 2L, other);
+        for (String table : ITEM_TEXT.keySet()) restoreItemText(table, first, person);
+        restoreItemText("issue_comment", second, other);
 
         resume(items, id);
         failLast.set(false);
-        items.run(id);
+        ErasureFixtures.run(items, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         for (String table : ITEM_TEXT.keySet()) {
-            assertItemText(table, 1L, null, null, true);
+            assertItemText(table, first, null, null, true);
             assertThat(receipts(id).get(table))
                     .as("the receipt of %s keeps its count and time", table)
                     .isEqualTo(before.get(table));
         }
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
+        assertItemText("issue_comment", second, other, "Text " + second, false);
     }
 
     /**
@@ -281,20 +284,21 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
                         .getId());
         long other = Objects.requireNonNull(users.saveAndFlush(TestUserFactory.createUser(43L, "other", provider))
                 .getId());
-        seedItemText("issue_comment", 1L, person);
-        seedItemText("issue_comment", 2L, person);
+        seedItemText("issue_comment", first, person);
+        seedItemText("issue_comment", second, person);
         var items = itemTextErasure();
         UUID id = Objects.requireNonNull(tx.execute(status -> items.preview(adminId, personId, List.of())))
                 .request()
                 .getId();
         resume(items, id);
-        tx.executeWithoutResult(status -> jdbc.update("UPDATE issue_comment SET author_id = ? WHERE id = 2", other));
+        tx.executeWithoutResult(
+                status -> jdbc.update("UPDATE issue_comment SET author_id = ? WHERE id = ?", other, second));
 
-        items.run(id);
+        ErasureFixtures.run(items, id);
 
         assertThat(requests.findById(id).orElseThrow().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertItemText("issue_comment", 1L, null, null, true);
-        assertItemText("issue_comment", 2L, other, "Text 2", false);
+        assertItemText("issue_comment", first, null, null, true);
+        assertItemText("issue_comment", second, other, "Text " + second, false);
         assertThat(Objects.requireNonNull(receipts(id).get("issue_comment")).count())
                 .isOne();
     }
@@ -307,54 +311,41 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
             "pull_request_review", new String[] {"author_id", "body"},
             "pull_request_review_comment", new String[] {"author_id", "body"});
 
-    /** One row under the replica role, so foreign keys are not checked. */
     private void seedItemText(String table, long id, long author) {
+        tx.executeWithoutResult(status -> insertItemText(table, id, author));
+    }
+
+    /** One row under the replica role, so foreign keys are not checked. The transaction of the caller keeps the role. */
+    private void insertItemText(String table, long id, long author) {
         String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
         var row = new HashMap<String, Object>(
                 Map.of("id", id, "native_id", id, "provider_id", Objects.requireNonNull(provider.getId())));
         row.put(columns[0], author);
         row.put(columns[1], "Text " + id);
         if (table.equals("issue") || table.equals("milestone")) {
-            row.put("number", (int) id);
+            row.put("number", 1);
             row.put("title", "Text " + id);
             row.put("state", "OPEN");
         }
         if (table.equals("issue")) row.put("issue_type", "ISSUE");
         if (table.equals("pull_request_review")) row.put("state", "COMMENTED");
-        tx.executeWithoutResult(status -> {
-            jdbc.execute("SET LOCAL session_replication_role = 'replica'");
-            new SchemaRowSeeder(jdbc).insert(table, row);
-        });
+        jdbc.execute("SET LOCAL session_replication_role = 'replica'");
+        new SchemaRowSeeder(jdbc).insert(table, row);
     }
 
     /**
-     * Writes the row back as a release before the item text trigger could: author, text and no mark. Only the schema
-     * owner can disable the trigger. One transaction holds all three statements, so the disabled state never commits.
+     * Stores the row again as a release before the item text trigger could: author, text and no mark. The trigger always
+     * fires, and it lets an author pass who is not erased. So the author has another native id in this transaction.
      */
     private void restoreItemText(String table, long id, long author) {
-        String[] columns = Objects.requireNonNull(ITEM_TEXT.get(table));
-        String trigger = "trg_" + table + "_keeps_authored_text_erased";
-        var owner = PostgreSQLTestContainer.ownerJdbc();
-        var ownerTx =
-                new TransactionTemplate(new JdbcTransactionManager(Objects.requireNonNull(owner.getDataSource())));
-        ownerTx.executeWithoutResult(status -> {
-            owner.execute("ALTER TABLE public." + table + " DISABLE TRIGGER " + trigger);
-            owner.update(
-                    "UPDATE public." + table + " SET " + columns[0] + " = ?, " + columns[1]
-                            + " = ?, authored_text_erased = false WHERE id = ?",
-                    author,
-                    "Text " + id,
-                    id);
-            owner.execute("ALTER TABLE public." + table + " ENABLE ALWAYS TRIGGER " + trigger);
+        tx.executeWithoutResult(status -> {
+            assertThat(jdbc.update("DELETE FROM " + table + " WHERE id = ?", id))
+                    .isOne();
+            jdbc.update("UPDATE \"user\" SET native_id = -native_id WHERE id = ?", author);
+            insertItemText(table, id, author);
+            jdbc.update("UPDATE \"user\" SET native_id = -native_id WHERE id = ?", author);
         });
         assertItemText(table, id, author, "Text " + id, false);
-        assertThat(jdbc.queryForObject(
-                        "SELECT tgenabled::text FROM pg_trigger WHERE tgrelid = ?::regclass AND tgname = ?",
-                        String.class,
-                        "public." + table,
-                        trigger))
-                .as("%s fires always again", trigger)
-                .isEqualTo("A");
     }
 
     private void assertItemText(String table, long id, @Nullable Long author, @Nullable String text, boolean marked) {
@@ -413,7 +404,7 @@ class PersonDataResumeReceiptIntegrationTest extends BaseIntegrationTest {
         LongStream.range(0, count).forEach(row -> {
             long nativeId = nextUser++;
             var user = users.saveAndFlush(TestUserFactory.createUser(nativeId, "grown-" + nativeId, provider));
-            jdbc.update("UPDATE \"user\" SET name=? WHERE id=?", "Grown " + nativeId, user.getId());
+            jdbc.update("UPDATE \"user\" SET name=? WHERE id=?", grown + " " + nativeId, user.getId());
         });
     }
 

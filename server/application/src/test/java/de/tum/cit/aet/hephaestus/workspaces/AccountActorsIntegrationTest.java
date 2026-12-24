@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry.ActorProfile;
 import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlReadMeasurement;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import java.time.Instant;
 import java.util.List;
@@ -62,7 +63,7 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         var read = reads.measure(() -> providers.accountActors(Objects.requireNonNull(account.getId())));
 
-        assertThat(read.value()).extracting(ActorProfile::login).containsExactly("actors-gitlab", "actors-github");
+        assertThat(read.value()).extracting(ActorProfile::login).containsExactly(gitlab.getLogin(), github.getLogin());
         assertThat(read.value().getFirst().providerType()).isEqualTo("GITLAB");
         assertThat(read.value().getFirst().providerUserKey())
                 .isEqualTo(gitlab.getNativeId().toString());
@@ -78,7 +79,7 @@ class AccountActorsIntegrationTest extends AbstractWorkspaceIntegrationTest {
         Account botOwner = persistAccount("actors-bot-owner");
         link(botOwner, bot, "", null);
         Account textOwner = persistAccount("actors-text-owner");
-        linkSubject(textOwner, Objects.requireNonNull(ensureGitHubProvider().getId()), "not-a-number");
+        linkSubject(textOwner, Objects.requireNonNull(ensureGitHubProvider().getId()), Unique.name("not-a-number"));
 
         assertThat(providers.accountActors(Objects.requireNonNull(botOwner.getId())))
                 .isEmpty();

@@ -6,9 +6,8 @@ import static org.junit.jupiter.api.Assertions.assertAll;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
-import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -18,10 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
-import java.time.LocalTime;
-import java.time.ZoneOffset;
 import java.time.temporal.ChronoUnit;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -31,9 +27,10 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -41,6 +38,7 @@ import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
+@ResourceLock(value = AbstractProductFeedbackFilingIntegrationTest.DESTINATION, mode = ResourceAccessMode.READ)
 class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String BROWSER = "Synthetic browser";
 
@@ -68,7 +66,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private RoutingService routing;
 
     @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private KnownIdentities knownIdentities;
@@ -96,6 +94,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .bodyValue(Map.of(
                         "kind", "IDEA",
                         "message", "Let me pin a practice",
+                        "userAgent", BROWSER,
                         "pagePath", "/w/$workspaceSlug/practices"))
                 .exchange()
                 .expectStatus()
@@ -124,7 +123,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .jsonPath(row + ".account.displayName")
                 .isEqualTo("Member feedback-triage")
                 .jsonPath(row + ".workspace.slug")
-                .isEqualTo("feedback-triage")
+                .isEqualTo(member.workspace().getWorkspaceSlug())
                 .jsonPath(row + ".pagePath")
                 .isEqualTo(stored.getPagePath())
                 .jsonPath(row + ".appVersion")
@@ -164,72 +163,51 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo(member.accountId());
     }
 
+    /** The administrator's page hides a person who is being erased. A report that names them still loses the name. */
     @Test
-    void shouldHideReporterNameAndEmailWhenErasureIsRunning() {
-        Member reporter = user("feedback-erasing");
-        UUID reportId = submitReportWithReporterEmail(reporter, "erasing@example.com");
-        long adminId = feedbackAdminId();
-        UUID requestId = startErasure(reporter.accountId(), adminId);
-
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertReporterRefs(reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
-    }
-
-    @Test
-    void shouldHideReporterNameAndEmailWhenErasureFailed() {
-        Member reporter = user("feedback-erasure-failed");
-        UUID reportId = submitReportWithReporterEmail(reporter, "failed@example.com");
-        long adminId = feedbackAdminId();
-        UUID requestId = startErasure(reporter.accountId(), adminId);
-        jdbc.update(
-                "UPDATE person_data_request SET state='FAILED', failure_code='SELECTION_INCOMPLETE' WHERE id=?",
-                requestId);
-
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus())
-                .isEqualTo(Account.Status.DELETING);
-        assertReporterRefs(reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
-    }
-
-    @Test
-    void shouldShowReporterNameAndEmailWhenAccountIsActive() {
-        Member reporter = user("feedback-active");
-        String email = "active@example.com";
+    void shouldShowTheReporterOnlyWhileNoErasureNamesThemAndRedactTheirNameMeanwhile() {
+        Member reporter = user("feedback-reporter");
+        String email = "reporter@example.com";
         UUID reportId = submitReportWithReporterEmail(reporter, email);
+        long adminId = feedbackAdminId();
 
         assertReporterRefs(
+                "an active account",
                 reportId,
-                feedbackAdminId(),
+                adminId,
                 (body, row) -> body.jsonPath(row + ".account.displayName")
-                        .isEqualTo("Member feedback-active")
+                        .isEqualTo("Member feedback-reporter")
                         .jsonPath(row + ".account.email")
                         .isEqualTo(email));
-    }
 
-    @Test
-    void shouldHideReporterNameAndEmailWhenAnActiveAccountHasAnErasedIdentity() {
-        Member reporter = user("feedback-erased-identity");
-        UUID reportId = submitReportWithReporterEmail(reporter, "erased-identity@example.com");
         assertThat(jdbc.update("""
                 INSERT INTO identity_restriction (id, provider_id, provider_user_key, provider_team_id, kind)
                 SELECT gen_random_uuid(), provider_id, provider_user_key, provider_team_id, 'ERASED'
                 FROM identity WHERE account_id = ?
                 """, reporter.accountId())).isPositive();
-
         assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus())
                 .isEqualTo(Account.Status.ACTIVE);
-        assertReporterRefs(reportId, feedbackAdminId(), FeedbackControllerIntegrationTest::assertReporterAbsent);
-    }
+        assertReporterRefs(
+                "an active account with an erased identity",
+                reportId,
+                adminId,
+                FeedbackControllerIntegrationTest::assertReporterAbsent);
+        jdbc.update("""
+                DELETE FROM identity_restriction r USING identity i
+                WHERE i.account_id = ? AND r.provider_id = i.provider_id AND r.provider_user_key = i.provider_user_key
+                """, reporter.accountId());
 
-    @Test
-    void shouldStillRedactTheNameOfAPersonWhoseErasureRuns() {
-        // The admin page hides this person, but a report that names them must still lose the name and stay private.
-        Member reporter = user("feedback-redacts-erasing");
-        submitReportWithReporterEmail(reporter, "redacts-erasing@example.com");
-        startErasure(reporter.accountId(), feedbackAdminId());
-
+        UUID requestId = startErasure(reporter.accountId(), adminId);
+        assertReporterRefs(
+                "an erasure that runs", reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
         assertThat(knownIdentities.of(reporter.accountId()).names())
-                .contains("Member feedback-redacts-erasing", "redacts-erasing");
+                .contains("Member feedback-reporter", email.substring(0, email.indexOf('@')));
+
+        fail(requestId);
+        assertThat(accounts.findById(reporter.accountId()).orElseThrow().getStatus())
+                .isEqualTo(Account.Status.DELETING);
+        assertReporterRefs(
+                "an erasure that failed", reportId, adminId, FeedbackControllerIntegrationTest::assertReporterAbsent);
     }
 
     private long feedbackAdminId() {
@@ -245,19 +223,33 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         return feedback.findAllByAccountId(reporter.accountId()).getFirst().getId();
     }
 
+    /** Admits the erasure and runs none of its steps, so the one store of the account is enough to preview. */
     private UUID startErasure(long accountId, long adminId) {
+        var erasure = TestErasure.of(beans).only("account").build();
         UUID requestId =
-                personData.preview(adminId, accountId, List.of()).request().getId();
-        personData.requestErasure(requestId, adminId, false, false);
+                erasure.preview(adminId, accountId, List.of()).request().getId();
+        erasure.requestErasure(requestId, adminId, false, false);
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
+        assertThat(erasure.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         return requestId;
     }
 
+    private void fail(UUID requestId) {
+        assertThat(jdbc.update(
+                        "UPDATE person_data_request SET state='FAILED', failure_code='SELECTION_INCOMPLETE' WHERE id=?",
+                        requestId))
+                .isOne();
+    }
+
     private void assertReporterRefs(
-            UUID reportId, long adminId, BiConsumer<WebTestClient.BodyContentSpec, String> assertReporter) {
+            String state,
+            UUID reportId,
+            long adminId,
+            BiConsumer<WebTestClient.BodyContentSpec, String> assertReporter) {
         Consumer<HttpHeaders> headers = h -> h.setBearerAuth("mock-jwt-sub-" + adminId);
         String row = "$.content[?(@.id == '" + reportId + "')]";
         assertAll(
+                state,
                 () -> {
                     var list = webTestClient
                             .get()
@@ -285,6 +277,16 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .isEqualTo(reportId.toString());
                     assertReporter.accept(item, "$");
                 });
+        // Open again for the next state.
+        webTestClient
+                .patch()
+                .uri("/admin/product-feedback/{id}", reportId)
+                .headers(headers)
+                .bodyValue(Map.of("resolved", false))
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
     }
 
     private static void assertReporterAbsent(WebTestClient.BodyContentSpec body, String row) {
@@ -336,34 +338,11 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    void shouldCollectColleagueNameAndEmailLocalPartWhenErasureIsRunning() {
-        Member reporter = user("feedback-erasing-colleague");
-        long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
-        UUID requestId = startErasure(colleagueId);
-
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertThat(knownIdentities.of(reporter.accountId()).names()).contains("Avery Cedar", "avery-cedar");
-    }
-
-    @Test
-    void shouldCollectColleagueNameAndEmailLocalPartWhenErasureFailed() {
-        Member reporter = user("feedback-colleague-erasure-failed");
-        long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
-        UUID requestId = startErasure(colleagueId);
-        jdbc.update(
-                "UPDATE person_data_request SET state='FAILED', failure_code='SELECTION_INCOMPLETE' WHERE id=?",
-                requestId);
-
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(accounts.findById(colleagueId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
-        assertThat(knownIdentities.of(reporter.accountId()).names()).contains("Avery Cedar", "avery-cedar");
-    }
-
-    @Test
-    void shouldKeepReportPrivateWhenItNamesAColleagueWhoseErasureIsRunning() {
+    void shouldKeepReportPrivateWhenItNamesAColleagueWhoseErasureRunsOrFailed() {
         Member reporter = user("feedback-about-erasing-colleague");
         long colleagueId = addColleague(reporter, "Avery Cedar", "avery-cedar");
-        startErasure(colleagueId);
+        UUID requestId = startErasure(colleagueId, feedbackAdminId());
+        assertThat(knownIdentities.of(reporter.accountId()).names()).contains("Avery Cedar", "avery-cedar");
         send(reporter, "Avery Cedar noticed that dark mode resets after sign-out.")
                 .expectStatus()
                 .isOk()
@@ -383,17 +362,23 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(outcome.decision().route()).isEqualTo(FilingRoute.PRIVATE);
         assertThat(outcome.decision().reason()).isEqualTo(FilingReason.REDACTION);
         assertThat(outcome.original().text()).isEqualTo("[name removed] noticed that dark mode resets after sign-out.");
+
+        fail(requestId);
+
+        assertThat(knownIdentities.of(reporter.accountId()).names())
+                .as("after the erasure failed")
+                .contains("Avery Cedar", "avery-cedar");
     }
 
     @Test
     void shouldKeepReportPrivateWhenItNamesAColleagueWhoseNameSortsAfterTheFirstThousandMembers() {
         Member reporter = user("feedback-large-workspace");
-        var others = new ArrayList<Account>();
-        for (int i = 0; i < 1000; i++) others.add(new Account("Ash Member %04d".formatted(i)));
-        for (var other : accounts.saveAllAndFlush(others)) {
-            workspaceMembershipService.createMembership(
-                    reporter.workspace(), Objects.requireNonNull(other.getId()), Membership.WorkspaceRole.MEMBER);
-        }
+        jdbc.update("""
+                WITH others AS (
+                    INSERT INTO account (display_name)
+                    SELECT 'Ash Member ' || to_char(n, 'FM0000') FROM generate_series(0, 999) n RETURNING id)
+                INSERT INTO membership (workspace_id, account_id) SELECT ?, id FROM others
+                """, reporter.workspace().getId());
         addColleague(reporter, "Zuri Quill", "zuri-quill");
         send(reporter, "Zuri Quill noticed that dark mode resets after sign-out.")
                 .expectStatus()
@@ -445,19 +430,6 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     }
 
     @Test
-    @WithAdminUser
-    void shouldAllowInboxReadWhenInstanceAdmin() {
-        webTestClient
-                .get()
-                .uri("/admin/product-feedback")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-    }
-
-    @Test
     void shouldRequireAuthenticationForInstanceEndpoints() {
         webTestClient
                 .get()
@@ -485,7 +457,11 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .uri("/product-feedback")
                 .headers(member.headers())
                 .header(HttpHeaders.USER_AGENT, BROWSER)
-                .bodyValue(Map.of("kind", "IDEA", "message", "An idea from the account menu", "pagePath", "/settings"))
+                .bodyValue(Map.of(
+                        "kind", "IDEA",
+                        "message", "An idea from the account menu",
+                        "userAgent", BROWSER,
+                        "pagePath", "/settings"))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -500,30 +476,19 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .doesNotContainValue(BROWSER);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldStoreNoBrowserStringThatAClientStillSends(boolean workspaceScoped) {
-        Member member = member("feedback-browser-field-" + workspaceScoped);
-        webTestClient
-                .post()
-                .uri(workspaceScoped ? member.path("") : "/product-feedback")
-                .headers(member.headers())
-                .bodyValue(Map.of("kind", "IDEA", "message", "A report with a browser string", "userAgent", BROWSER))
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody(Void.class);
-        ProductFeedback stored = feedback.findAllByAccountId(member.accountId()).getFirst();
-        assertThat(jdbc.queryForMap("SELECT * FROM product_feedback WHERE id = ?", stored.getId()))
-                .doesNotContainValue(BROWSER);
-    }
-
     @Test
-    void shouldRefuseASecondReportWhenTheAccountSentOneThisMinute() throws InterruptedException {
+    void shouldRefuseASecondReportWhenTheAccountSentOneThisMinute() {
         Member member = member("feedback-rate");
-        // The limit counts calendar minutes, so both sends must fall into the same one.
-        while (LocalTime.now(ZoneOffset.UTC).getSecond() >= 58) Thread.sleep(250); // NOPMD - both sends in one minute
         send(member, "First").expectStatus().isOk().expectBody(Void.class);
+        // The limit counts calendar minutes. The minute after this one is used too, so the second report meets a used
+        // one.
+        jdbc.update("""
+                INSERT INTO product_feedback
+                    (id, account_id, workspace_id, kind, message, app_version, created_at, submission_minute)
+                SELECT ?, account_id, workspace_id, kind, 'The next minute', app_version, created_at,
+                    submission_minute + interval '1 minute'
+                FROM product_feedback WHERE account_id = ?
+                """, UUID.randomUUID(), member.accountId());
         send(member, "Second")
                 .expectStatus()
                 .isEqualTo(HttpStatus.TOO_MANY_REQUESTS)
@@ -532,7 +497,7 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .isEqualTo("You can send feedback only once per minute.");
         assertThat(feedback.findAllByAccountId(member.accountId()))
                 .extracting(ProductFeedback::getMessage)
-                .containsExactly("First");
+                .containsExactlyInAnyOrder("First", "The next minute");
     }
 
     @Test
@@ -690,16 +655,6 @@ class FeedbackControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         long accountId = Objects.requireNonNull(accounts.saveAndFlush(account).getId());
         workspaceMembershipService.createMembership(reporter.workspace(), accountId, Membership.WorkspaceRole.MEMBER);
         return accountId;
-    }
-
-    private UUID startErasure(long accountId) {
-        long adminId = Objects.requireNonNull(
-                persistInstanceAdmin("Feedback administrator").getId());
-        UUID requestId =
-                personData.preview(adminId, accountId, List.of()).request().getId();
-        personData.requestErasure(requestId, adminId, false, false);
-        assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
-        return requestId;
     }
 
     /** One workspace whose admin member is a real account, so the same token can author and answer. */

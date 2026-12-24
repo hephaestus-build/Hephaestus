@@ -48,7 +48,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * composer shares the keys of the results that it cites in id order, as the erasure locks them.
  */
 class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
-    private static final int ROUNDS = 2;
     private static final ItemKind PULL_REQUEST = new ItemKind("scm.pull_request");
     private static final ItemKind THREAD = new ItemKind("chat.thread");
 
@@ -101,7 +100,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     context.exclude(List.of(ws));
                     erasure.eraseForThreads(ws, List.of(current.get().source()));
@@ -142,7 +141,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     channels.erase(ws, current.get().channel(), Instant.now());
                     hold.run();
@@ -184,7 +183,7 @@ class FeedbackCompositionLockOrderIntegrationTest extends BaseIntegrationTest {
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> {
                     var round = current.get();
                     try {

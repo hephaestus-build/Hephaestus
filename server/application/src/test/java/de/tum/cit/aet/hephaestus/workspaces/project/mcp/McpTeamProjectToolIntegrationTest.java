@@ -35,7 +35,6 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
@@ -46,7 +45,6 @@ import tools.jackson.databind.JsonNode;
  * with its review setup and its open items, and nothing about the team's people or work. {@code set_team_review_setup}
  * and {@code remove_team_review_setup} change the setup as the web route does, with the same audit row.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpTeamProjectToolIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String TOOL = "list_team_projects";

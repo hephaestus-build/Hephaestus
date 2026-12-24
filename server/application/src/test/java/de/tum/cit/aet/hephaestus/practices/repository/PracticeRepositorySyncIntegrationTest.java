@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryRef;
 import de.tum.cit.aet.hephaestus.work.spi.RepositoryCheckouts;
@@ -45,7 +46,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.util.FileSystemUtils;
 import org.springframework.web.server.ResponseStatusException;
@@ -62,10 +62,10 @@ class PracticeRepositorySyncIntegrationTest extends BaseIntegrationTest {
     private static final String LATER = "89abcdef0123456789abcdef0123456789abcdef";
     private static final long REPOSITORY = 4242;
 
-    @MockitoBean
+    @OwnMock
     MonitoredRepositoryQuery monitored;
 
-    @MockitoBean
+    @OwnMock
     RepositoryCheckouts checkouts;
 
     @Autowired

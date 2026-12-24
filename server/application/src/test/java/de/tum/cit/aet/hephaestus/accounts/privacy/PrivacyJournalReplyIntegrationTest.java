@@ -24,20 +24,28 @@ import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /** A reply that writes no synchronous fact never waits for the journal bucket, even while the bucket is unreachable. */
 @Tag("integration")
 class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    @MockitoBean
     private PrivacyJournalObjectStore bucket;
+
+    @Autowired
+    private ApplicationContext beans;
+
+    @BeforeEach
+    void configureABucket() {
+        bucket = OwnJournalBucket.configure(beans);
+    }
 
     @Autowired
     private WebTestClient client;

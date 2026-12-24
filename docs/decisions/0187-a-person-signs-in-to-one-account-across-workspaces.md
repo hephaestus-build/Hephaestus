@@ -51,7 +51,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    Enforced by: `AuthBeginControllerLinkTest#shouldRejectLoginModeWhenTheProviderIsLinkOnly`, `HephaestusAuthSuccessHandlerTest#linkOnlyProviderLoginRedirectsToAuthErrorWithoutCookie`, `LoginProviderServiceTest#deleteRefusesTheLastSignInProviderEvenWhenALinkOnlyProviderRemains` and `uq_login_provider_type_base_url`.
    `OidcSignInIntegrationTest` and `LoginProviderServiceTest#shouldRefuseToChangeTheIssuerOfAnOidcProvider` cover OIDC.
    Enforced by: `LoginProviderClientRegistrationRepositoryTest#shouldOfferOnlyTheEnabledInstanceFigmaAppForSignIn` and
-   `AccountProvisioningIntegrationTest#shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything`, `#shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject` and `#shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled`.
+   `FigmaSignInIntegrationTest#shouldRefuseAnUnknownFigmaSubjectWithoutCreatingAnything`, `#shouldRejectAWorkspaceAppCallbackEvenWithTheSameSubject` and `#shouldSignInTheLinkedAccountOnlyWhileTheInstanceAppIsEnabled`.
 
 2. **Hephaestus issues its own session tokens.** It runs neither Keycloak nor Spring Authorization Server.
    It publishes keys at `/.well-known/jwks.json` and has no OIDC discovery document of its own.
@@ -68,7 +68,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
    - **Figma.** Use `(provider_id, Figma user ID, '')`. Only the subject can match the bootstrap list. The handle is for display only.
      Discard the email and image. A link needs a separate link consent in the same browser. Pairing approval cannot link an identity.
      A disconnected identity needs an explicit link before it can sign in again.
-     Enforced by: `AccountProvisioningIntegrationTest#shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount` and `#shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone`.
+     Enforced by: `FigmaSignInIntegrationTest#shouldLinkOnlyTheStableFigmaSubjectToTheAuthenticatedAccount` and `#shouldCreateOnlyWithPermissionAndBootstrapBySubjectAlone`.
 
    Enforced by: `uk_identity_provider_key`, `AccountProvisioningIntegrationTest#twoIdentitiesSharingOneEmailResolveToSeparateAccounts` and `AuthBeginControllerLinkTest#link_withStaleSignIn_asksToConfirmAccessAndWritesNoIntent`.
    `AccountRepository.findByPrimaryEmail` serves development sign-in. The `prod` profile refuses it (`DevLoginServiceTest#enabledUnderProd_failsClosedAtConstruction`).
@@ -111,7 +111,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
     Enforced by: `RecentSignInByDefaultArchTest` and `StepUpGateIntegrationTest#aStaleAdminIsAskedToConfirmAccessAndTheRoleIsUnchanged`.
     `StepUpGateIntegrationTest#shouldAskAStaleSessionToConfirmAccessBeforeItSignsOutEveryOtherSession` checks session revocation.
 15. **The last active instance admin stays.** Nobody can demote themselves or the last active admin. Demotion revokes that account's sessions.
-    Enforced by: `AccountAdminRoleIntegrationTest#concurrentDemotionsCannotDrainTheRoleToZero`, `#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
+    Enforced by: `LastAdministratorIntegrationTest#concurrentDemotionsCannotDrainTheRoleToZero`, `AccountAdminRoleIntegrationTest#cannotRevokeYourOwnAdminEvenWhenAnotherAdminExists` and `AccountServiceTest#demotingAnotherAdminSucceedsWhileMoreAdminsRemain`.
 16. **Nobody acts as another account.** Admins cannot use a read-only view to open another person's private pages.
     [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) removed that exception.
     Enforced by: rule 6, `StaffRoutesReturnNoPrivateContentTest` and `StepUpGateIntegrationTest#shouldRefuseARequestThatStillCarriesTheRemovedUserViewHeaders`.
@@ -141,7 +141,7 @@ The [alternatives](#already-priced-and-declined) still have the costs that ADR 0
 `WorkspaceContextFilterIntegrationTest` checks workspace access independently of sign-in.
 The rules above name the other checks. Review covers dependency changes, email lookups and raw token use.
 
-`AccountProvisioningIntegrationTest#shouldRollBackTheIdentityTouchWhenSessionIssuanceFails` checks the transaction for Figma sign-in.
+`FigmaSignInIntegrationTest#shouldRollBackTheIdentityTouchWhenSessionIssuanceFails` checks the transaction for Figma sign-in.
 `AccountUnlinkIdentityIntegrationTest#figmaShowsTheLinkDateAndCannotBeDisconnectedAsTheLastSignIn` checks the last sign-in method.
 [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md#confirmation) also requires checks for member grants and plugin pairing.
 

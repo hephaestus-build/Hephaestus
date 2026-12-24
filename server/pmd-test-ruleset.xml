@@ -6,25 +6,6 @@
 
     <description>Rules for test sources. The main rules in pmd-ruleset.xml do not apply to tests.</description>
 
-    <rule name="SleepInTest" language="java"
-          class="net.sourceforge.pmd.lang.rule.xpath.XPathRule"
-          message="Wait for the event, not for elapsed time: use Awaitility or a latch. Suppress with the reason only when the elapsed time is the behavior under test.">
-        <description>A fixed sleep makes a test slow when the event is early and flaky when it is late.</description>
-        <priority>2</priority>
-        <properties>
-            <property name="xpath">
-                <value><![CDATA[
-                    //MethodCall[
-                      pmd-java:matchesSig('java.lang.Thread#sleep(long)')
-                      or pmd-java:matchesSig('java.lang.Thread#sleep(long,int)')
-                      or pmd-java:matchesSig('java.lang.Thread#sleep(java.time.Duration)')
-                      or pmd-java:matchesSig('java.util.concurrent.TimeUnit#sleep(long)')
-                    ]
-                ]]></value>
-            </property>
-        </properties>
-    </rule>
-
     <rule ref="category/java/documentation.xml/CommentContent">
         <properties>
             <property name="forbiddenRegex" value="\b(TODO|FIXME|HACK|XXX)\b"/>

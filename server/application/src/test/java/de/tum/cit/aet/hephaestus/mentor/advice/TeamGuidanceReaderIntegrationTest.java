@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
@@ -457,11 +457,9 @@ class TeamGuidanceReaderIntegrationTest extends BaseIntegrationTest {
 
     /** Restricts the account's GitHub identity, as an erasure request does. Deleting the returned row lifts it. */
     private UUID restrict(long account) {
-        long provider = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
+        long provider = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com")
+                        .getId());
         var identity = new Identity();
         identity.setAccount(accounts.findById(account).orElseThrow());
         identity.setProviderId(provider);

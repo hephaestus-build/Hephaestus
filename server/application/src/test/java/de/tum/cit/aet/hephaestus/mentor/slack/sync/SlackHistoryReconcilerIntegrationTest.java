@@ -36,6 +36,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackMessageService.Hist
 import de.tum.cit.aet.hephaestus.mentor.slack.messaging.SlackSendException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
@@ -59,8 +60,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 /** The deletion check against real rows: what a lost deletion leaves behind, and what it must keep. */
 class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
-    private static final String TEAM = "T1";
-    private static final String OTHER_TEAM = "T2";
     private static final String CHANNEL = "C1";
     private static final Instant NOW = Instant.now();
     private static final Instant ANNOUNCED = NOW.minus(Duration.ofDays(170));
@@ -110,6 +109,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     /** The channel's history as Slack holds it now; a read returns the messages of its range. */
     private final List<Message> history = new ArrayList<>();
 
+    private final String team = "T" + Unique.id();
+    private final String otherTeam = "T" + Unique.id();
     private SlackHistoryReconciler reconciler;
     private SlackMonitoredChannel channel;
     private long workspaceId;
@@ -118,18 +119,17 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         workspaceId = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile"))
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-reconcile")))
                 .getId();
         otherWorkspaceId = workspaces
-                .save(WorkspaceTestFixtures.activeWorkspace("slack-reconcile-other"))
+                .save(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-reconcile-other")))
                 .getId();
-        channel = active(workspaceId, TEAM);
-        connection = new Grant(workspaceId, 17L, TEAM, 1L);
-        active(otherWorkspaceId, OTHER_TEAM);
+        channel = active(workspaceId, team);
+        connection = new Grant(workspaceId, 17L, team, 1L);
+        active(otherWorkspaceId, otherTeam);
         SlackStoredConnections resolver = mock(SlackStoredConnections.class);
-        when(resolver.resolveWorkspaceId(TEAM)).thenReturn(Optional.of(workspaceId));
+        when(resolver.resolveWorkspaceId(team)).thenReturn(Optional.of(workspaceId));
         var ingest = new SlackIngestService(
                 resolver,
                 workspaceLocks,
@@ -176,9 +176,9 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
                                 .toList(),
                         null));
 
-        store(workspaceId, TEAM, DELETED, "deleted during the outage");
-        store(workspaceId, TEAM, KEPT, "still in Slack");
-        store(otherWorkspaceId, OTHER_TEAM, DELETED, "another workspace");
+        store(workspaceId, team, DELETED, "deleted during the outage");
+        store(workspaceId, team, KEPT, "still in Slack");
+        store(otherWorkspaceId, otherTeam, DELETED, "another workspace");
         inSlack(KEPT);
     }
 
@@ -206,9 +206,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     private SlackMessage stored(long workspace, String ts) {
-        return messages.findAll().stream()
-                .filter(m -> m.getWorkspaceId() == workspace && m.getSlackTs().equals(ts))
-                .findFirst()
+        return messages.findIdOf(workspace, CHANNEL, ts)
+                .flatMap(messages::findById)
                 .orElseThrow();
     }
 
@@ -251,7 +250,7 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepAMessageOlderThanSlacksVisibleHistory() {
-        store(workspaceId, TEAM, BEYOND_VISIBLE_HISTORY, "hidden by the free plan");
+        store(workspaceId, team, BEYOND_VISIBLE_HISTORY, "hidden by the free plan");
 
         reconcile();
 
@@ -263,8 +262,8 @@ class SlackHistoryReconcilerIntegrationTest extends BaseIntegrationTest {
     void shouldLeaveAMessageStoredInTheLastMinutesForALaterNight() {
         String justStored = SlackTs.ofInstant(NOW.minus(Duration.ofMinutes(5)));
         String settled = SlackTs.ofInstant(NOW.minus(Duration.ofMinutes(11)));
-        store(workspaceId, TEAM, justStored, "posted a moment ago");
-        store(workspaceId, TEAM, settled, "deleted a while ago");
+        store(workspaceId, team, justStored, "posted a moment ago");
+        store(workspaceId, team, settled, "deleted a while ago");
 
         String oldest = SlackTs.ofInstant(NOW.minus(Duration.ofHours(1)));
         reconciler.removeAbsent(

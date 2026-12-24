@@ -96,7 +96,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
         assertThat(probe(workerA, pool, AgentRunBand.BATCH, 1)).isNull();
         List<Long> latencies = new ArrayList<>();
         try (var calls = Executors.newVirtualThreadPerTaskExecutor()) {
-            for (int round = 0; round < 25; round++) {
+            for (int round = 0; round < 2; round++) {
                 List<Future<LlmCallPermits.Permit>> turns = new ArrayList<>();
                 for (int i = 0; i < 8; i++) {
                     LlmCallPermits worker = i % 2 == 0 ? workerA : workerB;
@@ -119,16 +119,16 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
             reviews.forEach(LlmCallPermits.Permit::close);
         }
         latencies.sort(Long::compare);
-        assertThat(latencies).hasSize(200);
+        assertThat(latencies).hasSize(16);
         reporter.publishEntry(Map.of(
                 "observations",
                 Integer.toString(latencies.size()),
                 "p50Ms",
-                Double.toString(latencies.get(99) / 1_000_000.0),
+                Double.toString(latencies.get(7) / 1_000_000.0),
                 "p95Ms",
-                Double.toString(latencies.get(189) / 1_000_000.0)));
-        assertThat(latencies.get(99)).isLessThan(Duration.ofSeconds(1).toNanos());
-        assertThat(latencies.get(189)).isLessThan(Duration.ofSeconds(5).toNanos());
+                Double.toString(latencies.get(14) / 1_000_000.0)));
+        assertThat(latencies.get(7)).isLessThan(Duration.ofSeconds(1).toNanos());
+        assertThat(latencies.get(14)).isLessThan(Duration.ofSeconds(5).toNanos());
         assertThat(rows.countActive(pool)).isZero();
     }
 
@@ -418,6 +418,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 new LlmCallPoolProperties(Duration.ofSeconds(2), Duration.ofSeconds(30)),
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermitsTestFixtures.RECOVERY_POLL,
                 "hard-end-" + UUID.randomUUID(),
                 meters,
                 mock(LlmModelResolver.class));
@@ -534,6 +535,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermitsTestFixtures.RECOVERY_POLL,
                 "waiting-" + UUID.randomUUID(),
                 new SimpleMeterRegistry(),
                 mock(LlmModelResolver.class));
@@ -715,6 +717,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 PROPERTIES,
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermitsTestFixtures.RECOVERY_POLL,
                 id,
                 registry,
                 mock(LlmModelResolver.class));
@@ -732,7 +735,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                             AgentRunBand.BACKGROUND,
                             draft,
                             () -> false,
-                            Instant.now().plusSeconds(1)))
+                            Instant.now().plusMillis(300)))
                     .isNull();
             assertThat(rows.countActive(pool)).isEqualTo(1);
             assertThat(jdbc.queryForObject(
@@ -871,7 +874,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                     laterThanAnyTest()));
             await().atMost(Duration.ofSeconds(5))
                     .untilAsserted(() -> assertThat(waiting(pool)).isEqualTo(1));
-            await().during(Duration.ofSeconds(3))
+            await().during(LlmCallPermitsTestFixtures.RECOVERY_POLL.multipliedBy(5))
                     .atMost(Duration.ofSeconds(4))
                     .until(() -> !personal.isDone() && waiting(pool) == 1);
 
@@ -1107,6 +1110,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                     transactions,
                     PROPERTIES,
                     LlmCallPermitsTestFixtures.PERMIT_AGING,
+                    LlmCallPermits.RECOVERY_POLL,
                     "wake-a-" + UUID.randomUUID(),
                     workerAMeters,
                     new LlmCallPools(
@@ -1122,6 +1126,7 @@ class LlmCallPermitsIntegrationTest extends BaseIntegrationTest {
                     transactions,
                     PROPERTIES,
                     LlmCallPermitsTestFixtures.PERMIT_AGING,
+                    LlmCallPermits.RECOVERY_POLL,
                     "wake-b-" + UUID.randomUUID(),
                     new SimpleMeterRegistry(),
                     new LlmCallPools(

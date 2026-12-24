@@ -6,6 +6,7 @@ import java.io.IOException;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.DriverManager;
+import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.sql.Statement;
 import java.util.Collection;
@@ -13,6 +14,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Properties;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.function.Function;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -53,10 +55,7 @@ public final class PostgreSQLTestContainer {
 
     private static final String APP_PASSWORD = "app-" + UUID.randomUUID();
 
-    /**
-     * The roles of the chart, as its migration Job sets them up (docs/admin/kubernetes.mdx § Database roles): the
-     * default database is migrated by the owner and used by the application role.
-     */
+    /** The files of the chart that set up its roles (docs/admin/kubernetes.mdx § Database roles). */
     private static final String CHART_FILES = "/tmp/chart-files/";
 
     /** The chart's SQL files, as the migration Job and the monitor Job run them. */
@@ -95,9 +94,38 @@ public final class PostgreSQLTestContainer {
         return current;
     }
 
+    /** The processor statistics of the running container, or nothing when this JVM started none. */
+    static synchronized String processorStatistics() {
+        return container == null
+                ? ""
+                : execShell("cat /sys/fs/cgroup/cpu.stat", Map.of()).getStdout();
+    }
+
     /** The default database as the application role: the login of every shared integration-test context. */
     public static TestDatabase application() {
         return asApplication(administrator());
+    }
+
+    /**
+     * {@link #application()} with the schema. An empty database becomes a copy of the migrated template, so that a test
+     * JVM runs all migrations only once. A database of an earlier run in a reused container stays, with its rows: the
+     * first server that starts on it migrates only what is new.
+     */
+    static synchronized TestDatabase migratedApplication() {
+        if (!hasSchema(administrator())) createApplicationDatabase(DEFAULT_TEST_DB);
+        return application();
+    }
+
+    private static boolean hasSchema(TestDatabase database) {
+        try (Connection connection =
+                        DriverManager.getConnection(database.jdbcUrl(), database.username(), database.password());
+                Statement statement = connection.createStatement();
+                ResultSet changelog =
+                        statement.executeQuery("SELECT to_regclass('public.databasechangelog') IS NOT NULL")) {
+            return changelog.next() && changelog.getBoolean(1);
+        } catch (SQLException exception) {
+            throw new IllegalStateException("Failed to read the schema of the default test database", exception);
+        }
     }
 
     /** The default database as the schema owner, which runs its migration. */
@@ -156,22 +184,26 @@ public final class PostgreSQLTestContainer {
 
     public static synchronized TestDatabase createDatabase(String name) {
         validateDatabaseName(name);
-        PostgreSQLContainer postgres = getInstance();
-        try (Connection connection = DriverManager.getConnection(
-                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        try (Connection connection = maintenance();
                 Statement statement = connection.createStatement()) {
+            dropFormer(statement, name);
             statement.execute("CREATE DATABASE \"" + name + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to create test database " + name, exception);
         }
-        return database(postgres, name);
+        return database(getInstance(), name);
     }
 
     public static synchronized TestDatabase createMigratedDatabase(String name) {
         validateDatabaseName(name);
-        if (!migratedTemplateReady) {
-            TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
-            int status = DatabaseMigration.run(new String[] {
+        migrateTemplate();
+        return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);
+    }
+
+    private static synchronized void migrateTemplate() {
+        if (migratedTemplateReady) return;
+        TestDatabase template = createDatabase(MIGRATED_TEMPLATE_DATABASE);
+        int status = migrate(
                 "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
                 "--spring.liquibase.contexts=dev",
                 "--spring.datasource.url=" + template.jdbcUrl(),
@@ -180,12 +212,18 @@ public final class PostgreSQLTestContainer {
                 "--spring.liquibase.user=" + template.username(),
                 "--spring.liquibase.password=" + template.password(),
                 "--hephaestus.security.encryption-key=" + TestSystemSecrets.DEFAULT_KEY,
-                "--spring.main.banner-mode=off"
-            });
-            if (status != 0) throw new IllegalStateException("The application database template did not migrate");
-            migratedTemplateReady = true;
-        }
-        return cloneDatabase(name, MIGRATED_TEMPLATE_DATABASE);
+                "--spring.main.banner-mode=off");
+        if (status != 0) throw new IllegalStateException("The application database template did not migrate");
+        migratedTemplateReady = true;
+    }
+
+    /**
+     * On a thread of its own: Spring's test support watches each application that starts on the thread of a test, and
+     * would take this one for the application that the test asked for.
+     */
+    private static int migrate(String... arguments) {
+        return CompletableFuture.supplyAsync(() -> DatabaseMigration.run(arguments), task -> new Thread(task).start())
+                .join();
     }
 
     public static synchronized TestDatabase createApplicationDatabase(String name) {
@@ -203,23 +241,32 @@ public final class PostgreSQLTestContainer {
 
     static void dropDatabase(String name) throws SQLException {
         validateDatabaseName(name);
-        TestDatabase admin = administrator();
-        try (Connection connection = DriverManager.getConnection(admin.jdbcUrl(), admin.username(), admin.password());
+        try (Connection connection = maintenance();
                 Statement statement = connection.createStatement()) {
             statement.execute("DROP DATABASE \"" + name + "\"");
         }
     }
 
+    /** An earlier run in a reused container leaves its databases, and an application that did not stop holds its own. */
+    private static void dropFormer(Statement statement, String name) throws SQLException {
+        statement.execute("DROP DATABASE IF EXISTS \"" + name + "\" WITH (FORCE)");
+    }
+
+    /** Outside the default database, because PostgreSQL drops no database that has a session. */
+    private static Connection maintenance() throws SQLException {
+        TestDatabase postgres = database(getInstance(), "postgres");
+        return DriverManager.getConnection(postgres.jdbcUrl(), postgres.username(), postgres.password());
+    }
+
     private static TestDatabase cloneDatabase(String name, String templateName) {
-        PostgreSQLContainer postgres = getInstance();
-        try (Connection connection = DriverManager.getConnection(
-                        postgres.getJdbcUrl(), postgres.getUsername(), postgres.getPassword());
+        try (Connection connection = maintenance();
                 Statement statement = connection.createStatement()) {
+            dropFormer(statement, name);
             statement.execute("CREATE DATABASE \"" + name + "\" TEMPLATE \"" + templateName + "\"");
         } catch (SQLException exception) {
             throw new IllegalStateException("Failed to clone test database " + name, exception);
         }
-        return database(postgres, name);
+        return database(getInstance(), name);
     }
 
     public static void migrateDatabase(TestDatabase testDatabase, String contexts) {

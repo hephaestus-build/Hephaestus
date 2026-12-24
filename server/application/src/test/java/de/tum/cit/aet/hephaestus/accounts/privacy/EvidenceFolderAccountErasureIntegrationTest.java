@@ -4,19 +4,22 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.spi.FilterReply;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.AppRole;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -50,6 +53,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
@@ -75,13 +79,13 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
-import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import java.util.concurrent.atomic.AtomicReference;
 import org.apache.commons.io.FileUtils;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
@@ -177,7 +181,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     private Evidence failingCloseEvidence(RuntimeException provenanceFailure, RuntimeException admissionFailure) {
         var nativeRecorder = new ExactPersonDataCopyRecorder();
         var nativeCapture = nativeRecorder.begin();
-        var capture = spy(nativeCapture);
+        var capture = mock(PersonDataCopyRecorder.Capture.class, delegatesTo(nativeCapture));
         doAnswer(invocation -> {
                     nativeCapture.close();
                     throw provenanceFailure;
@@ -187,7 +191,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var recorder = mock(PersonDataCopyRecorder.class);
         when(recorder.begin()).thenReturn(capture).thenAnswer(invocation -> nativeRecorder.begin());
         var nativeAdmission = fence.capture();
-        var admission = spy(nativeAdmission);
+        var admission = mock(PersonDataCopyFence.Lease.class, delegatesTo(nativeAdmission));
         doAnswer(invocation -> {
                     nativeAdmission.close();
                     throw admissionFailure;
@@ -202,7 +206,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepProgressDurableWithoutRewritingUnchangedCopies(boolean finish) throws Exception {
-        databaseTestUtils.cleanDatabase();
         var job = job("unchanged-copy-progress");
         var source = jobIn(workspaces.findById(job.getWorkspaceId()).orElseThrow());
         var inherited = new PersonCopyIdentity("GITLAB", "https://copy-progress.example", "43", null);
@@ -262,7 +265,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseUnchangedProgressWhenCaptureOwnershipWasRevoked() {
-        databaseTestUtils.cleanDatabase();
         var job = job("revoked-copy-progress");
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
@@ -287,7 +289,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldReleaseCaptureAndUntransferredFolderWhenCloseFails(boolean finish) throws Exception {
-        databaseTestUtils.cleanDatabase();
         var job = job("close-failure");
         var provenanceFailure = new IllegalStateException("provenance close failed");
         var admissionFailure = new IllegalStateException("admission close failed");
@@ -319,7 +320,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(strings = {"begin", "finish", "abort"})
     void shouldPreserveCaptureFailureAndSuppressedCloseErrors(String operation) throws Exception {
-        databaseTestUtils.cleanDatabase();
         var job = job("capture-failure");
         var provenanceFailure = new IllegalStateException("provenance close failed");
         var admissionFailure = new IllegalStateException("admission close failed");
@@ -361,7 +361,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeferTheCaptureUntilTheHolderOfTheJobsEvidenceFolderReleasesIt() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var evidence = evidence(root, new ExactPersonDataCopyRecorder());
         var job = job("held-evidence-folder");
         long workspaceId = job.getWorkspaceId();
@@ -377,14 +376,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(EvidenceFolderLease.tryAcquire(root, workspaceId, job.getId()))
                     .as("the holder keeps the folder")
                     .isEmpty();
-            assertThat(jdbc.queryForObject("""
-                SELECT count(*) FROM pg_locks
-                WHERE locktype='advisory' AND classid=2165 AND objid=1 AND objsubid=2
-                  AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
-                  AND granted
-                """, Long.class))
+            assertThat(new TransactionTemplate(transactions).<Boolean>execute(status -> fence.heldForCapture()))
                     .as("the deferred capture holds no copy admission")
-                    .isZero();
+                    .isFalse();
         }
 
         evidence.captures().beginCapture(job);
@@ -398,7 +392,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepTheRightfulCaptureWhenAnotherJobTriesToAbort() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var evidence = evidence(root, new ExactPersonDataCopyRecorder());
         var owner = job("capture-owner");
         var foreign = job("foreign-capture-owner");
@@ -416,7 +409,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldVouchForCopiedHistoryOnlyThroughReceiptsThatIndexedTheirOwnCopies() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var indexed = job("copied-history");
@@ -466,11 +458,10 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReportAnErasureOnlyForAReceiptThatAnErasureTook() {
-        databaseTestUtils.cleanDatabase();
         var receipts = evidence(root, new ExactPersonDataCopyRecorder()).receipts();
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("receipt-erasure"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("receipt-erasure")));
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://erased.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://erased.example");
         var person = Map.of("providerType", "GITLAB", "providerOrigin", "https://erased.example", "subject", "9");
 
         var incompleteJob = jobIn(workspace);
@@ -518,7 +509,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReuseTheOuterReadFenceWhenErasureQueuesBeforeHistoricalAuthorization() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var running = job("nested-history-fence");
@@ -534,7 +524,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 new PersonCopyIdentity("GITLAB", "https://quoted.example", "8", null))) {
             assertThat(inputs.filesOnDisk()).isNotEmpty();
             var pool = Executors.newFixedThreadPool(2);
-            var queuedPid = new AtomicInteger();
+            var queued = new AtomicReference<List<@Nullable Integer>>(List.of());
             var erased = new AtomicBoolean();
             var erasureTask = new AtomicReference<Future<?>>();
             try {
@@ -544,43 +534,21 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                                 workspace.getId(),
                                 0,
                                 () -> {
+                                    int reader = fenceBackend();
                                     erasureTask.set(pool.submit(() -> {
                                         try (var lease = fence.erase()) {
-                                            assertThat(lease.jdbc()
-                                                            .queryForObject(
-                                                                    "SELECT"
-                                                                            + " EXISTS"
-                                                                            + " (SELECT"
-                                                                            + " 1 FROM"
-                                                                            + " pg_locks"
-                                                                            + " WHERE"
-                                                                            + " pid=pg_backend_pid()"
-                                                                            + " AND locktype='advisory'"
-                                                                            + " AND classid=2165"
-                                                                            + " AND objid=1"
-                                                                            + " AND mode='ExclusiveLock'"
-                                                                            + " AND granted)",
-                                                                    Boolean.class))
+                                            assertThat(lease.jdbc().queryForObject("""
+                                                    SELECT EXISTS (SELECT 1 FROM pg_locks
+                                                     WHERE pid=pg_backend_pid() AND locktype='advisory' AND classid=2165
+                                                       AND objid=1 AND mode='ExclusiveLock' AND granted)
+                                                    """, Boolean.class))
                                                     .isTrue();
                                             erased.set(true);
                                         }
                                     }));
                                     await().atMost(Duration.ofSeconds(5)).until(() -> {
-                                        var waiting = jdbc.queryForList(
-                                                "SELECT pid"
-                                                        + " FROM"
-                                                        + " pg_locks"
-                                                        + " WHERE"
-                                                        + " locktype='advisory'"
-                                                        + " AND classid=2165"
-                                                        + " AND objid=1"
-                                                        + " AND mode='ExclusiveLock'"
-                                                        + " AND NOT"
-                                                        + " granted",
-                                                Integer.class);
-                                        if (waiting.size() != 1) return false;
-                                        queuedPid.set(waiting.getFirst());
-                                        return true;
+                                        queued.set(erasuresWaitingFor(reader));
+                                        return !queued.get().isEmpty();
                                     });
                                     assertThat(erased.get()).isFalse();
                                     return evidence.captures()
@@ -591,10 +559,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(erasureTask.get()).get(5, TimeUnit.SECONDS);
                 assertThat(erased.get()).isTrue();
             } finally {
-                // Only this test's exact queued erasure may need cancellation after an assertion
-                // timeout.
-                if (!erased.get() && queuedPid.get() != 0)
-                    jdbc.queryForObject("SELECT pg_cancel_backend(?)", Boolean.class, queuedPid.get());
+                // A read that waits behind the erasure keeps its lease, and then neither of the two ends by itself.
+                if (!erased.get())
+                    queued.get().forEach(pid -> jdbc.queryForObject("SELECT pg_cancel_backend(?)", Boolean.class, pid));
                 pool.shutdownNow();
                 assertThat(pool.awaitTermination(10, TimeUnit.SECONDS)).isTrue();
             }
@@ -603,13 +570,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldIndexALateReadsPeopleUnderTheFenceBeforeReturningItAndNeverReviveAnErasedReceipt() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://late.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://late.example");
         var developer = new User();
         developer.setProviderId(Objects.requireNonNull(provider.getId()));
         developer.setNativeId(77L);
-        developer.setLogin("late-developer");
+        developer.setLogin(Unique.name("late-developer"));
         developer.setType(User.Type.USER);
         long developerId = Objects.requireNonNull(users.saveAndFlush(developer).getId());
         var recorder = new ExactPersonDataCopyRecorder();
@@ -697,7 +663,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldCountWhyACapturesCopiedJobsCannotVouchWithoutNamingAnyone() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var indexed = job("dependency-diagnostics");
@@ -755,9 +720,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseUnavailableLateReadCustodyWithoutUpgradingOrRevivingItsReceipt() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-diagnostics.example"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://late-diagnostics.example");
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var running = job("late-read-diagnostics");
@@ -856,12 +820,37 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 "evidence.unvouchedReadyReceipts", unvouchedReadyReceipts);
     }
 
+    /** The session that holds the copy fence for this thread. */
+    private int fenceBackend() {
+        try (var lease = fence.capture()) {
+            return Objects.requireNonNull(lease.jdbc().queryForObject("SELECT pg_backend_pid()", Integer.class));
+        }
+    }
+
+    /** The sessions that wait for the copy fence as erasures while the given session holds it. */
+    private List<@Nullable Integer> erasuresWaitingFor(int holder) {
+        return jdbc.queryForList("""
+                SELECT pid FROM pg_locks
+                 WHERE locktype='advisory' AND classid=2165 AND objid=1 AND mode='ExclusiveLock' AND NOT granted
+                   AND database=(SELECT oid FROM pg_database WHERE datname=current_database())
+                   AND ?=ANY(pg_blocking_pids(pid))
+                """, Integer.class, holder);
+    }
+
+    /** What the captures of this thread log. */
     private static final class Diagnostics implements AutoCloseable {
         private final Logger logger = (Logger) LoggerFactory.getLogger(EvidenceCaptures.class);
         private final @Nullable Level level = logger.getLevel();
         private final ListAppender<ILoggingEvent> appender = new ListAppender<>();
 
         Diagnostics() {
+            var thread = Thread.currentThread().getName();
+            appender.addFilter(new Filter<>() {
+                @Override
+                public FilterReply decide(ILoggingEvent event) {
+                    return event.getThreadName().equals(thread) ? FilterReply.NEUTRAL : FilterReply.DENY;
+                }
+            });
             appender.start();
             logger.addAppender(appender);
             logger.setLevel(Level.INFO);
@@ -953,7 +942,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewJob job(String name) {
-        return jobIn(workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name)));
+        return jobIn(workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.slug(name))));
     }
 
     private ReviewJob jobIn(Workspace workspace) {
@@ -993,9 +982,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void erasureWaitsForCaptureWithoutHoldingTheRequestRowAndRejectsTheChangedPreview() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://capture-race.example"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://capture-race.example");
         var administrator = new Account("Administrator");
         administrator.setAppRole(AppRole.APP_ADMIN);
         long administratorId =
@@ -1018,21 +1006,16 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 mock(AttemptInputs.class));
         files.beginPersonCapture(job);
         recorder.recordIdentity(new PersonCopyIdentity("GITLAB", "https://capture-race.example", "42", null));
+        int capture = fenceBackend();
         var executor = Executors.newSingleThreadExecutor();
         try {
             var erasure = executor.submit(
                     () -> assertThatThrownBy(() -> personData.requestErasure(requestId, administratorId, true, false))
                             .isInstanceOf(ResponseStatusException.class)
                             .hasMessageContaining("preview scope changed"));
-            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (!Boolean.TRUE.equals(jdbc.queryForObject(
-                    "SELECT EXISTS(SELECT 1 FROM pg_locks WHERE locktype='advisory' AND"
-                            + " classid=2165 AND objid=1 AND NOT granted)",
-                    Boolean.class))) {
-                if (System.nanoTime() > deadline)
-                    throw new AssertionError("Erasure did not wait for the capture fence");
-                Thread.sleep(20); // NOPMD - poll interval of a bounded wait
-            }
+            await("the erasure waits for the capture")
+                    .atMost(Duration.ofSeconds(10))
+                    .until(() -> !erasuresWaitingFor(capture).isEmpty());
             var tx = new TransactionTemplate(transactions);
             tx.executeWithoutResult(status -> {
                 jdbc.execute("SET LOCAL lock_timeout='2s'");
@@ -1056,9 +1039,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void aNestedReadOnlyProducerCommitsItsReceiptBeforeWritingAnyBytes() {
-        databaseTestUtils.cleanDatabase();
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://receipt.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://receipt.example");
         var identity = new PersonCopyIdentity("GITLAB", "https://receipt.example", "42", null);
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
@@ -1112,7 +1094,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {false, true})
     void shouldReconcileOnlyAfterTheSandboxAndItsGatewayArchiveAreRemoved(boolean folderAlreadyRemoved)
             throws Exception {
-        databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();
         var sandboxOwner = mock(AgentSandboxes.class);
         var gateway = new SandboxGatewaySessions();
@@ -1169,7 +1150,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
         var contributor = owner.catalog().contributors().getFirst();
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://runtime.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://runtime.example");
         var person = new PersonScope(
                 null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)), List.of());
         contributor.erase(contributor.select(person), person);
@@ -1276,9 +1257,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void erasesEveryAttemptInTwoWorkspacesAtOnceAndRemovesTheFoldersOnceTheRuntimeReleasesThem() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://folder.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://folder.example");
         var target = new PersonCopyIdentity("GITLAB", "https://folder.example", "42", null);
         var other = new PersonCopyIdentity("GITLAB", "https://folder.example", "84", null);
         var recorder = new ExactPersonDataCopyRecorder();
@@ -1380,9 +1360,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldLeaveAnErasedJobsFolderToErasureWhenItsAttemptEndsAndASweepRunsFirst() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://erased-sweep.example"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://erased-sweep.example");
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var store = evidence.catalog().contributors().getFirst();
@@ -1427,6 +1406,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     private WorkspaceLifecycleService workspaceLifecycle;
 
     @Test
+    @ResourceLock("the receipts of deleted jobs") // A pass of another test would take this one.
     void shouldEraseDeveloperlessFileProofThroughRetainedCustodyAfterTerminalJobExpiry() {
         var provider = providers.saveAndFlush(new IdentityProvider(
                 IdentityProviderType.GITLAB, "https://expired-file-" + UUID.randomUUID() + ".example"));
@@ -1491,9 +1471,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSelectAndSuppressCopiedNativeKeysAcrossEquivalentOriginSpellings() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "HTTPS://ORIGIN-COPY.EXAMPLE:443/"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "HTTPS://ORIGIN-COPY.EXAMPLE:443/");
         var identity = new PersonCopyIdentity("GITLAB", "https://origin-copy.example", "42", null);
         var recorder = new ExactPersonDataCopyRecorder();
         var owner = evidence(root, recorder);
@@ -1523,7 +1502,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldErasePurgedWorkspaceCopiesAtOnceAndRemoveTheirFoldersInTheNextPass() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var identity = new PersonCopyIdentity("GITLAB", "https://workspace-folder.example", "42", null);
         var recorder = new ExactPersonDataCopyRecorder();
         Path mounted = root.resolve("workspace-worker-volume");
@@ -1566,9 +1544,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void anErasureCompletesWithoutTheServerThatWroteTheCopyWhichRemovesItsFolderInItsNextPass() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://offline-folder.example"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://offline-folder.example");
         var identity = new PersonCopyIdentity("GITLAB", "https://offline-folder.example", "42", null);
         var recorder = new ExactPersonDataCopyRecorder();
         Path mounted = root.resolve("capturing-server-volume");
@@ -1595,9 +1572,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void removesARepositoryCacheFolderWithoutRewritingHistoryOrErasingAnUnrelatedJobsRecordedContent() {
-        databaseTestUtils.cleanDatabase();
         var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://git-folder.example"));
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://git-folder.example");
         var target = new User();
         target.setProviderId(Objects.requireNonNull(provider.getId()));
         target.setNativeId(42L);
@@ -1667,9 +1643,8 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRejectChangedNativeOwnershipEvenWhenTheSelectedCopyKeyIsUnchanged() {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://same-copy-key.example"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://same-copy-key.example");
         var target = users.saveAndFlush(TestUserFactory.createUser(42L, "not-a-matching-key", provider));
         var administrator = new Account("Administrator");
         administrator.setAppRole(AppRole.APP_ADMIN);

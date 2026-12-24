@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.testconfig.QueryPlans;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -65,7 +66,7 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the credential is only compared with null")
                 .doesNotContainPattern("credentials_encrypted(?! is null)");
         assertThat(plans.fullScans(reads)).isEmpty();
-        // Two unique indexes hold the workspace. On a table this small, the planner can take either one.
+        // Several indexes start with the workspace; the size of the shared table decides which one is read.
         assertThat(plans.indexScans(reads))
                 .singleElement()
                 .satisfies(scan -> assertThat(scan.condition()).contains("workspace_id"));
@@ -87,7 +88,8 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private long connection(Workspace workspace, String team, ConnectionState state) {
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, team, null));
+        var connection = new Connection(
+                workspace.getId(), IntegrationKind.SLACK, new SlackConfig(Unique.name(team), Unique.name(team), null));
         connection.setCredentials(new BearerToken("synthetic", null), converter);
         ConnectionFixtures.reachState(connection, state);
         return connections.saveAndFlush(connection).getId();

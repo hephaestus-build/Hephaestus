@@ -37,14 +37,12 @@ import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 /**
  * An editor host's session at the host API (ADR 0175 rules 1, 2, 5 and 7): the credential separation both ways, rule 5
  * at every call, and the TEAM-PROOF rows. Case table sections A and B, E2.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class HostClientSessionIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired

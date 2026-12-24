@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -35,8 +36,8 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrationTest {
-    private static final String NAME = "shared-org/shared-repo";
-    private static final long OLD_ID = 771L;
+    private final String name = Unique.name("shared-org") + "/shared-repo";
+    private final long oldId = Unique.id();
 
     @Autowired
     private RepositoryObservationStore observations;
@@ -70,10 +71,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldChangeOnlyTheAttestedProvidersRepositoryAcrossArchiveAndVisibilityReverseStates() {
-        Repository github = repository(ensureGitHubProvider(), OLD_ID);
-        Repository gitlab = repository(ensureGitLabProvider(), OLD_ID);
-        deliver(event("archived", OLD_ID));
-        deliver(event("privatized", OLD_ID));
+        Repository github = repository(ensureGitHubProvider(), oldId);
+        Repository gitlab = repository(ensureGitLabProvider(), oldId);
+        deliver(event("archived", oldId));
+        deliver(event("privatized", oldId));
         assertThat(repositories.findById(github.getId()).orElseThrow()).satisfies(row -> {
             assertThat(row.isArchived()).isTrue();
             assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PRIVATE);
@@ -82,8 +83,8 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
             assertThat(row.isArchived()).isFalse();
             assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PUBLIC);
         });
-        deliver(event("unarchived", OLD_ID));
-        deliver(event("publicized", OLD_ID));
+        deliver(event("unarchived", oldId));
+        deliver(event("publicized", oldId));
         assertThat(repositories.findById(github.getId()).orElseThrow()).satisfies(row -> {
             assertThat(row.isArchived()).isFalse();
             assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PRIVATE);
@@ -93,12 +94,12 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldLeaveANameReplacementIntactWhenAnOldRepositoryEventArrives() {
-        Repository replacement = repository(ensureGitHubProvider(), OLD_ID + 1);
-        deliver(event("archived", OLD_ID));
-        deliver(event("privatized", OLD_ID));
-        deliver(event("deleted", OLD_ID));
+        Repository replacement = repository(ensureGitHubProvider(), Unique.id());
+        deliver(event("archived", oldId));
+        deliver(event("privatized", oldId));
+        deliver(event("deleted", oldId));
         assertThat(repositories.findById(replacement.getId()).orElseThrow()).satisfies(row -> {
-            assertThat(row.getNameWithOwner()).isEqualTo(NAME);
+            assertThat(row.getNameWithOwner()).isEqualTo(name);
             assertThat(row.isArchived()).isFalse();
             assertThat(row.getVisibility()).isEqualTo(Repository.Visibility.PUBLIC);
         });
@@ -109,23 +110,23 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldDeleteOnlyTheExactProviderRepositoryWhenTheInstallationIsNotInThePayload() {
-        Repository github = repository(ensureGitHubProvider(), OLD_ID);
-        Repository gitlab = repository(ensureGitLabProvider(), OLD_ID);
-        deliver(event("deleted", OLD_ID));
+        Repository github = repository(ensureGitHubProvider(), oldId);
+        Repository gitlab = repository(ensureGitLabProvider(), oldId);
+        deliver(event("deleted", oldId));
         assertThat(repositories.findById(github.getId())).isEmpty();
         assertThat(repositories.findById(gitlab.getId())).isPresent();
     }
 
     @Test
     void shouldNarrowEveryWorkspacesMonitorWhenTheRepositoryTurnsPrivate() {
-        repository(ensureGitHubProvider(), OLD_ID);
+        repository(ensureGitHubProvider(), oldId);
         long first = publicMonitor("privatized-first");
         long second = publicMonitor("privatized-second");
         long foreign = gitLabMonitor("privatized-foreign", ensureGitLabProvider());
         long foreignGeneration = proofGeneration(foreign);
         assertThat(List.of(proof(first), proof(second))).containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
 
-        deliver(event("privatized", OLD_ID));
+        deliver(event("privatized", oldId));
 
         assertThat(List.of(proof(first), proof(second)))
                 .as("GitHub's event narrows every workspace that monitors the repository before its next sync")
@@ -140,7 +141,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
      */
     @Test
     void shouldNarrowEveryWorkspacesMonitorWhenTheStoredRepositoryIsNoLongerPublic() {
-        Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+        Repository stored = repository(ensureGitHubProvider(), oldId);
         long reader = publicMonitor("stored-private-reader");
         long other = publicMonitor("stored-private-other");
         long unavailable = publicMonitor("stored-private-unavailable");
@@ -148,7 +149,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         syncTargets.recordRepositoryLoss(syncTargets.beginReadersProof(
                 Objects.requireNonNull(lostMonitor.getWorkspace()).getId(),
                 unavailable,
-                OLD_ID,
+                oldId,
                 Objects.requireNonNull(ensureGitHubProvider().getId())));
 
         transactions.executeWithoutResult(status -> {
@@ -164,17 +165,19 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldRefreshPrivateMirrorsConcurrentlyWhenProvidersShareANativeId() throws Exception {
-        var github = repository(ensureGitHubProvider(), OLD_ID);
+        var github = repository(ensureGitHubProvider(), oldId);
         var gitLabProvider = ensureGitLabProvider();
-        var gitlab = repository(gitLabProvider, OLD_ID);
+        var gitlab = repository(gitLabProvider, oldId);
         long githubMonitor = publicMonitor("concurrent-private-github");
         long gitlabMonitor = gitLabMonitor("concurrent-private-gitlab", gitLabProvider);
         long githubGeneration = proofGeneration(githubMonitor);
         long gitlabGeneration = proofGeneration(gitlabMonitor);
         var monitorsLocked = new CountDownLatch(2);
 
-        var first = CompletableFuture.runAsync(() -> refreshPrivate(github, githubMonitor, monitorsLocked));
-        var second = CompletableFuture.runAsync(() -> refreshPrivate(gitlab, gitlabMonitor, monitorsLocked));
+        var first = CompletableFuture.runAsync(
+                () -> refreshPrivate(github, githubMonitor, monitorsLocked), Thread::startVirtualThread);
+        var second = CompletableFuture.runAsync(
+                () -> refreshPrivate(gitlab, gitlabMonitor, monitorsLocked), Thread::startVirtualThread);
         CompletableFuture.allOf(first, second).get(30, TimeUnit.SECONDS);
 
         for (Repository mirror : List.of(github, gitlab)) {
@@ -204,13 +207,13 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     private long gitLabMonitor(String slug, IdentityProvider provider) {
         var workspace = createWorkspace(slug, slug, slug, AccountType.ORG, persistUser(slug + "-owner"));
         connectActivitySource(workspace, provider);
-        return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, NAME, OLD_ID))
+        return monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, name, oldId))
                 .getId();
     }
 
     @Test
     void shouldNarrowEveryWorkspacesMonitorWhenTheStoredRepositoryGoes() {
-        Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+        Repository stored = repository(ensureGitHubProvider(), oldId);
         long first = publicMonitor("stored-gone-first");
         long second = publicMonitor("stored-gone-second");
 
@@ -224,7 +227,7 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
      */
     @Test
     void shouldRefuseAPublicAnswerWhoseReadBeganBeforeAPrivatizedEventOnAHalfPublicRow() {
-        Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+        Repository stored = repository(ensureGitHubProvider(), oldId);
         transactions.executeWithoutResult(status -> {
             Repository row = repositories.findById(stored.getId()).orElseThrow();
             row.setPrivate(true);
@@ -234,10 +237,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         var readOfThePublicRepository = syncTargets.beginReadersProof(
                 monitorScope(monitor),
                 monitor,
-                OLD_ID,
+                oldId,
                 Objects.requireNonNull(ensureGitHubProvider().getId()));
 
-        deliver(event("privatized", OLD_ID));
+        deliver(event("privatized", oldId));
         transactions.executeWithoutResult(status -> {
             Repository row = repositories.findById(stored.getId()).orElseThrow();
             row.setVisibility(Repository.Visibility.PUBLIC);
@@ -255,11 +258,11 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
      */
     @Test
     void shouldNarrowEveryWorkspacesMonitorWhenGitHubReportsTheRepositoryDeletedForOneInstallation() {
-        repository(ensureGitHubProvider(), OLD_ID);
+        repository(ensureGitHubProvider(), oldId);
         long first = publicMonitor("deleted-first");
         long second = publicMonitor("deleted-second");
 
-        deliver(deletedFor(1L));
+        deliver(deletedFor(Unique.id()));
 
         assertThat(List.of(proof(first), proof(second))).containsOnly("UNPROVEN PENDING AWAITING_READERS");
     }
@@ -267,10 +270,10 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     /** Another workspace's removal of the repository holds the removal lock and still has to delete the row. */
     @Test
     void shouldNotHoldTheRepositoryRowWhileADeletedEventWaitsForAnotherRemoval() throws Exception {
-        long stored = Objects.requireNonNull(
-                repository(ensureGitHubProvider(), OLD_ID).getId());
+        long stored =
+                Objects.requireNonNull(repository(ensureGitHubProvider(), oldId).getId());
         long installation = randomInstallation();
-        publicMonitor("deleted-waiting", installation, NAME);
+        publicMonitor("deleted-waiting", installation, name);
 
         try (var executor = Executors.newSingleThreadExecutor()) {
             var removal = HeldTransaction.holdIn(
@@ -296,17 +299,17 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     @ValueSource(strings = {"already private", "not stored"})
     void shouldRefuseAnEarlierPublicAnswerWhenGitHubReportsTheRepositoryPrivate(String mirror) {
         if (mirror.equals("already private")) {
-            Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+            Repository stored = repository(ensureGitHubProvider(), oldId);
             storeAsPrivate(stored);
         }
         long monitor = publicMonitor("privatized-" + mirror.replace(' ', '-'));
         var earlierRead = syncTargets.beginReadersProof(
                 monitorScope(monitor),
                 monitor,
-                OLD_ID,
+                oldId,
                 Objects.requireNonNull(ensureGitHubProvider().getId()));
 
-        deliver(event("privatized", OLD_ID));
+        deliver(event("privatized", oldId));
         confirm(observations, earlierRead, true);
 
         assertThat(proof(monitor)).isEqualTo("UNPROVEN PENDING AWAITING_READERS");
@@ -315,19 +318,19 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
     /** A sync stores a private repository as private again: that is an answer too, whatever the row held before. */
     @Test
     void shouldRefuseAnEarlierPublicAnswerWhenASyncStoresThePrivateRepositoryAgain() {
-        Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+        Repository stored = repository(ensureGitHubProvider(), oldId);
         long monitor = publicMonitor("private-again");
         storeAsPrivate(stored);
         var earlierRead = syncTargets.beginReadersProof(
                 monitorScope(monitor),
                 monitor,
-                OLD_ID,
+                oldId,
                 Objects.requireNonNull(ensureGitHubProvider().getId()));
 
         var privateRead = syncTargets.beginReadersProof(
                 monitorScope(monitor),
                 monitor,
-                OLD_ID,
+                oldId,
                 Objects.requireNonNull(ensureGitHubProvider().getId()));
         confirm(observations, privateRead, false);
         confirm(observations, earlierRead, true);
@@ -344,23 +347,26 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         });
     }
 
-    /** A monitor of {@link #OLD_ID} in a new GitHub workspace, which GitHub last showed public. */
+    /** A monitor of {@link #oldId} in a new GitHub workspace, which GitHub last showed public. */
     private long publicMonitor(String slug) {
-        return publicMonitor(slug, randomInstallation(), slug + "/" + NAME);
+        return publicMonitor(slug, randomInstallation(), slug + "/" + name);
     }
 
     private long publicMonitor(String slug, long installation, String nameWithOwner) {
         Workspace workspace = WorkspaceTestFixtures.persistInstallationWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.installationWorkspace(installation, slug), installation);
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.installationWorkspace(installation, Unique.name(slug)),
+                installation);
         long id = Objects.requireNonNull(
-                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, OLD_ID))
+                monitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(workspace, nameWithOwner, oldId))
                         .getId());
         confirm(
                 observations,
                 syncTargets.beginReadersProof(
                         workspace.getId(),
                         id,
-                        OLD_ID,
+                        oldId,
                         Objects.requireNonNull(ensureGitHubProvider().getId())),
                 true);
         return id;
@@ -393,25 +399,25 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(nativeId);
         repository.setName("shared-repo");
-        repository.setNameWithOwner(NAME);
-        repository.setHtmlUrl(provider.getServerUrl() + "/" + NAME);
+        repository.setNameWithOwner(name);
+        repository.setHtmlUrl(provider.getServerUrl() + "/" + name);
         repository.setVisibility(Repository.Visibility.PUBLIC);
         return repositories.saveAndFlush(repository);
     }
 
-    private static GitHubRepositoryEventDTO event(String action, @Nullable Long nativeId) {
+    private GitHubRepositoryEventDTO event(String action, @Nullable Long nativeId) {
         return new GitHubRepositoryEventDTO(
                 action,
-                new GitHubRepositoryRefDTO(nativeId, "R_fixture", "shared-repo", NAME, false, null, "main"),
+                new GitHubRepositoryRefDTO(nativeId, "R_fixture", "shared-repo", name, false, null, "main"),
                 null,
                 null,
                 null);
     }
 
-    private static GitHubRepositoryEventDTO deletedFor(long installation) {
+    private GitHubRepositoryEventDTO deletedFor(long installation) {
         return new GitHubRepositoryEventDTO(
                 "deleted",
-                new GitHubRepositoryRefDTO(OLD_ID, "R_fixture", "shared-repo", NAME, false, null, "main"),
+                new GitHubRepositoryRefDTO(oldId, "R_fixture", "shared-repo", name, false, null, "main"),
                 null,
                 null,
                 new GitHubRepositoryEventDTO.InstallationRef(installation, "I_fixture"));

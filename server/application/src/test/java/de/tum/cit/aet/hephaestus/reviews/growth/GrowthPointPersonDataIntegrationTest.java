@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.adapter.GrowthPointPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -65,7 +66,6 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         student = account();
         classmate = account();
         course = workspace();
@@ -147,22 +147,15 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldEraseTheSameThroughAnAccountErasure() {
+    void shouldEraseEveryPointThroughAnAccountErasureAndOneThatIsInsertedMeanwhile() throws Exception {
         point(course, student, "a");
         point(other, student, "b");
+        var writing = HeldTransaction.holdIn(transactions, jdbc, () -> point(course, student, "c"));
 
-        personData.eraseForAccount(student);
-
-        assertThat(points(student)).isZero();
-    }
-
-    @Test
-    void shouldEraseAPointThatIsInsertedWhileTheAccountIsErased() throws Exception {
-        var writing = HeldTransaction.holdIn(transactions, jdbc, () -> point(course, student, "a"));
-
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
+        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student), Thread::startVirtualThread);
         writing.commitAfter(erasure);
         erasure.join();
+        ErasureFixtures.goOnPastOpenWrites(personData, student);
 
         assertThat(points(student)).isZero();
     }
@@ -225,7 +218,7 @@ class GrowthPointPersonDataIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
         personData.requestErasure(id, administratorId, true, false);
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

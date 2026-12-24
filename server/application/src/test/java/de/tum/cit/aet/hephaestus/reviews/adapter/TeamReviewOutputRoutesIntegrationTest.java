@@ -13,22 +13,26 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamReviewObservations;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
+import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.HttpStatusCode;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -41,7 +45,7 @@ import tools.jackson.databind.json.JsonMapper;
  * W1, W5 and W6). The team reviewed version 1 and then version 2 of one board, with one Not met observation each. A
  * is a member of the team; C is a member of the workspace only. Workspace administrators also need team membership.
  * The rows are written with SQL, because nothing writes team reviews yet; the cleanup after a withdrawal is the hourly
- * job itself.
+ * job itself, on this workspace.
  */
 class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private static final Instant JOINED = Instant.parse("2026-10-01T08:00:00Z");
@@ -97,7 +101,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     private MembershipService memberships;
 
     @Autowired
-    private EndedVersionResultSweeper sweeper;
+    private ApplicationContext beans;
 
     @Autowired
     private TeamReviewObservations observations;
@@ -158,6 +162,9 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(notFound(results(c, secondReview)))
                 .as("C is no member of the team")
                 .isEqualTo(notFound(results(c, UUID.randomUUID())));
+        assertThat(notFound(compareRequest(c, secondReview)))
+                .as("C may not compare either")
+                .isEqualTo(notFound(compareRequest(c, UUID.randomUUID())));
     }
 
     @Test
@@ -453,13 +460,19 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         STAFF_LINEAGE
     }
 
+    private static final Set<ReviewRead> MEMBER_ROUTES = EnumSet.of(
+            ReviewRead.TEAM_RESULTS,
+            ReviewRead.TEAM_COMPARE,
+            ReviewRead.TEAM_HISTORY,
+            ReviewRead.TEAM_DETAIL,
+            ReviewRead.TEAM_COVERAGE);
+
     /**
      * A read of a team review writes nothing, for a member of the team and for staff who are members too. The member
      * is refused on the staff routes, and the refusal writes nothing either.
      */
-    @ParameterizedTest
-    @EnumSource(ReviewRead.class)
-    void shouldLeaveReviewRowsUnchangedWhenReading(ReviewRead route) {
+    @Test
+    void shouldLeaveReviewRowsUnchangedWhenReading() {
         pair(secondReview, second, "JUDGED");
         long staff = account(WorkspaceRole.ADMIN);
         join(staff, JOINED);
@@ -477,52 +490,67 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 VALUES (gen_random_uuid(), ?, ?, 'ACCEPTED', 'Known tradeoff', ?)
                 """, id(), second, staff);
 
-        var staffPath = "/practices/reviews";
-        var path = switch (route) {
-            case TEAM_RESULTS, TEAM_COMPARE, TEAM_HISTORY, TEAM_DETAIL, TEAM_COVERAGE ->
-                memberPath(route, team, secondReview);
-            case STAFF_RESULTS -> staffPath + "/results?reviewId=" + secondReview;
-            case STAFF_RESULT -> staffPath + "/results/" + second;
-            case STAFF_PROBLEMS -> staffPath + "/problems?openOnly=false&resultId=" + second;
-            case STAFF_PROBLEM -> staffPath + "/problems/" + teams.problemOf(second);
-            case STAFF_MARKS -> staffPath + "/results/" + second + "/marks";
-            case STAFF_LINEAGE -> staffPath + "/lineage?kind=RESULT&resultId=" + second;
-        };
         var before = reviewReadState();
-        var memberStatus = path.startsWith(staffPath) ? HttpStatus.FORBIDDEN : HttpStatus.OK;
-        read(a, path).expectStatus().isEqualTo(memberStatus).expectBody(Void.class);
-        assertThat(reviewReadState()).as("after a team member reads %s", route).isEqualTo(before);
+        for (var route : ReviewRead.values()) {
+            boolean staffRoute = !MEMBER_ROUTES.contains(route);
+            var path = staffRoute ? staffPath(route) : memberPath(route, team, secondReview);
+            assertThat(status(read(a, path)))
+                    .as("a team member reads %s", route)
+                    .isEqualTo(staffRoute ? HttpStatus.FORBIDDEN : HttpStatus.OK);
+            assertThat(reviewReadState())
+                    .as("after a team member reads %s", route)
+                    .isEqualTo(before);
+            assertThat(status(read(staff, path))).as("staff read %s", route).isEqualTo(HttpStatus.OK);
+            assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+        }
+    }
 
-        read(staff, path).expectStatus().isOk().expectBody(Void.class);
-        assertThat(reviewReadState()).as("after staff read %s", route).isEqualTo(before);
+    /** The path of a staff route of the second review, its observation or its problem. */
+    private String staffPath(ReviewRead route) {
+        var path = "/practices/reviews";
+        return switch (route) {
+            case STAFF_RESULTS -> path + "/results?reviewId=" + secondReview;
+            case STAFF_RESULT -> path + "/results/" + second;
+            case STAFF_PROBLEMS -> path + "/problems?openOnly=false&resultId=" + second;
+            case STAFF_PROBLEM -> path + "/problems/" + teams.problemOf(second);
+            case STAFF_MARKS -> path + "/results/" + second + "/marks";
+            case STAFF_LINEAGE -> path + "/lineage?kind=RESULT&resultId=" + second;
+            default -> throw new IllegalArgumentException("No staff route: " + route);
+        };
+    }
+
+    private static HttpStatusCode status(WebTestClient.ResponseSpec response) {
+        return response.expectBody(String.class).returnResult().getStatus();
     }
 
     /**
      * Team mentoring off: each member route of a team review answers as for an unknown review or team, and the read
      * writes and deletes nothing. Turned on again, each route answers with the same body as before.
      */
-    @ParameterizedTest
-    @EnumSource(
-            value = ReviewRead.class,
-            names = {"TEAM_RESULTS", "TEAM_COMPARE", "TEAM_HISTORY", "TEAM_DETAIL", "TEAM_COVERAGE"})
-    void shouldAnswerAsUnknownWhileTeamMentoringIsOffAndReadTheSameOnceItIsBackOn(ReviewRead route) {
+    @Test
+    void shouldAnswerAsUnknownWhileTeamMentoringIsOffAndReadTheSameOnceItIsBackOn() {
         pair(secondReview, second, "JUDGED");
-        var path = memberPath(route, team, secondReview);
-        var shown = okBody(path);
+        var shown = new EnumMap<ReviewRead, String>(ReviewRead.class);
+        for (var route : MEMBER_ROUTES) shown.put(route, okBody(memberPath(route, team, secondReview)));
         var before = reviewReadState();
 
         teams.teamMentoring(course, false);
 
-        assertThat(notFound(read(a, path)))
-                .as(route.name())
-                .isEqualTo(notFound(read(a, memberPath(route, UUID.randomUUID(), UUID.randomUUID()))));
+        for (var route : MEMBER_ROUTES) {
+            assertThat(notFound(read(a, memberPath(route, team, secondReview))))
+                    .as(route.name())
+                    .isEqualTo(notFound(read(a, memberPath(route, UUID.randomUUID(), UUID.randomUUID()))));
+        }
         assertThat(reviewReadState())
                 .as("after reads while team mentoring is off")
                 .isEqualTo(before);
 
         teams.teamMentoring(course, true);
 
-        assertThat(okBody(path)).as(route.name()).isEqualTo(shown);
+        for (var route : MEMBER_ROUTES)
+            assertThat(okBody(memberPath(route, team, secondReview)))
+                    .as(route.name())
+                    .isEqualTo(shown.get(route));
     }
 
     /** The path of a member route of a team review. */
@@ -567,7 +595,7 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldAnswerGoneOnceTheReviewedVersionEnded() {
+    void shouldAnswerGoneAndNotComparableOnceTheReviewedVersionEnded() {
         pair(secondReview, second, "JUDGED");
         jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v2);
 
@@ -578,10 +606,11 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
                 .returnResult()
                 .getResponseBody();
         assertThat(body).contains("Evidence no longer available").doesNotContain("withdraw");
+        assertNotComparable(compare(a, secondReview));
     }
 
     @Test
-    void shouldCompareAReviewWithItsBaselineProblemByProblem() {
+    void shouldCompareAReviewWithItsBaselineProblemByProblemAndNameTheFirstReview() {
         pair(secondReview, second, "JUDGED");
         var comparison = compare(a, secondReview);
 
@@ -593,25 +622,15 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(change.path("state").asString()).isEqualTo("UNCHANGED");
         assertThat(change.path("problem").path("resultId").asString()).isEqualTo(second.toString());
         assertThat(change.path("priorProblemId").isString()).isTrue();
-    }
 
-    @Test
-    void shouldReadFirstReviewWhenThereIsNoEarlierClosedReview() {
-        var comparison = compare(a, firstReview);
+        // The first review has no earlier closed review.
+        var earliest = compare(a, firstReview);
 
-        assertThat(comparison.path("reviewId").asString()).isEqualTo(firstReview.toString());
-        assertThat(comparison.path("comparison").asString()).isEqualTo("FIRST_REVIEW");
-        assertThat(comparison.path("baselineReviewId").isNull()).isTrue();
-        assertThat(comparison.path("problems").isArray()).isTrue();
-        assertThat(comparison.path("problems").size()).isZero();
-    }
-
-    @Test
-    void shouldAnswerAnOutsiderAsUnknown() {
-        pair(secondReview, second, "JUDGED");
-        assertThat(notFound(compareRequest(c, secondReview)))
-                .as("C is no member of the team")
-                .isEqualTo(notFound(compareRequest(c, UUID.randomUUID())));
+        assertThat(earliest.path("reviewId").asString()).isEqualTo(firstReview.toString());
+        assertThat(earliest.path("comparison").asString()).isEqualTo("FIRST_REVIEW");
+        assertThat(earliest.path("baselineReviewId").isNull()).isTrue();
+        assertThat(earliest.path("problems").isArray()).isTrue();
+        assertThat(earliest.path("problems").size()).isZero();
     }
 
     @Test
@@ -629,14 +648,6 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertThat(comparison.path("reviewId").asString()).isEqualTo(open.toString());
         assertThat(comparison.path("baselineReviewId").isNull()).isTrue();
         assertNotComparable(comparison);
-    }
-
-    @Test
-    void shouldReadNotComparableOnceTheReviewedVersionEnded() {
-        pair(secondReview, second, "JUDGED");
-        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", v2);
-
-        assertNotComparable(compare(a, secondReview));
     }
 
     /** A member of both workspaces asks in the other one, with this workspace's ids. */
@@ -681,7 +692,8 @@ class TeamReviewOutputRoutesIntegrationTest extends BaseIntegrationTest {
         assertNotComparable(compare(a, firstReview));
         assertNotComparable(compare(a, secondReview));
 
-        sweeper.sweepNow();
+        EndedVersionResultSweeperIntegrationTest.sweeperOf(Set.of(id()), new SimpleMeterRegistry(), beans)
+                .sweepNow();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM result WHERE id = ?", Long.class, first))
                 .as("the job deleted version 1's observation")
                 .isZero();

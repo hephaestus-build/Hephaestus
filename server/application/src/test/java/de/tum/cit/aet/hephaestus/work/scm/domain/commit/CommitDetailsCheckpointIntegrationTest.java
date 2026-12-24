@@ -7,6 +7,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -39,10 +40,8 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDistinguishCapturedEmptyCommitsFromUnenrichedStubsWithinEachRepository() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         Repository first = repository(provider, 71001L, "first");
         Repository second = repository(provider, 71002L, "second");
         String empty = "a".repeat(40);
@@ -63,10 +62,8 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldKeepWhatNativeGitCapturedWhenALesserSourceUpsertsTheSameCommit() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         Repository repository = repository(provider, 71003L, "guarded");
         String sha = "c".repeat(40);
         Instant captured = Instant.parse("2024-01-15T10:00:00Z");
@@ -103,10 +100,8 @@ class CommitDetailsCheckpointIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldReplaceOnlyTheNamedCommitsFileChangesThroughAnUncorrelatedDelete() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         Repository first = repository(provider, 71004L, "replaced");
         Repository second = repository(provider, 71005L, "neighbour");
         String sha = "d".repeat(40);

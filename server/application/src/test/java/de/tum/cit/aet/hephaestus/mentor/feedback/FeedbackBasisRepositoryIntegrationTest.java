@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -85,13 +86,13 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var expected = negativeResult();
         var otherPractice = result();
         for (int position = 1; position <= 100; position++) {
-            currentResultOnNewWork(otherPractice, AT.plusSeconds(position), position);
+            currentResultOnNewWork(otherPractice, AT.plusSeconds(position));
         }
         var samePracticeMet = resultBuilder(otherPractice)
                 .practiceId(expected.getPracticeId())
                 .practiceVersionId(expected.getPracticeVersionId())
                 .build();
-        currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101), 101);
+        currentResultOnNewWork(samePracticeMet, AT.plusSeconds(101));
         assertThat(support.select(
                                 workspace.getId(),
                                 developerId,
@@ -118,14 +119,17 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
         var earlier = negativeResult();
         long practice = earlier.getPracticeId();
         var later = AT.plusSeconds(1);
-        ReviewHistoryStartRows.set(jdbc, AT);
+        // The whole instance has one start, before every review of the other tests; this review moves around it.
+        var start = Instant.EPOCH.plusSeconds(1);
+        ReviewHistoryStartRows.set(jdbc, start);
+        reviewCreatedAt(start);
         assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
                         .evidence())
                 .as("a review created at the start")
                 .extracting(Result::getId)
                 .containsExactly(earlier.getId());
 
-        ReviewHistoryStartRows.set(jdbc, later);
+        reviewCreatedAt(start.minusSeconds(1));
 
         assertThat(support.select(workspace.getId(), developerId, practice, UUID.randomUUID(), later, null)
                         .evidence())
@@ -136,6 +140,11 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .as("for the review itself")
                 .extracting(Result::getId)
                 .containsExactly(earlier.getId());
+    }
+
+    private void reviewCreatedAt(Instant at) {
+        assertThat(jdbc.update("UPDATE review SET created_at = ? WHERE id = ?", Timestamp.from(at), reviewId))
+                .isOne();
     }
 
     @Test
@@ -164,31 +173,34 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
 
     @Test
     void shouldRequireTheRequestedWorkspacesNativeRepositoryBeforeReturningReceipts() {
-        long repository = 900;
-        var copy = deliveredReceipt(workspace.getId(), developerId, repository);
+        long repository = Unique.id();
+        long work = Unique.id();
+        var copy = deliveredReceipt(workspace.getId(), developerId, repository, work);
         var owner = persistUser("receipt-owner");
         var other = createWorkspace("receipt-monitor", "Other monitor", "receipt-monitor", AccountType.ORG, owner);
         var otherCopy = deliveredReceipt(
                 other.getId(),
                 Objects.requireNonNull(ensureAdminMembership(other).getAccountId()),
-                repository);
+                repository,
+                work);
         var unmonitored =
                 createWorkspace("receipt-unmonitored", "Not monitored", "receipt-unmonitored", AccountType.ORG, owner);
         var kind = new ItemKind("scm.pull_request");
         assertThat(delivered
                         .findForRepository(workspace.getId(), repository, kind)
-                        .get(43L))
+                        .get(work))
                 .extracting(DeliveredComment::externalRef)
                 .containsExactlyInAnyOrder(copy.getExternalRef(), otherCopy.getExternalRef());
         assertThat(delivered.findForRepository(unmonitored.getId(), repository, kind))
                 .isEmpty();
-        assertThat(delivered.findForRepository(workspace.getId(), repository + 1, kind))
+        assertThat(delivered.findForRepository(workspace.getId(), Unique.id(), kind))
                 .isEmpty();
         assertThat(delivered.findForRepository(workspace.getId(), repository, new ItemKind("scm.issue")))
                 .isEmpty();
     }
 
-    private FeedbackCopy deliveredReceipt(long targetWorkspaceId, long targetDeveloperId, long repositoryId) {
+    private FeedbackCopy deliveredReceipt(
+            long targetWorkspaceId, long targetDeveloperId, long repositoryId, long pullRequestId) {
         long parent = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.repository',?,?) RETURNING id",
@@ -198,9 +210,10 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 Timestamp.from(AT)));
         long work = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,parent_id,created_at)"
-                        + " VALUES (?,'scm.pull_request',43,?,?) RETURNING id",
+                        + " VALUES (?,'scm.pull_request',?,?,?) RETURNING id",
                 Long.class,
                 targetWorkspaceId,
+                pullRequestId,
                 parent,
                 Timestamp.from(AT)));
         var review = UUID.randomUUID();
@@ -242,13 +255,13 @@ class FeedbackBasisRepositoryIntegrationTest extends AbstractFeedbackIntegration
                 .build());
     }
 
-    private void currentResultOnNewWork(Result template, Instant recordedAt, int sourceOffset) {
+    private void currentResultOnNewWork(Result template, Instant recordedAt) {
         long nextItem = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES"
                         + " (?,'scm.pull_request',?,?) RETURNING id",
                 Long.class,
                 workspace.getId(),
-                1000L + sourceOffset,
+                Unique.id(),
                 Timestamp.from(AT)));
         var nextReview = UUID.randomUUID();
         jdbc.update(

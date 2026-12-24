@@ -183,6 +183,11 @@ public interface RepositoryToMonitorRepository extends JpaRepository<RepositoryT
             nativeQuery = true)
     long countForRepository(@Param("repositoryId") Long repositoryId);
 
+    /** Every workspace with a monitor of this id, at any provider: a monitor of a disconnected workspace names none. */
+    @WorkspaceAgnostic("An instance-wide exclusion finds the workspaces to ask again, each under its own lock")
+    @Query("SELECT m.workspace.id FROM RepositoryToMonitor m WHERE m.nativeId = :nativeId ORDER BY m.workspace.id")
+    List<Long> findWorkspaceIdsByNativeId(@Param("nativeId") long nativeId);
+
     /** One workspace's monitors of the repository with the given provider-stable id. */
     List<RepositoryToMonitor> findByWorkspaceIdAndNativeId(Long workspaceId, Long nativeId);
 

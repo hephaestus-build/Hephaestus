@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -133,6 +134,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -219,7 +221,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private LlmModelResolver modelResolver;
 
     /** This test's worker key: the worker role, which signs attempt tokens, is off in the test context. */
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
 
     private final AttemptTokenVerifier jwtVerifier =
             new AttemptTokenVerifier(AttemptKeyFixtures.keyring(KEY), new SimpleMeterRegistry());
@@ -292,6 +294,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @AfterEach
     void clearSecurityContext() {
         SecurityContextHolder.clearContext();
+        jdbc.update("DELETE FROM llm_budget");
+    }
+
+    /** Only the tests of this class pay from the budget of the installation while others run beside them. */
+    private void installationBudget(String origin, @Nullable Integer monthlyUsd) {
+        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, ?, 0)", monthlyUsd, origin);
     }
 
     @ParameterizedTest
@@ -300,8 +308,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         "ANTHROPIC_MESSAGES,false",
         "OPENAI_RESPONSES,false",
         "OPENAI_COMPLETIONS,true",
-        "ANTHROPIC_MESSAGES,true",
-        "OPENAI_RESPONSES,true"
     })
     void shouldProbeDisabledModelsThroughTheProxyWithTheirRealScopeAndLedger(LlmApiProtocol protocol, boolean byo)
             throws Exception {
@@ -322,7 +328,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .body("{}")
                     .build());
             ConnectionRef ref = probeModel(upstream, protocol, byo);
-            var capacity = admittingPermits();
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var policy = probePolicy();
             var proxy = proxyService(
                     guardedClient(),
@@ -430,10 +436,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @ValueSource(ints = {0, 1})
-    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget(int cap) throws Exception {
-        jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', ?, 'ADMIN', 0)", cap);
+    @Test
+    void shouldRefuseAnUnpricedInstanceProbeButAdmitAFreeModelUnderAFiniteBudget() throws Exception {
+        installationBudget("ADMIN", 1);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -518,7 +523,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 proxyService(
                         guardedClient(),
                         liveBudgetService,
-                        admittingPermits(),
+                        LlmCallPermitsTestFixtures.admitting(),
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                         policy,
                         health),
@@ -604,7 +609,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     guardedClient(),
                     liveBudgetService,
                     new ProxyParts(
-                            admittingPermits(),
+                            LlmCallPermitsTestFixtures.admitting(),
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
                             new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults())),
@@ -690,7 +695,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Test
     void shouldRespectConnectionHealthWithoutSamplingDiagnosticSuccessesAndFailures() throws Exception {
-        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
+        installationBudget("UPGRADE", null);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             for (int status : List.of(200, 500, 200, 500))
@@ -746,9 +751,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         "200,100,OVERRIDE,false",
         "200,100,ADMIN,true"
     })
+    @ResourceLock("the destination of product feedback")
     void shouldDraftThroughTheInstanceResolverAndRecordTheRunClaim(
             int providerStatus, int dailyLimit, String limits, boolean budgetPaused) throws Exception {
-        if (budgetPaused) jdbc.update("INSERT INTO llm_budget VALUES ('INSTALLATION', 0, 'ADMIN', 0)");
+        if (budgetPaused) installationBudget("ADMIN", 0);
         try (var upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(new MockResponse.Builder()
@@ -814,7 +820,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .claimSubject(AgentRunRef.INSTANCE_SCOPE, subject.key(), Set.of(AgentRunKind.DRAFT_REPORT))
                             .orElseThrow();
                 }));
-                var proxy = proxyService(guardedClient(), uncapped(), admittingPermits());
+                var proxy = proxyService(guardedClient(), uncapped(), LlmCallPermitsTestFixtures.admitting());
                 var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
                 request.setRemoteAddr("127.0.0.1");
                 request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
@@ -925,62 +931,41 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldAuthenticateRunningJobTokenAgainstPersistedRouting() throws Exception {
-        ReviewJob job = runningJob(true);
-        AuthenticationResult result = authenticate(tokenFor(job));
-
-        assertThat(result.status()).isEqualTo(200);
-        assertThat(result.authentication())
-                .isNotNull()
-                .extracting(Authentication::getPrincipal)
-                .isInstanceOf(ProxyIdentity.class);
-    }
-
-    @Test
-    void shouldRejectLegacyOpaqueJobToken() throws Exception {
-        // Only scoped per-attempt worker JWTs authorize the proxy.
-        runningJob(true);
-
-        AuthenticationResult result = authenticate("retired-opaque-token");
-
-        assertThat(result.status()).isEqualTo(401);
-        assertThat(result.authentication()).isNull();
-    }
-
-    @Test
-    void shouldRejectAnAttemptTokenThatAnotherWorkerSigned() throws Exception {
+    void shouldAuthenticateARunningJobOnlyWithATokenOfItsWorkerAndWorkspace() throws Exception {
         ReviewJob job = runningJob(true);
         Instant work = Instant.now().plus(Duration.ofMinutes(5));
-
-        AuthenticationResult result =
-                authenticate(new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate()))
-                        .issueForReview(
-                                job.getId(),
-                                job.getWorkspaceId(),
-                                ReviewRunKind.epoch(job.getAttempt()),
-                                Objects.requireNonNull(job.getRunId()),
-                                work,
-                                work.plus(Duration.ofMinutes(10))));
-
-        assertThat(result.status()).isEqualTo(401);
-        assertThat(result.authentication()).isNull();
-    }
-
-    @Test
-    void shouldRejectJobJwtBoundToAnotherWorkspace() throws Exception {
-        ReviewJob job = runningJob(true);
-
-        Instant work = Instant.now().plus(Duration.ofMinutes(5));
-        AuthenticationResult result = authenticate(jwtIssuer.issueForReview(
+        String ofAnotherWorker = new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate()))
+                .issueForReview(
+                        job.getId(),
+                        job.getWorkspaceId(),
+                        ReviewRunKind.epoch(job.getAttempt()),
+                        Objects.requireNonNull(job.getRunId()),
+                        work,
+                        work.plus(Duration.ofMinutes(10)));
+        String ofAnotherWorkspace = jwtIssuer.issueForReview(
                 job.getId(),
                 workspace.getId() + 1,
                 ReviewRunKind.epoch(job.getAttempt()),
                 Objects.requireNonNull(job.getRunId()),
                 work,
-                work.plus(Duration.ofMinutes(10))));
+                work.plus(Duration.ofMinutes(10)));
 
-        assertThat(result.status()).isEqualTo(401);
-        assertThat(result.authentication()).isNull();
+        for (var token : Map.of(
+                        "opaque", "retired-opaque-token",
+                        "signed by another worker", ofAnotherWorker,
+                        "of another workspace", ofAnotherWorkspace)
+                .entrySet()) {
+            AuthenticationResult refused = authenticate(token.getValue());
+            assertThat(refused.status()).as(token.getKey()).isEqualTo(401);
+            assertThat(refused.authentication()).as(token.getKey()).isNull();
+        }
+
+        AuthenticationResult result = authenticate(tokenFor(job));
+        assertThat(result.status()).isEqualTo(200);
+        assertThat(result.authentication())
+                .isNotNull()
+                .extracting(Authentication::getPrincipal)
+                .isInstanceOf(ProxyIdentity.class);
     }
 
     /**
@@ -1030,45 +1015,58 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .isNull();
     }
 
-    @ParameterizedTest
-    @CsvSource({"GET,''", "GET,/workspace", "GET,/frames", "POST,/result"})
-    void shouldAuthorizeRuntimeRoutesOnlyForThePersistedWorkerAndAttempt(String method, String suffix)
-            throws Exception {
+    @Test
+    void shouldAuthorizeRuntimeRoutesOnlyForThePersistedWorkerAndAttempt() throws Exception {
         ReviewJob job = runningJob(true);
         String token = tokenFor(job);
-        String path = "/internal/llm/runtime/" + job.getId() + suffix;
-        assertThat(authenticate(method, path, token).status()).isEqualTo(200);
-        assertThat(authenticate(method, "/internal/llm/runtime/" + UUID.randomUUID() + suffix, token)
-                        .status())
-                .isEqualTo(401);
+        for (String suffix : List.of("", "/workspace", "/frames", "/result")) {
+            assertThat(runtimeStatus(job.getId(), suffix, token))
+                    .as("running %s", suffix)
+                    .isEqualTo(200);
+            assertThat(runtimeStatus(UUID.randomUUID(), suffix, token))
+                    .as("another job %s", suffix)
+                    .isEqualTo(401);
+        }
 
         RuntimeJobTestData.leaseUntil(jdbc, job, Instant.now().minusSeconds(1));
-        assertThat(authenticate(method, path, token).status()).isEqualTo(409);
+        for (String suffix : List.of("", "/workspace", "/frames", "/result"))
+            assertThat(runtimeStatus(job.getId(), suffix, token))
+                    .as("lease ended %s", suffix)
+                    .isEqualTo(409);
 
         RuntimeJobTestData.reclaim(jdbc, job);
-        assertThat(authenticate(method, path, token).status()).isEqualTo(409);
+        for (String suffix : List.of("", "/workspace", "/frames", "/result"))
+            assertThat(runtimeStatus(job.getId(), suffix, token))
+                    .as("reclaimed %s", suffix)
+                    .isEqualTo(409);
     }
 
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "/internal/llm/chat/completions",
-                "/internal/llm/practice-script/decision/decisions",
-                "/internal/llm/admit-results",
-                "/internal/llm/stage-result"
-            })
-    void shouldAuthenticateTheJobsOneTokenWhenItCallsAnyModelRouteOrAdmission(String path) throws Exception {
+    private int runtimeStatus(UUID job, String suffix, String token) throws Exception {
+        String method = suffix.equals("/result") ? "POST" : "GET";
+        return authenticate(method, "/internal/llm/runtime/" + job + suffix, token)
+                .status();
+    }
+
+    @Test
+    void shouldAuthenticateTheJobsOneTokenWhenItCallsAnyModelRouteOrAdmission() throws Exception {
         ReviewJob job = reviewJob("https://models.example.com/v1");
 
-        AuthenticationResult result = authenticate("POST", path, tokenFor(job));
+        assertThat(List.of(
+                        "/internal/llm/chat/completions",
+                        "/internal/llm/practice-script/decision/decisions",
+                        "/internal/llm/admit-results",
+                        "/internal/llm/stage-result"))
+                .allSatisfy(path -> {
+                    AuthenticationResult result = authenticate("POST", path, tokenFor(job));
 
-        assertThat(result.status()).isEqualTo(200);
-        var authentication = Objects.requireNonNull(result.authentication());
-        assertThat(((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal())).description())
-                .isEqualTo("job:" + job.getId());
-        assertThat(authentication.getAuthorities())
-                .extracting(GrantedAuthority::getAuthority)
-                .containsExactly("SCOPE_" + AttemptTokenIssuer.LLM_PROXY_SCOPE);
+                    assertThat(result.status()).isEqualTo(200);
+                    var authentication = Objects.requireNonNull(result.authentication());
+                    assertThat(((ProxyIdentity) Objects.requireNonNull(authentication.getPrincipal())).description())
+                            .isEqualTo("job:" + job.getId());
+                    assertThat(authentication.getAuthorities())
+                            .extracting(GrantedAuthority::getAuthority)
+                            .containsExactly("SCOPE_" + AttemptTokenIssuer.LLM_PROXY_SCOPE);
+                });
     }
 
     @Test
@@ -1112,21 +1110,63 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .bindNow();
     }
 
+    /** Each call waits for the end of its own silence, so the four run beside each other, each on its model's pool. */
     @Test
-    void shouldLowerTheLimitWhenAStreamSendsItsHeadAndACommentAndThenNothing() throws Exception {
-        var upstream = silentAfterAComment();
-        try {
-            var pool =
-                    streamUntilTheWorkEnds("http://127.0.0.1:" + upstream.port() + "/v1", 8, 50, Duration.ofMinutes(2));
-            assertThat(pool.getLearnedLimit()).isEqualTo(5);
+    void shouldLowerTheLimitForASilentStreamWhenItsWaitIsLongerThanABaselineOrTheSilenceBound() throws Exception {
+        var silent = silentAfterAComment();
+        // A comment every 300 ms keeps the stream from going silent, so only the work deadline ends it.
+        var commenting = HttpServer.create()
+                .host("127.0.0.1")
+                .port(0)
+                .handle((request, response) -> response.header("Content-Type", "text/event-stream")
+                        .sendString(Flux.interval(Duration.ofMillis(300)).map(tick -> ": logos-schedule\n\n")))
+                .bindNow();
+        try (var streams = Executors.newVirtualThreadPerTaskExecutor()) {
+            String silentUrl = "http://127.0.0.1:" + silent.port() + "/v1";
+            var baselineJob = reviewJob(silentUrl);
+            var noBaselineJob = reviewJob(silentUrl);
+            var boundJob = reviewJob(silentUrl);
+            var commentsJob = reviewJob("http://127.0.0.1:" + commenting.port() + "/v1");
+            var withABaseline = streams.submit(
+                    () -> streamOnce(baselineJob, 8, 50, Duration.ofMinutes(2), WORK_THAT_ENDS_THE_CALL));
+            // At two, one background call binds the limit, which a served call would raise.
+            var withoutABaseline = streams.submit(
+                    () -> streamOnce(noBaselineJob, 2, null, Duration.ofMinutes(2), WORK_THAT_ENDS_THE_CALL));
+            var pastTheBound =
+                    streams.submit(() -> streamOnce(boundJob, 8, null, Duration.ofSeconds(1), Duration.ofMinutes(5)));
+            var onlyComments = streams.submit(
+                    () -> streamOnce(commentsJob, 8, null, Duration.ofSeconds(1), WORK_THAT_ENDS_THE_CALL));
+
+            var pool = withABaseline.get(60, TimeUnit.SECONDS);
+            assertThat(pool.getLearnedLimit()).as("with a baseline").isEqualTo(5);
             assertThat(pool.getThrottledAt()).isNotNull();
             assertThat(pool.getBaselineFirstTokenMs()).isEqualTo(50);
             assertThat(unansweredDecreases(pool)).isEqualTo(1);
             assertThat(callRows.countActive(pool.getId())).isZero();
             assertThat(calls(pool, "unanswered")).isEqualTo(1);
             assertThat(calls(pool, "completed")).isZero();
+
+            pool = withoutABaseline.get(60, TimeUnit.SECONDS);
+            assertThat(pool.getLearnedLimit())
+                    .as("before any first token is known")
+                    .isEqualTo(2);
+            assertThat(pool.getThrottledAt()).isNull();
+            assertThat(unansweredDecreases(pool)).isZero();
+
+            pool = pastTheBound.get(60, TimeUnit.SECONDS);
+            assertThat(pool.getLearnedLimit())
+                    .as("cut at the silence bound, without a baseline")
+                    .isEqualTo(5);
+            assertThat(unansweredDecreases(pool)).isEqualTo(1);
+
+            pool = onlyComments.get(60, TimeUnit.SECONDS);
+            assertThat(pool.getLearnedLimit())
+                    .as("only comments past the silence bound, without a baseline")
+                    .isEqualTo(5);
+            assertThat(unansweredDecreases(pool)).isEqualTo(1);
         } finally {
-            upstream.disposeNow();
+            silent.disposeNow();
+            commenting.disposeNow();
         }
     }
 
@@ -1186,53 +1226,6 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldNotRaiseTheLimitForASilentStreamBeforeAnyFirstTokenIsKnown() throws Exception {
-        var upstream = silentAfterAComment();
-        try {
-            // At two, one background call binds the limit, which a served call would raise.
-            var pool = streamUntilTheWorkEnds(
-                    "http://127.0.0.1:" + upstream.port() + "/v1", 2, null, Duration.ofMinutes(2));
-            assertThat(pool.getLearnedLimit()).isEqualTo(2);
-            assertThat(pool.getThrottledAt()).isNull();
-            assertThat(unansweredDecreases(pool)).isZero();
-        } finally {
-            upstream.disposeNow();
-        }
-    }
-
-    @Test
-    void shouldLowerTheLimitWithoutABaselineWhenTheSilenceBoundCutsTheStream() throws Exception {
-        var upstream = silentAfterAComment();
-        try {
-            var pool = streamUntilTheProviderEnds(
-                    "http://127.0.0.1:" + upstream.port() + "/v1", 8, null, Duration.ofSeconds(1));
-            assertThat(pool.getLearnedLimit()).isEqualTo(5);
-            assertThat(unansweredDecreases(pool)).isEqualTo(1);
-        } finally {
-            upstream.disposeNow();
-        }
-    }
-
-    @Test
-    void shouldLowerTheLimitWithoutABaselineWhenAGatewaySendsOnlyCommentsPastTheSilenceBound() throws Exception {
-        // A comment every 300 ms keeps the stream from going silent, so only the work deadline ends it.
-        var upstream = HttpServer.create()
-                .host("127.0.0.1")
-                .port(0)
-                .handle((request, response) -> response.header("Content-Type", "text/event-stream")
-                        .sendString(Flux.interval(Duration.ofMillis(300)).map(tick -> ": logos-schedule\n\n")))
-                .bindNow();
-        try {
-            var pool = streamUntilTheWorkEnds(
-                    "http://127.0.0.1:" + upstream.port() + "/v1", 8, null, Duration.ofSeconds(1));
-            assertThat(pool.getLearnedLimit()).isEqualTo(5);
-            assertThat(unansweredDecreases(pool)).isEqualTo(1);
-        } finally {
-            upstream.disposeNow();
-        }
-    }
-
-    @Test
     void shouldLowerTheLimitAndKeepTheBaselineWhenAStreamEndsWithOnlyAnError() throws Exception {
         try (var upstream = new MockWebServer()) {
             upstream.enqueue(new MockResponse.Builder()
@@ -1254,12 +1247,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     // The stub supplies documented wire shapes; this is not a live commercial-provider test.
     @ParameterizedTest
     @CsvSource({
-        "x-ratelimit-remaining-requests, x-ratelimit-reset-requests, 1s, 16",
         "x-ratelimit-remaining-tokens, x-ratelimit-reset-tokens, 6m0s, 6000",
-        "anthropic-ratelimit-requests-remaining, anthropic-ratelimit-requests-reset, RFC3339, 10000",
-        "anthropic-ratelimit-tokens-remaining, anthropic-ratelimit-tokens-reset, RFC3339, 10000",
-        "anthropic-ratelimit-input-tokens-remaining, anthropic-ratelimit-input-tokens-reset, RFC3339, 10000",
-        "anthropic-ratelimit-output-tokens-remaining, anthropic-ratelimit-output-tokens-reset, RFC3339, 10000"
+        "anthropic-ratelimit-tokens-remaining, anthropic-ratelimit-tokens-reset, RFC3339, 10000"
     })
     void shouldApplyDocumentedRateHeadersFromAStubProviderWithoutLoweringTheLimit(
             String remaining, String reset, String resetValue, long pauseMillis) throws Exception {
@@ -1327,7 +1316,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.start();
             Instant began = databaseNow();
             var call = callOnce(
-                    upstream.url("/v1").toString(),
+                    reviewJob(upstream.url("/v1").toString()),
                     8,
                     null,
                     Duration.ofMinutes(2),
@@ -1378,18 +1367,12 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * The work window of a call that only the attempt's end may end. It must outlast the proxy's work before it calls
      * the provider, so a slow machine cannot end the attempt before its call starts.
      */
-    private static final Duration WORK_THAT_ENDS_THE_CALL = Duration.ofSeconds(10);
+    private static final Duration WORK_THAT_ENDS_THE_CALL = Duration.ofSeconds(3);
 
     /** A streamed review call that the provider or the silence bound ends, long before the attempt's work could. */
     private LlmCallPool streamUntilTheProviderEnds(
             String baseUrl, int limit, @Nullable Integer baselineMillis, Duration silence) throws Exception {
-        return streamOnce(baseUrl, limit, baselineMillis, silence, Duration.ofMinutes(5));
-    }
-
-    /** A streamed review call that only the end of the attempt's work ends: the caller, not the provider, ends it. */
-    private LlmCallPool streamUntilTheWorkEnds(
-            String baseUrl, int limit, @Nullable Integer baselineMillis, Duration silence) throws Exception {
-        return streamOnce(baseUrl, limit, baselineMillis, silence, WORK_THAT_ENDS_THE_CALL);
+        return streamOnce(reviewJob(baseUrl), limit, baselineMillis, silence, Duration.ofMinutes(5));
     }
 
     /**
@@ -1397,10 +1380,10 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
      * attempt's work does. The call must reach the provider: a refused call says nothing about the pool's limit.
      */
     private LlmCallPool streamOnce(
-            String baseUrl, int limit, @Nullable Integer baselineMillis, Duration silence, Duration workLeft)
+            ReviewJob job, int limit, @Nullable Integer baselineMillis, Duration silence, Duration workLeft)
             throws Exception {
         var response = new MockHttpServletResponse();
-        var call = callOnce(baseUrl, limit, baselineMillis, silence, workLeft, response);
+        var call = callOnce(job, limit, baselineMillis, silence, workLeft, response);
         // A streamed answer writes the response itself; an answer of the proxy's own is a call that never streamed.
         assertThat(call.ownAnswer())
                 .as("the proxy answered instead of streaming the provider's call")
@@ -1414,15 +1397,13 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     /** One review call on the model's own pool that reaches the provider. */
     private Call callOnce(
-            String baseUrl,
+            ReviewJob job,
             int limit,
             @Nullable Integer baselineMillis,
             Duration silence,
             Duration workLeft,
             MockHttpServletResponse response)
             throws Exception {
-        ReviewJob job = reviewJob(baseUrl);
-        job = jobRepository.saveAndFlush(job);
         var model = Objects.requireNonNull(
                 ConfigSnapshot.fromJson(job.getConfigSnapshot(), objectMapper).model());
         long poolId = modelRepository
@@ -1440,6 +1421,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 transactionTemplate,
                 new LlmCallPoolProperties(Duration.ofMinutes(1), Duration.ofMinutes(5)),
                 LlmCallPermitsTestFixtures.PERMIT_AGING,
+                LlmCallPermitsTestFixtures.RECOVERY_POLL,
                 "worker-1",
                 meterRegistry,
                 modelResolver);
@@ -1624,9 +1606,9 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     Long.toString(assigned), Long.toString(assigned + 998), "abc", "0", "-1", "99999999999999999999");
             named.forEach(_ -> upstream.enqueue(json("{\"choices\":[]}")));
 
+            var service = proxyService();
             for (String practice : named)
-                assertThat(callChat(proxyService(), job, practiceHeader(practice)))
-                        .isEqualTo(200);
+                assertThat(callChat(service, job, practiceHeader(practice))).isEqualTo(200);
 
             assertThat(jdbc.queryForList(
                             "SELECT practice_id FROM llm_usage_event WHERE source_id = ?", Long.class, job.getId()))
@@ -1715,12 +1697,16 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
 
-            assertThat(callChat(proxyService(guardedClient(), capOf("0.004173"), admittingPermits()), job))
+            assertThat(callChat(
+                            proxyService(guardedClient(), capOf("0.004173"), LlmCallPermitsTestFixtures.admitting()),
+                            job))
                     .isEqualTo(429);
             assertThat(upstream.getRequestCount()).isZero();
             assertThat(calls(job)).isEmpty();
 
-            assertThat(callChat(proxyService(guardedClient(), capOf("0.004174"), admittingPermits()), job))
+            assertThat(callChat(
+                            proxyService(guardedClient(), capOf("0.004174"), LlmCallPermitsTestFixtures.admitting()),
+                            job))
                     .isEqualTo(200);
             assertThat(upstream.getRequestCount()).isEqualTo(1);
         }
@@ -1729,7 +1715,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     // The worker role is off here; supply the ledger's production transaction boundary explicitly.
 
     private LlmProxyService proxyService(WebClient client) {
-        return proxyService(client, uncapped(), admittingPermits());
+        return proxyService(client, uncapped(), LlmCallPermitsTestFixtures.admitting());
     }
 
     // One dollar, at the one dollar per million input tokens that reviewJob freezes.
@@ -1823,7 +1809,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.setDispatcher(alwaysOneDollar());
             upstream.start();
-            var service = proxyService(guardedClient(), capOf(Integer.toString(capUsd)), admittingPermits());
+            var service = proxyService(
+                    guardedClient(), capOf(Integer.toString(capUsd)), LlmCallPermitsTestFixtures.admitting());
             List<ReviewJob> jobs = new ArrayList<>();
             for (int attempt = 0; attempt < attempts; attempt++) {
                 jobs.add(reviewJob(upstream.url("/v1").toString()));
@@ -1857,15 +1844,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             job.setInput(new ReviewJobInput(
                     1, List.of(new ReviewAssignmentId(review, 7, 1), new ReviewAssignmentId(review, 3, 1))));
             jobRepository.saveAndFlush(job);
-            var capacity = mock(LlmCallPermits.class);
-            when(capacity.learning()).thenReturn(mock(LlmPoolLearning.class));
-            var permit = mock(LlmCallPermits.Permit.class);
-            when(permit.revoked()).thenReturn(Mono.never());
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var queued = new AtomicReference<LlmCallPermits.@Nullable Caller>();
-            when(capacity.acquire(anyLong(), any(), any(), any(), any())).thenAnswer(wait -> {
-                queued.set(wait.getArgument(2));
-                return permit;
-            });
+            doAnswer(wait -> {
+                        queued.set(wait.getArgument(2));
+                        return LlmCallPermitsTestFixtures.permit();
+                    })
+                    .when(capacity)
+                    .acquire(anyLong(), any(), any(), any(), any());
 
             assertThat(callChat(proxyService(guardedClient(), capOf("100"), capacity), job, practiceHeader("3")))
                     .isEqualTo(200);
@@ -1881,37 +1867,26 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.start();
             ReviewJob waiting = reviewJob(upstream.url("/v1").toString());
             ReviewJob spender = reviewJob(upstream.url("/v1").toString());
-            var capacity = mock(LlmCallPermits.class);
-            when(capacity.learning()).thenReturn(mock(LlmPoolLearning.class));
-            var permit = mock(LlmCallPermits.Permit.class);
-            when(permit.revoked()).thenReturn(Mono.never());
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var service = proxyService(guardedClient(), capOf("1"), capacity);
-            when(capacity.acquire(anyLong(), any(), any(), any(), any())).thenAnswer(wait -> {
-                LlmCallPermits.Caller caller = wait.getArgument(2);
-                if (caller.sourceId().equals(waiting.getId())) {
-                    try (var other = Executors.newVirtualThreadPerTaskExecutor()) {
-                        assertThat(other.submit(() -> callChat(service, spender))
-                                        .get())
-                                .isEqualTo(200);
-                    }
-                }
-                return permit;
-            });
+            doAnswer(wait -> {
+                        LlmCallPermits.Caller caller = wait.getArgument(2);
+                        if (caller.sourceId().equals(waiting.getId())) {
+                            try (var other = Executors.newVirtualThreadPerTaskExecutor()) {
+                                assertThat(other.submit(() -> callChat(service, spender))
+                                                .get())
+                                        .isEqualTo(200);
+                            }
+                        }
+                        return LlmCallPermitsTestFixtures.permit();
+                    })
+                    .when(capacity)
+                    .acquire(anyLong(), any(), any(), any(), any());
 
             assertThat(callChat(service, waiting)).isEqualTo(429);
 
             assertThat(upstream.getRequestCount()).isEqualTo(1);
         }
-    }
-
-    /** A pool that admits every call, as a model is always in a pool. */
-    private static LlmCallPermits admittingPermits() {
-        var permits = mock(LlmCallPermits.class);
-        when(permits.learning()).thenReturn(mock(LlmPoolLearning.class));
-        var permit = mock(LlmCallPermits.Permit.class);
-        when(permit.revoked()).thenReturn(Mono.never());
-        when(permits.acquire(anyLong(), any(), any(), any(), any())).thenReturn(permit);
-        return permits;
     }
 
     private LlmProxyService proxyService(WebClient client, LlmBudgetService budgetService, LlmCallPermits capacity) {

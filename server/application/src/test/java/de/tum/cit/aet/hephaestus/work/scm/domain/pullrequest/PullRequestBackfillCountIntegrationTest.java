@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.async.SpringAsyncConfig;
@@ -74,7 +75,13 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
                 pullRequests,
                 mock(IssueRepository.class),
                 mock(GitHubGraphQlClientProvider.class),
-                mock(GitHubSyncProperties.class),
+                new GitHubSyncProperties(
+                        Duration.ofSeconds(30),
+                        Duration.ofSeconds(30),
+                        Duration.ofSeconds(30),
+                        Duration.ZERO,
+                        Duration.ofMinutes(5),
+                        10),
                 mock(BackfillRestartProvider.class),
                 mock(ActivityLedgerRepair.class),
                 actors,
@@ -101,10 +108,8 @@ class PullRequestBackfillCountIntegrationTest extends BaseIntegrationTest {
     }
 
     private Repository repository() {
-        IdentityProvider provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         String name = "backfill-" + UUID.randomUUID();
         var created = new Repository();
         created.setNativeId(ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE));

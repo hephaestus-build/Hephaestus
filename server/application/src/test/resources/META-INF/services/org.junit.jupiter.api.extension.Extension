@@ -1,2 +1,3 @@
 de.tum.cit.aet.hephaestus.testconfig.OfflineNetworkExtension
 de.tum.cit.aet.hephaestus.testconfig.TestDatabaseCleanup
+de.tum.cit.aet.hephaestus.testconfig.CurrentTest

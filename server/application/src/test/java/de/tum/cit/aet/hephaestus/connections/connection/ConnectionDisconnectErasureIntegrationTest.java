@@ -58,6 +58,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.ObjectProvider;
@@ -71,6 +73,10 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
+@ResourceLock(ConnectionFixtures.DUE_ERASURES)
 class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -153,6 +159,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
     @Autowired
     private SyncJobService jobs;
 
+    private User instanceAdmin;
     private Workspace workspace;
     private Connection connection;
 
@@ -162,6 +169,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         User owner = persistUser("disconnect-erase-owner-" + suffix);
         workspace = createWorkspace(
                 "disconnect-erase-" + suffix, "Disconnect Erase", "erase-org-" + suffix, AccountType.ORG, owner);
+        instanceAdmin = persistUser("admin");
         ensureAdminMembership(workspace);
         connection = activeGitHubConnection(workspace);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -310,8 +318,11 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
 
         try (var requests = new LogCapture(ConnectionProviderResourceCleanup.class);
                 var deletions = new LogCapture(ProviderResourceCleanupDispatcher.class)) {
-            // The specification declares no answer for a fault, so this request goes without the comparison.
-            disconnectRequest(webTestClient.mutate().filters(List::clear).build(), connection, etag())
+            // The specification declares no answer for a fault, so this request goes without the comparison. The admin
+            // then signs in with their own token, because a filter also turns the role's token into it.
+            preparedDisconnect(webTestClient.mutate().filters(List::clear).build(), connection, etag())
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-admin-" + accountId(instanceAdmin)))
+                    .exchange()
                     .expectStatus()
                     .is5xxServerError()
                     .expectBody(Void.class);
@@ -646,7 +657,8 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                 jdbcTemplate,
                 () -> MembershipRows.demote(jdbcTemplate, workspace.getId(), accountId(admin)));
 
-        var response = CompletableFuture.supplyAsync(request::exchange);
+        // A thread of the common pool keeps the test that first used it, and with it that test's person.
+        var response = CompletableFuture.supplyAsync(request::exchange, Thread::startVirtualThread);
         demotion.commitAfter(response);
 
         response.get(20, TimeUnit.SECONDS).expectStatus().isForbidden().expectBody(Void.class);
@@ -663,7 +675,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
                         .isPresent(),
                 this::startSync);
 
-        var disconnect = CompletableFuture.runAsync(this::disconnect);
+        var disconnect = CompletableFuture.runAsync(this::disconnect, Thread::startVirtualThread);
         start.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);
@@ -686,7 +698,7 @@ class ConnectionDisconnectErasureIntegrationTest extends AbstractWorkspaceIntegr
         var disconnect =
                 HeldTransaction.holdIn(new TransactionTemplate(transactionManager), jdbcTemplate, this::disconnect);
 
-        var start = CompletableFuture.runAsync(this::startSync);
+        var start = CompletableFuture.runAsync(this::startSync, Thread::startVirtualThread);
         disconnect.commitAfter(start, () -> assertThat(start).isNotDone());
 
         assertThatThrownBy(() -> start.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(SyncStateConflictException.class);

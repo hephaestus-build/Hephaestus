@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
@@ -43,7 +44,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ProblemDetail;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegrationTest {
@@ -63,7 +63,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
     @Autowired
     JdbcClient jdbcClient;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels labels;
 
     String route() {
@@ -214,20 +214,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .build());
     }
 
-    @Test
-    @WithAdminUser
-    void shouldRefuseAPageWhoseOffsetNoListCanReach() {
-        client.get()
-                .uri(route() + "?page=30000000&size=100")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isBadRequest()
-                .expectBody()
-                .jsonPath("$.detail")
-                .isEqualTo("This page is past the end of the list. Ask for a lower page.");
-    }
-
     /** ADR 0125 decision 1: a staff feedback read says nothing of the developer's answer, whatever that answer is. */
     @Test
     @WithAdminUser
@@ -305,7 +291,8 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     /**
      * ADR 0125 decision 1: what a person set for themselves is private. The same feedback, with only its stored reason
-     * changed, gives staff the same bytes on every route, and a filter by the stored reason finds nothing.
+     * changed, gives staff the same bytes on every route, and a filter by the stored reason finds nothing. One
+     * reason is an answer and one is a setting; StaffStopReasonsTest has the whole group, in SQL and in code.
      */
     @Test
     @WithAdminUser
@@ -316,7 +303,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
         var expected = staffAnswers(held, sent);
         assertThat(expected.get("/reasons")).contains("NOT_SENT_AGAIN").doesNotContain("COMPOSER_WITHHELD");
 
-        for (var reason : StaffStopReasons.NOT_SENT_AGAIN) {
+        for (var reason : List.of(FeedbackStopReason.REACTED_DISAGREE, FeedbackStopReason.NO_AI)) {
             jdbc.update(
                     "UPDATE feedback SET stop_reason = ?, checks = ?::jsonb WHERE id = ?",
                     reason.name(),
@@ -543,35 +530,6 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Test
     @WithAdminUser
-    void shouldUseTheSameStateAndDatePredicatesForPagesAndCounts() {
-        var selected = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
-        piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
-        client.get()
-                .uri(route() + "?state=READY&from=2026-10-14T00:00:00Z&to=2026-10-15T00:00:00Z")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$.totalElements")
-                .isEqualTo(1)
-                .jsonPath("$.content[0].id")
-                .isEqualTo(selected.getId().toString());
-        client.get()
-                .uri(route() + "/locations?state=READY&from=2026-10-14T00:00:00Z&to=2026-10-15T00:00:00Z")
-                .headers(TestAuthUtils.withCurrentUser())
-                .exchange()
-                .expectStatus()
-                .isOk()
-                .expectBody()
-                .jsonPath("$[0].reason")
-                .isEqualTo("PRACTICE_PAGES")
-                .jsonPath("$[0].count")
-                .isEqualTo(1);
-    }
-
-    @Test
-    @WithAdminUser
     void shouldHideAnotherWorkspacesFeedbackEvenFromAnInstanceAdministrator() {
         var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, null);
         var other = createWorkspace(
@@ -651,6 +609,15 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectStatus()
                 .isBadRequest()
                 .expectBody(Void.class);
+        client.get()
+                .uri(route() + "?page=30000000&size=100")
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isBadRequest()
+                .expectBody()
+                .jsonPath("$.detail")
+                .isEqualTo("This page is past the end of the list. Ask for a lower page.");
     }
 
     /** A delivery in the app or in Slack must leave the entire staff response unchanged (ADR 0125). */
@@ -834,7 +801,7 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
 
     @Test
     @WithAdminUser
-    void shouldApplyLocationBeforePaginationAndUseTheSameFilteredCounts() {
+    void shouldApplyTheSameFiltersToAPageAndToItsCounts() {
         piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
         var first = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
         var second = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
@@ -865,15 +832,36 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("PRACTICE_PAGES")
                 .jsonPath("$[0].count")
                 .isEqualTo(2);
-    }
 
-    @Test
-    @WithAdminUser
-    void shouldSelectOnlyFeedbackThatPartlyReachedTheWorkForTheListAndItsCounts() {
+        var ready = "state=READY&from=2026-10-14T00:00:00Z&to=2026-10-15T00:00:00Z";
+        client.get()
+                .uri(route() + "?" + ready)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.content[*].id")
+                .value(ids -> assertThat(ids)
+                        .asInstanceOf(InstanceOfAssertFactories.LIST)
+                        .containsExactlyInAnyOrder(
+                                first.getId().toString(), second.getId().toString()));
+        client.get()
+                .uri(route() + "/locations?" + ready)
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$.length()")
+                .isEqualTo(1)
+                .jsonPath("$[0].count")
+                .isEqualTo(2);
+        selects("?state=READY&to=2026-10-14T00:00:00Z", 0);
+
         var failedAfterExposure = piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, AT);
         var unconfirmedAfterExposure = piece(FeedbackDestination.ON_WORK, FeedbackState.UNCONFIRMED, AT);
         piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
-        piece(FeedbackDestination.ON_WORK, FeedbackState.FAILED, null);
         piece(FeedbackDestination.CONVERSATION, FeedbackState.UNCONFIRMED, AT);
         client.get()
                 .uri(route() + "?partlyDelivered=true&sort=OLDEST")
@@ -897,8 +885,9 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .expectStatus()
                 .isOk()
                 .expectBody()
+                // The delivered piece, the piece that failed before it reached the work, and the two pages.
                 .jsonPath("$.totalElements")
-                .isEqualTo(2);
+                .isEqualTo(4);
         client.get()
                 .uri(route() + "/locations?partlyDelivered=true")
                 .headers(TestAuthUtils.withCurrentUser())

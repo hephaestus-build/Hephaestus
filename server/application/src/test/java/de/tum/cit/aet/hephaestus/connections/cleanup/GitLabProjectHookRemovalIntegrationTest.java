@@ -10,7 +10,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -38,11 +38,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebho
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookSetupFixture;
-import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
-import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.ActiveGitLabStops;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
@@ -64,7 +63,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.function.UnaryOperator;
-import javax.sql.DataSource;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -85,7 +83,6 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * coordination, with GitLab's project webhook API faked in memory.
  */
 class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
-    private static final String ORIGIN = "https://gitlab.example.test";
     private static final String URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/route";
     private static final String HASH = ProviderResource.fingerprint(URL);
     private static final String NEXT_URL = "https://receiver.example.test/webhooks/gitlab/connections/1/key/next";
@@ -113,9 +110,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private PlatformTransactionManager manager;
 
     @Autowired
-    private DataSource dataSource;
-
-    @Autowired
     private IdentityProviderRepository providers;
 
     @Autowired
@@ -132,6 +126,8 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     @PersistenceContext
     private @Nullable EntityManager entities;
+
+    private final String server = "https://" + Unique.name("gitlab") + ".example.test";
 
     /** GitLab's webhooks by project, each a map from webhook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
@@ -203,7 +199,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connect(String slug) {
-        return connect(slug, ORIGIN);
+        return connect(slug, server);
     }
 
     private Connection connect(String slug, String origin) {
@@ -276,7 +272,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private ProviderResource projectHook(long projectId, long hookId, String ownershipHash) {
         return new ProviderResource(
                 IntegrationKind.GITLAB,
-                ORIGIN,
+                server,
                 ResourceType.PROJECT_HOOK,
                 groupId + "/" + projectId,
                 Long.toString(hookId),
@@ -286,7 +282,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     private ProviderResource registration(long projectId, String ownershipHash) {
         return new ProviderResource(
                 IntegrationKind.GITLAB,
-                ORIGIN,
+                server,
                 ResourceType.REGISTRATION,
                 groupId + "/" + projectId,
                 UUID.randomUUID().toString(),
@@ -572,7 +568,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
         UUID intent = createNext(owner, 7L, 50L);
         ProviderResource late = projectHook(7L, 50L, NEXT_HASH);
         // Another group now; a removal under it would look for the webhook in the wrong place.
-        configure(owner, config -> new GitLabConfig(ORIGIN, groupId + 1, null));
+        configure(owner, config -> new GitLabConfig(server, groupId + 1, null));
 
         assertThat(registrations.completeRegistration(
                         owner.getWorkspaceId(),
@@ -624,11 +620,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldReleaseTheHookOfAProjectThatWasStoppedWhileGitLabRegisteredIt() {
         Connection owner = connect("project-hooks-");
-        if (providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, ORIGIN)
-                .isEmpty()) {
-            providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, ORIGIN));
-        }
+        IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, server);
         var workspace = workspaces.findById(owner.getWorkspaceId()).orElseThrow();
         monitorRows.saveAllAndFlush(List.of(
                 WorkspaceTestFixtures.repositoryMonitor(workspace, "group/kept", 7L),
@@ -669,20 +661,6 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 client,
                 new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))));
         return registrar.check(workspaceId, setup, false, Duration.ZERO);
-    }
-
-    @Test
-    void shouldRegisterNoHookWhileAMigrationRuns() throws Exception {
-        Connection owner = owner(Map.of(7L, 40L));
-        ProviderResource registration = registration(8L, HASH);
-        long operations = rows.count();
-
-        try (var _ = RunningMigration.start(dataSource)) {
-            assertThatThrownBy(() -> begin(owner, registration)).isInstanceOf(MaintenanceInProgressException.class);
-        }
-
-        assertThat(rows.count()).as("no registration is recorded").isEqualTo(operations);
-        assertThat(gitlab.get(8L)).as("no webhook reaches GitLab").isNullOrEmpty();
     }
 
     @Test

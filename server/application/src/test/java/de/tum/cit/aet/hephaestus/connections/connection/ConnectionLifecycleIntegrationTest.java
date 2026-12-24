@@ -226,8 +226,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
         var disconnect = HeldTransaction.holdIn(
                 new TransactionTemplate(transactions), jdbc, () -> disconnect(original, "disconnect-first"));
 
-        var replacement =
-                CompletableFuture.supplyAsync(() -> replaceToken(original, "too-late", original.fencingToken()));
+        var replacement = CompletableFuture.supplyAsync(
+                () -> replaceToken(original, "too-late", original.fencingToken()), Thread::startVirtualThread);
         disconnect.commitAfter(replacement, () -> assertThat(replacement).isNotDone());
 
         assertThat(replacement.get(20, TimeUnit.SECONDS)).isEmpty();
@@ -244,7 +244,8 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(replaceToken(original, "replacement", original.fencingToken()))
                         .isPresent());
 
-        var disconnect = CompletableFuture.runAsync(() -> disconnect(original, "disconnect-second"));
+        var disconnect =
+                CompletableFuture.runAsync(() -> disconnect(original, "disconnect-second"), Thread::startVirtualThread);
         replacement.commitAfter(disconnect, () -> assertThat(disconnect).isNotDone());
 
         disconnect.get(20, TimeUnit.SECONDS);

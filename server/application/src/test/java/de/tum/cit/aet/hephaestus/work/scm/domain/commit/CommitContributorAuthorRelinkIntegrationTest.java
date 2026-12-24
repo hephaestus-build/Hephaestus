@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.core.database.CommitContributorAuthorRelinkChange;
@@ -253,9 +254,7 @@ class CommitContributorAuthorRelinkIntegrationTest extends BaseIntegrationTest {
     }
 
     private IdentityProvider provider(IdentityProviderType type, String serverUrl) {
-        return providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, serverUrl)));
+        return IdentityProviderFixtures.provider(providers, type, serverUrl);
     }
 
     private static long nativeId() {

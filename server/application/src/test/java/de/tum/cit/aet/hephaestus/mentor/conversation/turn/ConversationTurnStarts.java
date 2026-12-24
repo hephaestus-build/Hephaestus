@@ -6,7 +6,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunsFixtures;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
@@ -50,7 +50,10 @@ public final class ConversationTurnStarts {
                 mock(RunModelStarts.class));
     }
 
-    /** Claims, admits and bounds this fixture's subject in one transaction, as its sandbox's pull does. */
+    /**
+     * Claims, admits and bounds this fixture's subject in one transaction, as its sandbox's pull does. A turn of another
+     * test takes no slot of it.
+     */
     public static Optional<ConversationTurnStarter.StartedTurn> start(
             ApplicationContext beans, ConversationTurnStarter starter, long workspaceId, UUID conversationId) {
         return Objects.requireNonNull(beans.getBean(TransactionTemplate.class).execute(status -> {
@@ -58,7 +61,7 @@ public final class ConversationTurnStarts {
                     .findAccountIdByIdAndWorkspaceId(conversationId, workspaceId);
             if (account.isEmpty() || !beans.getBean(PersonDataWriteFence.class).holdForAccountWrite(account.get()))
                 return Optional.empty();
-            return beans.getBean(AgentRuns.class)
+            return AgentRunsFixtures.withoutTurnCap(beans)
                     .claimSubject(workspaceId, TurnRunsAdapter.subject(conversationId), Set.of(AgentRunKind.TURN))
                     .flatMap(lease -> starter.startClaimed(lease.fence()).map(started -> {
                         beans.getBean(TurnRunsAdapter.class)

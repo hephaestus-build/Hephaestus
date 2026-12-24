@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncPass;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
@@ -101,7 +102,7 @@ class ResourceSyncErrorPersistenceIntegrationTest extends AbstractWorkspaceInteg
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(1L);
         monitor.setWorkspace(workspace);
-        monitor.setNameWithOwner("acme/shared-repo");
+        monitor.setNameWithOwner(Unique.name("acme/shared-repo"));
         return monitor;
     }
 }

@@ -207,34 +207,41 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForObject(
                         "SELECT count(*) FROM mentor_event WHERE review_id = ?", Long.class, trial.id()))
                 .isZero();
-    }
 
-    /** A trial is an admin's experiment: it is no review on the team's own pages, though its audience is the team. */
-    @Test
-    void shouldShowATrialOfTheBoardOnNoneOfTheTeamsReviewRoutes() {
-        var version = submit(student, team, null);
-
-        UUID trial = started(trialOf(board(version), null)).id();
-
+        // A trial is an admin's experiment: it is no review on the team's own pages, though its audience is the team.
         assertThat(teamReviews.history(workspace(), team, student, null, 20).content())
                 .isEmpty();
-        assertThat(teamReviews.findReadable(workspace(), trial, student)).isEmpty();
+        assertThat(teamReviews.findReadable(workspace(), trial.id(), student)).isEmpty();
         assertThat(teamReviews.newestOfEachVersion(workspace(), team, student)).isEmpty();
         // The admin who started it reads it as a trial.
         assertThat(trials.get(
                                 workspace(),
-                                trial,
+                                trial.id(),
                                 Objects.requireNonNull(course.account().getId()))
                         .id())
-                .isEqualTo(trial);
+                .isEqualTo(trial.id());
     }
 
     @Test
-    void shouldRefuseANamedVersionThatWasWithdrawnAsATeamReviewRequestDoes() {
+    void shouldTryTheNamedVersionOrTheNewestThatCanStillBeReadAndRefuseAWithdrawnOne() {
         var first = submit(student, team, null);
-        submit(student, team, first.itemId());
-        withdraw(first);
+        var second = submit(student, team, first.itemId());
 
+        var named = started(trialOf(board(first), first.versionId()));
+        assertThat(named.itemVersion()).isEqualTo(first.versionId().toString());
+        assertThat(jdbc.queryForObject("SELECT item_version FROM review WHERE id = ?", String.class, named.id()))
+                .isEqualTo(first.versionId().toString());
+        completed(named);
+
+        withdraw(submit(student, team, first.itemId()));
+        var newest = started(trialOf(board(first), null));
+        assertThat(newest.itemVersion())
+                .as("the newest version was withdrawn")
+                .isEqualTo(second.versionId().toString());
+        completed(newest);
+
+        // A named version that was withdrawn is refused as a team review request refuses it.
+        withdraw(first);
         start(trialOf(board(first), first.versionId()))
                 .expectStatus()
                 .isEqualTo(422)
@@ -246,18 +253,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.detail")
                 .isEqualTo("This version was withdrawn or has expired, so it cannot be reviewed.");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
-                .isZero();
-    }
-
-    @Test
-    void shouldTryTheNewestVersionThatCanStillBeReadWhenTheNewestWasWithdrawn() {
-        var older = submit(student, team, null);
-        var newest = submit(student, team, older.itemId());
-        withdraw(newest);
-
-        var trial = started(trialOf(board(older), null));
-
-        assertThat(trial.itemVersion()).isEqualTo(older.versionId().toString());
+                .as("the two trials that started")
+                .isEqualTo(2);
     }
 
     /**
@@ -291,7 +288,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldShowWhatATrialFoundOnlyToTheAdminWhoStartedIt() {
+    void shouldShowAndListATrialOnlyForTheAdminWhoStartedIt() {
         var version = submit(student, team, null);
         UUID trial = completed(started(trialOf(board(version), null)));
         var outcome = Objects.requireNonNull(read(trial).outcome());
@@ -314,14 +311,8 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                         .usingRecursiveComparison()
                         .ignoringFields("instance", "properties.requestId")
                         .isEqualTo(unknown));
-    }
 
-    @Test
-    void shouldListATrialOnlyForTheAdminWhoStartedIt() {
-        var version = submit(student, team, null);
-        UUID trial = completed(started(trialOf(board(version), null)));
         String reviews = "/workspaces/" + course.workspace().getWorkspaceSlug() + "/practices/reviews";
-        String otherAdmin = "mock-jwt-member-" + admin();
 
         http.get()
                 .uri(reviews + "?reviewId=" + trial)
@@ -369,18 +360,6 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldTryTheSubmittedVersionThatTheAdminNames() {
-        var first = submit(student, team, null);
-        submit(student, team, first.itemId());
-
-        var trial = started(trialOf(board(first), first.versionId()));
-
-        assertThat(trial.itemVersion()).isEqualTo(first.versionId().toString());
-        assertThat(jdbc.queryForObject("SELECT item_version FROM review WHERE id = ?", String.class, trial.id()))
-                .isEqualTo(first.versionId().toString());
-    }
-
-    @Test
     void shouldAnswerANonMemberAsForAnUnknownVersionBeforeReadingTheBoard() {
         var ours = submit(student, team, null);
         var other = team();
@@ -389,6 +368,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
         assertThat(notFound(trialOf(board(theirs), theirs.versionId()))).isEqualTo(unknown);
         assertThat(notFound(trialOf(board(theirs), null))).isEqualTo(unknown);
+        assertThat(notFound(trialOf(board(ours), theirs.versionId())))
+                .as("the other team's version, asked for on our board")
+                .isEqualTo(unknown);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
                 .isZero();
     }
@@ -413,7 +395,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCheckMembershipAgainEvenBetweenTheReadAndTheMcpResponse() {
+    void shouldCheckMembershipAndTheTeamRuleAgainEvenBetweenTheReadAndTheMcpResponse() {
         UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
         var loaded = trials.get(workspace(), id, requester());
         var visible = web(id);
@@ -427,51 +409,42 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         assertWithheld(id);
         join(team, requester());
         assertThat(web(id).toString()).contains(QUOTE);
-        assertThat(mcp(trials.get(workspace(), id, requester())).toString()).contains(QUOTE);
-    }
+        loaded = trials.get(workspace(), id, requester());
+        assertThat(mcp(loaded).toString()).contains(QUOTE);
 
-    @Test
-    void shouldWithholdTheSameFieldsWhenTheCourseStopsPermittingTeamWork() {
-        UUID id = completed(started(trialOf(board(submit(student, team, null)), null)));
-        var loaded = trials.get(workspace(), id, requester());
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
 
         assertMcpWithheld(mcp(loaded));
         assertWithheld(id);
     }
 
-    /** A refusal code of team work hints at the outcome, so it leaves with the outcome. */
+    /**
+     * A refusal code of team work hints at the outcome, so it leaves with the outcome. The web read and the MCP read
+     * agree: a member sees the reason while the team rule permits it, and someone outside the team sees neither it nor
+     * why.
+     */
     @Test
-    void shouldWithholdTheRefusalOfATeamTrialFromAnAdminOutsideTheTeam() {
-        var loaded = trials.get(workspace(), refused(), requester());
+    void shouldWithholdTheRefusalOfATeamTrialWhileTheTeamMentorIsOffAndFromAnAdminOutsideTheTeam() {
+        UUID id = refused();
+        var loaded = trials.get(workspace(), id, requester());
         assertThat(loaded.outcome()).isNull();
         assertThat(loaded.withheldReason()).isEqualTo(REFUSAL);
+        assertThat(web(id).path("withheldReason").asString()).isEqualTo(REFUSAL);
 
-        leave();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
+        assertRefusalWithheld(id, loaded);
 
-        var body = mcp(loaded);
-        assertMcpWithheld(body);
-        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
-    }
-
-    /** The web read and the MCP read agree: a member sees the reason, someone outside the team sees neither it nor why. */
-    @Test
-    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadOnceTheRequesterLeaves() {
-        UUID id = refused();
+        jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspace());
         assertThat(web(id).path("withheldReason").asString()).isEqualTo(REFUSAL);
 
         leave();
-
-        var body = web(id);
-        assertWithheldBody(body);
-        assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
+        assertRefusalWithheld(id, loaded);
     }
 
-    @Test
-    void shouldWithholdTheRefusalOfATeamTrialFromTheWebReadWhileTheTeamMentorIsOff() {
-        UUID id = refused();
-        jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspace());
-
+    private void assertRefusalWithheld(UUID id, TrialDTO loaded) {
+        var client = mcp(loaded);
+        assertMcpWithheld(client);
+        assertThat(client.toString()).doesNotContainIgnoringCase(REFUSAL);
         var body = web(id);
         assertWithheldBody(body);
         assertThat(body.toString()).doesNotContainIgnoringCase(REFUSAL);
@@ -671,30 +644,25 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
      * team, and not to an admin who left it.
      */
     @Test
-    void shouldShowNoAnswerOfARunThatStoppedAtAQuestion() {
+    void shouldShowNoAnswerOfARunThatStoppedAtAQuestionOrOfAResultThatAdmissionRefused() {
         UUID id = withheld(
                 started(trialOf(board(submit(student, team, null)), null)), "EXECUTION_FAILED", STOPPED_AT_SECOND);
         assertNoAnswer(web(id));
         assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
 
+        // Admission refused the Not met that the answers decided, because the capture left content out that could hold
+        // the answer. The no it rests on must not read as a claim about the work.
+        UUID refused = withheld(
+                started(trialOf(board(submit(student, team, null)), null)), "source_unavailable", DECIDED_AT_SECOND);
+
+        var body = web(refused);
+        assertThat(body.path("withheldReason").asString()).isEqualTo("source_unavailable");
+        assertNoAnswer(body);
+        assertNoAnswer(mcp(trials.get(workspace(), refused, requester())));
+
         leave();
 
         assertNoAnswer(web(id));
-        assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
-    }
-
-    /**
-     * Admission refused the Not met that the answers decided, because the capture left content out that could hold
-     * the answer. The no it rests on must not read as a claim about the work.
-     */
-    @Test
-    void shouldShowNoAnswerOfAResultThatAdmissionRefused() {
-        UUID id = withheld(
-                started(trialOf(board(submit(student, team, null)), null)), "source_unavailable", DECIDED_AT_SECOND);
-
-        var body = web(id);
-        assertThat(body.path("withheldReason").asString()).isEqualTo("source_unavailable");
-        assertNoAnswer(body);
         assertNoAnswer(mcp(trials.get(workspace(), id, requester())));
     }
 
@@ -736,25 +704,6 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
                 mapper.writeValueAsString(report),
                 trial.id());
         return trial.id();
-    }
-
-    /** A refusal must not show whether another team's version exists: it reads as a version that does not exist. */
-    @Test
-    void shouldAnswerAVersionOfAnotherTeamsBoardAsAnUnknownVersion() {
-        var ours = submit(student, team, null);
-        var otherTeam = team();
-        var theirs = submit(member(otherTeam), otherTeam, null);
-
-        start(trialOf(board(ours), theirs.versionId()))
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        start(trialOf(board(ours), UUID.randomUUID()))
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM review WHERE workspace_id = ?", Long.class, workspace()))
-                .isZero();
     }
 
     /**
@@ -876,7 +825,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRefuseATrialOfAPracticeOfAnotherKindAndSayWhatItReviews() {
+    void shouldRefuseATrialOfAPracticeThatDoesNotFitABoardAndSayWhy() {
         var first = submit(student, team, null);
         var pullRequests = versions.create(new PracticeVersionService.NewPractice(
                 workspace(),
@@ -890,31 +839,34 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         body.put("practiceSlug", pullRequests.getSlug());
 
         refused(body, "trial.refused.other-kind");
+
+        // A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes.
+        refusedWith("{reviewedBy,by}", "\"NOBODY\"", first, "trial.refused.not-reviewed-by-hephaestus");
+        refusedWith(
+                "{reviewOn,events}", "[\"scm.pull_request.opened\"]", first, "trial.refused.unoffered-capabilities");
+        refusedWith(
+                "{reads,sources}",
+                "[{\"source\":\"outline.documents\",\"need\":\"REQUIRED\"}]",
+                first,
+                "trial.refused.uncapturable-reads");
     }
 
-    /** A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes. */
-    @Test
-    void shouldRefuseATrialOfAVersionThatHephaestusDoesNotReviewAndSaySo() {
-        var first = submit(student, team, null);
-        redefine("{reviewedBy,by}", "\"NOBODY\"");
-
-        refused(trialOf(board(first), null), "trial.refused.not-reviewed-by-hephaestus");
-    }
-
-    @Test
-    void shouldRefuseATrialOfAVersionThatAsksForAnEventThatABoardDoesNotOffer() {
-        var first = submit(student, team, null);
-        redefine("{reviewOn,events}", "[\"scm.pull_request.opened\"]");
-
-        refused(trialOf(board(first), null), "trial.refused.unoffered-capabilities");
-    }
-
-    @Test
-    void shouldRefuseATrialOfAVersionWhoseReadsHephaestusCannotCaptureForABoard() {
-        var first = submit(student, team, null);
-        redefine("{reads,sources}", "[{\"source\":\"outline.documents\",\"need\":\"REQUIRED\"}]");
-
-        refused(trialOf(board(first), null), "trial.refused.uncapturable-reads");
+    /** Refuses a trial while the current version holds {@code value} at {@code path}, and restores the version. */
+    private void refusedWith(String path, String value, Submitted version, String code) {
+        String current = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT definition::text FROM practice_version WHERE id = ?",
+                String.class,
+                course.practice().getCurrentVersion().getId()));
+        String changed = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT jsonb_set(CAST(? AS jsonb), CAST(? AS text[]), CAST(? AS jsonb))::text",
+                String.class,
+                current,
+                path,
+                value));
+        assertThat(changed).as(path).isNotEqualTo(current);
+        redefine(changed);
+        refused(trialOf(board(version), null), code);
+        redefine(current);
     }
 
     /** The label code names the cause; the detail is its catalog text, with the next step. No review starts. */
@@ -934,14 +886,12 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Rewrites the current version as a stored version can hold it: authoring refuses each of these definitions. */
-    private void redefine(String path, String value) {
+    private void redefine(String definition) {
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role = replica");
             int rewritten = jdbc.update(
-                    "UPDATE practice_version SET definition = jsonb_set(definition, CAST(? AS text[]), CAST(? AS jsonb))"
-                            + " WHERE id = ?",
-                    path,
-                    value,
+                    "UPDATE practice_version SET definition = CAST(? AS jsonb) WHERE id = ?",
+                    definition,
                     course.practice().getCurrentVersion().getId());
             assertThat(rewritten).isEqualTo(1);
         });

@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -48,9 +47,6 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
-
-    @Autowired
-    private PersonDataService personData;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -96,20 +92,6 @@ class TeamElementContextStorageIntegrationTest extends BaseIntegrationTest {
             assertThat(elements(kept)).isEqualTo(2);
             assertThat(notes(kept)).isOne();
         }
-    }
-
-    /** K3: the team keeps the erased member's work, without the note. */
-    @Test
-    void shouldKeepTheWorkOfAnErasedAccountAndDeleteOnlyItsNote() {
-        Submitted erased = submitted(student);
-        Submitted kept = submitted(classmate);
-
-        personData.eraseForAccount(student);
-
-        assertThat(notes(erased)).isZero();
-        assertThat(elements(erased)).isEqualTo(2);
-        assertThat(snapshots(erased)).isOne();
-        assertThat(notes(kept)).isOne();
     }
 
     /** K1: a member who leaves the team or is removed from it loses their notes there, and the work stays. */

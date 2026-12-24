@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
@@ -95,7 +96,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void serialFileJobsUseTheSameQueueAndWaitForTerminalProcessing() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("serial-scan-runtime"));
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("serial-scan-runtime")));
         var first = RuntimeJobTestData.persistParent(jdbc, job(workspace.getId(), UUID.randomUUID()), ReviewKind.SCAN);
         jobs.saveAndFlush(first);
         var second = job(workspace.getId(), first.getReviewId());
@@ -133,7 +135,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         });
         assertThat(jobs.hasUnsettledInvocation(workspace.getId(), first.getReviewId()))
                 .isTrue();
-        var candidate = jobs.findTerminalForProcessing(100, 0).stream()
+        // Every candidate of the instance: the jobs that other tests left are older and come first.
+        var candidate = jobs.findTerminalForProcessing(Integer.MAX_VALUE, 0).stream()
                 .filter(row -> row.getId().equals(first.getId()))
                 .findFirst()
                 .orElseThrow();
@@ -163,7 +166,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAScanForCapacityInsteadOfQueueingItsNextFileOnceCapacityCancelledAJob() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scan-no-sandbox-room"));
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("scan-no-sandbox-room")));
         var cancelled = job(workspace.getId(), UUID.randomUUID());
         ReviewJobFixtures.withStatus(cancelled, ReviewJobStatus.CANCELLED);
         cancelled.setCancellationReason(ReviewJobCancellationReason.NO_SANDBOX_ROOM);
@@ -211,6 +215,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 BigDecimal.TEN,
                 Instant.now(),
                 false,
+                false,
                 true,
                 true,
                 Set.of(file.practice().practiceId()),
@@ -230,7 +235,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldEndAScanForItsAccessInsteadOfQueueingItsNextFileOnceAFileWasRefused() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("scan-authority-changed"));
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("scan-authority-changed")));
         var refused = job(workspace.getId(), UUID.randomUUID());
         ReviewJobFixtures.withStatus(refused, ReviewJobStatus.FAILED);
         refused.setCompletedAt(Instant.now());
@@ -278,6 +284,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
                 BigDecimal.TEN,
                 Instant.now(),
                 false,
+                false,
                 true,
                 true,
                 Set.of(file.practice().practiceId()),
@@ -297,9 +304,10 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSkipSettledHistoryBeforeLimitingCompletionCandidatesAcrossWorkspaces() {
-        var firstWorkspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("completion-native-first"));
+        var firstWorkspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("completion-native-first")));
         var secondWorkspace =
-                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("completion-native-second"));
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("completion-native-second")));
         var historyAt = Instant.parse("2000-01-01T00:00:00Z");
         var modernAt = historyAt.plusSeconds(60);
         var historical = job(firstWorkspace.getId(), UUID.randomUUID());
@@ -348,7 +356,8 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void timingUsesPinnedProductCohortsAndSeparatesPublicFromPrivateCompletion() {
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("runtime-timing-cohort"));
+        var workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("runtime-timing-cohort")));
         var at = Instant.parse("2026-10-14T10:00:00Z");
         var first = job(workspace.getId(), UUID.randomUUID());
         RuntimeJobTestData.persistParent(jdbc, first);

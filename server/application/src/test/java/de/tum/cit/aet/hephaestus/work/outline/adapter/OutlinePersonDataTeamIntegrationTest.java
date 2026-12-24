@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.adapter;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -56,10 +56,8 @@ class OutlinePersonDataTeamIntegrationTest extends BaseIntegrationTest {
         var second = document(secondTeam);
         long firstId = first.getId();
         long secondId = second.getId();
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, "https://wiki.example.com")
-                .orElseGet(() ->
-                        providers.save(new IdentityProvider(IdentityProviderType.OUTLINE, "https://wiki.example.com")));
+        var provider =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, "https://wiki.example.com");
         var person = new PersonScope(
                 null,
                 List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "same-native-subject", firstTeam)),

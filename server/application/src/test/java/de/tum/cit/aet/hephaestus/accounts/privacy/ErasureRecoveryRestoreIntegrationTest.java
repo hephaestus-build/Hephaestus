@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -544,6 +545,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                  {"kind":"ENTRY_DELETED","refs":{"workspaceId":%1$d,"entryId":"%2$s","accountId":%3$d}},
                  {"kind":"PERSON_ERASED","refs":{"accountId":%3$d,"identities":[],"externalCopiesRemoved":false}}]}
                 """.formatted(workspace.getId(), question, author);
+        // The erasure of the author visits the question and the journal, and ends the account.
+        service = TestErasure.of(beans)
+                .only("team_message", "privacy_journal", "account")
+                .build();
         recover(manifest);
 
         assertThat(teamQuestion(question))
@@ -1290,22 +1295,24 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackMessagesOf("U-opted-out")).isZero();
     }
 
-    /** Row 29, a repository that the monitor list held. */
+    /** Row 29, a repository that the monitor list held, and the kept work of one that the workspace's scope excludes. */
     @Test
-    void shouldTakeAMonitoredRepositoryOffTheListAgain() throws Exception {
+    void shouldRemoveAgainAMonitoredRepositoryAndTheKeptWorkOfAnExcludedOne() throws Exception {
         long monitorId =
                 monitors.findByWorkspaceId(workspace.getId()).getFirst().getId();
+        long excluded = above(JournalIdSequence.REPOSITORY);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"monitorId":%d}}]}
-                """.formatted(workspace.getId(), monitorId);
-        assertThat(monitors.findById(monitorId))
-                .as("the restore brought the monitor back")
-                .isPresent();
+                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%1$d,"monitorId":%2$d}},
+                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%1$d,"repositoryId":%3$d}}]}
+                """.formatted(workspace.getId(), monitorId, excluded);
 
         recover(manifest);
 
         assertThat(monitors.findById(monitorId)).isEmpty();
+        assertThat(withdrawals(excluded))
+                .as("the workspace withdraws what it kept of the repository, as the live removal does")
+                .isNotEmpty();
         // The same manifest is safe after a restart.
         recover(manifest);
         assertThat(monitors.findById(monitorId)).isEmpty();
@@ -1345,22 +1352,6 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(feedbacks.findById(conversation.feedbackId())).isEmpty();
         assertThat(results.findById(conversation.resultId())).isEmpty();
         assertThat(threadParticipants(thread)).doesNotContain(linked);
-    }
-
-    /** Row 29, the kept work of a repository that the workspace's scope excludes. */
-    @Test
-    void shouldRemoveAgainTheKeptWorkOfAnExcludedRepository() throws Exception {
-        long repositoryId = above(JournalIdSequence.REPOSITORY);
-        String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"REPOSITORY_REMOVED","refs":{"workspaceId":%d,"repositoryId":%d}}]}
-                """.formatted(workspace.getId(), repositoryId);
-
-        recover(manifest);
-
-        assertThat(withdrawals(repositoryId))
-                .as("the workspace withdraws what it kept of the repository, as the live removal does")
-                .isNotEmpty();
     }
 
     /** Row 29, a repository that another workspace monitors too: only the remover's index item goes. */
@@ -1474,55 +1465,59 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .containsExactly(new Stop(nativeId, null));
     }
 
-    /** Row 29, a fact of an earlier release names no connection, and a disconnect leaves none that is active. */
+    /**
+     * Row 29, two facts of an earlier release. One names no connection, and a disconnect leaves none that is active. The
+     * other names no native ID, and the restore lacks the repository. Recovery counts each stop that it cannot write.
+     */
     @Test
-    void shouldCountAStopWhoseServerNeitherTheFactNorAnActiveConnectionNames() throws Exception {
-        var gitLabWorkspace = gitLabWorkspace();
-        long connectionId = gitLabStops(gitLabWorkspace).connectionId();
+    void shouldCountEachStopThatAFactOfAnEarlierReleaseCannotWrite() throws Exception {
+        var disconnected = gitLabWorkspace();
+        long connectionId = gitLabStops(disconnected).connectionId();
+        var connected = gitLabWorkspace();
+        long absentRepository = above(JournalIdSequence.REPOSITORY);
+        long absentItem = above(JournalIdSequence.ITEM);
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
                  {"entryId":"%1$s","kind":"REPOSITORY_REMOVED",
                   "refs":{"workspaceId":%2$d,"repositoryId":%3$d,"itemId":%4$d,"nativeId":987654321}},
-                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%5$d}}]}
+                 {"kind":"CONNECTION_ERASED","refs":{"workspaceId":%2$d,"connectionId":%5$d}},
+                 {"entryId":"%6$s","kind":"REPOSITORY_REMOVED",
+                  "refs":{"workspaceId":%7$d,"repositoryId":%8$d,"itemId":%9$d}}]}
                 """.formatted(
                         UUID.randomUUID(),
-                        gitLabWorkspace.getId(),
-                        above(JournalIdSequence.REPOSITORY),
-                        above(JournalIdSequence.ITEM),
-                        connectionId);
+                        disconnected.getId(),
+                        absentRepository,
+                        absentItem,
+                        connectionId,
+                        UUID.randomUUID(),
+                        connected.getId(),
+                        absentRepository + 1,
+                        absentItem + 1);
 
         var events = recovering(manifest);
 
         assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
-                .isEqualTo(1);
+                .as("an operator reads the count and stops the projects by hand")
+                .isEqualTo(2);
         assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED");
     }
 
-    /** Row 29, a fact of an earlier release names no native ID: recovery counts the stop that it cannot write. */
+    /**
+     * Rows 24 and 25, as each fact names who ended the membership. A person who left stays out. A departure that the
+     * provider or an admin caused ends the membership, and a later provider rejoin still works. A fact of an earlier
+     * release names no one: it replays as a departure only, as it did.
+     */
     @Test
-    void shouldCountAStopThatAFactWithoutANativeIdAndNoRepositoryRowCannotWrite() throws Exception {
-        var gitLabWorkspace = gitLabWorkspace();
-        long absentRepository = above(JournalIdSequence.REPOSITORY);
-        String manifest = """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"entryId":"%s","kind":"REPOSITORY_REMOVED",
-                  "refs":{"workspaceId":%d,"repositoryId":%d,"itemId":%d}}]}
-                """.formatted(
-                        UUID.randomUUID(), gitLabWorkspace.getId(), absentRepository, above(JournalIdSequence.ITEM));
-
-        var events = recovering(manifest);
-
-        assertThat(completionValue(events, "person_data.recovery.repository_stops.skipped"))
-                .as("an operator reads the count and stops the project by hand")
-                .isEqualTo(1);
-        assertThat(completionValue(events, "person_data.recovery.status")).isEqualTo("COMPLETED");
-    }
-
-    /** Row 24: a person who left stays out. */
-    @Test
-    void shouldKeepAPersonOutWhoLeftTheWorkspaceThemselves() throws Exception {
+    void shouldEndEachMembershipAsItsFactNamesWhoEndedIt() throws Exception {
         long leaver = member();
-        String manifest = membershipEnded(leaver, "\"endedBy\":\"PERSON\",");
+        long departed = member();
+        long removedByAdministrator = member();
+        long unnamed = member();
+        String manifest = membershipsEnded(
+                membershipEnded(leaver, "\"endedBy\":\"PERSON\","),
+                membershipEnded(departed, "\"endedBy\":\"PROVIDER\","),
+                membershipEnded(removedByAdministrator, "\"endedBy\":\"ADMIN\","),
+                membershipEnded(unnamed, ""));
 
         recover(manifest);
 
@@ -1531,36 +1526,16 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
                 .extractingByKey("left_at")
                 .as("the membership ended, and provider sync does not add the person again")
                 .isNotNull();
-        // The same manifest is safe after a restart.
-        recover(manifest);
-        assertThat(membership(leaver)).containsEntry("role_source", "PERSON");
-    }
-
-    /** Row 25: a provider departure ends the membership, and a later provider rejoin still works. */
-    @Test
-    void shouldEndAProviderDepartureAndLetTheProviderAddThePersonAgain() throws Exception {
-        long departed = member();
-        long removedByAdministrator = member();
-
-        recover(membershipEnded(departed, "\"endedBy\":\"PROVIDER\","));
-        recover(membershipEnded(removedByAdministrator, "\"endedBy\":\"ADMIN\","));
-
         for (long account : List.of(departed, removedByAdministrator)) {
             assertThat(membership(account))
                     .containsEntry("role_source", "PROVIDER")
                     .extractingByKey("left_at")
                     .isNotNull();
         }
-    }
-
-    /** A fact of an earlier release names no one who ended the membership: it replays as a departure only, as it did. */
-    @Test
-    void shouldLeaveAMembershipAloneWhenItsEndedFactNamesNoOneWhoEndedIt() throws Exception {
-        long member = member();
-
-        recover(membershipEnded(member, ""));
-
-        assertThat(membership(member)).extractingByKey("left_at").isNull();
+        assertThat(membership(unnamed)).extractingByKey("left_at").isNull();
+        // The same manifest is safe after a restart.
+        recover(manifest);
+        assertThat(membership(leaver)).containsEntry("role_source", "PERSON");
     }
 
     /** After a restore, new accounts never reuse an ID that the privacy journal names. */
@@ -1568,9 +1543,9 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     void shouldGiveANewAccountAnIdAboveEveryAccountThatTheManifestNames() throws Exception {
         long named = above(JournalIdSequence.ACCOUNT);
 
-        recover(membershipEnded(named, ""));
+        recover(membershipsEnded(membershipEnded(named, "")));
         // A later manifest that names a lower account does not move the sequence back.
-        recover(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, ""));
+        recover(membershipsEnded(membershipEnded(named - 5 * RecoveryJournal.ID_MARGIN, "")));
 
         assertThat(member()).isGreaterThan(named);
     }
@@ -1984,10 +1959,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     private IdentityProvider gitLabProvider() {
-        return identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
-                .orElseGet(() ->
-                        identityProviders.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
+        return IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.GITLAB, GITLAB_URL);
     }
 
     private Repository gitLabRepository(String nameWithOwner) {
@@ -2045,10 +2017,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
     /** An account that the restored identity link ties to the Slack user in the test's Slack team. */
     private long slackAccount(String slackUserId) {
-        IdentityProvider provider = identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
-                .orElseGet(() -> identityProviders.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.SLACK, "https://slack.com");
         // A member: the conversation's result names its developer through the workspace's membership.
         long member = member();
         var identity = new Identity();
@@ -2101,9 +2071,14 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
     /** A fact of the journal, as it is recorded, with the field that names who ended the membership or without it. */
     private String membershipEnded(long account, String endedBy) {
         return """
-                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{%s"workspaceId":%d,"accountId":%d}}]}
+                {"kind":"MEMBERSHIP_ENDED","recordedAt":"%s","refs":{%s"workspaceId":%d,"accountId":%d}}
                 """.formatted(Instant.now().truncatedTo(ChronoUnit.MICROS), endedBy, workspace.getId(), account);
+    }
+
+    private static String membershipsEnded(String... facts) {
+        return """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(String.join(",", facts));
     }
 
     /** A membership end with the marks that the journal recorded with it. */

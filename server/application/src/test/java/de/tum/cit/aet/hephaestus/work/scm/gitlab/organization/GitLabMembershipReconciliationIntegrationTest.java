@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -25,12 +26,15 @@ import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.connection.WebhookDeliveryAuthority.Proof;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewCoverageService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -145,7 +149,12 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private GitLabProjectAdmission projectAdmission;
 
-    private static final String GITLAB_URL = "https://gitlab.lrz.de";
+    /** An instance of its own, so the groups and people of the recorded answers belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
+
     private static final String COURSE = "course/intro";
     private static final long COURSE_ID = 500L;
     private static final long OUTER_ID = 400L;
@@ -311,27 +320,28 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         answers.clear();
         relationsAsked.clear();
         whileAnswering.clear();
-        gitLab = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, GITLAB_URL)
-                .orElseGet(() -> providers.save(new IdentityProvider(IdentityProviderType.GITLAB, GITLAB_URL)));
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
+        gitLab = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, gitLabUrl);
 
         course = new Organization();
         course.setNativeId(COURSE_ID);
         course.setLogin(COURSE);
         course.setName("intro");
         course.setAvatarUrl("");
-        course.setHtmlUrl(GITLAB_URL + "/" + COURSE);
+        course.setHtmlUrl(gitLabUrl + "/" + COURSE);
         course.setCreatedAt(Instant.now());
         course.setUpdatedAt(Instant.now());
         course.setProviderId(Objects.requireNonNull(gitLab.getId()));
         course = organizations.save(course);
 
         workspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace(COURSE), GITLAB_URL);
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace(COURSE).withSlug(Unique.slug("ws-gitlab")),
+                gitLabUrl);
         workspace.setOrganizationId(course.getId());
         workspace = workspaces.save(workspace);
         connectToGroup(COURSE_ID);
@@ -382,7 +392,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldKeepGroupAndTeamWritesSeparateForMatchingGitLabPathsAndNativeIds() {
-        String otherUrl = "https://gitlab.teams.example.test";
+        String otherUrl = "https://" + Unique.name("gitlab-teams") + ".example.test";
         var other = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, otherUrl));
         long otherId = Objects.requireNonNull(other.getId());
         var root = new GitLabGroupResponse(
@@ -449,7 +459,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 COURSE + "/alpha",
                 "New group",
                 null,
-                GITLAB_URL + "/" + COURSE + "/alpha",
+                gitLabUrl + "/" + COURSE + "/alpha",
                 "private",
                 null);
         var moved = new GitLabDescendantGroupResponse(
@@ -457,7 +467,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 COURSE + "/beta",
                 "Moved group",
                 null,
-                GITLAB_URL + "/" + COURSE + "/beta",
+                gitLabUrl + "/" + COURSE + "/beta",
                 "private",
                 null);
 
@@ -612,7 +622,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         outer.setLogin("course");
         outer.setName("course");
         outer.setAvatarUrl("");
-        outer.setHtmlUrl(GITLAB_URL + "/course");
+        outer.setHtmlUrl(gitLabUrl + "/course");
         outer.setCreatedAt(Instant.now());
         outer.setUpdatedAt(Instant.now());
         outer.setProviderId(Objects.requireNonNull(gitLab.getId()));
@@ -648,13 +658,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         answerTeamSync(page(false), TEAM_2, page(false));
         whileAnswering.put("GetGroupMembers " + path, () -> {
             var group = new GitLabDescendantGroupResponse(
-                    "gid://gitlab/Group/" + TEAM_2,
-                    path,
-                    "Replacement",
-                    null,
-                    GITLAB_URL + "/" + path,
-                    "private",
-                    null);
+                    "gid://gitlab/Group/" + TEAM_2, path, "Replacement", null, gitLabUrl + "/" + path, "private", null);
             Team replacement = Objects.requireNonNull(teamProcessor.process(group, course, null));
             teamMemberships.save(new TeamMembership(replacement, owner, TeamMembership.Role.MAINTAINER));
         });
@@ -678,14 +682,14 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         subgroup.setNativeId(projectGroupId);
         subgroup.setLogin(path);
         subgroup.setName("team-1");
-        subgroup.setHtmlUrl(GITLAB_URL + "/" + path);
+        subgroup.setHtmlUrl(gitLabUrl + "/" + path);
         Repository project = new Repository();
         project.setOrganization(organizations.save(subgroup));
-        project.setNativeId(7001L);
+        project.setNativeId(Unique.id());
         project.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project.setName("demo");
         project.setNameWithOwner(path + "/demo");
-        project.setHtmlUrl(GITLAB_URL + "/" + path + "/demo");
+        project.setHtmlUrl(gitLabUrl + "/" + path + "/demo");
         project.setDefaultBranch("main");
         project = repositories.save(project);
         User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
@@ -820,10 +824,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
     @Test
     void shouldKeepTheOwnerAndCountNeitherTheirOtherProviderProfileNorASameNamedAccount() {
-        IdentityProvider gitHub = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        IdentityProvider gitHub = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://" + Unique.name("github") + ".example.test");
         User ownerOnGitHub = users.save(TestUserFactory.createUser(OWNER_ID, "owner", gitHub));
         membershipService.createMembership(workspace, ensureAccount(ownerOnGitHub), WorkspaceRole.OWNER);
         User studentOnGitHub = users.save(TestUserFactory.createUser(STUDENT, "student", gitHub));
@@ -927,7 +929,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         project.setProviderId(Objects.requireNonNull(gitLab.getId()));
         project.setName("demo");
         project.setNameWithOwner(path);
-        project.setHtmlUrl(GITLAB_URL + "/" + path);
+        project.setHtmlUrl(gitLabUrl + "/" + path);
         project.setDefaultBranch("main");
         project = repositories.save(project);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -964,7 +966,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         saved.setProviderId(Objects.requireNonNull(gitLab.getId()));
         saved.setName("demo");
         saved.setNameWithOwner(path);
-        saved.setHtmlUrl(GITLAB_URL + "/" + path);
+        saved.setHtmlUrl(gitLabUrl + "/" + path);
         saved.setDefaultBranch("main");
         Repository project = repositories.save(saved);
         RepositoryToMonitor monitor = new RepositoryToMonitor();
@@ -984,7 +986,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         project.getId(),
                         tutor.getId()));
         var sync = CompletableFuture.supplyAsync(
-                () -> collaboratorSync.syncCollaboratorsForRepository(workspace.getId(), project));
+                () -> collaboratorSync.syncCollaboratorsForRepository(workspace.getId(), project),
+                Thread::startVirtualThread);
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -1017,7 +1020,8 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?",
                         teamOne.getId(),
                         tutor.getId()));
-        var sync = CompletableFuture.supplyAsync(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE));
+        var sync = CompletableFuture.supplyAsync(
+                () -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE), Thread::startVirtualThread);
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -1446,7 +1450,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         "back-" + nativeUserId,
                         "Erased Person",
                         null,
-                        GITLAB_URL + "/back-" + nativeUserId,
+                        gitLabUrl + "/back-" + nativeUserId,
                         null),
                 new GitLabGroupMemberResponse.GitLabAccessLevel(level, accessLevel));
         transactionTemplate.executeWithoutResult(status -> memberHandler.applyReportedMembership(
@@ -1567,7 +1571,10 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 page(false, member(ASSISTANT, "assistant", 40), member(ANCESTOR, "ancestor", 50)));
         memberSync.syncGroupMemberships(workspace.getId(), COURSE, course);
         Workspace other = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaces, connections, WorkspaceTestFixtures.gitLabPatWorkspace("course/other"), GITLAB_URL);
+                workspaces,
+                connections,
+                WorkspaceTestFixtures.gitLabPatWorkspace("course/other").withSlug(Unique.slug("ws-gitlab-other")),
+                gitLabUrl);
         long ancestorAccount = ensureAccount(users.findById(userId(ANCESTOR)).orElseThrow());
         membershipService.createMembership(other, ancestorAccount, WorkspaceRole.MEMBER);
 
@@ -1921,7 +1928,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                 "student",
                                 "student",
                                 null,
-                                GITLAB_URL + "/student",
+                                gitLabUrl + "/student",
                                 null,
                                 null);
                         var reported = new GitLabEventInterceptor.ReportedMembership(
@@ -1932,7 +1939,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                                 "student",
                                                 "student",
                                                 null,
-                                                GITLAB_URL + "/student",
+                                                gitLabUrl + "/student",
                                                 null),
                                         new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
                         GitLabRouteTestFixtures.handleMembership(
@@ -2060,7 +2067,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         replacement.setLogin(COURSE + "-next");
         replacement.setName("intro");
         replacement.setAvatarUrl("");
-        replacement.setHtmlUrl(GITLAB_URL + "/" + COURSE + "-next");
+        replacement.setHtmlUrl(gitLabUrl + "/" + COURSE + "-next");
         replacement.setCreatedAt(Instant.now());
         replacement.setUpdatedAt(Instant.now());
         replacement.setProviderId(Objects.requireNonNull(gitLab.getId()));
@@ -2242,7 +2249,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         team.setName(slug);
         team.setSlug(slug);
         team.setOrganization(course);
-        team.setHtmlUrl(GITLAB_URL + "/" + COURSE + "/" + slug);
+        team.setHtmlUrl(gitLabUrl + "/" + COURSE + "/" + slug);
         team.setPrivacy(Team.Privacy.VISIBLE);
         team.setLastSyncAt(Instant.now());
         team.setParentId(parentId);
@@ -2277,15 +2284,15 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                 "{\"data\":{", "{\"data\":{\"project\":{\"id\":\"gid://gitlab/Project/" + projectId + "\"},");
     }
 
-    private static String group(long id, String fullPath) {
+    private String group(long id, String fullPath) {
         return """
             "id":"gid://gitlab/Group/%d","fullPath":"%s","name":"%s","avatarUrl":null,"webUrl":"%s/%s",
             "description":null,"visibility":"private"
-            """.formatted(id, fullPath, fullPath.substring(fullPath.lastIndexOf('/') + 1), GITLAB_URL, fullPath)
+            """.formatted(id, fullPath, fullPath.substring(fullPath.lastIndexOf('/') + 1), gitLabUrl, fullPath)
                 .strip();
     }
 
-    private static String member(long nativeId, String username, int accessLevel) {
+    private String member(long nativeId, String username, int accessLevel) {
         return """
             {"user":{"id":"gid://gitlab/User/%d","username":"%s","name":"%s","avatarUrl":null,
              "webUrl":"%s/%s","publicEmail":null},
@@ -2294,7 +2301,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                         nativeId,
                         username,
                         username,
-                        GITLAB_URL,
+                        gitLabUrl,
                         username,
                         accessLevel >= 40 ? "MAINTAINER" : "DEVELOPER",
                         accessLevel);
@@ -2342,7 +2349,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             }
         };
         return HttpGraphQlClient.builder(webClient)
-                .url(GITLAB_URL + "/api/graphql")
+                .url(gitLabUrl + "/api/graphql")
                 .documentSource(new FragmentMergingDocumentSource(
                         List.of(
                                 new ClassPathResource("graphql/gitlab/operations/"),

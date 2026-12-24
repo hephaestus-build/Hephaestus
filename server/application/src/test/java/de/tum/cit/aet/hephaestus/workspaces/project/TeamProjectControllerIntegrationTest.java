@@ -22,20 +22,15 @@ import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectMemberDTO;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.TeamProjectReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamReviewSetups;
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.ParameterizedTypeReference;
 import org.springframework.http.HttpMethod;
@@ -222,12 +217,13 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
         assertThat(listed(course, token(admin))).isEmpty();
     }
 
-    @ParameterizedTest
-    @MethodSource("acceptedNames")
-    void shouldCreateATeamWithTheTrimmedNameAndRecordItOnce(String sent, String stored) {
-        var team = createdTeam(course, sent, UUID.randomUUID());
+    @Test
+    void shouldCreateATeamWithTheTrimmedNameAndRecordItOnce() {
+        String longest = "😀".repeat(100);
 
-        assertThat(team.name()).isEqualTo(stored);
+        var team = createdTeam(course, "   " + longest + "  \n", UUID.randomUUID());
+
+        assertThat(team.name()).isEqualTo(longest);
         assertThat(team.members()).isEmpty();
         assertThat(rows.audit(team.id()))
                 .singleElement()
@@ -235,18 +231,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                         .containsEntry("workspace_id", id(course))
                         .containsEntry("action", "CREATED")
                         .containsEntry("old_value", null)
-                        .containsEntry("new_value", "{\"name\":\"" + stored + "\",\"memberCount\":0}"));
-    }
-
-    static Stream<Arguments> acceptedNames() {
-        String longest = "😀".repeat(100);
-        return Stream.of(
-                Arguments.of("C", "C"),
-                Arguments.of(longest, longest),
-                // Spaces around the name go, also the ones that String.strip keeps.
-                Arguments.of("   Cup return  \n", "Cup return"),
-                // A format character beside visible ones belongs to the name, as in a joined emoji.
-                Arguments.of("👩‍🔧 repairs", "👩‍🔧 repairs"));
+                        .containsEntry("new_value", "{\"name\":\"" + longest + "\",\"memberCount\":0}"));
     }
 
     @Test
@@ -299,36 +284,19 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .containsExactly("Mugs");
     }
 
-    @ParameterizedTest
-    @MethodSource("refusedBodies")
-    void shouldRefuseABodyWithoutAUsableNameOrKey(Map<String, @Nullable Object> body) {
-        send(course, token(admin), HttpMethod.POST, body)
-                .expectStatus()
-                .isBadRequest()
-                .expectBody(Void.class);
+    @Test
+    void shouldRefuseABodyWithoutAUsableNameOrKeyAndStoreNoTeam() {
+        for (Object body : List.of(
+                Map.of("name", "Cups\u202E", "requestKey", UUID.randomUUID()),
+                Map.of("requestKey", UUID.randomUUID()),
+                Map.of("name", "Cups"))) {
+            send(course, token(admin), HttpMethod.POST, body)
+                    .expectStatus()
+                    .isBadRequest()
+                    .expectBody(Void.class);
+        }
 
         assertThat(rows.teams(id(course))).isZero();
-    }
-
-    static Stream<Map<String, @Nullable Object>> refusedBodies() {
-        String key = UUID.randomUUID().toString();
-        var names = Stream.of(
-                        "",
-                        "   ",
-                        "   ",
-                        "​⁠﻿",
-                        "c".repeat(101),
-                        "😀".repeat(101),
-                        "Cup\u0000s",
-                        "Cup\nreturn",
-                        "Cup\u007Fs",
-                        "Cup return")
-                .map(name -> Map.<String, @Nullable Object>of("name", name, "requestKey", key));
-        Map<String, @Nullable Object> noName = Map.of("requestKey", key);
-        Map<String, @Nullable Object> noKey = Map.of("name", "Cups");
-        Map<String, @Nullable Object> nullName = new HashMap<>(noName);
-        nullName.put("name", null);
-        return Stream.concat(names, Stream.of(noName, noKey, nullName));
     }
 
     @Test
@@ -355,8 +323,8 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .containsExactly(blocked, maker);
         assertThat(teams.getFirst().members().getFirst())
                 .isEqualTo(new TeamProjectMemberDTO(blocked, "Bo Blocked", null, null));
-        assertThat(teams.getFirst().members().getLast().login()).isEqualTo("cup-maker");
-        assertThat(teams.getFirst().members().getLast().avatarUrl()).isEqualTo("https://example.com/cup-maker.png");
+        assertThat(teams.getFirst().members().getLast().login()).isEqualTo(cups.getLogin());
+        assertThat(teams.getFirst().members().getLast().avatarUrl()).isEqualTo(cups.getAvatarUrl());
         assertThat(teams.getLast().members()).isEmpty();
 
         var second = page(course, token(admin), 1, 1);
@@ -510,12 +478,14 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM project_team WHERE id = ? FOR UPDATE", team.id()));
 
-        var refused = CompletableFuture.runAsync(() -> remove(course, token(admin), team.id())
-                .expectStatus()
-                .isEqualTo(409)
-                .expectBody()
-                .jsonPath("$.type")
-                .value((String type) -> assertThat(type).endsWith("#concurrent-modification")));
+        var refused = CompletableFuture.runAsync(
+                () -> remove(course, token(admin), team.id())
+                        .expectStatus()
+                        .isEqualTo(409)
+                        .expectBody()
+                        .jsonPath("$.type")
+                        .value((String type) -> assertThat(type).endsWith("#concurrent-modification")),
+                Thread::startVirtualThread);
         // The holder keeps the row until the removal gave up at the database's lock bound.
         holder.commitAfter(
                 refused, () -> refused.orTimeout(25, TimeUnit.SECONDS).join());

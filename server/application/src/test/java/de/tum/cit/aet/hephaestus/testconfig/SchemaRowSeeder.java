@@ -29,7 +29,7 @@ public final class SchemaRowSeeder {
 
     public void insert(String table, Map<String, ?> overrides) {
         List<Map<String, @Nullable Object>> columns = jdbcTemplate.queryForList(
-                "SELECT column_name, data_type, is_nullable, column_default, character_maximum_length "
+                "SELECT column_name, data_type, is_nullable, column_default, is_identity, character_maximum_length "
                         + "FROM information_schema.columns WHERE table_schema = 'public' AND table_name = ?",
                 table);
 
@@ -40,7 +40,10 @@ public final class SchemaRowSeeder {
             String dataType = String.valueOf(column.get("data_type"));
             dataTypes.put(name, dataType);
             boolean supplied = values.containsKey(name);
-            boolean optional = "YES".equals(column.get("is_nullable")) || column.get("column_default") != null;
+            // An identity column has no column_default, although the database fills it.
+            boolean optional = "YES".equals(column.get("is_nullable"))
+                    || column.get("column_default") != null
+                    || "YES".equals(column.get("is_identity"));
             if (supplied || optional) {
                 continue;
             }

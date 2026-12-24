@@ -12,7 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhookFixture
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooks;
 import de.tum.cit.aet.hephaestus.connections.inbox.FailedEventReplayService;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxMetricNames;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.webhook.WebhookMetricNames;
@@ -46,6 +46,8 @@ import java.util.function.Function;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -53,7 +55,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -62,11 +63,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * connects a workspace and signs synthetic deliveries as its tool does. {@link RegisteredRolesIntegrationTest} fails when
  * an adapter that declares incoming events has no such test.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.outline.enabled=true",
-            "hephaestus.integration.outline.allowed-origins=https://wiki.example.com,https://docs.example.com"
-        })
 abstract class InboundDeliveryContract extends BaseIntegrationTest {
     record Delivery(String path, Map<String, String> headers, String body) {}
 
@@ -106,9 +102,6 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
     private TransactionTemplate transactions;
 
     @Autowired
-    private ProviderEventConsumer consumer;
-
-    @Autowired
     private FailedEventReplayService replays;
 
     @Autowired
@@ -122,6 +115,19 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Value("${hephaestus.connections.webhook.max-payload-bytes}")
     private long maxPayloadBytes;
+
+    /** Its consumer handles the events of this test alone. */
+    private OwnInbox inbox;
+
+    @BeforeEach
+    void openInbox() {
+        inbox = new OwnInbox(context);
+    }
+
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
+    }
 
     abstract IntegrationKind kind();
 
@@ -340,7 +346,6 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldApplyADeliveryOnceWhenTheServerStopsBeforeItRecordsTheEnd() {
-        databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         String before = change.stored();
@@ -355,7 +360,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
                 "UPDATE provider_event SET state = 'LEASED', ended_at = NULL,"
                         + " leased_until = clock_timestamp() - interval '1 second' WHERE id = ?",
                 event);
-        consumer.reap();
+        inbox.consumer().reap();
         handle(event);
 
         assertThat(change.stored()).as("the event is not applied again").isEqualTo(before);
@@ -363,7 +368,6 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     @Test
     void shouldApplyAReplayedDeliveryOnceUnderItsFirstIdentity() {
-        databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         String before = change.stored();
@@ -380,13 +384,12 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(onlyEvent(connection))
                 .as("the tool's own second delivery is the same event")
                 .isEqualTo(event);
-        assertThat(consumer.claimAndHandle()).isFalse();
+        assertThat(inbox.consumer().claimAndHandle()).isFalse();
         assertThat(change.stored()).isEqualTo(before);
     }
 
     @Test
     void shouldKeepTheNewerStateWhenAnOlderDeliveryIsReplayedUnlessNoVersionIsStored() {
-        databaseTestUtils.cleanDatabase();
         var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
@@ -405,7 +408,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     /** Lets the consumer claim and handle the one due event. */
     private void handle(long event) {
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
         assertThat(jdbc.queryForObject("SELECT state FROM provider_event WHERE id = ?", String.class, event))
                 .isEqualTo("DONE");
     }
@@ -453,6 +456,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var connection = connecting.apply(workspaces.save(workspace));
         ConnectionFixtures.reachState(connection, state);
         var saved = connections.saveAndFlush(connection);
+        inbox.ownWorkspace(saved.getWorkspaceId());
         ConnectionWebhookFixtures.store(
                 transactions, connections, connectionWebhooks, saved.getWorkspaceId(), saved.getId(), hooks);
         return saved;

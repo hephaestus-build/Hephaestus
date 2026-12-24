@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.connections.provider.outline.connection;
 
-import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.WORDS;
 import static de.tum.cit.aet.hephaestus.connections.connection.DisconnectErasureCheck.insert;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -13,6 +12,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Erased;
 import de.tum.cit.aet.hephaestus.connections.provider.DisconnectEffects.Kept;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -26,10 +26,8 @@ import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
 
 /** What the admin reads before an Outline disconnect is what the disconnect does. */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String TEAM = "team-effects";
@@ -54,7 +52,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
 
     @Test
     void shouldEraseExactlyWhatItDeclaresWhenAnAdminDisconnectsOutline() {
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("outline-effects"));
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("outline-effects")));
         long workspaceId = workspace.getId();
         long person = Objects.requireNonNull(persistAccount("Outline admin").getId());
         var outline = new Connection(
@@ -69,7 +67,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
                 "outline_collection",
                 Map.of(
                         "id",
-                        880_201L,
+                        Unique.id(),
                         "workspace_id",
                         workspaceId,
                         "connection_id",
@@ -86,7 +84,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         document.setDocumentId(UUID.randomUUID().toString());
         document.setCollectionId(collection);
         document.setTitle("Handbook");
-        document.setBodyMarkdown(WORDS);
+        document.setBodyMarkdown(DisconnectErasureCheck.words(workspaceId));
         long documentId =
                 Objects.requireNonNull(documents.saveAndFlush(document).getId());
         check.seedReview(workspace, person, DocumentEvents.DOCUMENT.value(), documentId);
@@ -96,7 +94,7 @@ class OutlineDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrati
         tables.put(Erased.DOCUMENTS, Set.of("outline_document"));
         tables.put(Erased.COLLECTIONS, Set.of("outline_collection"));
 
-        var kept = DisconnectErasureCheck.keptEverywhere();
+        var kept = DisconnectErasureCheck.keptEverywhere(workspaceId);
         kept.put(Kept.OTHER_RESULTS, check.seedOtherReview(workspace, person, "scm.pull_request"));
 
         check.verify(connection, strategy, false, person, tables, kept);

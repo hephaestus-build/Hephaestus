@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -30,7 +31,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String OTHER_KEY = "fedcba9876543210fedcba9876543210";
-    private static final BearerToken TOKEN = new BearerToken("glpat-unreadable", null);
+    private final BearerToken unreadableToken = new BearerToken(Unique.name("glpat-unreadable"), null);
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -118,8 +119,8 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
         Workspace healthy =
                 createWorkspace("reader-ws-" + System.nanoTime(), "Reader Test", "reader-org", AccountType.ORG, owner);
-        BearerToken healthyToken = new BearerToken("glpat-synthetic-healthy", null);
-        activeGitLabConnection(unreadable, TOKEN, new CredentialBundleConverter(OTHER_KEY));
+        BearerToken healthyToken = new BearerToken(Unique.name("glpat-synthetic-healthy"), null);
+        activeGitLabConnection(unreadable, unreadableToken, new CredentialBundleConverter(OTHER_KEY));
         activeGitLabConnection(healthy, healthyToken, credentialBundleConverter);
         TransactionTemplate readOnly =
                 new TransactionTemplate(Objects.requireNonNull(transactionTemplate.getTransactionManager()));
@@ -148,8 +149,8 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
         var writer = missingKey
                 ? new CredentialBundleConverter(OTHER_KEY, Integer.MAX_VALUE, null, null)
                 : new CredentialBundleConverter(OTHER_KEY);
-        activeGitLabConnection(unreadable, TOKEN, writer);
-        var healthyToken = new BearerToken("synthetic-snapshot-healthy", null);
+        activeGitLabConnection(unreadable, unreadableToken, writer);
+        var healthyToken = new BearerToken(Unique.name("synthetic-snapshot-healthy"), null);
         activeGitLabConnection(healthy, healthyToken, credentialBundleConverter);
         Class<? extends RuntimeException> expected =
                 missingKey ? MissingCredentialKeyException.class : CredentialUnreadableException.class;
@@ -191,9 +192,9 @@ class CredentialReaderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private Connection writtenUnderAnotherKey(Workspace workspace) {
         Connection connection = connectionRepository.save(
-                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(100L, null)));
+                new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(Unique.id(), null)));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connection.setCredentials(TOKEN, new CredentialBundleConverter(OTHER_KEY));
+        connection.setCredentials(unreadableToken, new CredentialBundleConverter(OTHER_KEY));
         return connectionRepository.saveAndFlush(connection);
     }
 

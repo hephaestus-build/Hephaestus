@@ -4,9 +4,11 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -33,6 +35,9 @@ import org.springframework.beans.factory.annotation.Autowired;
 @Tag("integration")
 class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
 
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
     private static final long PROVIDER_NATIVE = 1L;
 
     @Autowired
@@ -55,12 +60,8 @@ class GitLabDeletionSweepSelfHealIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-
-        IdentityProvider provider = providerRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(() -> providerRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(providerRepository, IdentityProviderType.GITLAB, gitLabUrl);
         Long savedProviderId = provider.getId();
         assertNotNull(savedProviderId);
         providerId = savedProviderId;

@@ -2,25 +2,24 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import java.sql.SQLException;
-import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -155,22 +154,24 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
         long firstNativeId = nativeId();
         long secondNativeId = nativeId();
         String prefix = "statement-" + UUID.randomUUID() + "-";
-        var writerPid = new AtomicInteger();
-        try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
-            // One statement writes two rows; it sleeps before the second, while the erasure commits.
-            var writer = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                writerPid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-                jdbc.update("""
-                        INSERT INTO "user"(native_id,provider_id,login,type)
-                        SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
-                        FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
-                        CROSS JOIN LATERAL pg_sleep(CASE WHEN v.ord = 2 THEN 3 ELSE 0 END)
-                        """, provider, prefix, firstNativeId, secondNativeId);
-            }));
-            await().atMost(Duration.ofSeconds(10)).until(() -> sleeping(writerPid.get()));
+        // One statement writes two rows. It waits before the second one until the erasure committed.
+        var template = new TransactionTemplate(transactions);
+        var gate = HeldTransaction.holdIn(
+                template, jdbc, () -> jdbc.queryForList("SELECT pg_advisory_xact_lock(?)", secondNativeId));
+        var writer = CompletableFuture.runAsync(
+                () -> template.executeWithoutResult(
+                        status -> jdbc.update("""
+                INSERT INTO "user"(native_id,provider_id,login,type)
+                SELECT v.native_id, ?, CAST(? AS text) || v.native_id, 'USER'
+                FROM (VALUES (1, CAST(? AS bigint)), (2, CAST(? AS bigint))) AS v(ord, native_id)
+                CROSS JOIN LATERAL pg_advisory_xact_lock(v.native_id)
+                """, provider, prefix, firstNativeId, secondNativeId)),
+                Thread::startVirtualThread);
+        gate.commitAfter(writer, () -> {
+            assertThat(writer).as("the statement waits between its two rows").isNotDone();
             erase(secondNativeId);
-            writer.get(20, TimeUnit.SECONDS);
-        }
+        });
+        writer.get(20, TimeUnit.SECONDS);
 
         long firstId = users.findByNativeIdAndProviderId(firstNativeId, provider)
                 .map(User::getId)
@@ -236,14 +237,6 @@ class ErasedScmPeopleWritesIntegrationTest extends BaseIntegrationTest {
                 Long.class,
                 repositoryId,
                 userId));
-    }
-
-    private boolean sleeping(int pid) {
-        return pid != 0
-                && Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=? AND wait_event='PgSleep')",
-                        Boolean.class,
-                        pid));
     }
 
     /**

@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PracticesWorkspacePurgeAdapter;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -64,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
+import org.springframework.context.ApplicationContext;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
@@ -105,7 +107,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     private ConversationRedaction redaction;
 
     @Autowired
-    private PersonDataService personData;
+    private PersonDataService everyStore;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private AccountDeletionAdmission deletions;
@@ -164,6 +169,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     /** The locators that the deletes reached, in order. */
     private final List<String> deleted = new CopyOnWriteArrayList<>();
 
+    /** The stores that hold a conversation, the feedback that it showed and the replies. See {@link #throughEveryStore}. */
+    private PersonDataService personData;
+
     private Workspace workspace;
     private long developer;
     private long administrator;
@@ -171,6 +179,19 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     @BeforeEach
     void setUpDeveloperConversation() {
+        personData = TestErasure.of(beans)
+                .only(
+                        SlackReplyDeletion.STORE,
+                        "feedback_copy",
+                        "feedback_copy_location",
+                        "feedback_basis",
+                        "feedback",
+                        "conversation_entry_feedback_copy",
+                        "conversation_entry",
+                        "conversation_turn",
+                        "conversation",
+                        "agent_action")
+                .build();
         User owner = persistUser("unconfirmed-copy-owner");
         workspace = createWorkspace("unconfirmed-copy", "Hephaestus", "unconfirmed-copy-org", AccountType.ORG, owner);
         User user = persistUser("unconfirmed-copy-developer");
@@ -182,54 +203,42 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0CLAIMED", CHANNEL);
     }
 
-    /** The answer stopped after it showed the feedback; nothing left Hephaestus. */
+    /** The erasure of the application: its routes and an account deletion use it, and it visits each store. */
+    private void throughEveryStore() {
+        personData = everyStore;
+    }
+
+    /**
+     * An answer that stopped in the app, one that the app delivered (#5447 A7), and a failed Slack turn, whose notice has
+     * no words of the feedback: nothing left Hephaestus, so the erasure asks nobody and removes each copy.
+     */
     @Test
-    void shouldEraseAPersonWhoseAppAnswerStoppedAfterItShowedTheirFeedback() {
+    void shouldEraseThePersonWithoutAnAdministratorWhenTheirFeedbackNeverLeftHephaestus() {
         Asked asked = ask(main, ConversationTurn.Surface.APP);
         UUID feedback = claimed(asked.turn());
         turns.stop(workspace.getId(), asked.turn().getId());
         end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        Asked shown = ask(main, ConversationTurn.Surface.APP);
+        UUID delivered = claimed(shown.turn());
+        end(shown.turn(), ConversationTurn.Status.DONE, showing(delivered));
+        completion.recordDelivery(workspace.getId(), shown.turn().getId(), Set.of(delivered), Set.of());
+        Asked failed = ask(main, ConversationTurn.Surface.SLACK);
+        UUID unposted = claimed(failed.turn());
+        end(failed.turn(), ConversationTurn.Status.FAILED, showing(unposted));
+        assertThat(settled(unposted)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
 
         var preview = personData.preview(administrator, developer, List.of());
         assertThat(preview.externalDeliveries()).isEmpty();
         personData.requestErasure(preview.request().getId(), administrator, false, false);
-        personData.run(preview.request().getId());
+        ErasureFixtures.run(personData, preview.request().getId());
 
         assertComplete(preview.request().getId());
-        assertThat(copies(feedback)).isZero();
+        assertThat(List.of(feedback, delivered, unposted))
+                .allSatisfy(copy -> assertThat(copies(copy)).isZero());
         assertThat(unredactedAnswers(asked.turn()))
                 .as("the step redacts the claimed turn (#5446)")
                 .isZero();
-    }
-
-    /** The developer's own account deletion finishes, and waits for no instance admin. */
-    @Test
-    void shouldFinishTheDevelopersAccountDeletionWhenTheirAppAnswerStopped() {
-        Asked asked = ask(main, ConversationTurn.Surface.APP);
-        UUID feedback = claimed(asked.turn());
-        turns.stop(workspace.getId(), asked.turn().getId());
-        end(asked.turn(), ConversationTurn.Status.STOPPED, showing(feedback));
-        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-
-        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
-        personData.eraseForAccount(developer);
-
-        assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
-                .isEqualTo(Account.Status.DELETED);
-        assertThat(copies(feedback)).isZero();
-    }
-
-    /** A failed Slack turn posts a failure notice without the feedback's words. */
-    @Test
-    void shouldKeepTheCopyOfAFailedSlackTurnInsideHephaestus() {
-        Asked asked = ask(main, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.FAILED, showing(feedback));
-        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-
-        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
-                .isEmpty();
     }
 
     /** Slack did not confirm the post: the reply, if Slack has it, is the first one after the question. */
@@ -251,90 +260,40 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
         personData.requestErasure(request, administrator, true, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(unredactedAnswers(asked.turn())).isZero();
     }
 
-    /** The teammate deleted the question, which forgets the post's outbox row; the reply can still be in Slack. */
+    /**
+     * The teammate deleted the question, which forgets the post's outbox row; the reply can still be in Slack. In a
+     * thread, the reply follows the question in that thread.
+     */
     @Test
-    void shouldKeepListingAnUnconfirmedSlackReplyAfterTheQuestionIsDeleted() {
-        Asked asked = ask(main, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
-        redaction.redact(List.of(asked.question()));
-
-        assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
-                .extracting(ExternalDelivery::locator)
-                .containsExactly("slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&question="
-                        + asked.question());
-    }
-
-    /** In a thread, the reply follows the question in that thread. */
-    @Test
-    void shouldNameTheThreadOfAnUnconfirmedSlackReplyToAThreadedQuestion() {
+    void shouldNameTheQuestionAndTheThreadOfAnUnconfirmedReplyAlsoAfterTheQuestionIsDeleted() {
+        Asked removed = ask(main, ConversationTurn.Surface.SLACK);
+        UUID feedback = claimed(removed.turn());
+        end(removed.turn(), ConversationTurn.Status.DONE, showing(feedback));
+        completion.recordUncertain(workspace.getId(), removed.turn().getId());
+        redaction.redact(List.of(removed.question()));
         Asked root = ask(main, ConversationTurn.Surface.SLACK);
         end(root.turn(), ConversationTurn.Status.DONE, List.of(answer("The image is pinned.")));
         UUID rootAnswer = answers(root.turn()).getFirst();
         String rootTs = nextSlackTs();
         slackMessages.link(workspace.getId(), rootAnswer, rootTs);
         Conversation thread = conversations.openThread(workspace.getId(), rootAnswer);
-        Asked asked = ask(thread, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordUncertain(workspace.getId(), asked.turn().getId());
+        Asked threaded = ask(thread, ConversationTurn.Surface.SLACK);
+        UUID inThread = claimed(threaded.turn());
+        end(threaded.turn(), ConversationTurn.Status.DONE, showing(inThread));
+        completion.recordUncertain(workspace.getId(), threaded.turn().getId());
 
+        String dm = "slack:" + TEAM + "/" + CHANNEL + "?after=";
         assertThat(personData.preview(administrator, developer, List.of()).externalDeliveries())
                 .extracting(ExternalDelivery::locator)
-                .containsExactly("slack:" + TEAM + "/" + CHANNEL + "?after=" + asked.slackTs() + "&thread=" + rootTs
-                        + "&question=" + asked.question());
-    }
-
-    /**
-     * #5447 C1 row 10: Slack showed part of the feedback, so the reply is in Slack. Hephaestus deletes it, and the
-     * developer's account deletion finishes without an administrator.
-     */
-    @Test
-    void shouldDeleteAPartlyShownSlackReplyAndFinishTheAccountDeletionWithoutAnAdministrator() {
-        Asked asked = ask(main, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        String replyTs = nextSlackTs();
-        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(), Set.of(feedback));
-        assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-        String reply = "slack:" + TEAM + "/" + CHANNEL + "/" + replyTs + "?question=" + asked.question()
-                + SlackReplyDeletion.DM_UNRECORDED;
-
-        assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
-        UUID request = accountDeletionRequest();
-        finishErasure(request);
-
-        assertComplete(request);
-        assertThat(deleted).containsExactly(reply);
-    }
-
-    /**
-     * The developer linked another Slack account after the reply, which rebinds the conversation to a new DM. The locator
-     * names the DM of now and the question that the reply carries as metadata, so the runbook can find the reply in the
-     * earlier DM.
-     */
-    @Test
-    void shouldNameTheQuestionOfAPostedReplyAfterTheDeveloperLinksAnotherSlackAccount() {
-        Asked asked = ask(main, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        String replyTs = nextSlackTs();
-        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(), Set.of(feedback));
-        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
-
-        assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .extracting(ListedCopy::locator)
-                .containsExactly("slack:" + TEAM + "/D0RELINKED/" + replyTs + "?question=" + asked.question()
-                        + SlackReplyDeletion.DM_UNRECORDED);
+                .containsExactlyInAnyOrder(
+                        dm + removed.slackTs() + "&question=" + removed.question(),
+                        dm + threaded.slackTs() + "&thread=" + rootTs + "&question=" + threaded.question());
     }
 
     /**
@@ -353,7 +312,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         new ListedCopy(workspace.getId(), postedReply(CHANNEL, asked), CopyHandler.HEPHAESTUS));
         UUID request = preview.request().getId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var waiting = personData.get(request).request();
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -366,7 +325,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .containsExactly(true);
 
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(unredactedAnswers(asked.turn())).isZero();
@@ -409,52 +368,52 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 A1: a Slack answer in a teammate's DM showed feedback about the developer, and Slack confirmed the post. The
-     * erasure names the reply in that DM, by the timestamp Slack confirmed.
+     * #5447 C1 rows 10 and 26: the developer's own account deletion waits while Hephaestus deletes the reply that Slack
+     * delivered and the one that it showed in part. It asks no instance admin, also not for an answer that stopped in the
+     * app. The deletion job returns normally while it waits, so the hourly sweep counts no failure.
      */
     @Test
-    void shouldListAPostedSlackReplyInATeammatesDmThatShowedTheDevelopersFeedback() {
-        User teammate = persistUser("unconfirmed-copy-teammate");
-        ensureMembership(workspace, teammate, Membership.WorkspaceRole.MEMBER);
-        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), accountId(teammate));
-        conversations.bindSlackIdentity(workspace.getId(), theirs.getId(), TEAM, "U0TEAMMATE", "D0TEAMMATE");
-        Asked asked = ask(theirs, ConversationTurn.Surface.SLACK);
-        UUID feedback = claimed(asked.turn());
-        sentTo(asked, "D0TEAMMATE");
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        String replyTs = nextSlackTs();
-        slackMessages.link(workspace.getId(), answers(asked.turn()).getFirst(), replyTs);
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
-
-        assertThat(personData.preview(administrator, developer, List.of()).copies())
-                .extracting(ListedCopy::locator)
-                .containsExactly("slack:" + TEAM + "/D0TEAMMATE/" + replyTs + "?question=" + asked.question());
-    }
-
-    /**
-     * #5447 C1 rows 10 and 26: the developer's own account deletion waits while Hephaestus deletes the reply. The
-     * deletion job returns normally while it waits, so the hourly sweep counts no failure.
-     */
-    @Test
-    void shouldFinishTheAccountDeletionAfterHephaestusDeletesTheDeliveredReply() {
-        Asked asked = delivered(main);
+    void shouldFinishTheAccountDeletionWithoutAnAdministratorAfterHephaestusDeletesEachReply() {
+        throughEveryStore();
+        Asked inTheApp = ask(main, ConversationTurn.Surface.APP);
+        UUID stopped = claimed(inTheApp.turn());
+        turns.stop(workspace.getId(), inTheApp.turn().getId());
+        end(inTheApp.turn(), ConversationTurn.Status.STOPPED, showing(stopped));
+        assertThat(settled(stopped)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        Asked inPart = ask(main, ConversationTurn.Surface.SLACK);
+        UUID partlyShown = claimed(inPart.turn());
+        end(inPart.turn(), ConversationTurn.Status.DONE, showing(partlyShown));
+        String partTs = nextSlackTs();
+        slackMessages.link(workspace.getId(), answers(inPart.turn()).getFirst(), partTs);
+        completion.recordDelivery(workspace.getId(), inPart.turn().getId(), Set.of(), Set.of(partlyShown));
+        assertThat(settled(partlyShown)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
+        Asked whole = delivered(main);
 
         assertThat(deletions.requestDeletion(developer)).isEqualTo(AccountDeletionAdmission.Finish.HEPHAESTUS);
         UUID request = accountDeletionRequest();
-        personData.eraseForAccount(developer);
+        ErasureFixtures.eraseAccount(personData, developer);
         assertThat(personData.get(request).request().getWaitingFor())
                 .isEqualTo(PersonDataRequest.WaitingFor.SLACK_REPLY_DELETION);
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
-        assertThat(deleted).containsExactly(postedReply(CHANNEL, asked));
+        assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
+                .isEqualTo(Account.Status.DELETED);
+        assertThat(copies(stopped)).isZero();
+        assertThat(deleted)
+                .containsExactlyInAnyOrder(
+                        "slack:" + TEAM + "/" + CHANNEL + "/" + partTs + "?question=" + inPart.question()
+                                + SlackReplyDeletion.DM_UNRECORDED,
+                        postedReply(CHANNEL, whole));
     }
 
     /**
      * #5447 A4 and A12: the reply went to the DM recorded before its send. A relink since moves the conversation to a
      * new DM, and the locator still names the DM that holds the reply, for a delivered and an unconfirmed reply. The
-     * unconfirmed one is also in the line of its DM (#5842).
+     * unconfirmed one is also in the line of its DM (#5842). A reply from before the recorded DM names the DM of now and
+     * the question that it carries as metadata, so the runbook can find it in the earlier DM. A13: a disconnect clears
+     * the conversation's DM, and the recorded DM still names the reply.
      */
     @Test
     void shouldNameTheDmThatTheReplyWentToAfterTheDeveloperLinksAnotherSlackAccount() {
@@ -464,6 +423,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         sentTo(unconfirmed, CHANNEL);
         end(unconfirmed.turn(), ConversationTurn.Status.DONE, showing(feedback));
         completion.recordUncertain(workspace.getId(), unconfirmed.turn().getId());
+        Asked unrecorded = deliveredTo(main, null, developer);
         conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
@@ -472,34 +432,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         postedReply(CHANNEL, posted),
                         "slack:" + TEAM + "/" + CHANNEL + "?after=" + unconfirmed.slackTs() + "&question="
                                 + unconfirmed.question(),
-                        unconfirmedAnswers(unconfirmed, 1));
-    }
+                        unconfirmedAnswers(unconfirmed, 1),
+                        postedReply("D0RELINKED", unrecorded) + SlackReplyDeletion.DM_UNRECORDED);
 
-    /** #5447 A13: a disconnect clears the conversation's DM, and the recorded DM still names the reply. */
-    @Test
-    void shouldNameTheRecordedDmOfADeliveredReplyAfterTheConversationsDmIsCleared() {
-        Asked asked = delivered(main);
         conversations.clearSlackIdentities(workspace.getId());
 
         assertThat(personData.preview(administrator, developer, List.of()).copies())
                 .extracting(ListedCopy::locator)
-                .containsExactly(postedReply(CHANNEL, asked));
-    }
-
-    /** #5447 A7: an answer delivered in the app showed the feedback inside Hephaestus only, which the erasure redacts. */
-    @Test
-    void shouldKeepADeliveredAppAnswerInsideHephaestus() {
-        Asked asked = ask(main, ConversationTurn.Surface.APP);
-        UUID feedback = claimed(asked.turn());
-        end(asked.turn(), ConversationTurn.Status.DONE, showing(feedback));
-        completion.recordDelivery(workspace.getId(), asked.turn().getId(), Set.of(feedback), Set.of());
-
-        var preview = personData.preview(administrator, developer, List.of());
-        assertThat(preview.externalDeliveries()).isEmpty();
-        personData.requestErasure(preview.request().getId(), administrator, false, false);
-        personData.run(preview.request().getId());
-
-        assertComplete(preview.request().getId());
+                .contains(postedReply(CHANNEL, posted));
     }
 
     /**
@@ -521,7 +461,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.PREVIEW);
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         var fact = jdbc.queryForObject(
@@ -532,16 +472,20 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(fact).doesNotContain("\"externalCopiesRemoved\": true");
     }
 
-    /** #5447 B2-1: the administrator chooses "removed" in the dialog; the journal records that the copies are gone. */
+    /**
+     * #5447 B2-1 and B2-4: the administrator chooses "removed" in the dialog, and the journal records that the copies are
+     * gone. The running erasure then refuses both resolutions instead of answering as for a repeat.
+     */
     @Test
-    void shouldRecordTheRemovedChoiceOfTheEraseDialog() {
+    void shouldRecordTheRemovedChoiceOfTheEraseDialogAndRefuseBothWhileTheErasureRuns() {
+        throughEveryStore();
         unconfirmed(main);
         UUID request = previewId();
 
         erase(request, Map.of("externalCopiesRemoved", true)).expectStatus().isOk();
-        personData.run(request);
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
 
-        assertComplete(request);
         assertThat(erasureFacts(request))
                 .singleElement()
                 .satisfies(fact -> assertThat(fact)
@@ -550,30 +494,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 B2-2: the administrator could not find a listed reply and finishes anyway. The journal records that a copy is
-     * not confirmed gone, never that it was removed.
+     * #5447 B2-2 and B2-4: a body that says both refuses before it erases anything. Then the administrator, who could not
+     * find a listed reply, finishes anyway. The journal records that a copy is not confirmed gone, never that it was
+     * removed.
      */
     @Test
-    void shouldRecordTheNotConfirmedGoneChoiceOfTheEraseDialog() {
-        unconfirmed(main);
-        UUID request = previewId();
-
-        erase(request, Map.of("externalCopiesRemoved", false, "externalCopiesUnconfirmed", true))
-                .expectStatus()
-                .isOk();
-        personData.run(request);
-
-        assertComplete(request);
-        assertThat(erasureFacts(request))
-                .singleElement()
-                .satisfies(fact -> assertThat(fact)
-                        .contains("\"externalCopiesUnconfirmed\": true")
-                        .contains("\"externalCopiesRemoved\": false"));
-    }
-
-    /** #5447 B2-4: a body that says both refuses before it erases anything. */
-    @Test
-    void shouldRefuseABodyWithBothResolutionsAndEraseNothing() {
+    void shouldRefuseBothChoicesOfTheEraseDialogAndRecordTheNotConfirmedGoneOne() {
+        throughEveryStore();
         Asked asked = unconfirmed(main);
         UUID request = previewId();
         Account.Status before =
@@ -586,14 +513,37 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(unredactedAnswers(asked.turn())).isOne();
         assertThat(accountRepository.findById(developer).orElseThrow().getStatus())
                 .isEqualTo(before);
+
+        erase(request, Map.of("externalCopiesRemoved", false, "externalCopiesUnconfirmed", true))
+                .expectStatus()
+                .isOk();
+
+        assertThat(erasureFacts(request))
+                .singleElement()
+                .satisfies(fact -> assertThat(fact)
+                        .contains("\"externalCopiesUnconfirmed\": true")
+                        .contains("\"externalCopiesRemoved\": false"));
     }
 
-    /** #5447 B2-4: a stopped account deletion refuses both resolutions and stays stopped. */
+    /**
+     * #5447 C1 row 11: a self-deletion with a copy that only the administrator can resolve stops at admission, as on
+     * main. The page lists that copy for the administrator and the reply as one that Hephaestus deletes. B2-4: the
+     * stopped deletion refuses both resolutions and stays stopped. B2-5: the administrator resumes it with "not confirmed
+     * gone". It finishes, and the journal records that resolution for the request.
+     */
     @Test
-    void shouldRefuseBothResolutionsForAStoppedAccountDeletion() {
+    void shouldStopAnAccountDeletionForTheAdministratorAndFinishItWithTheOneResolutionTheyGive() {
+        throughEveryStore();
         unconfirmed(main);
+        Asked posted = delivered(main);
         UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+        assertThat(personData.get(request).copies())
+                .extracting(ListedCopy::handler)
+                .containsOnly(CopyHandler.ADMINISTRATOR, CopyHandler.HEPHAESTUS);
+        assertThat(personData.get(request).copies())
+                .filteredOn(copy -> copy.handler() == CopyHandler.HEPHAESTUS)
+                .extracting(ListedCopy::locator)
+                .containsExactly(postedReply(CHANNEL, posted));
         int facts = erasureFacts(request).size();
 
         bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
@@ -602,38 +552,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(stopped.getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
         assertThat(erasureFacts(request)).hasSize(facts);
-    }
-
-    /** #5447 B2-4: a running erasure refuses both resolutions instead of answering as for a repeat. */
-    @Test
-    void shouldRefuseBothResolutionsForARunningErasure() {
-        unconfirmed(main);
-        UUID request = previewId();
-        erase(request, Map.of("externalCopiesRemoved", true)).expectStatus().isOk();
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
-
-        bothResolutions(request).expectStatus().isBadRequest().expectBody(Void.class);
-
-        assertThat(erasureFacts(request))
-                .singleElement()
-                .satisfies(fact -> assertThat(fact).doesNotContain("externalCopiesUnconfirmed"));
-    }
-
-    /**
-     * #5447 B2-5: the administrator resumes a stopped account deletion with "not confirmed gone". It finishes, and the
-     * journal records that resolution for the request.
-     */
-    @Test
-    void shouldResumeAStoppedAccountDeletionWhoseReplyIsNotConfirmedGone() {
-        unconfirmed(main);
-        UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
 
         erase(request, Map.of("externalCopiesRemoved", false, "externalCopiesUnconfirmed", true))
                 .expectStatus()
                 .isOk();
-        personData.run(request);
+        finishErasure(request);
 
         assertComplete(request);
+        assertThat(deleted).containsExactly(postedReply(CHANNEL, posted));
         assertThat(erasureFacts(request))
                 .anySatisfy(fact -> assertThat(fact)
                         .contains("\"externalCopiesUnconfirmed\": true")
@@ -653,6 +579,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
 
+        assertThat(deleted).as("a final answer is not asked again").containsExactly(postedReply(CHANNEL, asked));
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
@@ -664,35 +591,40 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(erasureFacts(request))
                 .anySatisfy(fact -> assertThat(fact).contains("\"externalCopiesUnconfirmed\": true"));
     }
 
-    /** #5447 C1 row 5: a revoked token is final; Hephaestus tries once and lists the reply. */
+    /**
+     * #5447 C1 rows 6 and 25: Silent Mode says "not now". The request rests until its next check while the delete may
+     * still run. The delete tries again, and the erasure completes.
+     */
     @Test
-    void shouldListAReplyAtOnceWhenSlackRevokedTheToken() {
-        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
-        Asked asked = delivered(main);
-        UUID request = previewId();
-        personData.requestErasure(request, administrator, false, false);
-        finishErasure(request);
-
-        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(deleted).hasSize(1).containsOnly(postedReply(CHANNEL, asked));
-    }
-
-    /** #5447 C1 row 6: Silent Mode says "not now"; the delete tries again and the erasure completes. */
-    @Test
-    void shouldDeleteTheReplyAfterSilentModeEnds() {
+    void shouldRestWhileSilentModeHoldsTheDeleteAndCompleteOnceItEnds() {
         slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
         slack.add(new SlackReplyDeletion.Outcome.Deleted());
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        finishErasure(request);
+        ErasureFixtures.run(personData, request);
+
+        ErasureFixtures.run(personData, request);
+
+        var resting = personData.get(request).request();
+        assertThat(resting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
+        assertThat(resting.getNextCheckAt()).isAfter(resting.getWaitingSince());
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM person_data_request WHERE id=? AND (next_check_at IS NULL"
+                                + " OR next_check_at<=clock_timestamp())",
+                        Long.class,
+                        request))
+                .isZero();
+
+        answerDeletes(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(deleted).hasSize(2).containsOnly(postedReply(CHANNEL, asked));
@@ -718,7 +650,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .extracting(ListedCopy::locator)
                 .containsExactly(postedReply(CHANNEL, posted));
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
     }
@@ -779,51 +711,6 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 """, rows, rows, "{columns," + column + "}", value, request);
     }
 
-    /** #5447 C1 row 25: a waiting request rests until its next check while its delete may still run. */
-    @Test
-    void shouldRestAWaitingRequestWhileItsDeleteMayStillRun() {
-        // Slack keeps saying "not now", so the delete stays live whenever the outbox runs it.
-        slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
-        delivered(main);
-        UUID request = previewId();
-        personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
-
-        personData.run(request);
-
-        var resting = personData.get(request).request();
-        assertThat(resting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
-        assertThat(resting.getNextCheckAt()).isAfter(resting.getWaitingSince());
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM person_data_request WHERE id=? AND (next_check_at IS NULL"
-                                + " OR next_check_at<=clock_timestamp())",
-                        Long.class,
-                        request))
-                .isZero();
-    }
-
-    /**
-     * #5447 C1 row 11: a self-deletion with a copy that only the administrator can resolve stops at admission, as on
-     * main. The page lists that copy for the administrator and the reply as one that Hephaestus deletes.
-     */
-    @Test
-    void shouldStopASelfDeletionForAnotherCopyAndListTheReplyAsHephaestuss() {
-        unconfirmed(main);
-        Asked posted = delivered(main);
-
-        UUID request = admitAccountDeletionThatWaitsForAnAdministrator();
-
-        var stopped = personData.get(request);
-        assertThat(stopped.request().getFailureCode()).isEqualTo("EXTERNAL_COPIES_REQUIRE_REMOVAL");
-        assertThat(stopped.copies())
-                .extracting(ListedCopy::handler)
-                .containsOnly(CopyHandler.ADMINISTRATOR, CopyHandler.HEPHAESTUS);
-        assertThat(stopped.copies())
-                .filteredOn(copy -> copy.handler() == CopyHandler.HEPHAESTUS)
-                .extracting(ListedCopy::locator)
-                .containsExactly(postedReply(CHANNEL, posted));
-    }
-
     /**
      * #5447 C1 rows 14 and 20, as #5979 narrows them: a recovery run never waits, because no outbox runs during it. A
      * replayed fact that the original timeline passed the reply gate settles a reply that no delete settled in the
@@ -835,7 +722,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(personData.get(request).request().getWaitingFor()).isNotNull();
 
         personData.runRecovery(
@@ -855,7 +742,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         personData.runRecovery(
                 request,
@@ -880,7 +767,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         jdbc.update(
                 "UPDATE person_data_reply_deletion SET first_attempt_at = now() - interval '2 days' WHERE request_id=?",
                 request);
@@ -940,7 +827,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked pending = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         String failedLane = laneOf(request, postedReply(CHANNEL, failed));
         answerLane(failedLane);
 
@@ -958,7 +845,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         answerDeletes(request);
 
         personData.runRecovery(request, new PersonDataReplyDeletions.Evidence(false, Set.of()));
@@ -989,17 +876,18 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
     }
 
     /**
-     * #5447 C1 row 29, within one request: each reply's delete has a lane of its own. A reply that keeps answering "not
-     * now" holds back no other reply, so every reply's 24 h cap runs at once and the wait stays within it.
+     * #5447 C1 rows 16 and 29, within one request: two replies, one of them in a teammate's DM, and each reply's delete
+     * has a lane of its own. A reply that answers "not now" holds back no other reply, so every reply's 24 h cap runs at
+     * once. The erasure waits until Slack answered both.
      */
     @Test
-    void shouldNotHoldOneReplysDeleteBehindAnotherThatWaits() {
-        long mate = teammate("D0SECOND");
-        delivered(main);
-        deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0SECOND", developer);
+    void shouldWaitForEveryReplyAndHoldNoDeleteBehindAnotherThatWaits() {
+        long mate = teammate("D0TEAMMATE");
+        Asked own = delivered(main);
+        Asked other = deliveredTo(conversations.findOrCreateMain(workspace.getId(), mate), "D0TEAMMATE", developer);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         var lanes = openLanes(request);
         assertThat(lanes).hasSize(2);
 
@@ -1013,27 +901,14 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         String.class,
                         request))
                 .containsExactlyInAnyOrder(null, "DELETED");
-    }
-
-    /** #5447 C1 row 16: two replies, one delete each; the erasure waits until Slack answered both. */
-    @Test
-    void shouldWaitForEveryReplyThatItDeletes() {
-        long mate = teammate("D0TEAMMATE");
-        Asked own = delivered(main);
-        Conversation theirs = conversations.findOrCreateMain(workspace.getId(), mate);
-        Asked other = deliveredTo(theirs, "D0TEAMMATE", developer);
-        UUID request = previewId();
-        personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
-
-        answerOnce(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
 
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
+
         assertComplete(request);
-        assertThat(deleted).containsExactlyInAnyOrder(postedReply(CHANNEL, own), postedReply("D0TEAMMATE", other));
+        assertThat(deleted).containsOnly(postedReply(CHANNEL, own), postedReply("D0TEAMMATE", other));
     }
 
     /**
@@ -1046,7 +921,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = delivered(main);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         jdbc.update(
                 "DELETE FROM feedback WHERE workspace_id=? AND id IN (SELECT feedback_id FROM feedback_copy"
                         + " WHERE conversation_turn_id=?)",
@@ -1054,7 +929,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 asked.turn().getId());
 
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -1072,11 +947,11 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         Asked asked = deliveredTo(main, null, developer);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         conversations.clearSlackIdentities(workspace.getId());
 
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(deleted).containsExactly(postedReply(CHANNEL, asked) + SlackReplyDeletion.DM_UNRECORDED);
@@ -1097,13 +972,13 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 personData.preview(administrator, mate, List.of()).request().getId();
         personData.requestErasure(first, administrator, false, false);
         personData.requestErasure(second, administrator, false, false);
-        personData.run(first);
-        personData.run(second);
+        ErasureFixtures.run(personData, first);
+        ErasureFixtures.run(personData, second);
 
         slack.add(new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null));
         answerOnce(first);
         answerDeletes(second);
-        personData.run(second);
+        ErasureFixtures.run(personData, second);
 
         assertComplete(second);
         assertThat(personData.get(first).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -1150,7 +1025,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         finishErasure(first);
         assertComplete(first);
         endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
-        personData.run(second);
+        ErasureFixtures.run(personData, second);
         var stopped = personData.get(second).request();
         assertThat(stopped.getFailureCode()).isEqualTo(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         assertThat(stopped.getCompletedJson()).as("no store has a receipt").isEqualTo("{}");
@@ -1193,7 +1068,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(Objects.requireNonNull(lost).attempt())
                 .isEqualTo(asked.turn().getAttempt());
         assertThat(settled(feedback)).isEqualTo("UNCONFIRMED/WRITE_STARTED/-");
-        ConversationTurn retry = claims.claimNext().orElseThrow();
+        ConversationTurn retry = claims.claim(asked.turn());
         admit(retry);
         end(retry, ConversationTurn.Status.DONE, List.of(answer("The image is pinned.")));
         String replyTs = nextSlackTs();
@@ -1241,11 +1116,18 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         postedReply(CHANNEL, plain), postedReply(CHANNEL, threaded), postedReply(CHANNEL, redacted));
     }
 
-    /** #5842: Slack refuses to delete an answer, so the erasure lists it until the administrator resolves it. */
+    /**
+     * #5842: Slack refuses to delete an answer, so the erasure lists it. The other answer went to a DM that nothing
+     * recorded, and the person moved to another DM since. Slack does not find the message in the DM of now, which does
+     * not prove it gone.
+     */
     @Test
-    void shouldListAnOwnAnswerThatSlackDoesNotDelete() {
+    void shouldListEachOwnAnswerThatSlackDoesNotDelete() {
         slack.add(new SlackReplyDeletion.Outcome.NotDeletable("token_revoked"));
+        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
         Asked plain = answered(main, CHANNEL);
+        Asked unrecorded = answered(main, null);
+        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
         finishErasure(request);
@@ -1253,12 +1135,12 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         assertThat(stopped.copies())
-                .containsExactly(
-                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, plain), CopyHandler.DELETE_FAILED));
-
-        personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
-        assertComplete(request);
+                .containsExactlyInAnyOrder(
+                        new ListedCopy(workspace.getId(), postedReply(CHANNEL, plain), CopyHandler.DELETE_FAILED),
+                        new ListedCopy(
+                                workspace.getId(),
+                                postedReply("D0RELINKED", unrecorded) + SlackReplyDeletion.DM_UNRECORDED,
+                                CopyHandler.DELETE_FAILED));
     }
 
     /** #5842: a disconnect clears the conversation's DM, and the DM that the send recorded still reaches the answer. */
@@ -1289,7 +1171,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertComplete(request);
         assertThat(deleted).isEmpty();
     }
@@ -1326,7 +1208,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThat(personData.get(request).copies()).isEmpty();
         personData.requestErasure(request, administrator, false, false);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var waiting = personData.get(request).request();
         assertThat(waiting.getState()).isEqualTo(PersonDataRequest.State.ERASING);
@@ -1348,10 +1230,10 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         post(onItsWay, Duration.ZERO);
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -1363,7 +1245,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isInstanceOf(ResponseStatusException.class);
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(deleted).isEmpty();
@@ -1383,7 +1265,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         UUID request = previewId();
         personData.requestErasure(request, administrator, false, true);
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(request).copies())
@@ -1391,7 +1273,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 1), CopyHandler.ADMINISTRATOR));
 
         endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -1401,7 +1283,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         new ListedCopy(workspace.getId(), unconfirmedAnswers(earlier, 2), CopyHandler.ADMINISTRATOR));
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(deleted).isEmpty();
@@ -1427,7 +1309,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         personData.requestErasure(request, administrator, false, confirmedLine);
         endPost(onItsWay, "UNCERTAIN", "WRITE_UNCONFIRMED");
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var stopped = personData.get(request);
         assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
@@ -1444,7 +1326,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                 .isInstanceOf(ResponseStatusException.class);
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
         assertThat(deleted).isEmpty();
@@ -1502,7 +1384,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
                 .isInstanceOf(ResponseStatusException.class);
         personData.requestErasure(request, administrator, true, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertComplete(request);
         assertThat(deleted).isEmpty();
     }
@@ -1518,31 +1400,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         new ListedCopy(workspace.getId(), unconfirmedAnswers(onItsWay, 1), CopyHandler.ADMINISTRATOR));
 
         personData.requestErasure(request, administrator, false, true);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
-    }
-
-    /**
-     * #5842: the reply went to a DM that nothing recorded, and the person moved to another DM since. Slack does not
-     * find the message in the DM of now, which does not prove it gone.
-     */
-    @Test
-    void shouldListAReplyWithoutARecordedDmThatSlackDoesNotFind() {
-        slack.add(new SlackReplyDeletion.Outcome.NotDeletable("message_not_found"));
-        Asked plain = answered(main, null);
-        conversations.bindSlackIdentity(workspace.getId(), main.getId(), TEAM, "U0RELINKED", "D0RELINKED");
-        UUID request = previewId();
-        personData.requestErasure(request, administrator, false, false);
-        finishErasure(request);
-
-        var stopped = personData.get(request);
-        assertThat(stopped.request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        assertThat(stopped.copies())
-                .containsExactly(new ListedCopy(
-                        workspace.getId(),
-                        postedReply("D0RELINKED", plain) + SlackReplyDeletion.DM_UNRECORDED,
-                        CopyHandler.DELETE_FAILED));
     }
 
     /** #5842: a later step failed after the replies were settled. The next pass still finds a reply confirmed since. */
@@ -1572,7 +1432,7 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
         settledReplies(request);
         jdbc.update("DELETE FROM agent_action WHERE idempotency_key=?", postKey(refused));
 
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertComplete(request);
     }
@@ -1820,9 +1680,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
 
     /** Runs a pass that freezes and enqueues the deletes, the outbox, and the pass that decides. */
     private void finishErasure(UUID request) {
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         answerDeletes(request);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
     }
 
     /**
@@ -1991,8 +1851,9 @@ class UnconfirmedConversationCopyErasureIntegrationTest extends AbstractWorkspac
                         outcome, entries, outcome == ConversationTurn.Status.FAILED ? "x" : null, null, null, null));
     }
 
+    /** The copy once every receipt of its turn ran, or failed and waits for resubmission. */
     private String settled(UUID feedback) {
-        ConversationReceipts.awaitSettled(jdbc);
+        ConversationReceipts.awaitSettledOf(jdbc, feedback);
         return ConversationFeedbackRows.settled(jdbc, feedback);
     }
 

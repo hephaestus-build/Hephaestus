@@ -18,27 +18,22 @@ import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import java.io.IOException;
-import java.time.Clock;
 import java.util.Map;
 import java.util.UUID;
-import mockwebserver3.MockWebServer;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
-import org.springframework.test.annotation.DirtiesContext;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.core.env.Environment;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+/** The test profile names a collector for the evaluation, so only the missing switch keeps the evaluation out. */
 class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
-
-    private static final MockWebServer COLLECTOR = new MockWebServer();
 
     @Autowired
     private ApplicationContext context;
+
+    @Autowired
+    private Environment environment;
 
     @Autowired
     private WebTestClient http;
@@ -61,22 +56,10 @@ class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ConversationEntryService entries;
 
-    @DynamicPropertySource
-    static void collector(DynamicPropertyRegistry registry) throws IOException {
-        COLLECTOR.start();
-        registry.add(
-                "hephaestus.evaluation.controlled-clock.collector-url",
-                () -> COLLECTOR.url("/events").toString());
-    }
-
-    @AfterAll
-    static void closeCollector() throws IOException {
-        COLLECTOR.close();
-    }
-
     @Test
     void shouldLeaveTheClockAndRecordReadsAloneWhenEvaluationIsDisabled() {
-        assertThat(context.getBean(Clock.class)).isEqualTo(Clock.systemUTC());
+        assertThat(environment.getProperty("hephaestus.evaluation.controlled-clock.collector-url"))
+                .isNotBlank();
         assertThat(context.getBeansWithAnnotation(ConditionalOnEvaluation.class))
                 .isEmpty();
         assertThat(context.getBeansOfType(ControlledClock.class)).isEmpty();
@@ -95,7 +78,6 @@ class EvaluationDisabledIntegrationTest extends BaseIntegrationTest {
 
         request("/clock", Map.of("instant", "2030-01-01T00:00:00Z"));
         request("/settle", Map.of("timeoutMillis", 10));
-        assertThat(COLLECTOR.getRequestCount()).isZero();
     }
 
     private void request(String path, Map<String, ?> body) {

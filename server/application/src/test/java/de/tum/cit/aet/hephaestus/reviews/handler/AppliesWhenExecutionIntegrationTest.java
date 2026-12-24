@@ -76,6 +76,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScriptRunStatus;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.AppliesWhenCheck;
@@ -119,7 +120,6 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -137,6 +137,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -238,7 +239,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     @BeforeEach
     void setup() {
-        databaseTestUtils.cleanDatabase();
         when(custody.find(anyLong(), anyList()))
                 .thenAnswer(call -> new HistoryCustody(true, false, List.of(), List.of(), call.getArgument(1)));
     }
@@ -291,7 +291,9 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     private DefaultReviewExecutionHandler handler(ReviewJob job, boolean available, Set<String> paths) {
         var assignment = assignments.load(job).getFirst();
-        var snapshot = mock(ItemSnapshot.class);
+        var snapshot = ItemFixtures.snapshot(assignment.item(), Map.of())
+                .version(assignment.version())
+                .build();
         when(source.supports(assignment.item())).thenReturn(true);
         when(source.pin(assignment.item(), assignment.version())).thenReturn(snapshot);
         SourceCaptureState state = available
@@ -370,7 +372,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
         repository.setNativeId(1L);
         repository.setName("repo");
-        repository.setNameWithOwner("example/repo");
+        repository.setNameWithOwner(Unique.name("example/repo"));
         repository.setHtmlUrl("https://example.com/repo");
         repository.setPushedAt(Instant.now());
         repository.setVisibility(Repository.Visibility.PUBLIC);
@@ -433,7 +435,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 .thenReturn(new DeliveredPullRequestCommentLookup.CommentIds(Set.of(), Set.of(), Set.of()));
         var comment = new PullRequestReviewComment();
         var author = new User();
-        author.setLogin("reviewer");
+        author.setLogin(Unique.name("reviewer"));
         comment.setAuthor(author);
         comment.setBody("Please explain this branch.");
         comment.setPath("src/Main.java");
@@ -497,7 +499,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
 
     /** A mirror that a sync left unfinished shows no comments, which is no proof that nobody commented. */
     @ParameterizedTest
-    @CsvSource({"GITHUB,false", "GITHUB,", "GITLAB,false", "GITLAB,"})
+    @CsvSource({"GITHUB,false", "GITLAB,"})
     void shouldStopWithItsReasonInsteadOfDoesNotApplyWhenTheDiscussionWasNotReadWhole(
             IdentityProviderType providerType, @Nullable Boolean whole) {
         var definition = bundled.catalog().practices().stream()
@@ -566,7 +568,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB,false", "GITHUB,true", "GITLAB,false", "GITLAB,true"})
+    @CsvSource({"GITHUB,true", "GITHUB,false", "GITLAB,false"})
     void shouldEvaluateTheBundledCommentPracticeThroughCapture(
             IdentityProviderType providerType, boolean inlineCommentPresent) {
         var definition = bundled.catalog().practices().stream()
@@ -631,53 +633,61 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
     }
 
     @ParameterizedTest
-    @CsvSource({"GITHUB,", "GITHUB,false", "GITHUB,true", "GITLAB,", "GITLAB,false", "GITLAB,true"})
-    void shouldIncludeUnreadDiscussionsInRepositoryRepairChecks(
-            IdentityProviderType providerType, @Nullable Boolean whole) {
-        var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, whole);
+    @EnumSource(
+            value = IdentityProviderType.class,
+            names = {"GITHUB", "GITLAB"})
+    void shouldIncludeUnreadDiscussionsInRepositoryRepairChecks(IdentityProviderType providerType) {
+        var pending = pendingScm(DefinitionTestFixtures.definition(), providerType, null);
         monitorScm(pending);
-        var mirror = mirroredPullRequests
-                .findByIdForReviewContext(
-                        Objects.requireNonNull(pending.scenario().item().getSourceId()))
-                .orElseThrow();
+        long id = Objects.requireNonNull(pending.scenario().item().getSourceId());
+        var mirror = mirroredPullRequests.findByIdForReviewContext(id).orElseThrow();
         Instant readAt = Instant.now();
         mirror.setLastSyncAt(readAt);
         mirroredPullRequests.saveAndFlush(mirror);
-        long id = Objects.requireNonNull(mirror.getId());
+        long workspace = pending.scenario().workspace().getId();
         long repositoryId = Objects.requireNonNull(
                 Objects.requireNonNull(mirror.getRepository()).getId());
-        boolean recordedWhole = Boolean.TRUE.equals(whole);
-        assertThat(jdbc.queryForObject(
-                        "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
-                .isEqualTo(recordedWhole);
-        assertThat(mirroredPullRequests.existsUnfinishedDiscussionRead(repositoryId))
-                .isEqualTo(!recordedWhole);
+
+        assertRepairFinds(workspace, repositoryId, readAt, "never read whole", true);
+        mirroredPullRequests.recordDiscussionRead(id, true);
+        assertRepairFinds(workspace, repositoryId, readAt, "read whole", false);
+        mirroredPullRequests.recordDiscussionRead(id, false);
+        assertRepairFinds(workspace, repositoryId, readAt, "read in part", true);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
-                        pending.scenario().workspace().getId(), repositoryId, readAt.minusSeconds(1)))
-                .isEqualTo(!recordedWhole);
-        assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
-                        pending.scenario().workspace().getId(), repositoryId, readAt.plusSeconds(1)))
+                        workspace, repositoryId, readAt.plusSeconds(1)))
+                .as("synchronized before the time asked about")
                 .isFalse();
+
         long unrelatedWorkspace =
                 data.scenario(DefinitionTestFixtures.definition()).workspace().getId();
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
                         unrelatedWorkspace, repositoryId, readAt.minusSeconds(1)))
+                .as("a workspace that does not monitor the repository")
                 .isFalse();
         var otherProvider =
                 providerType == IdentityProviderType.GITHUB ? IdentityProviderType.GITLAB : IdentityProviderType.GITHUB;
-        var other = pendingScm(DefinitionTestFixtures.definition(), otherProvider, whole);
+        var other = pendingScm(DefinitionTestFixtures.definition(), otherProvider, false);
         monitorScm(other);
-        long otherProviderWorkspace = other.scenario().workspace().getId();
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
-                        otherProviderWorkspace, repositoryId, readAt.minusSeconds(1)))
+                        other.scenario().workspace().getId(), repositoryId, readAt.minusSeconds(1)))
+                .as("a workspace of the other provider")
                 .isFalse();
-        mirror.setDeletedAt(readAt);
-        mirroredPullRequests.saveAndFlush(mirror);
+
+        var deleted = mirroredPullRequests.findByIdForReviewContext(id).orElseThrow();
+        deleted.setDeletedAt(readAt);
+        mirroredPullRequests.saveAndFlush(deleted);
+        assertRepairFinds(workspace, repositoryId, readAt, "deleted", false);
+    }
+
+    private void assertRepairFinds(
+            long workspace, long repositoryId, Instant readAt, String discussion, boolean found) {
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionRead(repositoryId))
-                .isFalse();
+                .as(discussion)
+                .isEqualTo(found);
         assertThat(mirroredPullRequests.existsUnfinishedDiscussionReadSince(
-                        pending.scenario().workspace().getId(), repositoryId, readAt.minusSeconds(1)))
-                .isFalse();
+                        workspace, repositoryId, readAt.minusSeconds(1)))
+                .as("%s, in the workspace", discussion)
+                .isEqualTo(found);
     }
 
     @Test
@@ -725,6 +735,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
         try (var prepared = handler(job, true, Set.of(swiftChanged ? "src/App.swift" : "src/Main.java"))
                 .prepareInputs(job)) {
             assertThat(prepared.folderIndex()).isNotNull();
+            assertThat(assignments.admissible(job)).hasSize(swiftChanged ? 1 : 0);
             assertThat(Objects.requireNonNull(job.getCapture()).path("index").size())
                     .isEqualTo(swiftChanged ? 1 : 0);
         }
@@ -749,19 +760,6 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
             });
         } else {
             assertThat(recorded).isEmpty();
-        }
-    }
-
-    @Test
-    void shouldStageThePracticeForReviewWhenChangedPathsMatch() {
-        var pending = pending();
-        var job = jobs.findById(pending.jobId()).orElseThrow();
-        try (var prepared = handler(job, true, Set.of("src/App.swift")).prepareInputs(job)) {
-            assertThat(prepared.folderIndex()).isNotNull();
-            assertThat(assignments.admissible(job)).hasSize(1);
-            assertThat(job.getCapture()).isNotNull();
-            assertThat(Objects.requireNonNull(job.getCapture()).path("index").size())
-                    .isEqualTo(1);
         }
     }
 

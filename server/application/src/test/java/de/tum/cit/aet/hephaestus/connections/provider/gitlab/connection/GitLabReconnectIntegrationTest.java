@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.AccessForbiddenException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRows;
@@ -133,7 +134,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
                 transactions, jdbc, () -> MembershipRows.demote(jdbc, workspace.getId(), account));
 
         var reconnect = CompletableFuture.supplyAsync(
-                () -> admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, checked, account));
+                () -> admin.createInlineConnection(workspace.getId(), IntegrationKind.GITLAB, checked, account),
+                Thread::startVirtualThread);
         demotion.commitAfter(reconnect);
 
         assertThat(reconnect)
@@ -146,6 +148,8 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(ConnectionAuditRows.of(jdbc, workspace.getId(), id, "INITIATE"))
                 .isEmpty();
     }
+
+    private final String token = Unique.name("fresh");
 
     private Workspace workspace() {
         return workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("reconnect-" + UUID.randomUUID()));
@@ -176,7 +180,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
         var instance = mock(ConfiguredGitLabInstance.class);
         when(instance.require(null)).thenReturn(SERVER);
         var reached = new GitLabConnectionStrategy(storedConnections, roots, instance)
-                        .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, "fresh", 3L))
+                        .initiate(new InitiateRequest(workspace.getId(), IntegrationKind.GITLAB, null, token, 3L))
                         .candidates()
                         .stream()
                         .filter(candidate -> Long.toString(groupOfTheToken)
@@ -184,7 +188,7 @@ class GitLabReconnectIntegrationTest extends BaseIntegrationTest {
                         .findFirst()
                         .orElseThrow();
         return new CheckedConnect.ReconnectSource(
-                new BearerToken("fresh", null),
+                new BearerToken(token, null),
                 reached.connectionId(),
                 "renamed-group",
                 new GitLabConfig(SERVER, groupOfTheToken, null));

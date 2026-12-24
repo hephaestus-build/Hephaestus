@@ -7,7 +7,14 @@ import java.util.concurrent.ConcurrentHashMap;
 /** Keyrings for tests that need tokens without a database. */
 public final class AttemptKeyFixtures {
 
+    /** One key for the tests of a JVM. Finding the primes of an RSA key costs more than most tests. */
+    public static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+
     private AttemptKeyFixtures() {}
+
+    public static AttemptKeyring keyring() {
+        return keyring(KEY);
+    }
 
     public static AttemptKeyring keyring(AttemptSigningKey key) {
         return new AttemptKeyring(key, new InMemoryStore());

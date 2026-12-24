@@ -7,6 +7,8 @@ import static org.assertj.core.api.Assertions.tuple;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.agentruns.conversation.turn.ConversationTurnAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.DataHandlingFacts;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
@@ -59,11 +61,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -77,6 +80,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * team review to a question in their own conversation. A team review is written with SQL as a copy of a personal one,
  * as in {@code SealedReviewReadsIntegrationTest}.
  */
+@ResourceLock("the expiry of team versions")
 class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     private static final String SUMMARY = "CANARY-TEAM-V1 the route has no fallback";
@@ -153,6 +157,9 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private WorkspaceModelAssignmentRepository bindings;
 
+    @Autowired
+    private PersonDataCopyFence copies;
+
     private ReviewIntegrationData.Scenario scenario;
     private Workspace course;
     private long member;
@@ -163,10 +170,16 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     private long item;
     private UUID observation;
     private long provider;
+    private @Nullable UUID freeze;
+
+    /** The job of the instance would run the request that a test left active. */
+    @AfterEach
+    void endTheFreeze() {
+        if (freeze != null) jdbc.update("DELETE FROM person_data_request WHERE id = ?", freeze);
+    }
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         course = scenario.workspace();
         conversationBinding(DataHandlingTier.IN_HOUSE);
@@ -177,6 +190,11 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 "https://ask-privately-" + UUID.randomUUID() + ".example.test"));
         member = account();
         teammate = account();
+        teamWork();
+    }
+
+    /** A new team of the two members, with one submitted version and one observation of its review. */
+    private void teamWork() {
         team = team(member, teammate);
         teamItem = teamItem(team, "team.board");
         version = submitted(teamItem, teammate);
@@ -242,7 +260,6 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         ANOTHER_TEAM,
         UNKNOWN_ITEM,
         OBSERVATION_OF_ANOTHER_VERSION,
-        ENDED_VERSION,
         OBSERVATION_FIRST,
         TOO_MANY,
         NO_TEAM,
@@ -263,114 +280,136 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         TOO_MANY_ELEMENTS,
         ELEMENT_ID_TOO_LONG,
         ELEMENT_OF_ANOTHER_TEAMS_VERSION,
-        ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM
+        ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM,
+        /** Last, because an ended version stays ended. */
+        ENDED_VERSION
     }
 
-    /** Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. */
-    @ParameterizedTest
-    @EnumSource(Refused.class)
-    void shouldRefuseWithTheOneFixedAnswerAndStoreNothing(Refused refused) {
-        long asker = member;
-        List<ConversationAnchors.Anchor> anchors = selected();
-        switch (refused) {
-            case NOT_A_MEMBER -> asker = account();
-            case WORKSPACE_ADMIN_OUTSIDE_THE_TEAM -> asker = account(WorkspaceRole.ADMIN);
-            case ANOTHER_TEAM -> anchors = withTeam(anchors, team(member));
-            case UNKNOWN_ITEM -> anchors = List.of(work(String.valueOf(teamItem + 1000), version.toString()));
-            case OBSERVATION_OF_ANOTHER_VERSION -> {
-                UUID other = version(teamItem, teammate);
-                anchors = List.of(work(String.valueOf(teamItem), other.toString()), observed(observation));
+    /**
+     * Intake: any failed anchor gives the one fixed answer, before anything of the question is stored. Before each
+     * refusal the member can still attach the whole selection, so nothing but the refused case can refuse.
+     */
+    @Test
+    void shouldRefuseWithTheOneFixedAnswerAndStoreNothing() {
+        for (Refused refused : Refused.values()) {
+            assertThat(attachments.check(id(course), member, selected()))
+                    .as("before %s", refused)
+                    .allSatisfy(checked -> assertThat(checked.available()).isTrue());
+            long asker = member;
+            List<ConversationAnchors.Anchor> anchors = selected();
+            Runnable undo = () -> {};
+            switch (refused) {
+                case NOT_A_MEMBER -> asker = account();
+                case WORKSPACE_ADMIN_OUTSIDE_THE_TEAM -> asker = account(WorkspaceRole.ADMIN);
+                case ANOTHER_TEAM -> anchors = withTeam(anchors, team(member));
+                case UNKNOWN_ITEM -> anchors = List.of(work(String.valueOf(teamItem + 1000), version.toString()));
+                case OBSERVATION_OF_ANOTHER_VERSION -> {
+                    UUID other = version(teamItem, teammate);
+                    anchors = List.of(work(String.valueOf(teamItem), other.toString()), observed(observation));
+                }
+                case ENDED_VERSION -> end("WITHDRAWN");
+                case OBSERVATION_FIRST -> anchors = List.of(observed(observation), anchors.getFirst());
+                case TOO_MANY ->
+                    anchors = List.of(
+                            anchors.getFirst(),
+                            observed(observation),
+                            observed(teamObservation(version)),
+                            observed(teamObservation(version)),
+                            observed(teamObservation(version)));
+                case NO_TEAM -> anchors = withTeam(anchors, null);
+                case DUPLICATE -> anchors = List.of(anchors.getFirst(), observed(observation), observed(observation));
+                case NON_CANONICAL_VERSION_ID ->
+                    // UUID.fromString reads this spelling too, as the same version.
+                    anchors = List.of(
+                            work(String.valueOf(teamItem), version.toString().toUpperCase(Locale.ROOT)));
+                case REVISION_DIFFERS ->
+                    anchors = List.of(
+                            anchors.getFirst(),
+                            new ConversationAnchors.Anchor(
+                                    ConversationAnchors.Kind.OBSERVATION,
+                                    observation.toString(),
+                                    UUID.randomUUID().toString(),
+                                    team));
+                case OBSERVATION_FROZEN -> {
+                    UUID request = freeze(observation, "ERASING");
+                    undo = () -> jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+                }
+                case WORK_SUBMITTER_RESTRICTED -> {
+                    UUID restriction = restrictSubmitter();
+                    undo = () -> jdbc.update("DELETE FROM identity_restriction WHERE id = ?", restriction);
+                    anchors = List.of(anchors.getFirst());
+                }
+                case WORK_KIND_WITHOUT_OWNER -> {
+                    long unownedItem = teamItem(team, "team.unowned");
+                    UUID unownedVersion = version(unownedItem, teammate);
+                    anchors = List.of(work(String.valueOf(unownedItem), unownedVersion.toString()));
+                }
+                case TEAM_MENTOR_OFF -> {
+                    teamMentor(false);
+                    undo = () -> teamMentor(true);
+                }
+                case ELEMENT_NOT_IN_THE_VERSION -> anchors = List.of(anchors.getFirst(), element("99:99", version));
+                case ELEMENT_FORGED_FROM_A_STICKY ->
+                    anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
+                case ELEMENT_OF_ANOTHER_VERSION -> {
+                    submitted(teamItem, teammate, "11:77");
+                    anchors = List.of(anchors.getFirst(), element("11:77", version));
+                }
+                case ELEMENT_REVISION_DIFFERS ->
+                    anchors = List.of(anchors.getFirst(), element(CELL, version(teamItem, teammate)));
+                case ELEMENT_FIRST -> anchors = List.of(element(CELL, version), anchors.getFirst());
+                case ELEMENT_AFTER_AN_OBSERVATION ->
+                    anchors = List.of(anchors.getFirst(), observed(observation), element(CELL, version));
+                case ELEMENT_DUPLICATE ->
+                    anchors = List.of(anchors.getFirst(), element(CELL, version), element(CELL, version));
+                case TOO_MANY_ELEMENTS -> {
+                    // Every id is held by the version, so only the limit can refuse.
+                    String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS + 1);
+                    anchors = elementsOf(submitted(teamItem, teammate, ids), ids);
+                }
+                case ELEMENT_OF_ANOTHER_TEAMS_VERSION, ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM -> {
+                    UUID otherTeam = team(teammate);
+                    long otherItem = teamItem(otherTeam, "team.board");
+                    UUID otherVersion = submitted(otherItem, teammate, "11:500");
+                    // The element exists in that team's version: only the team boundary can refuse it.
+                    assertThat(snapshotElements.elements(
+                                    id(course), new SubmittedVersions.Ref(otherItem, otherVersion), List.of("11:500")))
+                            .containsKey("11:500");
+                    UUID named = refused == Refused.ELEMENT_OF_ANOTHER_TEAMS_VERSION ? team : otherTeam;
+                    anchors = List.of(
+                            new ConversationAnchors.Anchor(
+                                    ConversationAnchors.Kind.WORK_ITEM,
+                                    String.valueOf(otherItem),
+                                    otherVersion.toString(),
+                                    named),
+                            new ConversationAnchors.Anchor(
+                                    ConversationAnchors.Kind.ELEMENT, "11:500", otherVersion.toString(), named));
+                }
+                case ELEMENT_ID_TOO_LONG ->
+                    anchors = List.of(
+                            anchors.getFirst(), element("1".repeat(ConversationAnchors.MAX_ID_LENGTH + 1), version));
             }
-            case ENDED_VERSION -> end("WITHDRAWN");
-            case OBSERVATION_FIRST -> anchors = List.of(observed(observation), anchors.getFirst());
-            case TOO_MANY ->
-                anchors = List.of(
-                        anchors.getFirst(),
-                        observed(observation),
-                        observed(teamObservation(version)),
-                        observed(teamObservation(version)),
-                        observed(teamObservation(version)));
-            case NO_TEAM -> anchors = withTeam(anchors, null);
-            case DUPLICATE -> anchors = List.of(anchors.getFirst(), observed(observation), observed(observation));
-            case NON_CANONICAL_VERSION_ID ->
-                // UUID.fromString reads this spelling too, as the same version.
-                anchors = List.of(
-                        work(String.valueOf(teamItem), version.toString().toUpperCase(Locale.ROOT)));
-            case REVISION_DIFFERS ->
-                anchors = List.of(
-                        anchors.getFirst(),
-                        new ConversationAnchors.Anchor(
-                                ConversationAnchors.Kind.OBSERVATION,
-                                observation.toString(),
-                                UUID.randomUUID().toString(),
-                                team));
-            case OBSERVATION_FROZEN -> freeze(observation, "ERASING");
-            case WORK_SUBMITTER_RESTRICTED -> {
-                restrictSubmitter();
-                anchors = List.of(anchors.getFirst());
-            }
-            case WORK_KIND_WITHOUT_OWNER -> {
-                long unownedItem = teamItem(team, "team.unowned");
-                UUID unownedVersion = version(unownedItem, teammate);
-                anchors = List.of(work(String.valueOf(unownedItem), unownedVersion.toString()));
-            }
-            case TEAM_MENTOR_OFF -> teamMentor(false);
-            case ELEMENT_NOT_IN_THE_VERSION -> anchors = List.of(anchors.getFirst(), element("99:99", version));
-            case ELEMENT_FORGED_FROM_A_STICKY -> anchors = List.of(anchors.getFirst(), element(FORGED_CELL, version));
-            case ELEMENT_OF_ANOTHER_VERSION -> {
-                submitted(teamItem, teammate, "11:77");
-                anchors = List.of(anchors.getFirst(), element("11:77", version));
-            }
-            case ELEMENT_REVISION_DIFFERS ->
-                anchors = List.of(anchors.getFirst(), element(CELL, version(teamItem, teammate)));
-            case ELEMENT_FIRST -> anchors = List.of(element(CELL, version), anchors.getFirst());
-            case ELEMENT_AFTER_AN_OBSERVATION ->
-                anchors = List.of(anchors.getFirst(), observed(observation), element(CELL, version));
-            case ELEMENT_DUPLICATE ->
-                anchors = List.of(anchors.getFirst(), element(CELL, version), element(CELL, version));
-            case TOO_MANY_ELEMENTS -> {
-                // Every id is held by the version, so only the limit can refuse.
-                String[] ids = elementIds(ConversationAnchors.MAX_ELEMENTS + 1);
-                anchors = elementsOf(submitted(teamItem, teammate, ids), ids);
-            }
-            case ELEMENT_OF_ANOTHER_TEAMS_VERSION, ELEMENT_OF_ANOTHER_TEAMS_VERSION_NAMING_THAT_TEAM -> {
-                UUID otherTeam = team(teammate);
-                long otherItem = teamItem(otherTeam, "team.board");
-                UUID otherVersion = submitted(otherItem, teammate, "11:500");
-                // The element exists in that team's version: only the team boundary can refuse it.
-                assertThat(snapshotElements.elements(
-                                id(course), new SubmittedVersions.Ref(otherItem, otherVersion), List.of("11:500")))
-                        .containsKey("11:500");
-                UUID named = refused == Refused.ELEMENT_OF_ANOTHER_TEAMS_VERSION ? team : otherTeam;
-                anchors = List.of(
-                        new ConversationAnchors.Anchor(
-                                ConversationAnchors.Kind.WORK_ITEM,
-                                String.valueOf(otherItem),
-                                otherVersion.toString(),
-                                named),
-                        new ConversationAnchors.Anchor(
-                                ConversationAnchors.Kind.ELEMENT, "11:500", otherVersion.toString(), named));
-            }
-            case ELEMENT_ID_TOO_LONG ->
-                anchors = List.of(
-                        anchors.getFirst(), element("1".repeat(ConversationAnchors.MAX_ID_LENGTH + 1), version));
-        }
-        long reader = asker;
-        var finalAnchors = anchors;
+            long reader = asker;
+            var finalAnchors = anchors;
 
-        assertThatThrownBy(() -> ask(reader, finalAnchors))
-                .isInstanceOfSatisfying(
-                        ConversationRejectedException.class,
-                        rejected -> assertThat(rejected.reason())
-                                .isEqualTo(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE))
-                .hasMessage(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE.userMessage());
-        assertThat(count("SELECT count(*) FROM conversation WHERE workspace_id = ? AND account_id = ?", reader))
-                .isZero();
-        assertThat(count(
-                        "SELECT count(*) FROM conversation_turn t JOIN conversation c ON c.id = t.conversation_id"
-                                + " WHERE c.workspace_id = ? AND c.account_id = ?",
-                        reader))
-                .isZero();
+            assertThatThrownBy(() -> ask(reader, finalAnchors))
+                    .as("%s", refused)
+                    .isInstanceOfSatisfying(
+                            ConversationRejectedException.class,
+                            rejected -> assertThat(rejected.reason())
+                                    .isEqualTo(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE))
+                    .hasMessage(ConversationRejectedException.Reason.ANCHOR_UNAVAILABLE.userMessage());
+            assertThat(count("SELECT count(*) FROM conversation WHERE workspace_id = ? AND account_id = ?", reader))
+                    .as("%s", refused)
+                    .isZero();
+            assertThat(count(
+                            "SELECT count(*) FROM conversation_turn t JOIN conversation c ON c.id = t.conversation_id"
+                                    + " WHERE c.workspace_id = ? AND c.account_id = ?",
+                            reader))
+                    .as("%s", refused)
+                    .isZero();
+            undo.run();
+        }
     }
 
     @Test
@@ -384,7 +423,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
         UUID restriction = restrictSubmitter();
 
-        assertUnavailable(member, submitted);
+        assertUnavailable(member, submitted, "a restricted submitter");
         assertThat(used(member))
                 .extracting(ConversationAnchorUseDTO::available, ConversationAnchorUseDTO::label)
                 .containsExactly(tuple(false, null));
@@ -406,36 +445,46 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         EXPIRED,
         ITEM_REMOVED,
         TEAM_REMOVED,
-        ACCOUNT_BLOCKED,
-        TEAM_MENTOR_TURNED_OFF
+        TEAM_MENTOR_TURNED_OFF,
+        /** Last, because the member keeps no right to ask again. */
+        ACCOUNT_BLOCKED
     }
 
     /**
      * Each build and each read check again: an ended version, a removed item or team, a blocked account, or a team
-     * mentor turned off read as unavailable.
+     * mentor turned off read as unavailable. Each case has a team's work of its own.
      */
-    @ParameterizedTest
-    @EnumSource(Ended.class)
-    void shouldReadTheReferenceAsUnavailableWithNoTeamTextOnceItEnds(Ended ended) {
-        var submitted = ask(member, selected());
+    @Test
+    void shouldReadTheReferenceAsUnavailableWithNoTeamTextOnceItEnds() {
+        for (Ended ended : Ended.values()) {
+            teamWork();
+            var submitted = ask(member, selected());
+            assertThat(situation(member, submitted).orElseThrow())
+                    .as("before %s", ended)
+                    .contains(SUMMARY, TITLE)
+                    .doesNotContain("\"available\":false");
 
-        switch (ended) {
-            case WITHDRAWN, ERASED, EXPIRED -> end(ended.name());
-            case ITEM_REMOVED ->
-                jdbc.update(
-                        "UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
-                        teamItem,
-                        id(course));
-            case TEAM_REMOVED ->
-                jdbc.update(
-                        "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
-                        team,
-                        id(course));
-            case ACCOUNT_BLOCKED -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", member);
-            case TEAM_MENTOR_TURNED_OFF -> teamMentor(false);
+            switch (ended) {
+                case WITHDRAWN, ERASED, EXPIRED -> end(ended.name());
+                case ITEM_REMOVED ->
+                    jdbc.update(
+                            "UPDATE team_item SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                            teamItem,
+                            id(course));
+                case TEAM_REMOVED ->
+                    jdbc.update(
+                            "UPDATE project_team SET removed_at = now() WHERE id = ? AND workspace_id = ?",
+                            team,
+                            id(course));
+                case ACCOUNT_BLOCKED -> jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", member);
+                case TEAM_MENTOR_TURNED_OFF -> teamMentor(false);
+            }
+
+            assertUnavailable(member, submitted, ended.name());
+            teamMentor(true);
+            // A conversation holds three waiting questions at most.
+            turns.stop(id(course), submitted.turn().getId());
         }
-
-        assertUnavailable(member, submitted);
     }
 
     /** Row 7c: after the member leaves, their next build and read hold none of the team's text. */
@@ -449,7 +498,7 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 member,
                 id(course));
 
-        assertUnavailable(member, submitted);
+        assertUnavailable(member, submitted, "a member who left");
         assertThat(situation(teammate, submitted).orElseThrow())
                 .as("a current member still reads the same reference")
                 .contains(SUMMARY);
@@ -477,23 +526,25 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     /** #5223: an observation that an active erasure froze is held back until the erasure ends; the work stays. */
-    @ParameterizedTest
-    @ValueSource(strings = {"ERASING", "FAILED"})
-    void shouldHoldBackAnObservationThatAnActiveErasureFroze(String state) {
+    @Test
+    void shouldHoldBackAnObservationThatAnActiveErasureFroze() {
         var submitted = ask(member, evidence());
-        UUID request = freeze(observation, state);
+        for (String state : List.of("ERASING", "FAILED")) {
+            UUID request = freeze(observation, state);
 
-        assertThat(situation(member, submitted).orElseThrow())
-                .contains(TITLE, "\"available\":false")
-                .doesNotContain(SUMMARY, observation.toString());
-        assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
-                .extracting(ConversationAnchors.Checked::available)
-                .containsExactly(true, false);
+            assertThat(situation(member, submitted).orElseThrow())
+                    .as(state)
+                    .contains(TITLE, "\"available\":false")
+                    .doesNotContain(SUMMARY, observation.toString());
+            assertThat(attachments.check(id(course), member, ConversationAnchors.of(submitted.turn())))
+                    .extracting(ConversationAnchors.Checked::available)
+                    .containsExactly(true, false);
 
-        jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
-        assertThat(situation(member, submitted).orElseThrow())
-                .as("the same reference once no erasure holds the observation")
-                .contains(SUMMARY);
+            jdbc.update("DELETE FROM person_data_request WHERE id = ?", request);
+            assertThat(situation(member, submitted).orElseThrow())
+                    .as("the same reference once no erasure holds the observation")
+                    .contains(SUMMARY);
+        }
     }
 
     /** Each read of what an answer used checks the references again, as the conversation's owner may read them now. */
@@ -651,20 +702,21 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         assertContextChanged(read.running().getId(), reply);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"not-a-version", "00000000-0000-4000-8000-000000000001"})
-    void shouldRejectAnInvalidOrDifferentVersionOfTheSameItem(String revision) {
+    @Test
+    void shouldRejectAnInvalidOrDifferentVersionOfTheSameItem() {
         choose(member, AiChoice.IN_HOUSE_ONLY);
-        var read = read(member, ask(member, evidence()));
-        assertThat(jdbc.update("""
-                UPDATE basis_source_edge SET source_revision = ?
-                WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = ?
-                """, revision, id(course), read.running().getBasisId(), teamItem))
-                .isOne();
+        for (String revision : List.of("not-a-version", "00000000-0000-4000-8000-000000000001")) {
+            var read = read(member, ask(member, evidence()));
+            assertThat(jdbc.update("""
+                    UPDATE basis_source_edge SET source_revision = ?
+                    WHERE workspace_id = ? AND basis_id = ? AND source_kind = 'TEAM_EVIDENCE' AND source_id = ?
+                    """, revision, id(course), read.running().getBasisId(), teamItem))
+                    .isOne();
 
-        var reply = quoting(read.situation());
-        finish(read.running(), reply);
-        assertContextChanged(read.running().getId(), reply);
+            var reply = quoting(read.situation());
+            finish(read.running(), reply);
+            assertContextChanged(read.running().getId(), reply);
+        }
     }
 
     @Test
@@ -696,25 +748,20 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldHoldTheSubmittedVersionUntilTheHandoffCommits() {
+    void shouldHoldTheSubmittedVersionUntilTheHandoffAndTheAnswerCommit() {
         choose(member, AiChoice.IN_HOUSE_ONLY);
         var prepared = prepare(member, ask(member, evidence()));
         transactions.executeWithoutResult(status -> {
             assertThat(handoff(prepared)).isTrue();
             assertWithdrawalMustWait();
         });
-        assertThat(lockableVersions()).containsExactly(version);
-    }
+        assertThat(lockableVersions()).as("after the handoff").containsExactly(version);
 
-    @Test
-    void shouldHoldTheSubmittedVersionUntilTheAnswerCommits() {
-        choose(member, AiChoice.IN_HOUSE_ONLY);
-        var read = read(member, ask(member, evidence()));
         transactions.executeWithoutResult(status -> {
-            finish(read.running(), quoting(read.situation()));
+            finish(prepared.running(), quoting(prepared.situation()));
             assertWithdrawalMustWait();
         });
-        assertThat(lockableVersions()).containsExactly(version);
+        assertThat(lockableVersions()).as("after the answer").containsExactly(version);
     }
 
     @Test
@@ -772,13 +819,17 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
         }
         // The model has composed its answer from its last read. A partial reply must wait for the same final check.
         String reply = quoting(read.situation());
-        boolean sent = turns.updatePartial(
-                id(course),
-                turnId,
-                read.running().getAttempt(),
-                Objects.requireNonNull(read.running().getRunId()),
-                ConversationPartialUpdates.whole(
-                        JsonNodeFactory.instance.objectNode().put("text", reply)));
+        boolean sent;
+        // An erasure of another test would refuse the partial answer too, so none runs meanwhile.
+        try (var _ = copies.capture()) {
+            sent = turns.updatePartial(
+                    id(course),
+                    turnId,
+                    read.running().getAttempt(),
+                    Objects.requireNonNull(read.running().getRunId()),
+                    ConversationPartialUpdates.whole(
+                            JsonNodeFactory.instance.objectNode().put("text", reply)));
+        }
         if (revoked == Revoked.DURING_THE_TURN) expire();
         finish(read.running(), reply);
 
@@ -843,13 +894,15 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
                 : "That evidence is no longer available to you.";
     }
 
-    private void assertUnavailable(long reader, ConversationTurnService.Submission submitted) {
+    private void assertUnavailable(long reader, ConversationTurnService.Submission submitted, String why) {
         var situation = situation(reader, submitted).orElseThrow();
         assertThat(situation)
+                .as(why)
                 .contains("\"available\":false")
                 .doesNotContain(
                         SUMMARY, TITLE, CELL_TEXT, CELL, team.toString(), observation.toString(), version.toString());
         assertThat(attachments.check(id(course), reader, ConversationAnchors.of(submitted.turn())))
+                .as(why)
                 .allSatisfy(checked -> {
                     assertThat(checked.available()).isFalse();
                     assertThat(checked.label()).isNull();
@@ -1002,14 +1055,8 @@ class AskPrivatelyIntegrationTest extends BaseIntegrationTest {
 
     /** An active erasure request that froze {@code result} (#5223). */
     private UUID freeze(UUID result, String state) {
-        UUID request = UUID.randomUUID();
-        jdbc.update(
-                "INSERT INTO person_data_request(id, state, created_at, expires_at, version, selections_json,"
-                        + " counts_json, completed_json) VALUES (?, ?, now(), now() + interval '1 day', 0, ?, '{}', '{}')",
-                request,
-                state,
-                "{\"result\":{\"rows\":[{\"columns\":{\"id\":\"" + result + "\",\"workspace_id\":\"" + id(course)
-                        + "\"}}]}}");
+        UUID request = FrozenResults.freeze(jdbc, state, id(course), result);
+        freeze = request;
         return request;
     }
 

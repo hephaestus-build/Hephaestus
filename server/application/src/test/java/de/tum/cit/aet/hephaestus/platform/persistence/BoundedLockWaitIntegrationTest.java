@@ -27,6 +27,9 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
     private static final long LOCK_KEY = 979_901L;
+    /** The bound of one transaction in these tests, so that a wait past it needs no wait past the bound of the pool. */
+    private static final Duration SHORT = Duration.ofMillis(200);
+
     private static final String LOCK_TIMEOUT = "SELECT setting::bigint FROM pg_settings WHERE name = 'lock_timeout'";
 
     @Autowired
@@ -53,8 +56,9 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
                 var held = holder.createStatement();
                 var pooled = dataSource.getConnection();
                 var blocked = pooled.createStatement()) {
-            var bound = Duration.ofMillis(milliseconds(pooled, "lock_timeout"));
-            assertThat(bound).isPositive();
+            assertThat(milliseconds(pooled, "lock_timeout")).isPositive();
+            pooled.setAutoCommit(false);
+            blocked.execute(shortBound());
             held.execute("SELECT pg_advisory_lock(" + LOCK_KEY + ")");
 
             long started = System.nanoTime();
@@ -62,7 +66,8 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
                     .isThrownBy(() -> blocked.execute("SELECT pg_advisory_lock(" + LOCK_KEY + ")"))
                     .satisfies(failure -> assertThat(failure.getSQLState()).isEqualTo("55P03"));
             var waited = Duration.ofNanos(System.nanoTime() - started);
-            assertThat(waited).isGreaterThanOrEqualTo(bound.minusMillis(100)).isLessThan(bound.multipliedBy(3));
+            pooled.rollback();
+            assertThat(waited).isGreaterThanOrEqualTo(SHORT.minusMillis(20)).isLessThan(Duration.ofSeconds(5));
         }
     }
 
@@ -106,7 +111,7 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Capture admission queues behind a running erasure, and the next erasure behind both: each waits past the bound
-     * and is admitted once the erasure ends. The rest of each transaction has the bound again.
+     * and is admitted once the erasure ends. The rest of each transaction has the bound of the pool again.
      */
     @Test
     void shouldLetCaptureAdmissionAndAnErasureWaitPastTheBoundWhileAnErasureRuns() throws Exception {
@@ -122,7 +127,7 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
                 awaitCopyFenceWaiters(1);
                 var erasure = executor.submit(() -> boundAfter(copyFence::holdForErasure));
                 awaitCopyFenceWaiters(2);
-                Thread.sleep(bound + 500); // NOPMD - stays blocked past its bound
+                Thread.sleep(SHORT.plusMillis(100)); // NOPMD - stays blocked past its bound
                 assertThat(capture).isNotDone();
                 assertThat(erasure).isNotDone();
 
@@ -139,9 +144,14 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
 
     private @Nullable Long boundAfter(Runnable hold) {
         return transactions.execute(status -> {
+            jdbc.execute(shortBound());
             hold.run();
             return jdbc.queryForObject(LOCK_TIMEOUT, Long.class);
         });
+    }
+
+    private static String shortBound() {
+        return "SET LOCAL lock_timeout = '" + SHORT.toMillis() + "ms'";
     }
 
     private void awaitCopyFenceWaiters(int waiters) throws InterruptedException {

@@ -50,7 +50,7 @@ public class ClosedTestContextReleaser implements ApplicationListener<Applicatio
                 && context instanceof ConfigurableApplicationContext closing) {
             children.forEach(ConfigurableApplicationContext::close);
             clearInlineMocks(closing.getBeanFactory());
-            // Test contexts close between tests on the one test thread, so no Liquibase run is using this map.
+            // Another application may start meanwhile. Its Liquibase then reads its history again.
             Scope.getCurrentScope()
                     .getSingleton(ChangeLogHistoryServiceFactory.class)
                     .resetAll();

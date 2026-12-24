@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabProjectResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.repository.GitLabProjectProcessor;
@@ -19,6 +20,11 @@ import org.springframework.jdbc.core.JdbcTemplate;
 
 /** Exercises the persisted policy, including SQL isolation and concurrent recheck reservations. */
 class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    /** The one repository that every workspace of a test monitors. */
+    private final long repository = Unique.id();
+
+    private final String repositoryPath = Unique.name("course/project");
+
     @Autowired
     private RepositoryObservationStore observations;
 
@@ -42,13 +48,13 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         jdbc.update("""
                 INSERT INTO repository(provider_id, native_id, name, name_with_owner, html_url,
                     visibility, is_archived, is_disabled, is_private)
-                VALUES (?, 123, 'project', 'course/project', 'https://example.test/course/project',
+                VALUES (?, ?, 'project', ?, 'https://example.test/' || ?,
                     'UNKNOWN', false, false, false) ON CONFLICT DO NOTHING
-                """, source.getId());
+                """, source.getId(), repository, repositoryPath, repositoryPath);
         var monitor = new RepositoryToMonitor();
         monitor.setWorkspace(workspace);
-        monitor.setNameWithOwner("course/project");
-        monitor.setNativeId(123L);
+        monitor.setNameWithOwner(repositoryPath);
+        monitor.setNativeId(repository);
         monitor.setIssueBackfillCheckpoint(17);
         return monitors.saveAndFlush(monitor);
     }
@@ -137,8 +143,10 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
                         + " - interval '1 second' WHERE workspace_id = ? AND id = ?",
                 scope,
                 id);
-        var first = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
-        var second = CompletableFuture.supplyAsync(() -> provider.deferUnavailableRepository(scope, id));
+        var first = CompletableFuture.supplyAsync(
+                () -> provider.deferUnavailableRepository(scope, id), Thread::startVirtualThread);
+        var second = CompletableFuture.supplyAsync(
+                () -> provider.deferUnavailableRepository(scope, id), Thread::startVirtualThread);
         assertThat(List.of(first.join(), second.join())).containsExactlyInAnyOrder(false, true);
     }
 
@@ -163,7 +171,7 @@ class RepositoryAvailabilityIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(reload(first).getUnavailableSince()).isNull();
         assertThat(reload(first).getUnavailableRetryAt()).isNull();
         assertThat(reload(first).getSyncErrorSummary()).isNull();
-        assertThat(reload(first).getNativeId()).isEqualTo(123L);
+        assertThat(reload(first).getNativeId()).isEqualTo(repository);
         assertThat(reload(first).getIssueBackfillCheckpoint()).isEqualTo(17);
         assertThat(provider.isRepositoryUnavailable(otherScope, second.getId())).isTrue();
     }

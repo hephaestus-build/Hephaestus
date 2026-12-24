@@ -11,7 +11,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -275,10 +275,7 @@ class RestoreSettlesAnUncertainWriteTest extends AbstractFeedbackRestoreIntegrat
         boolean isGitLab = kind == IntegrationKind.GITLAB;
         String origin = isGitLab ? ScriptedGitLabNotes.SERVER : "https://github.com";
         var provider = isGitLab
-                ? gitProviderRepository
-                        .findByTypeAndServerUrl(IdentityProviderType.GITLAB, origin)
-                        .orElseGet(() ->
-                                gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITLAB, origin)))
+                ? IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, origin)
                 : ensureGitHubProvider();
         String owner = workspace.getAccountLogin();
         ConnectionConfig config =

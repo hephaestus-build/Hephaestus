@@ -2,16 +2,14 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.awaitility.Awaitility.await;
 
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -57,28 +55,13 @@ class ConversationServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
         Instant later = Instant.parse("2026-10-12T10:00:00Z");
         conversations.markRead(workspace.getId(), developer, before);
 
-        CountDownLatch moved = new CountDownLatch(1);
-        CountDownLatch release = new CountDownLatch(1);
         // Device B moves the marker to the later time and holds its transaction open, so its row stays locked.
-        CompletableFuture<Void> deviceB = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(tx -> {
-            conversations.markRead(workspace.getId(), developer, later);
-            moved.countDown();
-            try {
-                release.await(20, TimeUnit.SECONDS);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-            }
-        }));
-        assertThat(moved.await(20, TimeUnit.SECONDS)).isTrue();
+        var deviceB = HeldTransaction.holdIn(
+                transactions, jdbc, () -> conversations.markRead(workspace.getId(), developer, later));
         // Device A reads the row while B's write is uncommitted, then waits on B's lock in its UPDATE.
-        CompletableFuture<@Nullable Instant> deviceA =
-                CompletableFuture.supplyAsync(() -> conversations.markRead(workspace.getId(), developer, earlier));
-        await().atMost(Duration.ofSeconds(20))
-                .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
-                        "SELECT EXISTS (SELECT 1 FROM pg_stat_activity WHERE wait_event_type = 'Lock')",
-                        Boolean.class)));
-        release.countDown();
-        deviceB.get(20, TimeUnit.SECONDS);
+        CompletableFuture<@Nullable Instant> deviceA = CompletableFuture.supplyAsync(
+                () -> conversations.markRead(workspace.getId(), developer, earlier), Thread::startVirtualThread);
+        deviceB.commitAfter(deviceA, () -> assertThat(deviceA).isNotDone());
 
         assertThat(deviceA.get(20, TimeUnit.SECONDS))
                 .as("A answers with the marker B committed, not the one A read")

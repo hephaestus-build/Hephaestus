@@ -10,9 +10,10 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.FrozenResults;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
@@ -24,6 +25,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.SqlRequestTrace;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
@@ -31,7 +34,6 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import jakarta.persistence.EntityManagerFactory;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
@@ -42,7 +44,6 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
-import org.hibernate.SessionFactory;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -51,7 +52,6 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -98,19 +98,18 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     PersonDataService personData;
 
     @Autowired
-    EntityManagerFactory entities;
+    SqlStatementCounter sql;
 
     @Autowired
     SqlRequestTrace requests;
 
-    @MockitoBean
+    @OwnMock
     ScmItemSourceAccess source;
 
     Scenario scenario;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         when(source.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
         when(source.permits(any(), any())).thenReturn(true);
@@ -229,10 +228,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("practice.unverifiable-reason.record-missing")
                 .jsonPath("$.content[0].results[0].unverifiableReasonLabel.text")
                 .isEqualTo("We cannot verify what this observation was based on.");
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(scenario.account());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));
@@ -420,6 +416,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 .request()
                 .getId();
         var owner = PostgreSQLTestContainer.ownerJdbc();
+        // Other tests delete results at the same time, so the trigger names this one.
         owner.execute("""
                 CREATE FUNCTION test_stop_before_result_step() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN RAISE EXCEPTION 'The erasure stops before its result step'; END $$;
@@ -428,7 +425,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
                 """.formatted(result.getId()));
         try {
             personData.requestErasure(request, adminId, true, false);
-            personData.run(request);
+            ErasureFixtures.run(personData, request);
         } finally {
             owner.execute("DROP TRIGGER test_stop_before_result_step ON result;"
                     + " DROP FUNCTION test_stop_before_result_step();");
@@ -468,22 +465,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     /** A person-data request in {@code state} whose frozen selection names the result for deletion. */
     private UUID erasureSelecting(Result result, String state) {
-        UUID request = UUID.randomUUID();
-        var selections = json.createObjectNode();
-        selections
-                .putObject("result")
-                .putArray("rows")
-                .addObject()
-                .putObject("columns")
-                .put("id", result.getId().toString())
-                .put("workspace_id", Long.toString(scenario.workspace().getId()));
-        jdbc.update(
-                "INSERT INTO person_data_request(id,state,created_at,expires_at,version,selections_json,counts_json,"
-                        + "completed_json) VALUES (?,?,now(),now() + interval '1 day',0,?,'{}','{}')",
-                request,
-                state,
-                selections.toString());
-        return request;
+        return FrozenResults.freeze(jdbc, state, scenario.workspace().getId(), result.getId());
     }
 
     @Test
@@ -1009,10 +991,7 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
     }
 
     private long provider() {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> providers.saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         return Objects.requireNonNull(provider.getId());
     }
 
@@ -1071,22 +1050,10 @@ class MigratedHistoryReadIntegrationTest extends BaseIntegrationTest {
 
     private record Counted(Set<UUID> permitted, long statements) {}
 
-    /**
-     * The statements Hibernate prepares during one read, with statistics on only for it. Statements through a
-     * `JdbcTemplate`, such as the suppression checks, are not counted.
-     */
+    /** The statements that this thread sends during one read. */
     private Counted statements(Supplier<Set<UUID>> read) {
-        var statistics = entities.unwrap(SessionFactory.class).getStatistics();
-        boolean enabled = statistics.isStatisticsEnabled();
-        statistics.clear();
-        statistics.setStatisticsEnabled(true);
-        try {
-            var permitted = read.get();
-            return new Counted(permitted, statistics.getPrepareStatementCount());
-        } finally {
-            statistics.setStatisticsEnabled(enabled);
-            statistics.clear();
-        }
+        var measured = sql.measure(read);
+        return new Counted(measured.value(), measured.statements());
     }
 
     private Result stored(Result result) {

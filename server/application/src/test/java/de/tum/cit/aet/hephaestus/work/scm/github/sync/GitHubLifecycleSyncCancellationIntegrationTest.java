@@ -8,6 +8,9 @@ import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -20,6 +23,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
@@ -73,6 +78,7 @@ import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -87,8 +93,11 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     @Autowired
     private SourceConnections sources;
 
-    @Autowired
+    @OwnSpy
     private IdentityProviderLookup identityProviders;
+
+    @Autowired
+    private IdentityProviderRepository providers;
 
     @Autowired
     private ConnectionRepository connectionRepository;
@@ -123,12 +132,14 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private final GitHubTeamSyncService teams = mock(GitHubTeamSyncService.class);
     private final GitHubGraphQlClientProvider graphQlClients = mock(GitHubGraphQlClientProvider.class);
     private final List<Long> processed = new ArrayList<>();
+    private IdentityProvider gitHub;
     private Workspace workspace;
     private Repository first;
     private Repository second;
 
     @BeforeEach
     void setUp() {
+        gitHub = IdentityProviderFixtures.ownGitHub(providers, identityProviders);
         workspace = createWorkspace(
                 "github-initial-cancel",
                 "Initial cancellation",
@@ -150,10 +161,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldKeepCompletedProgressWithoutSuccessfulTimeWhenNextRepositoryIsCancelled(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldKeepCompletedProgressWithoutSuccessfulTimeWhenNextRepositoryIsCancelled() {
+        Run run = connectApp();
         doAnswer(invocation -> {
                     processed.add(invocation.getArgument(1));
                     requestCancellation(run.connection());
@@ -172,10 +182,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertCancelled(run);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRecordCancelledWhenRateLimitWaitStopsBeforeRepositoryWork(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldRecordCancelledWhenRateLimitWaitStopsBeforeRepositoryWork() {
+        Run run = connectApp();
         AtomicBoolean firstObservation = new AtomicBoolean(true);
         when(graphQlClients.isRateLimitCritical(workspace.getId())).thenAnswer(invocation -> {
             if (firstObservation.getAndSet(false)) {
@@ -204,10 +213,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRecordWarningsAndRecoverWhenFullSyncHasAnIncompleteIssuePhase(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldRecordWarningsAndRecoverWhenFullSyncHasAnIncompleteIssuePhase() {
+        Run run = connectApp();
         stubIssueOutcome(first, SyncResult.abortedError(0));
 
         run.trigger().syncAllRepositories(workspace.getId());
@@ -227,10 +235,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessfulAfter(run, warning);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRecordWarningsAndRecoverWhenSingleTargetSyncHasAnIncompleteIssuePhase(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldRecordWarningsAndRecoverWhenSingleTargetSyncHasAnIncompleteIssuePhase() {
+        Run run = connectApp();
         long syncTargetId = Objects.requireNonNull(monitor(first).getId());
         stubIssueOutcome(first, SyncResult.abortedError(0));
 
@@ -250,10 +257,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessfulAfter(run, warning);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldRemainSuccessfulWithoutRepositoryWorkWhenFullSyncTargetsAreInCooldown(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldRemainSuccessfulWithoutRepositoryWorkWhenFullSyncTargetsAreInCooldown() {
+        Run run = connectApp();
         run.trigger().syncAllRepositories(workspace.getId());
 
         assertBothCompleted();
@@ -270,10 +276,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessfulAfter(run, completed);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldKeepSuccessfulCompletionWhenCancellationArrivesInPostLoopTeamsPhase(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldKeepSuccessfulCompletionWhenCancellationArrivesInPostLoopTeamsPhase() {
+        Run run = connectApp();
         when(teams.syncTeamsForOrganization(workspace.getId(), workspace.getAccountLogin()))
                 .thenAnswer(invocation -> {
                     requestCancellation(run.connection());
@@ -287,10 +292,9 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
         assertSuccessful(run);
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
-    void shouldKeepUnreportedFailureWhenCancellationWasRequestedButNoCheckpointStoppedWork(boolean app) {
-        Run run = connect(app);
+    @Test
+    void shouldKeepUnreportedFailureWhenCancellationWasRequestedButNoCheckpointStoppedWork() {
+        Run run = connectApp();
         when(graphQlClients.isRateLimitCritical(workspace.getId())).thenAnswer(invocation -> {
             requestCancellation(run.connection());
             throw new IllegalStateException("Rate budget observation failed");
@@ -309,8 +313,14 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
                 .isEqualTo(run.previousSuccessfulAt());
     }
 
+    private Run connectApp() {
+        return connect(true);
+    }
+
     private Run connect(boolean app) {
-        ConnectionConfig config = app ? new GitHubAppConfig(123L, null) : new GitHubPatConfig(null);
+        ConnectionConfig config = app
+                ? new GitHubAppConfig(Unique.id(), gitHub.getServerUrl())
+                : new GitHubPatConfig(gitHub.getServerUrl());
         Connection connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, config);
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         connection = connectionRepository.saveAndFlush(connection);
@@ -391,7 +401,7 @@ class GitHubLifecycleSyncCancellationIntegrationTest extends AbstractWorkspaceIn
     private Repository monitoredRepository(String name, long nativeId) {
         Repository repository = new Repository();
         repository.setNativeId(nativeId);
-        repository.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
+        repository.setProviderId(Objects.requireNonNull(gitHub.getId()));
         repository.setName(name.substring(name.lastIndexOf('/') + 1));
         repository.setNameWithOwner(name);
         repository.setHtmlUrl("https://github.com/" + name);

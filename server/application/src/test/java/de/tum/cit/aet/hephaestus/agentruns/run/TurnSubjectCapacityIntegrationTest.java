@@ -1,10 +1,13 @@
 package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptKeyFixtures;
-import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptSigningKey;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
 import de.tum.cit.aet.hephaestus.agentruns.attempt.SandboxJwt;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
@@ -29,13 +32,16 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The installation turn cap applies to subject pulls, without waiting on a cap lock under a shared sandbox lock. */
+@ResourceLock("the conversation turns of the instance")
 class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationContext beans;
@@ -52,6 +58,9 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private TransactionTemplate transactions;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private long workspace;
     private AgentRuns capped;
     private AgentSandboxes sandboxes;
@@ -61,16 +70,14 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("turn-cap-" + UUID.randomUUID()))
                 .getId();
-        capped = withTurnCap(
-                rows.countLeased(AgentRunKind.TURN.name()) + rows.countLeased(AgentRunKind.DIGEST.name()) + 1);
-        sandboxes = SandboxOwnerFixtures.owner(
-                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())), capped);
+        capped = withTurnCap(1);
+        sandboxes = SandboxOwnerFixtures.owner(beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), capped);
     }
 
     private AgentRuns withTurnCap(@Nullable Integer cap) {
         AgentCapacityProperties capacity = runs.capacity();
         return new AgentRuns(
-                rows,
+                rowsOfTheWorkspace(),
                 new AgentCapacityProperties(
                         capacity.leaseTtl(),
                         capacity.turnLeaseTtl(),
@@ -87,6 +94,25 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
                 beans.getBean(AuthorityGenerations.class),
                 beans.getBean(AgentRunTiming.class),
                 List.of());
+    }
+
+    /**
+     * The rows as an instance with this workspace alone has them. The tests beside this one lease and end turns at any
+     * time, so neither a count of the whole instance nor the lock of its cap stays as a test finds it.
+     */
+    private AgentRunRepository rowsOfTheWorkspace() {
+        AgentRunRepository own = mock(AgentRunRepository.class, delegatesTo(rows));
+        doAnswer(call -> jdbc.queryForObject(
+                        "SELECT count(*) FROM agent_run WHERE kind = ? AND state = 'LEASED' AND workspace_id = ?",
+                        Integer.class,
+                        call.getArgument(0),
+                        workspace))
+                .when(own)
+                .countLeased(anyString());
+        doAnswer(call -> rows.tryLockKindClaims(call.getArgument(0) + ":" + workspace))
+                .when(own)
+                .tryLockKindClaims(anyString());
+        return own;
     }
 
     @ParameterizedTest
@@ -212,9 +238,7 @@ class TurnSubjectCapacityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAnUncappedQuestionQueuedWhileItsSandboxClaimsTheDigest() throws Exception {
         var owner = SandboxOwnerFixtures.owner(
-                beans,
-                new AttemptTokenIssuer(AttemptKeyFixtures.keyring(AttemptSigningKey.generate())),
-                withTurnCap(null));
+                beans, new AttemptTokenIssuer(AttemptKeyFixtures.keyring()), withTurnCap(null));
         String subject = "conversation:" + UUID.randomUUID();
         var digest = queue(subject, AgentRunKind.DIGEST);
         var sandbox = sandbox(subject);

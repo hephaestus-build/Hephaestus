@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementAdminController.OperatorStatementSettingsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.AuditedRequestCheck;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -50,7 +51,7 @@ class OperatorStatementWriteIntegrationTest extends AbstractWorkspaceIntegration
     void shouldRefuseEveryoneButAnInstanceAdmin() {
         long memberId = Objects.requireNonNull(persistAccount("Plain member").getId());
         long ownerId = Objects.requireNonNull(persistAccount("Workspace owner").getId());
-        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("operator-owner"));
+        Workspace workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("operator-owner")));
         jdbc.update(
                 "INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES (?, ?, 'OWNER', 'PERSON')",
                 workspace.getId(),

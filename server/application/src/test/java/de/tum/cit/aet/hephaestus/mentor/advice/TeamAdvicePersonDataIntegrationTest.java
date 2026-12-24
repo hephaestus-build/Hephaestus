@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataBundles;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
@@ -16,11 +17,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import java.sql.Connection;
-import java.sql.SQLException;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -30,6 +30,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -63,6 +64,9 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private MembershipService memberships;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataService personData;
@@ -99,62 +103,17 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
                 course, team, Objects.requireNonNull(scenario.practice().getId()));
     }
 
+    /**
+     * The preview lists the person's guidance alone. Their erasure then empties what rests on a version of theirs: also
+     * beside another member's version, on a version past its expiry that is still available, and in another workspace.
+     * Guidance on another member's version stays, also when the person recorded the decision that it rests on.
+     */
     @Test
-    void shouldListAndRedactTheGuidanceThatRestsOnThePersonsVersion() {
+    void shouldListAndRedactOnlyTheGuidanceThatRestsOnAVersionOfThePerson() {
         UUID theirs = sourced(teams.version(course, board, person));
         UUID others = sourced(teams.version(course, board, classmate));
-        var admin = new Account("Team guidance export operator");
-        admin.setAppRole(Account.AppRole.APP_ADMIN);
-        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
-
-        var listed = PersonDataBundles.of(
-                        personData,
-                        platformTransactions,
-                        personData.preview(adminId, person, List.of()).request().getId())
-                .path("stores")
-                .path("team_advice_revision");
-        erase(store().select(scope(person)), person);
-
-        assertThat(listed.size()).isOne();
-        assertThat(listed.path(0).path("id").asString()).isEqualTo(theirs.toString());
-        assertThat(listed.toString()).doesNotContain(TeamStorageData.GUIDANCE);
-        assertRedacted(theirs);
-        assertThat(text(others)).isEqualTo(TeamStorageData.GUIDANCE);
-    }
-
-    @Test
-    void shouldRedactGuidanceThatRestsOnThePersonsVersionAndAnotherMembers() {
-        UUID shared = teams.revision(course, team, advice);
-        UUID mine = teams.version(course, board, person);
-        UUID theirs = teams.version(course, board, classmate);
-        source(shared, observed(mine), mine);
-        source(shared, observed(theirs), theirs);
-
-        erase(store().select(scope(person)), person);
-
-        assertRedacted(shared);
-    }
-
-    @Test
-    void shouldRedactGuidanceWrittenAfterThePreviewAndChangeNothingOnASecondRun() {
-        UUID version = teams.version(course, board, person);
-        var frozen = store().select(scope(person));
-        UUID late = sourced(version);
-
-        long first = erase(frozen, person);
-        Object staleAt = row(late).get("stale_at");
-        long second = erase(frozen, person);
-
-        assertThat(frozen.rows()).isEmpty();
-        assertThat(first).isOne();
-        assertThat(second).isZero();
-        assertThat(row(late)).containsEntry("text", null).containsEntry("stale_at", staleAt);
-    }
-
-    @Test
-    void shouldNotSelectGuidanceThatRestsOnlyOnTheDecisionThePersonRecorded() {
-        UUID version = teams.version(course, board, classmate);
-        UUID read = sourced(version);
+        UUID decided = teams.version(course, board, classmate);
+        UUID read = sourced(decided);
         teams.decisionSource(
                 course,
                 team,
@@ -162,76 +121,36 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
                 teams.decision(
                         course,
                         team,
-                        version,
+                        decided,
                         Objects.requireNonNull(scenario.practice().getId()),
                         person));
-
-        assertThat(store().select(scope(person)).rows()).isEmpty();
-        erase(store().select(scope(person)), person);
-        assertThat(text(read)).isEqualTo(TeamStorageData.GUIDANCE);
-    }
-
-    @Test
-    void shouldSelectNothingOfAnotherPersonOrOfARequestWithoutAnAccount() {
-        sourced(teams.version(course, board, person));
         long stranger = account(course);
+        var admin = new Account("Team guidance export operator");
+        admin.setAppRole(Account.AppRole.APP_ADMIN);
+        long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
 
-        assertThat(store().select(scope(stranger)).rows()).isEmpty();
+        assertThat(store().select(scope(stranger)).rows()).as("another person").isEmpty();
         assertThat(store().select(new PersonScope(null, List.of(), List.of())).rows())
+                .as("a request without an account")
                 .isEmpty();
-    }
+        var listed = PersonDataBundles.of(
+                        personData,
+                        platformTransactions,
+                        personData.preview(adminId, person, List.of()).request().getId())
+                .path("stores")
+                .path("team_advice_revision");
+        assertThat(listed.size()).isOne();
+        assertThat(listed.path(0).path("id").asString()).isEqualTo(theirs.toString());
+        assertThat(listed.toString()).doesNotContain(TeamStorageData.GUIDANCE);
 
-    @Test
-    void shouldSelectNothingWhenTheVersionEndedOrAnotherErasureRedactedTheGuidance() {
-        UUID withdrawn = teams.version(course, board, person);
-        UUID left = sourced(withdrawn);
         UUID shared = teams.revision(course, team, advice);
         UUID mine = teams.version(course, board, person);
-        UUID theirs = teams.version(course, board, classmate);
+        UUID classmates = teams.version(course, board, classmate);
         source(shared, observed(mine), mine);
-        source(shared, observed(theirs), theirs);
-
-        // The classmate's erasure redacts the shared revision first; then the person's version is withdrawn.
-        erase(store().select(scope(classmate)), classmate);
-        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", withdrawn);
-
-        assertRedacted(left);
-        assertRedacted(shared);
-        assertThat(store().select(scope(person)).rows()).isEmpty();
-        assertThat(erase(store().select(scope(person)), person)).isZero();
-    }
-
-    @Test
-    void shouldFindNothingLeftWhenAnOlderReplicaRanTheAccountStepFirst() {
-        UUID guidance = sourced(teams.version(course, board, person));
-        var frozen = store().select(scope(person));
-
-        // The account step of a replica without this store ends the person's versions, as an older release did.
-        jdbc.update(
-                "UPDATE team_item_version SET state = 'ERASED', submitted_by = NULL, title = NULL"
-                        + " WHERE submitted_by = ?",
-                person);
-
-        assertThat(frozen.rows()).hasSize(1);
-        assertRedacted(guidance);
-        assertThat(store().select(scope(person)).rows()).isEmpty();
-        assertThat(erase(frozen, person)).isZero();
-    }
-
-    @Test
-    void shouldRedactGuidanceOnAVersionPastItsExpiryThatIsStillAvailable() {
-        UUID version = teams.version(course, board, person);
-        UUID late = sourced(version);
-        jdbc.update("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?", version);
-
-        erase(store().select(scope(person)), person);
-
-        assertRedacted(late);
-    }
-
-    @Test
-    void shouldRedactThePersonsGuidanceInEveryWorkspace() {
-        UUID here = sourced(teams.version(course, board, person));
+        source(shared, observed(classmates), classmates);
+        UUID expired = teams.version(course, board, person);
+        UUID late = sourced(expired);
+        jdbc.update("UPDATE team_item_version SET expires_at = now() - interval '1 second' WHERE id = ?", expired);
         var elsewhere = data.scenario();
         Workspace other = elsewhere.workspace();
         memberships.createMembership(other, person, WorkspaceRole.MEMBER);
@@ -253,8 +172,62 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
 
         erase(store().select(scope(person)), person);
 
-        assertRedacted(here);
-        assertRedacted(there);
+        assertRedacted("on the person's version", theirs);
+        assertRedacted("on the person's version and another member's", shared);
+        assertRedacted("on a version past its expiry", late);
+        assertRedacted("in another workspace", there);
+        assertThat(text(others)).as("on another member's version").isEqualTo(TeamStorageData.GUIDANCE);
+        assertThat(text(read))
+                .as("on another member's version and the person's decision")
+                .isEqualTo(TeamStorageData.GUIDANCE);
+    }
+
+    /** What already went before the store's step, or came after the preview, for one person in turn. */
+    @Test
+    void shouldFindWhatCameAfterThePreviewAndNothingThatAnotherStepAlreadyRedacted() {
+        UUID guidance = sourced(teams.version(course, board, person));
+        var listed = store().select(scope(person));
+
+        // The account step of a replica without this store ends the person's versions, as an older release did.
+        jdbc.update(
+                "UPDATE team_item_version SET state = 'ERASED', submitted_by = NULL, title = NULL"
+                        + " WHERE submitted_by = ?",
+                person);
+
+        assertThat(listed.rows()).hasSize(1);
+        assertRedacted(guidance);
+        assertThat(store().select(scope(person)).rows()).isEmpty();
+        assertThat(erase(listed, person)).isZero();
+
+        UUID version = teams.version(course, board, person);
+        var frozen = store().select(scope(person));
+        UUID late = sourced(version);
+
+        long first = erase(frozen, person);
+        Object staleAt = row(late).get("stale_at");
+        long second = erase(frozen, person);
+
+        assertThat(frozen.rows()).isEmpty();
+        assertThat(first).isOne();
+        assertThat(second).isZero();
+        assertThat(row(late)).containsEntry("text", null).containsEntry("stale_at", staleAt);
+
+        UUID withdrawn = teams.version(course, board, person);
+        UUID left = sourced(withdrawn);
+        UUID shared = teams.revision(course, team, advice);
+        UUID mine = teams.version(course, board, person);
+        UUID theirs = teams.version(course, board, classmate);
+        source(shared, observed(mine), mine);
+        source(shared, observed(theirs), theirs);
+
+        // The classmate's erasure redacts the shared revision first; then the person's version is withdrawn.
+        erase(store().select(scope(classmate)), classmate);
+        jdbc.update("UPDATE team_item_version SET state = 'WITHDRAWN', title = NULL WHERE id = ?", withdrawn);
+
+        assertRedacted(left);
+        assertRedacted(shared);
+        assertThat(store().select(scope(person)).rows()).isEmpty();
+        assertThat(erase(store().select(scope(person)), person)).isZero();
     }
 
     @Test
@@ -272,14 +245,18 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
 
-        UUID current = admitted(adminId, person, false);
+        // One store beside the guidance: a request that names no store at all does not run.
+        var erasure = TestErasure.of(beans)
+                .only("team_advice_revision", "mentor_check_in")
+                .build();
+        UUID current = admitted(erasure, adminId, person, false);
         // An rc.25 replica admitted this one: its inventory had no team guidance key.
-        UUID older = admitted(adminId, other, true);
-        personData.run(current);
-        personData.run(older);
+        UUID older = admitted(erasure, adminId, other, true);
+        ErasureFixtures.run(erasure, current);
+        ErasureFixtures.run(erasure, older);
 
-        assertThat(personData.get(current).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(personData.get(older).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(erasure.get(current).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(erasure.get(older).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertRedacted(known);
         assertRedacted(unknown);
     }
@@ -287,19 +264,16 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldTakeTheTeamRedactionLockOnlyWhenTheErasureRemovesText() throws Exception {
         UUID guidance = sourced(teams.version(course, board, person));
-        try (var other = dataSource.getConnection()) {
-            other.setAutoCommit(false);
-            transactions.executeWithoutResult(status -> {
-                store().erase(store().select(scope(classmate)), scope(classmate));
-                assertThat(lockFree(other))
-                        .as("an erasure that removes no text takes no lock")
-                        .isTrue();
-                store().erase(store().select(scope(person)), scope(person));
-                assertThat(lockFree(other))
-                        .as("an erasure that removes text holds the lock")
-                        .isFalse();
-            });
-        }
+        transactions.executeWithoutResult(status -> {
+            store().erase(store().select(scope(classmate)), scope(classmate));
+            assertThat(holdsTheLock())
+                    .as("an erasure that removes no text takes no lock")
+                    .isFalse();
+            store().erase(store().select(scope(person)), scope(person));
+            assertThat(holdsTheLock())
+                    .as("an erasure that removes text holds the lock")
+                    .isTrue();
+        });
         assertRedacted(guidance);
     }
 
@@ -328,25 +302,20 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
         assertRedacted(guidance);
     }
 
-    /** Whether another session could take the team redaction lock now; its probe ends with its rollback. */
-    private static boolean lockFree(Connection other) {
-        try (var statement = other.createStatement();
-                var result = statement.executeQuery(
-                        "SELECT pg_try_advisory_xact_lock(hashtextextended('team-redaction', 0))")) {
-            result.next();
-            boolean free = result.getBoolean(1);
-            other.rollback();
-            return free;
-        } catch (SQLException failed) {
-            throw new IllegalStateException(failed);
-        }
+    /** Whether this transaction holds the team redaction lock. Other tests take the same lock for their redactions. */
+    private boolean holdsTheLock() {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+                SELECT EXISTS (SELECT FROM pg_locks WHERE pid = pg_backend_pid() AND locktype = 'advisory' AND objsubid = 1
+                    AND mode = 'ExclusiveLock' AND granted
+                    AND (classid::bigint << 32) + objid::bigint = hashtextextended('team-redaction', 0))
+                """, Boolean.class));
     }
 
     /** A confirmed erasure of the account; {@code withoutStore} removes this store's key, as a replica before it. */
-    private UUID admitted(long adminId, long account, boolean withoutStore) {
-        var preview = personData.preview(adminId, account, List.of());
+    private UUID admitted(PersonDataService erasure, long adminId, long account, boolean withoutStore) {
+        var preview = erasure.preview(adminId, account, List.of());
         UUID id = preview.request().getId();
-        personData.requestErasure(id, adminId, true, false);
+        erasure.requestErasure(id, adminId, true, false);
         if (withoutStore) {
             var selections =
                     mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
@@ -383,8 +352,12 @@ class TeamAdvicePersonDataIntegrationTest extends BaseIntegrationTest {
     }
 
     private void assertRedacted(UUID revision) {
-        assertThat(row(revision)).containsEntry("text", null);
-        assertThat(row(revision).get("stale_at")).isNotNull();
+        assertRedacted("the guidance", revision);
+    }
+
+    private void assertRedacted(String name, UUID revision) {
+        assertThat(row(revision)).as(name).containsEntry("text", null);
+        assertThat(row(revision).get("stale_at")).as(name).isNotNull();
     }
 
     private @Nullable String text(UUID revision) {

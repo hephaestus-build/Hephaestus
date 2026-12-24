@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Target;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -48,9 +49,8 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hooks-a"));
-        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hooks-b"));
+        workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("hooks-a")));
+        other = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("hooks-b")));
     }
 
     @Test
@@ -153,20 +153,22 @@ class ConnectionWebhooksIntegrationTest extends BaseIntegrationTest {
         Connection mine = outline(workspace, ConnectionState.ACTIVE);
         Connection theirs = outline(other, ConnectionState.DISCONNECTED);
         Connection gitlab = gitlab(workspace, ConnectionState.ACTIVE);
-        store(mine, subscription("sub-shared", "key/route-a"));
-        store(theirs, subscription("sub-shared", "key/route-b"));
-        store(gitlab, groupHook(73L, HASH));
+        String shared = Unique.name("sub-shared");
+        long group = Unique.id();
+        store(mine, subscription(shared, "key/route-a"));
+        store(theirs, subscription(shared, "key/route-b"));
+        store(gitlab, groupHook(group, HASH));
 
-        assertThat(webhooks.holders(Target.SUBSCRIPTION, "sub-shared"))
+        assertThat(webhooks.holders(Target.SUBSCRIPTION, shared))
                 .extracting(Holder::workspaceId, Holder::connectionId, Holder::route)
                 .containsExactlyInAnyOrder(
                         tuple(workspace.getId(), mine.getId(), "key/route-a"),
                         tuple(other.getId(), theirs.getId(), "key/route-b"));
         assertThat(webhooks.holders(Target.SUBSCRIPTION, "sub-forged")).isEmpty();
-        assertThat(webhooks.holders(Target.GROUP, "73"))
+        assertThat(webhooks.holders(Target.GROUP, Long.toString(group)))
                 .extracting(Holder::connectionId)
                 .containsExactly(gitlab.getId());
-        assertThat(webhooks.holders(Target.PROJECT, "73")).isEmpty();
+        assertThat(webhooks.holders(Target.PROJECT, Long.toString(group))).isEmpty();
     }
 
     @Test

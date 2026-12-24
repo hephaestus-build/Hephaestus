@@ -4,8 +4,10 @@ import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.platform.errors.DataIntegrityViolationConstraints;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderSyncs;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -15,6 +17,7 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.dto.UpdateWorkspaceFeaturesRequestDTO;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceLifecycleViolationException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.WorkspaceSlugConflictException;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
 import java.time.Instant;
@@ -32,12 +35,15 @@ import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.atomic.AtomicLong;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -64,6 +70,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private OrganizationService organizations;
 
     @Autowired
+    private RepositoryMonitorCommands monitors;
+
+    @Autowired
     private TransactionTemplate transactions;
 
     @Autowired
@@ -73,6 +82,9 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private PersonDataWriteFence personFence;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The stores of the membership and of its audit rows, and the account. */
     private PersonDataService personData;
 
     @Autowired
@@ -82,6 +94,13 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
     private WorkspaceLocks workspaceLocks;
 
     private final ExecutorService threads = Executors.newFixedThreadPool(3);
+
+    @BeforeEach
+    void eraseOnlyTheMembershipAndTheAccount() {
+        personData = TestErasure.of(beans)
+                .only("membership", "config_audit_event_membership_subject", "account")
+                .build();
+    }
 
     @AfterEach
     void stopThreads() {
@@ -169,6 +188,28 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         status -> creations.createForInstallation(slug, "Second", "second", AccountType.ORG, null)));
 
         assertThat(second.get(30, SECONDS)).isInstanceOf(WorkspaceSlugConflictException.class);
+    }
+
+    @Test
+    void shouldKeepOneMonitorWhenTwoWritersAddTheSameRepositoryName() throws Exception {
+        long workspaceId = Objects.requireNonNull(workspaceRepository
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(
+                        "race-" + UUID.randomUUID().toString().substring(0, 8)))
+                .getId());
+
+        Future<Throwable> second = whileFirstWriterHoldsItsTransaction(
+                () -> monitors.add(workspaceId, "org/repo", 101),
+                () -> transactions.executeWithoutResult(status -> monitors.add(workspaceId, "org/repo", 102)));
+
+        assertThat(second.get(30, SECONDS))
+                .isInstanceOfSatisfying(
+                        DataIntegrityViolationException.class,
+                        refusal -> assertThat(DataIntegrityViolationConstraints.hasName(
+                                        refusal, "uk_repository_to_monitor_workspace_name"))
+                                .isTrue());
+        assertThat(jdbc.queryForList(
+                        "SELECT native_id FROM repository_to_monitor WHERE workspace_id = ?", Long.class, workspaceId))
+                .containsExactly(101L);
     }
 
     private static UpdateWorkspaceFeaturesRequestDTO practices(boolean enabled) {
@@ -430,7 +471,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                         .getLeftAt())
                 .as("the erasure, not the sync, ends this membership")
                 .isNull();
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
         assertThat(jdbc.queryForObject("SELECT state FROM person_data_request WHERE id=?", String.class, request))
                 .isEqualTo("COMPLETE");
         assertThat(workspaceMembershipRepository.findByWorkspace_IdAndId_AccountId(

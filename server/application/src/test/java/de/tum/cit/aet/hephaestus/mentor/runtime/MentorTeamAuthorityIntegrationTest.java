@@ -186,78 +186,109 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         sealTeamReview("COMPLETE");
     }
 
-    /** P2, setting on: the team's request is prepared on the admitted route, which is frozen once. */
+    /**
+     * P2, setting on: the team's request is prepared on the admitted route, which is frozen once. Each write that may
+     * not stand in between changes nothing: a member whose writes the fence refuses holds the prepare back, a stale
+     * lease reads nothing, and an outcome that is no review decision rolls back. The silent decision then settles the
+     * request with its post code, and the team gets the line once.
+     */
     @Test
-    void shouldPrepareATeamReviewWhileTheWorkspacePermitsTeamAi() {
+    void shouldPrepareReadAndSettleATeamReviewWhileTheWorkspacePermitsTeamAi() {
         TeamAttemptLease lease = leased();
+        owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", seeds.account());
+        assertThat(prepare(lease)).as("a member's writes are refused").isEqualTo(new PrepareResult.Lost());
+        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");
+        assertThat(feedback()).isEmpty();
+        owner.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", seeds.account());
 
         assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
         assertThat(row("mentor_attempt", lease.attemptId()))
                 .containsEntry("route_payer", "WORKSPACE")
                 .containsEntry("route_model_id", 11L);
         assertThat(feedback()).isEmpty();
+
+        assertThat(read(lease, List.of(review))).isEqualTo(new TeamReadHold.Held(List.of(seeds.account())));
+        var stale = new TeamAttemptLease(
+                team,
+                lease.attemptId(),
+                lease.requestId(),
+                lease.requestVersion(),
+                lease.workClass(),
+                lease.leaseEpoch(),
+                UUID.randomUUID(),
+                lease.leasedUntil());
+        assertThat(read(stale, List.of(review))).as("a stale lease").isEqualTo(new TeamReadHold.Lost());
+
+        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null, "Use a guard clause.")))
+                .as("a review request ends with a review decision")
+                .isInstanceOf(IllegalArgumentException.class);
+        assertThat(row("mentor_request", request)).containsEntry("state", "RUNNING");
+        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");
+        assertThat(feedback()).isEmpty();
+
+        assertThat(commit(lease, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
+        assertThat(row("mentor_request", request))
+                .containsEntry("end_reason", "REVIEWED")
+                .containsEntry("post_outcome", "NOT_ENABLED")
+                .containsEntry("work_outcome", null);
+        assertThat(feedback()).containsExactly("WITHHELD:NOT_ENABLED");
+        assertThat(lines()).hasSize(1);
+        assertThat(commit(lease, SILENT)).as("a second commit").isEqualTo(new CommitResult.Lost());
+        assertThat(lines()).hasSize(1);
     }
 
     /**
      * The seal can come before the review's job ends. While the review runs, the claim leases nothing: the attempt stays
-     * queued with no claim spent and the request stays open. Once the review ends, the next claim prepares it.
+     * queued with no claim spent and the request stays open. The team AI rule is asked only once the review has ended,
+     * so a rule that is off meanwhile ends nothing. Once the review ended and the rule is on, the next claim prepares it.
      */
     @Test
-    void shouldClaimNothingWhileTheTeamReviewRunsAndPrepareItOnceTheReviewEnded() {
+    void shouldClaimAndEndNothingWhileTheTeamReviewRunsAndPrepareItOnceTheReviewEnded() {
         // A terminal review keeps its status, so the running review is a second seal; the first one is not due.
         owner.update("UPDATE mentor_attempt SET due_at = now() + interval '1 hour' WHERE request_id = ?", request);
         sealTeamReview("RUNNING");
 
-        assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE)).isEmpty();
-        assertThat(owner.queryForMap(
-                        "SELECT state, claims, due_at > now() AS waits FROM mentor_attempt WHERE request_id = ?",
-                        request))
-                .containsEntry("state", "QUEUED")
-                .containsEntry("claims", 0)
-                .containsEntry("waits", true);
-        assertThat(row("mentor_request", request))
-                .containsEntry("state", "OPEN")
-                .containsEntry("end_reason", null);
-        assertThat(feedback()).isEmpty();
+        for (boolean permitted : List.of(true, false)) {
+            if (!permitted) teamAiOff();
+            due();
+            assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE))
+                    .as("team AI on: %s", permitted)
+                    .isEmpty();
+            assertThat(owner.queryForMap(
+                            "SELECT state, claims, due_at > now() AS waits FROM mentor_attempt WHERE request_id = ?",
+                            request))
+                    .as("team AI on: %s", permitted)
+                    .containsEntry("state", "QUEUED")
+                    .containsEntry("claims", 0)
+                    .containsEntry("waits", true);
+            assertThat(row("mentor_request", request))
+                    .as("team AI on: %s", permitted)
+                    .containsEntry("state", "OPEN")
+                    .containsEntry("end_reason", null);
+            assertThat(feedback()).as("team AI on: %s", permitted).isEmpty();
+            assertThat(lines()).as("team AI on: %s", permitted).isEmpty();
+        }
 
+        teamAiOn();
         owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review);
-        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE request_id = ?", request);
+        due();
         TeamAttemptLease lease = leased();
 
         assertThat(prepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
     }
 
     /**
-     * The team AI rule is asked only once the review has ended. A rule that is off while the review runs ends nothing,
-     * so a team whose rule is on again by the time the review ends gets its review prepared.
+     * What stops the team's request after its claim fails it at prepare, and the team sees only the fixed line: the
+     * setting that turned off (P2), the route port that knows no course-approved model, and the removal of the team,
+     * whose line still reaches its discussion.
      */
     @Test
-    void shouldEndNothingWhileTheTeamReviewRunsAndTeamAiIsOff() {
-        owner.update("UPDATE mentor_attempt SET due_at = now() + interval '1 hour' WHERE request_id = ?", request);
-        sealTeamReview("RUNNING");
+    void shouldFailTheTeamRequestAtPrepareWhenTheTeamMayNoLongerHaveItAnswered() {
+        TeamAttemptLease withoutTeamAi = leased();
         teamAiOff();
-
-        assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE)).isEmpty();
-        assertThat(row("mentor_request", request))
-                .containsEntry("state", "OPEN")
-                .containsEntry("end_reason", null);
-        assertThat(feedback()).isEmpty();
-        assertThat(lines()).isEmpty();
-
-        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeds.workspace());
-        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review);
-        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE request_id = ?", request);
-
-        assertThat(prepare(leased())).isEqualTo(new PrepareResult.Prepared(route, List.of()));
-    }
-
-    /** P2, the setting turns off after the claim: prepare fails the request, and the team sees only the fixed line. */
-    @Test
-    void shouldFailTheTeamRequestAtPrepareWhenTeamAiTurnsOffAfterTheClaim() {
-        TeamAttemptLease lease = leased();
-        teamAiOff();
-
-        assertThat(prepare(lease))
+        assertThat(prepare(withoutTeamAi))
+                .as("team AI turned off")
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(row("mentor_request", request))
                 .containsEntry("state", "FAILED")
@@ -266,6 +297,28 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
         assertThat(lines()).hasSize(1);
         assertThat(admissions).isZero();
+
+        teamAiOn();
+        sealTeamReview("COMPLETE");
+        admission = new RouteAdmission.Refused("NOT_TEAM_MODEL");
+        TeamAttemptLease withoutModel = leased();
+        assertThat(prepare(withoutModel))
+                .as("no course-approved model")
+                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        assertThat(row("mentor_request", request)).containsEntry("end_reason", "NOT_ADMITTED");
+        assertThat(row("mentor_attempt", withoutModel.attemptId())).containsEntry("route_payer", null);
+        assertThat(feedback()).containsExactly("WITHHELD:NOT_ADMITTED");
+        assertThat(lines()).hasSize(1);
+
+        admission = new RouteAdmission.Admitted(route);
+        sealTeamReview("COMPLETE");
+        TeamAttemptLease ofRemovedTeam = leased();
+        owner.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team.teamId());
+        assertThat(prepare(ofRemovedTeam))
+                .as("a removed team")
+                .isEqualTo(new PrepareResult.Refused(
+                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
+        assertThat(feedback()).containsExactly("WITHHELD:AUTHORIZATION_CHANGED");
     }
 
     /**
@@ -301,90 +354,12 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(admissions).isZero();
     }
 
-    /** P2, the setting flips off between prepare and commit: the commit ends the request, never the decision. */
-    @Test
-    void shouldEndTheCommitWhenTeamAiTurnsOffAfterPrepare() {
-        TeamAttemptLease lease = leased();
-        prepare(lease);
-        teamAiOff();
-
-        assertThat(commit(lease, SILENT))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
-        assertThat(row("mentor_request", request)).containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED");
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
-        assertThat(lines()).hasSize(1);
-    }
-
-    /** A silent team decision settles the request with its post code, and the team gets the line once. */
-    @Test
-    void shouldSettleASilentTeamDecisionWithItsPostCodeAndOneLine() {
-        TeamAttemptLease lease = leased();
-        prepare(lease);
-
-        assertThat(commit(lease, SILENT))
-                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
-        assertThat(row("mentor_request", request))
-                .containsEntry("end_reason", "REVIEWED")
-                .containsEntry("post_outcome", "NOT_ENABLED")
-                .containsEntry("work_outcome", null);
-        assertThat(feedback()).containsExactly("WITHHELD:NOT_ENABLED");
-        assertThat(lines()).hasSize(1);
-        assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
-        assertThat(lines()).hasSize(1);
-    }
-
     /**
-     * A team's review routes only to the course-approved model: when the route port refuses (no team model), prepare
-     * fails the request as not admitted, before any call, and the team sees the line once.
+     * P2, the setting flips off between prepare and commit: a read reports the refusal and writes nothing, and the
+     * commit ends the request, never the decision.
      */
     @Test
-    void shouldFailTheTeamRequestWhenNoCourseApprovedModelRoutesIt() {
-        admission = new RouteAdmission.Refused("NOT_TEAM_MODEL");
-
-        TeamAttemptLease lease = leased();
-
-        assertThat(prepare(lease))
-                .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
-        assertThat(row("mentor_request", request)).containsEntry("end_reason", "NOT_ADMITTED");
-        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("route_payer", null);
-        assertThat(feedback()).containsExactly("WITHHELD:NOT_ADMITTED");
-        assertThat(lines()).hasSize(1);
-    }
-
-    /** A removed team may not have its review answered; the line still reaches its discussion. */
-    @Test
-    void shouldFailTheRequestOfARemovedTeam() {
-        TeamAttemptLease lease = leased();
-        owner.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team.teamId());
-
-        assertThat(prepare(lease))
-                .isEqualTo(new PrepareResult.Refused(
-                        MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
-        assertThat(feedback()).containsExactly("WITHHELD:AUTHORIZATION_CHANGED");
-    }
-
-    /** The read holds the team's current members, and a lost lease reads nothing. */
-    @Test
-    void shouldHoldTheMembersForAReadAndLoseItUnderAStaleLease() {
-        TeamAttemptLease lease = leased();
-        prepare(lease);
-
-        assertThat(read(lease, List.of(review))).isEqualTo(new TeamReadHold.Held(List.of(seeds.account())));
-        var stale = new TeamAttemptLease(
-                team,
-                lease.attemptId(),
-                lease.requestId(),
-                lease.requestVersion(),
-                lease.workClass(),
-                lease.leaseEpoch(),
-                UUID.randomUUID(),
-                lease.leasedUntil());
-        assertThat(read(stale, List.of(review))).isEqualTo(new TeamReadHold.Lost());
-    }
-
-    /** The read reports the team's refusal as the request's end, and writes nothing. */
-    @Test
-    void shouldRefuseTheReadWhileTeamAiIsOff() {
+    void shouldRefuseTheReadAndEndTheCommitWhenTeamAiTurnsOffAfterPrepare() {
         TeamAttemptLease lease = leased();
         prepare(lease);
         teamAiOff();
@@ -393,30 +368,12 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new TeamReadHold.Refused(MentorRequest.EndReason.TEAM_AI_NOT_PERMITTED));
         assertThat(row("mentor_request", request)).containsEntry("state", "RUNNING");
         assertThat(feedback()).isEmpty();
-    }
 
-    /** A member whose writes the fence refuses holds the team's work back: nothing is written, and a later claim runs. */
-    @Test
-    void shouldLoseThePrepareWhileAMembersWritesAreRefused() {
-        TeamAttemptLease lease = leased();
-        owner.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", seeds.account());
-
-        assertThat(prepare(lease)).isEqualTo(new PrepareResult.Lost());
-        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");
-        assertThat(feedback()).isEmpty();
-    }
-
-    /** A team review request ends with a review decision; any other outcome is a defect that writes nothing. */
-    @Test
-    void shouldRollBackACommitOfATeamReviewWithAnAnswer() {
-        TeamAttemptLease lease = leased();
-        prepare(lease);
-
-        assertThatThrownBy(() -> commit(lease, new Outcome.Answered(null, "Use a guard clause.")))
-                .isInstanceOf(IllegalArgumentException.class);
-        assertThat(row("mentor_request", request)).containsEntry("state", "RUNNING");
-        assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("state", "LEASED");
-        assertThat(feedback()).isEmpty();
+        assertThat(commit(lease, SILENT))
+                .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
+        assertThat(row("mentor_request", request)).containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(lines()).hasSize(1);
     }
 
     /** Seeds a sealed team review in this status with its event, its open request and one queued background attempt. */
@@ -466,6 +423,15 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         owner.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", seeds.workspace());
     }
 
+    private void teamAiOn() {
+        owner.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", seeds.workspace());
+    }
+
+    /** The latest review's attempt is due now. */
+    private void due() {
+        owner.update("UPDATE mentor_attempt SET due_at = now() - interval '1 second' WHERE request_id = ?", request);
+    }
+
     private PrepareResult prepare(TeamAttemptLease lease) {
         return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> attempts.prepare(lease)));
     }
@@ -475,9 +441,18 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 new TransactionTemplate(transactions).execute(status -> attempts.commit(lease, outcome)));
     }
 
+    /**
+     * One claim. It never waits, so the copy fence keeps the erasures of other tests out, and the team's owner row, which
+     * a sweep over all teams can hold, is waited for before: what the claim leases or refuses is the rule's answer.
+     */
     private List<TeamAttemptLease> claim(ReviewScope.Team owning, WorkClass workClass, int limit, Duration lease) {
-        return Objects.requireNonNull(new TransactionTemplate(transactions)
-                .execute(status -> attempts.claim(owning, workClass, limit, lease)));
+        try (var _ = copies.capture()) {
+            return Objects.requireNonNull(new TransactionTemplate(transactions).execute(status -> {
+                assertThat(workspaceLocks.holdActive(owning.workspaceId())).isTrue();
+                assertThat(attempts.holdOwner(owning)).isTrue();
+                return attempts.claim(owning, workClass, limit, lease);
+            }));
+        }
     }
 
     private TeamReadHold read(TeamAttemptLease lease, List<UUID> reviews) {

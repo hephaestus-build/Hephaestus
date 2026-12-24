@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ProcessingStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -70,7 +71,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<String> racingFailures() throws Exception {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("handoff-race"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("handoff-race")));
         ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
         long workspaceId = job.getWorkspaceId();
         // The id the enrolment derives: both seals of one review insert the same primary key.
@@ -132,8 +134,9 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void removesOriginalCompositionInputsOnceNoWriterCanUseThem() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-retention"));
-        Workspace other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-other"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("basis-retention")));
+        Workspace other = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("basis-other")));
         ReviewJob ended = oldTerminalJob(workspace);
         ReviewJob running = oldJob(workspace, ReviewJobStatus.RUNNING);
         ReviewJob expired = oldJob(workspace, ReviewJobStatus.RUNNING);
@@ -143,7 +146,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
         basisRepository.save(basis(running, now.plus(Duration.ofHours(1))));
         basisRepository.save(basis(expired, now.minus(Duration.ofSeconds(1))));
 
-        assertThat(basisRepository.deleteUnusable(now, 100)).isEqualTo(2);
+        // The sweep takes the inputs of every workspace, so only the rows of this test say what it did.
+        basisRepository.deleteUnusable(now, Integer.MAX_VALUE);
 
         assertThat(basisRepository.findByWorkspaceIdAndJobId(workspace.getId(), running.getId()))
                 .isPresent();
@@ -158,7 +162,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void shouldDeleteAWorkPlaceHandoffAfterItsExpiryAndWithItsJob() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("handoff-retention"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("handoff-retention")));
         ReviewJob expired = oldTerminalJob(workspace);
         ReviewJob live = oldTerminalJob(workspace);
         ReviewJob deleted = oldTerminalJob(workspace);
@@ -202,7 +207,7 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void shouldPreserveTheOriginalInputDigestThroughPostgresJsonb() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-json"));
+        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("basis-json")));
         ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
         var original = Map.of(
                 "z.md",
@@ -237,7 +242,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void shouldAppendEachToolCallToTheTraceAndLeaveTheRetainedFilesAsTheyWere() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("basis-trace"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("basis-trace")));
         ReviewJob job = jobRepository.saveAndFlush(oldTerminalJob(workspace));
         var original = Map.of("context/work.md", "Original α\n".getBytes(StandardCharsets.UTF_8));
         var payload = objectMapper.createObjectNode();
@@ -284,7 +290,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void shouldKeepUnsettledJobsAndStripThenDeleteOnlySettledOnes() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("payload-retention"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("payload-retention")));
         var pending = oldTerminalJob(workspace);
         pending.setProcessingStatus(ProcessingStatus.PENDING);
         pending.setOutput(objectMapper.createObjectNode().put("receipt", "needed"));
@@ -329,7 +336,8 @@ class ReviewJobRetentionIntegrationTest extends BaseIntegrationTest {
     @Test
     @Transactional
     void shouldBlockAPurgeUntilEveryEndedJobIsSettled() {
-        Workspace workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("purge-unsettled"));
+        Workspace workspace =
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("purge-unsettled")));
         var ended = oldJob(workspace, ReviewJobStatus.CANCELLED);
         ended.setCompletedAt(Instant.now().minus(Duration.ofDays(1)));
         ended = jobRepository.saveAndFlush(ended);

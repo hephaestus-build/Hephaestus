@@ -2,14 +2,13 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpClientGrantRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.RowTrigger;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
@@ -22,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Answer;
 import de.tum.cit.aet.hephaestus.connections.provider.TokenCheck.Question;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenCheck;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
@@ -30,7 +30,6 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLedgerFixtures;
-import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopy;
@@ -51,14 +50,19 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
-import de.tum.cit.aet.hephaestus.testconfig.SharedTestDoubles.LateFailingWorkspacePurgeContributor;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -86,14 +90,11 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.invocation.InvocationOnMock;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Import(GitLabSetupAnswers.Configuration.class)
 class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final List<String> HISTORY_STORES = List.of(
             "connection_audit",
@@ -106,7 +107,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             "item_event",
             "item");
 
-    @MockitoSpyBean
+    @OwnSpy
     private GitLabTokenCheck fixtureGitLabGroups;
 
     /** GitLab has the group under the path that the request names. */
@@ -128,9 +129,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
-
-    @Autowired
-    private LateFailingWorkspacePurgeContributor lateFailingContributor;
 
     @Autowired
     private WebTestClient webTestClient;
@@ -158,9 +156,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ConversationService conversations;
-
-    @Autowired
-    private ConversationRepository conversationRepository;
 
     @Autowired
     private ConversationEntryService conversationEntries;
@@ -214,12 +209,19 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private OAuthStateNonceStore nonces;
 
     @Autowired
+    private OutlineCollectionRepository outlineCollections;
+
+    @Autowired
+    private OutlineDocumentRepository outlineDocuments;
+
+    @Autowired
     private JdbcTemplate jdbcTemplate;
 
     @Autowired
     private PlatformTransactionManager transactionManager;
 
-    private Workspace createGitLabWorkspaceWithData(String slug) {
+    private Workspace createGitLabWorkspaceWithData(String prefix) {
+        String slug = Unique.slug(prefix);
         User owner = persistUser(slug + "-owner");
         Workspace workspace = createPatWorkspace(
                 new CreateWorkspaceRequestDTO(
@@ -252,7 +254,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Add an activity event
         activityEventRepository.insertIfAbsent(
                 UUID.randomUUID(),
-                "test:1:" + System.currentTimeMillis(),
+                "test:1:" + Unique.id(),
                 ActivityEventType.REVIEW_COMMENTED.name(),
                 Instant.now(),
                 owner.getId(),
@@ -264,7 +266,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         // Link organization
         IdentityProvider provider = ensureGitLabProvider();
         Organization org = new Organization();
-        org.setNativeId(workspace.getId());
+        org.setNativeId(Unique.id());
         org.setProviderId(Objects.requireNonNull(provider.getId()));
         org.setLogin(slug + "-group");
         org.setName("Test Org " + slug);
@@ -280,17 +282,19 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return workspace;
     }
 
+    /** One purge answers for every kind of row: what it deletes, what it keeps, and what a neighbour keeps. */
     @Test
     void shouldRemoveOnlyThePurgedWorkspacesHistoryAndPendingActions() {
         Workspace removed = createGitLabWorkspaceWithData("remove-history");
         Workspace kept = createBareWorkspace("keep-history");
+        long organization = Objects.requireNonNull(removed.getOrganizationId());
         long accountId = Objects.requireNonNull(persistAccount("Grant owner").getId());
         long connectionId = seedHistory(removed, accountId);
         seedHistory(kept, accountId);
         UUID instanceAction = queueEmail(null, accountId);
         long ws = removed.getId();
         // A sign-in stores no connection until Slack confirms it, so the guard needs a connection of its own.
-        Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T-PURGED", null, null));
+        Connection slack = new Connection(ws, IntegrationKind.SLACK, new SlackConfig("T" + Unique.id(), null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connectionRepository.saveAndFlush(slack);
         seedRemovalRecords(ws, connectionId);
@@ -318,9 +322,15 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 INSERT INTO team_work_retention(workspace_id, default_project_ends_on, updated_at)
                 VALUES (?, current_date, now())
                 """, ws);
-        seedProductFeedback(ws, accountId);
+        UUID productFeedback = seedProductFeedback(ws, accountId);
         insertMessage(ws, "520.1", "520.1", Instant.now());
-        seedAggregates(removed, "C1", "520.1");
+        insertMessage(kept.getId(), "400.1", "400.1", Instant.now());
+        var erased = seedDerivedConversation(removed, seedAggregates(removed, "C1", "520.1"));
+        var retained = seedDerivedConversation(kept, seedAggregates(kept, "C2", "400.1"));
+        assertDerivedConversationExists(erased);
+        List<UUID> readEntries = seedReadConversation(removed);
+        mirrorOutline(removed);
+        mirrorOutline(kept);
         UUID session = UUID.randomUUID();
         jdbcTemplate.update("""
                 INSERT INTO client_session(id, account_id, client_kind, client_id, created_at, auth_time, session_expires_at)
@@ -385,6 +395,16 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         "restore_target_read", // A restore records which provider targets it checked.
                         "support_share"); // The recipient record stays until the share expires.
         assertThat(storesWithHistory(kept.getId())).containsExactlyElementsOf(HISTORY_STORES);
+        assertPurged(removed, organization);
+        assertNeighbourIsWhole(kept);
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM product_feedback WHERE id = ?", UUID.class, productFeedback))
+                .isEmpty();
+        assertDerivedConversationErased(erased);
+        assertDerivedConversationExists(retained);
+        assertThat(conversationEntryRepository.findById(erased.messageId())).isEmpty();
+        assertThat(conversationEntryRepository.findById(retained.messageId())).isPresent();
+        assertThat(conversationEntryRepository.findAllById(readEntries)).isEmpty();
         assertThat(jdbcTemplate.queryForObject(
                         "SELECT bool_and(state = 'DISCONNECTED') FROM connection WHERE workspace_id = ?",
                         Boolean.class,
@@ -413,6 +433,98 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .execute(status -> activityConnections.holdForActivity(ws, connectionId));
         assertThat(writable).isFalse();
         assertThat(connectionActivity.existsById(connectionId)).isFalse();
+    }
+
+    private void assertPurged(Workspace workspace, long organization) {
+        Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+        assertThat(purged.getOrganizationId()).isNull();
+        assertThat(organizationRepository.findById(organization))
+                .as("the organization can belong to other workspaces")
+                .isPresent();
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT kind FROM privacy_journal WHERE kind='WORKSPACE_PURGED' AND refs->>'workspaceId'=?",
+                        String.class,
+                        purged.getId().toString()))
+                .containsExactly("WORKSPACE_PURGED");
+        assertThat(workspaceMembershipRepository.findByWorkspace_Id(purged.getId()))
+                .isEmpty();
+        assertThat(connectionRepository.findByWorkspaceId(purged.getId()))
+                .hasSize(3)
+                .allSatisfy(connection -> {
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.DISCONNECTED);
+                    assertThat(connection.getCredentialsEncrypted()).isNull();
+                    assertThat(connection.getCredentialsAlg()).isNull();
+                });
+    }
+
+    private void assertNeighbourIsWhole(Workspace neighbour) {
+        long id = neighbour.getId();
+        assertThat(workspaceRepository.findById(id).orElseThrow().getStatus())
+                .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(workspaceMembershipRepository.findByWorkspace_Id(id)).isNotEmpty();
+        assertThat(connectionRepository.findByWorkspaceId(id))
+                .filteredOn(connection -> connection.getKind() == IntegrationKind.GITLAB)
+                .singleElement()
+                .satisfies(connection -> {
+                    assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
+                    assertThat(connection.getCredentialsEncrypted()).isNotNull();
+                });
+        assertThat(slackMessageRepository.countByWorkspaceId(id)).isEqualTo(1);
+        assertThat(slackThreadRepository.countByWorkspaceId(id)).isEqualTo(1);
+        assertThat(slackMonitoredChannelRepository.countByWorkspaceId(id)).isEqualTo(1);
+        assertThat(slackDmConversations(neighbour)).isEqualTo(1);
+        assertThat(slackOptOuts(neighbour)).isEqualTo(1);
+        assertThat(count("outline_document", id)).isEqualTo(1);
+        assertThat(count("outline_collection", id)).isEqualTo(1);
+    }
+
+    private long count(String table, long workspaceId) {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE workspace_id = ?", Long.class, workspaceId));
+    }
+
+    /** An Outline connection with one collection and one document that Hephaestus reads. */
+    private void mirrorOutline(Workspace workspace) {
+        long ws = workspace.getId();
+        var outline = new Connection(
+                ws, IntegrationKind.OUTLINE, new OutlineConfig("https://outline-" + ws + ".example.test", "team"));
+        ConnectionFixtures.reachState(outline, ConnectionState.ACTIVE);
+        long connection = Objects.requireNonNull(
+                connectionRepository.saveAndFlush(outline).getId());
+        var collection = new OutlineCollection();
+        collection.setWorkspaceId(ws);
+        collection.setConnectionId(connection);
+        collection.setCollectionId("handbook");
+        outlineCollections.saveAndFlush(collection);
+        var document = new OutlineDocument();
+        document.setWorkspaceId(ws);
+        document.setConnectionId(connection);
+        document.setCollectionId("handbook");
+        document.setDocumentId("onboarding-" + ws);
+        document.setTitle("Onboarding");
+        document.setBodyMarkdown("Clone the repository.");
+        outlineDocuments.saveAndFlush(document);
+    }
+
+    /** A question, its thread and an answer whose basis read the question. */
+    private List<UUID> seedReadConversation(Workspace workspace) {
+        long ws = workspace.getId();
+        Conversation main = conversations.findOrCreateMain(ws, accountId(persistUser("chat-cleanup-owner")));
+        ConversationEntry question =
+                conversationEntries.append(ws, main.getId(), ConversationLedgerFixtures.hephaestus("Question A"));
+        conversations.openThread(ws, question.getId());
+        ConversationEntry answer =
+                conversationEntries.append(ws, main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
+        UUID basis = UUID.randomUUID();
+        jdbcTemplate.update(
+                "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
+                        + " VALUES (?, ?, 'ENTRY', 0, ?)",
+                basis,
+                question.getId(),
+                ws);
+        jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, answer.getId());
+        return List.of(question.getId(), answer.getId());
     }
 
     /**
@@ -467,13 +579,13 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     /** Seed one row into each of the three non-message Slack tables for the workspace. */
-    private void seedAggregates(Workspace workspace, String channelId, String threadTs) {
+    private SlackThread seedAggregates(Workspace workspace, String channelId, String threadTs) {
         Long workspaceId = workspace.getId();
         SlackThread thread = new SlackThread();
         thread.setWorkspaceId(workspaceId);
         thread.setSlackChannelId(channelId);
         thread.setSlackThreadTs(threadTs);
-        slackThreadRepository.save(thread);
+        thread = slackThreadRepository.save(thread);
 
         SlackMonitoredChannel channel = new SlackMonitoredChannel();
         channel.setWorkspaceId(workspaceId);
@@ -487,6 +599,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         conversations.bindSlackIdentity(workspaceId, dm.getId(), "T1", "U1", "D" + channelId);
 
         slackParticipantConsentRepository.decide(workspaceId, "U1", true, Instant.now());
+        return thread;
     }
 
     private UUID seedProductFeedback(long workspaceId, long accountId) {
@@ -562,7 +675,7 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     'https://service.example/mcp', 'practices:read', 'challenge', 'ACTIVE', now() + interval '1 hour', now())
                 """, UUID.randomUUID(), ws, accountId);
         queueEmail(ws, accountId);
-        var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 1L);
+        var work = modelFixtures.work(workspace, "history-" + ws, "chat.thread", 9_000_000_001L);
         // The item foreign key must permit removal of a child and its parent in the same statement.
         jdbcTemplate.update("""
                 INSERT INTO item(workspace_id, kind, parent_id, path)
@@ -621,13 +734,10 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(storesWithHistory(workspaceId)).containsExactlyElementsOf(HISTORY_STORES);
         assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isPositive();
 
-        lateFailingContributor.setFail(true);
-        try {
+        // The purge removes the memberships after every contributor has removed its rows.
+        try (var _ = RowTrigger.refusing("membership", "DELETE", "OLD.workspace_id = " + workspaceId)) {
             assertThatThrownBy(() -> workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug()))
-                    .isInstanceOf(IllegalStateException.class)
-                    .hasMessage("late purge failure");
-        } finally {
-            lateFailingContributor.setFail(false);
+                    .hasStackTraceContaining("refused by a test");
         }
 
         Workspace reloaded = workspaceRepository.findById(workspaceId).orElseThrow();
@@ -640,119 +750,6 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     assertThat(connection.getState()).isEqualTo(ConnectionState.ACTIVE);
                     assertThat(connection.getCredentialsEncrypted()).isNotNull();
                 });
-    }
-
-    @Nested
-    class DataCleanup {
-
-        @Test
-        void purgeRemovesProductFeedbackFromTheWorkspace() {
-            Workspace workspace = createGitLabWorkspaceWithData("product-rows");
-            Long workspaceId = workspace.getId();
-            long accountId = Objects.requireNonNull(
-                    accountRepository.save(new Account("Product purge")).getId());
-            UUID feedback = seedProductFeedback(workspaceId, accountId);
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            assertThat(jdbcTemplate.queryForList("SELECT id FROM product_feedback WHERE id = ?", UUID.class, feedback))
-                    .isEmpty();
-        }
-
-        @Test
-        void purgeDeletesAllWorkspaceScopedData() {
-            User owner = persistUser("cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "cleanup-ws",
-                            "Cleanup Test",
-                            "cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
-            Long workspaceId = workspace.getId();
-
-            // Add a monitored repository (saved directly — purge reloads workspace with EAGER
-            // fetch)
-            RepositoryToMonitor monitor = new RepositoryToMonitor();
-            monitor.setNativeId(1L);
-            monitor.setNameWithOwner("cleanup-group/repo");
-            monitor.setWorkspace(workspace);
-            repositoryToMonitorRepository.save(monitor);
-
-            // Add slug history
-            WorkspaceSlugHistory slugHistory = new WorkspaceSlugHistory();
-            slugHistory.setWorkspace(workspace);
-            slugHistory.setOldSlug("old-cleanup");
-            slugHistory.setNewSlug("cleanup-ws");
-            slugHistory.setChangedAt(Instant.now());
-            workspaceSlugHistoryRepository.save(slugHistory);
-
-            // Add activity event
-            activityEventRepository.insertIfAbsent(
-                    UUID.randomUUID(),
-                    "test:cleanup:" + System.currentTimeMillis(),
-                    ActivityEventType.REVIEW_COMMENTED.name(),
-                    Instant.now(),
-                    owner.getId(),
-                    workspaceId,
-                    null,
-                    "pull_request",
-                    1L);
-
-            // Purge
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
-            assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-            assertThat(jdbcTemplate.queryForList(
-                            "SELECT kind FROM privacy_journal WHERE kind='WORKSPACE_PURGED' AND refs->>'workspaceId'=?",
-                            String.class,
-                            workspaceId.toString()))
-                    .containsExactly("WORKSPACE_PURGED");
-
-            assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspaceId))
-                    .isEmpty();
-            assertThat(workspaceSlugHistoryRepository.findByWorkspaceOrderByChangedAtDesc(purged))
-                    .isEmpty();
-            assertThat(workspaceMembershipRepository.findByWorkspace_Id(workspaceId))
-                    .isEmpty();
-            assertThat(activityEventRepository.countByWorkspaceId(workspaceId)).isZero();
-        }
-    }
-
-    @Nested
-    class Idempotency {
-
-        @Test
-        @DisplayName("purging an already-purged workspace is a no-op")
-        void purgeIsIdempotent() {
-            User owner = persistUser("idempotent-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "idempotent-ws",
-                            "Idempotent Test",
-                            "idempotent-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-idempotent-token",
-                            null,
-                            null,
-                            null),
-                    owner);
-
-            Workspace first = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-            assertThat(first.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-
-            // Second purge — should be no-op, no exception
-            Workspace second = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-            assertThat(second.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
-            assertThat(second.getId()).isEqualTo(first.getId());
-        }
     }
 
     @Nested
@@ -804,103 +801,9 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
-    @Nested
-    class SharedEntityProtection {
-
-        @Test
-        void purgePreservesOrganization() {
-            Workspace workspace = createGitLabWorkspaceWithData("org-protect");
-            Long workspaceId = workspace.getId();
-            Long orgId = workspace.getOrganizationId();
-            assertNotNull(orgId);
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            // Workspace org link cleared
-            Workspace purged = workspaceRepository.findById(workspaceId).orElseThrow();
-            assertThat(purged.getOrganizationId()).isNull();
-
-            // Organization entity still exists
-            assertThat(organizationRepository.findById(orgId)).isPresent();
-        }
-    }
-
-    @Nested
-    class SensitiveFieldClearing {
-
-        @Test
-        void purgeClearsCredentialBlobsOnConnections() {
-            Workspace workspace = createGitLabWorkspaceWithData("sensitive");
-            Long workspaceId = workspace.getId();
-
-            // Pre-purge: the GitLab Connection from createGitLabWorkspaceWithData carries an
-            // encrypted PAT blob and is ACTIVE.
-            var connections = connectionRepository.findByWorkspaceId(workspaceId);
-            assertThat(connections).isNotEmpty();
-            assertThat(connections)
-                    .anyMatch(c -> c.getKind() == IntegrationKind.GITLAB
-                            && c.getState() == ConnectionState.ACTIVE
-                            && c.getCredentialsEncrypted() != null);
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            // Post-purge: every Connection is DISCONNECTED and its credential blob is null.
-            var postPurge = connectionRepository.findByWorkspaceId(workspaceId);
-            assertThat(postPurge).allMatch(c -> c.getState() == ConnectionState.DISCONNECTED);
-            assertThat(postPurge).allMatch(c -> c.getCredentialsEncrypted() == null);
-            assertThat(postPurge).allMatch(c -> c.getCredentialsAlg() == null);
-        }
-    }
-
-    @Nested
-    class ConversationCleanup {
-
-        @Test
-        void shouldDeleteEveryHephaestusConversationWhenTheWorkspaceIsPurged() {
-            User owner = persistUser("chat-cleanup-owner");
-            Workspace workspace = createPatWorkspace(
-                    new CreateWorkspaceRequestDTO(
-                            "chat-cleanup-ws",
-                            "Chat Cleanup",
-                            "chat-cleanup-group",
-                            null,
-                            IntegrationKind.GITLAB,
-                            "glpat-chat-cleanup-token",
-                            null,
-                            null,
-                            null),
-                    owner);
-
-            Conversation main = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
-            ConversationEntry question = conversationEntries.append(
-                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Question A"));
-            Conversation thread = conversations.openThread(workspace.getId(), question.getId());
-            ConversationEntry answer = conversationEntries.append(
-                    workspace.getId(), main.getId(), ConversationLedgerFixtures.hephaestus("Answer A"));
-            UUID basis = UUID.randomUUID();
-            jdbcTemplate.update(
-                    "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
-                            + " VALUES (?, ?, 'ENTRY', 0, ?)",
-                    basis,
-                    question.getId(),
-                    workspace.getId());
-            jdbcTemplate.update("UPDATE conversation_entry SET basis_id = ? WHERE id = ?", basis, answer.getId());
-
-            workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
-
-            assertThat(conversationRepository.findById(main.getId())).isEmpty();
-            assertThat(conversationRepository.findById(thread.getId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(question.getId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(answer.getId())).isEmpty();
-            assertThat(jdbcTemplate.queryForList(
-                            "SELECT source_id FROM basis_edge WHERE basis_id = ?", UUID.class, basis))
-                    .isEmpty();
-        }
-    }
-
     @Test
     @WithAdminUser
-    void shouldAllowOwnerToPurgeWorkspace() {
+    void shouldAllowOwnerToPurgeWorkspaceAndChangeNothingTheSecondTime() {
         Workspace workspace = createGitLabWorkspaceWithData("owner-purge");
 
         webTestClient
@@ -914,17 +817,22 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         Workspace purged = workspaceRepository.findById(workspace.getId()).orElseThrow();
         assertThat(purged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+
+        Workspace again = workspaceLifecycleService.purgeWorkspace(workspace.getWorkspaceSlug());
+        assertThat(again.getId()).isEqualTo(purged.getId());
+        assertThat(again.getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
     }
 
     @Test
     @WithMentorUser
     void shouldDenyPurgeWhenUserIsNotOwner() {
         User owner = persistUser("non-owner-test-owner");
+        String slug = Unique.slug("non-owner-ws");
         Workspace workspace = createPatWorkspace(
                 new CreateWorkspaceRequestDTO(
-                        "non-owner-ws",
+                        slug,
                         "Non-Owner Test",
-                        "non-owner-group",
+                        slug + "-group",
                         null,
                         IntegrationKind.GITLAB,
                         "glpat-non-owner-token",
@@ -949,7 +857,8 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertThat(unchanged.getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
     }
 
-    private Workspace createBareWorkspace(String slug) {
+    private Workspace createBareWorkspace(String prefix) {
+        String slug = Unique.slug(prefix);
         User owner = persistUser(slug + "-owner");
         return createPatWorkspace(
                 new CreateWorkspaceRequestDTO(
@@ -1010,132 +919,80 @@ class WorkspacePurgeIntegrationTest extends AbstractWorkspaceIntegrationTest {
             assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
             assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
         }
+    }
 
-        @Test
-        @DisplayName("purge empties every Slack table for the workspace while other workspaces stay" + " intact")
-        void purgeEmptiesAllSlackTables() {
-            // Seed all four Slack tables for both A and B.
-            Instant now = Instant.now();
-            Workspace a = createBareWorkspace("slack-purge-a");
-            Workspace b = createBareWorkspace("slack-purge-b");
-            insertMessage(a.getId(), "300.1", "300.1", now);
-            insertMessage(b.getId(), "400.1", "400.1", now);
-            seedAggregates(a, "CA", "300.1");
-            seedAggregates(b, "CB", "400.1");
+    private record DerivedConversation(
+            long workspaceId, List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId, UUID messageId) {}
 
-            workspaceLifecycleService.purgeWorkspace(a.getWorkspaceSlug());
+    private void assertDerivedConversationExists(DerivedConversation derived) {
+        assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
+                .hasSize(2);
+        assertThat(feedbackRepository.findById(derived.preparedId()))
+                .get()
+                .extracting(Feedback::getState)
+                .isEqualTo(FeedbackState.READY);
+        assertThat(feedbackRepository.findById(derived.deliveredId()))
+                .get()
+                .extracting(Feedback::getState)
+                .isEqualTo(FeedbackState.DELIVERED);
+        assertThat(boundFeedbackIds(derived)).containsExactlyInAnyOrder(derived.preparedId(), derived.deliveredId());
+        assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
+                        derived.workspaceId(), derived.deliveredId()))
+                .singleElement()
+                .extracting(FeedbackCopy::getConversationEntryId)
+                .isEqualTo(derived.messageId());
+    }
 
-            // A's Slack rows are empty; B's rows are untouched.
-            assertThat(slackMessageRepository.countByWorkspaceId(a.getId())).isZero();
-            assertThat(slackThreadRepository.countByWorkspaceId(a.getId())).isZero();
-            assertThat(slackMonitoredChannelRepository.countByWorkspaceId(a.getId()))
-                    .isZero();
-            assertThat(slackDmConversations(a)).isZero();
-            assertThat(slackOptOuts(a)).isZero();
+    private void assertDerivedConversationErased(DerivedConversation derived) {
+        assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
+                .isEmpty();
+        assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
+        assertThat(feedbackRepository.findById(derived.deliveredId())).isEmpty();
+        assertThat(boundFeedbackIds(derived)).isEmpty();
+        assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
+                        derived.workspaceId(), derived.deliveredId()))
+                .isEmpty();
+    }
 
-            assertThat(slackMessageRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
-            assertThat(slackThreadRepository.countByWorkspaceId(b.getId())).isEqualTo(1);
-            assertThat(slackMonitoredChannelRepository.countByWorkspaceId(b.getId()))
-                    .isEqualTo(1);
-            assertThat(slackDmConversations(b)).isEqualTo(1);
-            assertThat(slackOptOuts(b)).isEqualTo(1);
-        }
+    private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
+        return jdbcTemplate.queryForList(
+                "SELECT feedback_id FROM feedback_basis WHERE feedback_id IN (?, ?)",
+                UUID.class,
+                derived.preparedId(),
+                derived.deliveredId());
+    }
 
-        @Test
-        void shouldEraseDeliveredAndPreparedJudgmentsWhenWorkspaceIsPurged() {
-            Workspace erasedWorkspace = createBareWorkspace("delivered-purge-a");
-            Workspace retainedWorkspace = createBareWorkspace("delivered-purge-b");
-            SlackThread erasedThread = insertThread(erasedWorkspace.getId(), "CA", "700.1", "700.1");
-            SlackThread retainedThread = insertThread(retainedWorkspace.getId(), "CB", "800.1", "800.1");
-            DerivedConversation erased = seedDerivedConversation(erasedWorkspace, erasedThread.getId());
-            DerivedConversation retained = seedDerivedConversation(retainedWorkspace, retainedThread.getId());
-            assertDerivedConversationExists(erased);
+    /** Seed both a never-delivered and a delivered judgment for one conversation. */
+    private DerivedConversation seedDerivedConversation(Workspace workspace, SlackThread thread) {
+        User owner = persistUser("conv-" + workspace.getId() + "-subject");
+        Conversation conversation = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
+        ConversationEntry message = conversationEntries.append(
+                workspace.getId(), conversation.getId(), ConversationLedgerFixtures.hephaestus("Delivered guidance"));
 
-            workspaceLifecycleService.purgeWorkspace(erasedWorkspace.getWorkspaceSlug());
-
-            assertDerivedConversationErased(erased);
-            assertDerivedConversationExists(retained);
-            assertThat(conversationEntryRepository.findById(erased.messageId())).isEmpty();
-            assertThat(conversationEntryRepository.findById(retained.messageId()))
-                    .isPresent();
-        }
-
-        private record DerivedConversation(
-                long workspaceId, List<UUID> practiceResultIds, UUID preparedId, UUID deliveredId, UUID messageId) {}
-
-        private void assertDerivedConversationExists(DerivedConversation derived) {
-            assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
-                    .hasSize(2);
-            assertThat(feedbackRepository.findById(derived.preparedId()))
-                    .get()
-                    .extracting(Feedback::getState)
-                    .isEqualTo(FeedbackState.READY);
-            assertThat(feedbackRepository.findById(derived.deliveredId()))
-                    .get()
-                    .extracting(Feedback::getState)
-                    .isEqualTo(FeedbackState.DELIVERED);
-            assertThat(boundFeedbackIds(derived))
-                    .containsExactlyInAnyOrder(derived.preparedId(), derived.deliveredId());
-            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
-                            derived.workspaceId(), derived.deliveredId()))
-                    .singleElement()
-                    .extracting(FeedbackCopy::getConversationEntryId)
-                    .isEqualTo(derived.messageId());
-        }
-
-        private void assertDerivedConversationErased(DerivedConversation derived) {
-            assertThat(practiceResultRepository.findAllById(derived.practiceResultIds()))
-                    .isEmpty();
-            assertThat(feedbackRepository.findById(derived.preparedId())).isEmpty();
-            assertThat(feedbackRepository.findById(derived.deliveredId())).isEmpty();
-            assertThat(boundFeedbackIds(derived)).isEmpty();
-            assertThat(feedbackCopyRepository.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(
-                            derived.workspaceId(), derived.deliveredId()))
-                    .isEmpty();
-        }
-
-        private List<@Nullable UUID> boundFeedbackIds(DerivedConversation derived) {
-            return jdbcTemplate.queryForList(
-                    "SELECT feedback_id FROM feedback_basis WHERE feedback_id IN (?, ?)",
-                    UUID.class,
-                    derived.preparedId(),
-                    derived.deliveredId());
-        }
-
-        /** Seed both a never-delivered and a delivered judgment for one conversation. */
-        private DerivedConversation seedDerivedConversation(Workspace workspace, long threadId) {
-            User owner = persistUser("conv-" + workspace.getId() + "-subject");
-            Conversation conversation = conversations.findOrCreateMain(workspace.getId(), accountId(owner));
-            ConversationEntry message = conversationEntries.append(
-                    workspace.getId(),
-                    conversation.getId(),
-                    ConversationLedgerFixtures.hephaestus("Delivered guidance"));
-
-            var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId(), "chat.thread", threadId);
-            var first = modelFixtures.result(work, accountId(owner), "Result title");
-            var second = modelFixtures.result(work, accountId(owner), "Result title");
-            List<UUID> practiceResultIds = List.of(first.getId(), second.getId());
-            var prepared = modelFixtures.feedback(
-                    first, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Prepared guidance");
-            var delivered = modelFixtures.feedback(
-                    second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Delivered guidance");
-            UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
-            feedbackCopyRepository.save(FeedbackCopy.builder()
-                    .id(copyId)
-                    .writeKey(copyId.toString())
-                    .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
-                    .workspaceId(workspace.getId())
-                    .feedbackId(delivered.getId())
-                    .kind(FeedbackCopyKind.CHAT_TURN)
-                    .state(FeedbackCopyState.POSTED)
-                    .writeStartedAt(Instant.now())
-                    .conversationEntryId(message.getId())
-                    .postedAt(Instant.now())
-                    .createdAt(Instant.now())
-                    .build());
-            return new DerivedConversation(
-                    workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId(), message.getId());
-        }
+        var work = modelFixtures.work(workspace, "conv-practice-" + workspace.getId(), "chat.thread", thread.getId());
+        var first = modelFixtures.result(work, accountId(owner), "Result title");
+        var second = modelFixtures.result(work, accountId(owner), "Result title");
+        List<UUID> practiceResultIds = List.of(first.getId(), second.getId());
+        var prepared = modelFixtures.feedback(
+                first, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Prepared guidance");
+        var delivered = modelFixtures.feedback(
+                second, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Delivered guidance");
+        UUID copyId = FeedbackIds.copy(delivered.getId(), FeedbackCopyKind.CHAT_TURN, 0);
+        feedbackCopyRepository.save(FeedbackCopy.builder()
+                .id(copyId)
+                .writeKey(copyId.toString())
+                .writeMarker(FeedbackTestMarkers.copyMarker(copyId))
+                .workspaceId(workspace.getId())
+                .feedbackId(delivered.getId())
+                .kind(FeedbackCopyKind.CHAT_TURN)
+                .state(FeedbackCopyState.POSTED)
+                .writeStartedAt(Instant.now())
+                .conversationEntryId(message.getId())
+                .postedAt(Instant.now())
+                .createdAt(Instant.now())
+                .build());
+        return new DerivedConversation(
+                workspace.getId(), practiceResultIds, prepared.getId(), delivered.getId(), message.getId());
     }
 
     private long slackOptOuts(Workspace workspace) {

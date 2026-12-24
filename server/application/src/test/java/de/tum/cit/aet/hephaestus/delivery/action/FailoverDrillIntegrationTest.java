@@ -18,6 +18,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.RegisterExtension;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -32,6 +33,7 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * <p>The outage refuses every connection of the application role and ends the open ones, as a lost primary does. It
  * writes {@code build/failover-drill/summary.txt}.
  */
+@Isolated("the drill ends every connection of the instance")
 class FailoverDrillIntegrationTest extends BaseIntegrationTest {
 
     @RegisterExtension

@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
@@ -58,7 +59,10 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.item.Item;
@@ -70,11 +74,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
-import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -84,25 +84,19 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
-import org.apache.commons.io.FileUtils;
-import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.DynamicPropertyRegistry;
-import org.springframework.test.context.DynamicPropertySource;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
-    @MockitoSpyBean
+    @OwnSpy
     ProductItemQuery productItems;
 
-    private static final Path FABRIC_ROOT = temporaryDirectory();
     private static final String ADMISSION_DIGEST = "a".repeat(64);
     private static final String ITEM_VERSION = "history-work-v1";
     private final Set<Long> unavailableItems = new HashSet<>();
@@ -183,31 +177,21 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     private ObjectMapper mapper;
 
     // The native provider is outside this proof; authorization, history selection and copy custody stay real.
-    @MockitoBean
+    @OwnMock
     private ScmItemSourceAccess sourceAccess;
 
-    @MockitoBean(name = "scmItemService", enforceOverride = true)
+    @OwnMock
+    @Qualifier("scmItemService")
     private ScmItemService source;
 
-    @MockitoSpyBean
+    @OwnSpy
     private FeedbackHistoryQueryService historyQuery;
 
     private ReviewIntegrationData.Scenario scenario;
     private IdentityProvider provider;
 
-    @DynamicPropertySource
-    static void evidenceStore(DynamicPropertyRegistry registry) {
-        registry.add("hephaestus.fabric.root", FABRIC_ROOT::toString);
-    }
-
-    @AfterAll
-    static void removeEvidenceStore() throws IOException {
-        FileUtils.deleteDirectory(FABRIC_ROOT.toFile());
-    }
-
     @BeforeEach
     void setUpHistory() {
-        databaseTestUtils.cleanDatabase();
         unavailableItems.clear();
         when(sourceAccess.kinds()).thenReturn(Set.of(new ItemKind("scm.pull_request")));
         when(sourceAccess.permits(any(), any()))
@@ -230,8 +214,8 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario.practice().getId());
         AdmittedReviewJobFixtures.snapshot(scenario.workspace(), connections, models, bindings, resolver, mapper);
         AdmittedReviewJobFixtures.conversationBinding(scenario.workspace(), connections, models, bindings);
-        provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://private-history.example"));
+        provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("private-history") + ".example");
     }
 
     @Test
@@ -330,7 +314,8 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words from before.", "111");
         var queued = historical(
                 scenario, FeedbackDestination.CONVERSATION, FeedbackState.READY, "Notes from before.", "112");
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        fromBeforeTheHistoryStart(delivered);
+        fromBeforeTheHistoryStart(queued);
         var after = historical(
                 scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, "Words from after.", "113");
         try (var captured = admittedResult(scenario, Instant.now(), "999")) {
@@ -372,7 +357,7 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
     void shouldReadNoWordsThatAnAnswerRepeatsFromAReviewFromBeforeTheHistoryStart() {
         var repeated = "Rename the rollback step, wrote the maintainer.";
         var before = historical(scenario, FeedbackDestination.CONVERSATION, FeedbackState.DELIVERED, repeated, "111");
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        fromBeforeTheHistoryStart(before);
         var after = historical(
                 scenario,
                 FeedbackDestination.CONVERSATION,
@@ -748,6 +733,18 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
         return historical(about, destination, state, body, subject, "The answer's own words for this feedback.");
     }
 
+    /**
+     * The history starts for the whole instance, so it starts before every review of the other tests, and only this
+     * one's review is from before it.
+     */
+    private void fromBeforeTheHistoryStart(Historical earlier) {
+        ReviewHistoryStartRows.set(jdbc, Instant.EPOCH.plusSeconds(1));
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = to_timestamp(0) WHERE id = ?",
+                        earlier.feedback().getReviewId()))
+                .isOne();
+    }
+
     /** @param answer the words of the Hephaestus answer that showed delivered conversation feedback */
     private Historical historical(
             ReviewIntegrationData.Scenario about,
@@ -1025,14 +1022,6 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 .path("identities")
                 .forEach(value -> copied.add(value.path("subject").asString()));
         return copied;
-    }
-
-    private static Path temporaryDirectory() {
-        try {
-            return Files.createTempDirectory("private-feedback-history-");
-        } catch (IOException failure) {
-            throw new UncheckedIOException(failure);
-        }
     }
 
     private record CapturedResult(Result result, ReviewJob job, PreparedJobInputs inputs) implements AutoCloseable {

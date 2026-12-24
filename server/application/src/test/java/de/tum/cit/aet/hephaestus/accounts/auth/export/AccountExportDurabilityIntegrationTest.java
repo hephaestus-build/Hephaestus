@@ -3,17 +3,17 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatExceptionOfType;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.delivery.notification.NotificationRedeliveryJob;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -25,7 +25,9 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.modulith.events.FailedEventPublications;
@@ -37,6 +39,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.server.ResponseStatusException;
 
 @DisplayName("Account export across an interrupted generation")
+@ResourceLock("the redelivery of failed events") // One pass takes the failed events of the whole instance.
 class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
@@ -49,7 +52,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private AccountPurger purger;
+    private ApplicationContext beans;
 
     @Autowired
     private FailedEventPublications failedPublications;
@@ -101,7 +104,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
             });
             try {
                 authenticated.get(30, TimeUnit.SECONDS);
-                purger.purge(accountId);
+                erase(accountId);
                 assertThat(accounts.findById(accountId).orElseThrow().getStatus())
                         .isEqualTo(Account.Status.DELETED);
             } finally {
@@ -128,7 +131,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 assertThat(publications(accountId)).hasSize(1);
                 generation.complete(new AccountExportRequested(exportId, accountId));
             });
-            var erasure = CompletableFuture.runAsync(() -> purger.purge(accountId), requests);
+            var erasure = CompletableFuture.runAsync(() -> erase(accountId), requests);
             admission.commitAfter(erasure, () -> assertThat(erasure).isNotDone());
             erasure.get(30, TimeUnit.SECONDS);
         }
@@ -158,7 +161,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         assertThat(status(exportId[0])).isEqualTo("READY");
 
         // The state a stopped process leaves: the export still pending, its publication marked FAILED by the staleness
-        // monitor and older than the redelivery job's minimum age.
+        // monitor. It is the oldest failure of the instance, so it is in the first batch of the redelivery job.
         fixture.update(
                 "UPDATE account_export SET status = 'PENDING', payload = NULL, completed_at = NULL, expires_at = NULL"
                         + " WHERE id = ?",
@@ -170,7 +173,7 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
                 owed.get("listener_id"),
                 owed.get("event_type"),
                 owed.get("serialized_event"),
-                Timestamp.from(Instant.now().minus(Duration.ofMinutes(10))));
+                Timestamp.from(Instant.parse("2020-01-01T00:00:00Z")));
 
         new NotificationRedeliveryJob(failedPublications).resubmitFailed();
 
@@ -196,6 +199,15 @@ class AccountExportDurabilityIntegrationTest extends BaseIntegrationTest {
         assertThat(fixture.queryForObject(
                         "SELECT completed_at FROM account_export WHERE id = ?", Object.class, exportId))
                 .isEqualTo(completedAt);
+    }
+
+    /** The erasure of the account, its exports and what they publish. */
+    private void erase(long accountId) {
+        ErasureFixtures.eraseAccount(
+                TestErasure.of(beans)
+                        .only("account_export", "event_publication", "account")
+                        .build(),
+                accountId);
     }
 
     private String status(long exportId) {

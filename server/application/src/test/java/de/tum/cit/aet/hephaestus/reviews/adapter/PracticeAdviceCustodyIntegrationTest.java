@@ -91,7 +91,6 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario(DefinitionTestFixtures.definition());
         ws = scenario.workspace().getId();
         developer = Objects.requireNonNull(scenario.account().getId());
@@ -214,8 +213,10 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
         revision(entry, 1, List.of(result(scenario).getId()), List.of());
 
         var owner = PostgreSQLTestContainer.ownerJdbc();
+        // Every test deletes results in this table, so the trigger fires only for the results of this workspace.
+        String check = "test_check_advice_before_result_delete_" + ws;
         owner.execute("""
-                CREATE FUNCTION test_check_advice_before_result_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+                CREATE FUNCTION %1$s() RETURNS trigger LANGUAGE plpgsql AS $$
                 BEGIN
                     IF EXISTS (
                         SELECT 1 FROM practice_advice_source s JOIN practice_advice_revision r
@@ -227,16 +228,13 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
                     RETURN OLD;
                 END;
                 $$;
-                CREATE TRIGGER test_check_advice_before_result_delete BEFORE DELETE ON result
-                    FOR EACH ROW EXECUTE FUNCTION test_check_advice_before_result_delete();
-                """);
+                CREATE TRIGGER %1$s BEFORE DELETE ON result
+                    FOR EACH ROW WHEN (OLD.workspace_id = %2$d) EXECUTE FUNCTION %1$s();
+                """.formatted(check, ws));
         try {
             transactions.executeWithoutResult(status -> purge.deleteWorkspaceData(ws));
         } finally {
-            owner.execute("""
-                    DROP TRIGGER test_check_advice_before_result_delete ON result;
-                    DROP FUNCTION test_check_advice_before_result_delete();
-                    """);
+            owner.execute("DROP TRIGGER " + check + " ON result; DROP FUNCTION " + check + "()");
         }
 
         assertThat(count("practice_advice")).isZero();
@@ -383,7 +381,11 @@ class PracticeAdviceCustodyIntegrationTest extends BaseIntegrationTest {
                 > 0;
     }
 
+    /** The rows of the scenario's workspace. */
     private long count(String table) {
-        return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE workspace_id = :ws")
+                .param("ws", ws)
+                .query(Long.class)
+                .single();
     }
 }

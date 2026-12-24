@@ -9,14 +9,17 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -25,6 +28,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
@@ -34,6 +38,7 @@ import java.util.concurrent.CompletionException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -70,6 +75,9 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PersonDataService personData;
+
+    @Autowired
+    private ApplicationContext beans;
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
@@ -252,8 +260,13 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDeleteAnErasedAccountsTeamMembershipsAndNoOthers() {
         UUID team = team(course, student, classmate);
+        // Only these two stores, so the end of the workspace membership does not hide the first one.
+        var erasure = TestErasure.of(beans)
+                .only("project_team_member", "account")
+                .firstLook(Duration.ZERO)
+                .build();
 
-        personData.eraseForAccount(student);
+        ErasureFixtures.eraseAccount(erasure, student);
 
         assertThat(rows(course, student)).isZero();
         assertThat(isMember(course, team, classmate)).isTrue();
@@ -276,18 +289,21 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteTheTeamsOfAnErasedAccountsPersonalSpaceWithTheSpace() {
+        String slug = Unique.personalSlug();
         Long space = jdbc.queryForObject(
                 "INSERT INTO workspace (slug, display_name, account_login, account_type, status, kind,"
-                        + " personal_account_id) VALUES ('me--aaaaaaaaaaaaaaaa', 'Personal space',"
-                        + " 'me--aaaaaaaaaaaaaaaa', 'USER', 'ACTIVE', 'PERSONAL', ?) RETURNING id",
+                        + " personal_account_id) VALUES (?, 'Personal space',"
+                        + " ?, 'USER', 'ACTIVE', 'PERSONAL', ?) RETURNING id",
                 Long.class,
+                slug,
+                slug,
                 student);
         Workspace personal = workspaces.findById(Objects.requireNonNull(space)).orElseThrow();
         join(personal, student, WorkspaceRole.MEMBER);
         team(personal, student);
         UUID shared = team(course, student, classmate);
 
-        personData.eraseForAccount(student);
+        ErasureFixtures.eraseAccount(personData, student);
 
         assertThat(count("SELECT count(*) FROM workspace WHERE id = ?", space)).isZero();
         assertThat(count("SELECT count(*) FROM project_team WHERE workspace_id = ?", space))
@@ -402,7 +418,7 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                         id(course),
                         student));
 
-        var insert = CompletableFuture.runAsync(() -> add(course, team, student));
+        var insert = CompletableFuture.runAsync(() -> add(course, team, student), Thread::startVirtualThread);
         leaving.commitAfter(insert);
 
         assertThatThrownBy(insert::join)
@@ -416,10 +432,12 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         UUID team = team(course);
         var joining = HeldTransaction.holdIn(transactions, jdbc, () -> add(course, team, student));
 
-        var leave = CompletableFuture.runAsync(() -> jdbc.update(
-                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
-                id(course),
-                student));
+        var leave = CompletableFuture.runAsync(
+                () -> jdbc.update(
+                        "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                        id(course),
+                        student),
+                Thread::startVirtualThread);
         joining.commitAfter(leave);
         leave.join();
 
@@ -437,10 +455,7 @@ class ProjectTeamAuthorityIntegrationTest extends BaseIntegrationTest {
     }
 
     private PersonIdentity identity(long accountId) {
-        var provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://github.com");
         var identity = new Identity();
         identity.setAccount(accounts.findById(accountId).orElseThrow());
         identity.setProviderId(Objects.requireNonNull(provider.getId()));

@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -24,9 +25,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.inbox.InterruptedDelivery;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubConnectionStrategy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -48,6 +52,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.GitHubUserProcessor;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener;
 import de.tum.cit.aet.hephaestus.workspaces.spi.OrganizationMembershipListener.MembershipChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositorySyncScope;
@@ -94,7 +99,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     @Autowired
     private GitHubUserProcessor userProcessor;
 
-    @Autowired
+    @OwnSpy
     private IdentityProviderLookup identityProviders;
 
     @Autowired
@@ -147,10 +152,10 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     private Organization testOrganization;
     private IdentityProvider githubProvider;
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
         when(memberHold.find(anyLong()))
                 .thenAnswer(
@@ -160,6 +165,15 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         when(accessReader.organizationMatches(anyLong(), eq("HephaestusTest"), eq(ORGANIZATION_ID)))
                 .thenReturn(true);
         githubReportsMembership("member");
+    }
+
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
     }
 
     private GitHubOrganizationEventHandler handler(OrganizationMembershipListener listener) {
@@ -197,11 +211,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private void setupTestData() {
-        // Create GitHub provider (required by the handler)
-        githubProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        githubProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization
         testOrganization = new Organization();
@@ -217,32 +228,29 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
         workspace.setOrganizationId(testOrganization.getId());
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
-        workspaceRepository.save(workspace);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("organization.organization");
+        workspaceId = Objects.requireNonNull(workspaceRepository.save(workspace).getId());
     }
 
     @Test
     void shouldKeepMatchingOrganizationIdsSeparateWhenAnotherGitHubInstanceSendsAnUpdate() {
-        var other = gitProviderRepository.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://github.organization.example.test"));
+        var other = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("other-github") + ".example.test");
         var dto = new GitHubOrganizationEventDTO.GitHubOrganizationDTO(
                 testOrganization.getNativeId(),
                 "O_123",
                 "second",
                 "",
                 null,
-                "https://github.organization.example.test/second",
+                other.getServerUrl() + "/second",
                 null,
                 null);
         var created = organizationProcessor.process(dto, required(other.getId()));
@@ -330,7 +338,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         long organizationId = required(testOrganization.getId());
         Workspace workspace =
                 workspaceRepository.findByOrganizationId(organizationId).orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id());
         when(accessReader.organizationRole(anyLong(), eq("HephaestusTest"), eq(MEMBER_ID)))
                 .thenAnswer(read -> {
                     if (disconnects) disconnect(required(workspace.getId()));
@@ -363,7 +371,7 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
         Workspace workspace = workspaceRepository
                 .findByOrganizationId(required(testOrganization.getId()))
                 .orElseThrow();
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id());
         githubReportsMembership("member");
         var delivery = new InterruptedDelivery(context, required(workspace.getId()));
         var suspendingHold = mock(GitHubMemberHold.class, delegatesTo(connectionHold));
@@ -611,9 +619,8 @@ class GitHubOrganizationEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         organizationProcessor.delete(ended.getNativeId(), githubProviderId());
 
-        assertThat(organizationRepository.findAll())
-                .extracting(Organization::getId)
-                .containsExactly(testOrganization.getId());
+        assertThat(organizationRepository.findById(ended.getId())).isEmpty();
+        assertThat(organizationRepository.findById(testOrganization.getId())).isPresent();
         assertThat(teamRepository.findById(gone.getId())).isEmpty();
         assertThat(teamRepository.findById(kept.getId())).isPresent();
         assertThat(teamMembershipRepository.existsByTeam_IdAndUser_Id(gone.getId(), member.getId()))

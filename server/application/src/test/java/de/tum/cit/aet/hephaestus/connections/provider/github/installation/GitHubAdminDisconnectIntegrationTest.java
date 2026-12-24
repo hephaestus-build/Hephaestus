@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -45,6 +45,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -62,6 +64,9 @@ import reactor.core.publisher.Mono;
  * An admin's disconnect of GitHub holds until a person connects again. The server start reads every installation of
  * the app from GitHub, so each test runs that start with a list of installations.
  */
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
 class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private IdentityProviderRepository identityProviders;
@@ -112,7 +117,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         if (identityProviders
                 .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
                 .isEmpty()) {
-            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
+            IdentityProviderFixtures.provider(identityProviders, IdentityProviderType.GITHUB, "https://github.com");
         }
     }
 
@@ -243,30 +248,23 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
+    /** The disconnect also deletes the installation at GitHub, so GitHub may never report the end of the suspension. */
     @Test
-    void shouldStayEndedAndActiveWhenGitHubUnsuspendsAnInstallationThatAnAdminDisconnected() {
-        var installation = installation();
-        var connection = connectedByAPerson(installation);
-        binding.reportSuspension(installation.id(), true);
-        disconnect(connection);
-
-        binding.reportSuspension(installation.id(), false);
-
-        assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
-        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
-    }
-
-    /** The disconnect also deletes the installation at GitHub, so GitHub never reports the end of the suspension. */
-    @Test
-    void shouldEndGitHubsPauseWhenAnAdminDisconnectsTheSuspendedInstallation() {
+    void shouldEndGitHubsPauseWhenAnAdminDisconnectsAndStayEndedWhenGitHubUnsuspendsLater() {
         var installation = installation();
         var connection = connectedByAPerson(installation);
         binding.reportSuspension(installation.id(), true);
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
 
         disconnect(connection);
+        assertThat(workspace(connection).getStatus())
+                .as("without a report of GitHub")
+                .isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+
+        binding.reportSuspension(installation.id(), false);
 
         assertThat(workspace(connection).getStatus()).isEqualTo(Workspace.WorkspaceStatus.ACTIVE);
+        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
     }
 
     @Test
@@ -382,7 +380,7 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldLeaveTheDisconnectedWorkspaceAsTheAdminLeftItWhenTheServerRestarts() {
+    void shouldStayAsTheAdminLeftItAcrossRestartsUntilAPersonConnectsTheSameInstallationAgain() {
         var installation = installation();
         restart(installation);
         var connection = connection(installation);
@@ -390,23 +388,13 @@ class GitHubAdminDisconnectIntegrationTest extends BaseIntegrationTest {
         releaseRemoval(connection);
 
         restart(installation);
-
         assertThat(jdbc.queryForObject(
                         "SELECT organization_id IS NULL FROM workspace WHERE id = ?",
                         Boolean.class,
                         connection.getWorkspaceId()))
                 .as("the disconnect unlinked the organization with the data it erased")
                 .isTrue();
-    }
-
-    @Test
-    void shouldStayConnectedAcrossRestartsWhenAPersonConnectsTheSameInstallationAgain() {
-        var installation = installation();
-        restart(installation);
-        var connection = connection(installation);
-        disconnect(connection);
-        releaseRemoval(connection);
-        restart(installation);
+        assertThat(state(connection)).isEqualTo(ConnectionState.DISCONNECTED);
 
         ConnectionFixtures.connect(connectionLifecycle, reload(connection));
         restart(installation);

@@ -23,8 +23,10 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -101,7 +103,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         String host = UUID.randomUUID() + ".example.test";
         var original = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, "https://" + host));
         String aliasUrl = "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/";
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("namespace-fence"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("namespace-fence")));
         var source = connections.saveAndFlush(
                 new Connection(workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig(aliasUrl, "bound")));
 
@@ -157,7 +159,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     void shouldHoldNoConnectionRowWhileAnActivationWaitsForTheCopyFence() throws Exception {
         databaseTestUtils.cleanDatabase();
         String host = UUID.randomUUID() + ".example.test";
-        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("activation-fence"));
+        var workspace = workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("activation-fence")));
         var source = connections.saveAndFlush(new Connection(
                 workspace.getId(), IntegrationKind.OUTLINE, new OutlineConfig("https://" + host, "outline-team")));
         long connectionId = Objects.requireNonNull(source.getId());
@@ -309,7 +311,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                     assertThat(row.path("body_markdown").asString()).isEqualTo("Source-private-canary");
                 });
         persons.requestErasure(preview.request().getId(), adminId, true, false);
-        persons.run(preview.request().getId());
+        ErasureFixtures.run(persons, preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         // The document is the team's: the erasure takes the person off it and keeps its words.
@@ -351,7 +353,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
         var preview = persons.preview(adminId, null, scope.identities());
         persons.requestErasure(preview.request().getId(), adminId, true, false);
-        persons.run(preview.request().getId());
+        ErasureFixtures.run(persons, preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(suppression.isSuppressed(provider.getId(), "U42", "T1")).isTrue();

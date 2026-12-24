@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.accounts.event.AccountSecurityChangedEvent;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingJavaMailSender;
-import de.tum.cit.aet.hephaestus.delivery.notification.email.CapturingMailTestConfiguration;
 import de.tum.cit.aet.hephaestus.operations.settings.InstanceSettingsService;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
@@ -22,18 +21,16 @@ import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationEventPublisher;
-import org.springframework.context.annotation.Import;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
-@Import(CapturingMailTestConfiguration.class)
-@TestPropertySource(properties = "hephaestus.email.from=noreply@hephaestus.test")
+@ResourceLock(ActionTestSupport.INSTANCE)
 class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private ApplicationEventPublisher events;
@@ -73,7 +70,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
                 new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now());
         commit(change);
         commit(change);
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         var messages = sender.sent().stream()
                 .filter(m -> recipient(m).equals(account.getPrimaryEmail()))
                 .toList();
@@ -91,7 +88,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
                     id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now()));
             tx.setRollbackOnly();
         });
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
     }
 
@@ -103,7 +100,7 @@ class AccountSecurityEmailIntegrationTest extends BaseIntegrationTest {
         Account account = account(status);
         long id = Objects.requireNonNull(account.getId());
         commit(new AccountSecurityChangedEvent(id, AccountSecurityChangedEvent.Kind.PASSKEY_CHANGED, Instant.now()));
-        ActionTestSupport.drain(executor, jdbc);
+        ActionTestSupport.drain(executor, jdbc, null);
         assertThat(sender.sent()).noneMatch(m -> recipient(m).equals(account.getPrimaryEmail()));
     }
 

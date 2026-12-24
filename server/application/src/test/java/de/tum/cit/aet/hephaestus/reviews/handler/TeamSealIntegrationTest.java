@@ -315,8 +315,10 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(sealing)));
         long joiner = account("NO_AI");
         add(team, joiner);
-        var leaving = CompletableFuture.runAsync(() ->
-                jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate));
+        var leaving = CompletableFuture.runAsync(
+                () -> jdbc.update(
+                        "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate),
+                Thread::startVirtualThread);
 
         holding.commitAfter(leaving, () -> assertThat(leaving).isNotDone());
         leaving.get(20, TimeUnit.SECONDS);
@@ -335,8 +337,10 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         boolean cancelled = Objects.requireNonNull(transactions.execute(status -> {
             copies.holdForCapture();
             selection.holdTeam(workspaceId, sealing.review());
-            CompletableFuture.runAsync(() ->
-                            jdbc.update("UPDATE review SET cancel_requested = true WHERE id = ?", sealing.review()))
+            CompletableFuture.runAsync(
+                            () -> jdbc.update(
+                                    "UPDATE review SET cancel_requested = true WHERE id = ?", sealing.review()),
+                            Thread::startVirtualThread)
                     .orTimeout(20, TimeUnit.SECONDS)
                     .join();
             writeGuard.lock(workspaceId, sealing.review());
@@ -357,7 +361,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspaceId));
-        var sealed = CompletableFuture.supplyAsync(() -> seal(sealing));
+        var sealed = CompletableFuture.supplyAsync(() -> seal(sealing), Thread::startVirtualThread);
         turningOff.commitAfter(sealed);
 
         assertThat(sealed.get(20, TimeUnit.SECONDS))
@@ -374,7 +378,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
     void shouldMakeAnAccountClaimWaitAtTheWorkspaceBeforeAnyTeamRow() throws Exception {
         long claimer = account("CLOUD");
         var sealHolds = HeldTransaction.holdIn(transactions, jdbc, () -> workspaceLocks.holdActive(workspaceId));
-        var claiming = CompletableFuture.runAsync(() -> claim(claimer, classmate));
+        var claiming = CompletableFuture.runAsync(() -> claim(claimer, classmate), Thread::startVirtualThread);
 
         sealHolds.commitAfter(claiming, () -> {
             assertThat(claiming).isNotDone();
@@ -402,7 +406,8 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR UPDATE", elsewhere.getId()));
         var locking = CompletableFuture.runAsync(
-                () -> transactions.executeWithoutResult(status -> claims.beforeAbsorb(claimer, classmate)));
+                () -> transactions.executeWithoutResult(status -> claims.beforeAbsorb(claimer, classmate)),
+                Thread::startVirtualThread);
         try {
             locking.get(20, TimeUnit.SECONDS);
         } finally {
@@ -417,7 +422,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var first = review(ReviewOrigin.REQUEST, team);
         var answer = new AtomicReference<Choice>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
-        var claimingAfter = CompletableFuture.runAsync(() -> claim(claimer, classmate));
+        var claimingAfter = CompletableFuture.runAsync(() -> claim(claimer, classmate), Thread::startVirtualThread);
         holding.commitAfter(claimingAfter, () -> assertThat(claimingAfter).isNotDone());
         claimingAfter.get(20, TimeUnit.SECONDS);
         assertThat(answer.get())
@@ -427,7 +432,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         long another = member(team, "CLOUD");
         var later = review(ReviewOrigin.REQUEST, team);
         var claiming = HeldTransaction.holdIn(transactions, jdbc, () -> claimInTransaction(claimer, another));
-        var sealing = CompletableFuture.supplyAsync(() -> seal(later));
+        var sealing = CompletableFuture.supplyAsync(() -> seal(later), Thread::startVirtualThread);
         claiming.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("claim first: the seal waits at the workspace; the submitter is still a member")
@@ -477,7 +482,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var first = review(ReviewOrigin.REQUEST, team);
         var removing = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
-        var sealing = CompletableFuture.supplyAsync(() -> seal(first));
+        var sealing = CompletableFuture.supplyAsync(() -> seal(first), Thread::startVirtualThread);
         removing.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("removal first: the version ended")
@@ -491,7 +496,8 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var answer = new AtomicReference<Choice>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(sealing)));
         var removing = CompletableFuture.runAsync(
-                () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team));
+                () -> jdbc.update("UPDATE project_team SET removed_at = now() WHERE id = ?", team),
+                Thread::startVirtualThread);
 
         holding.commitAfter(removing, () -> assertThat(removing).isNotDone());
         removing.get(20, TimeUnit.SECONDS);
@@ -513,7 +519,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.update(
                         "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
-        var sealing = CompletableFuture.supplyAsync(() -> seal(first));
+        var sealing = CompletableFuture.supplyAsync(() -> seal(first), Thread::startVirtualThread);
         leaving.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("leave first: the version stays with the team, which still has a member")
@@ -525,8 +531,10 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var answer = new AtomicReference<Choice>();
         add(team, student);
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(later)));
-        var leavingAfter = CompletableFuture.runAsync(() ->
-                jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student));
+        var leavingAfter = CompletableFuture.runAsync(
+                () -> jdbc.update(
+                        "DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, student),
+                Thread::startVirtualThread);
         holding.commitAfter(leavingAfter, () -> assertThat(leavingAfter).isNotDone());
         leavingAfter.get(20, TimeUnit.SECONDS);
         assertThat(answer.get())
@@ -540,7 +548,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var first = review(ReviewOrigin.REQUEST, team);
         var answer = new AtomicReference<Choice>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
-        var erasingAfter = CompletableFuture.runAsync(() -> erase(classmate));
+        var erasingAfter = CompletableFuture.runAsync(() -> erase(classmate), Thread::startVirtualThread);
         holding.commitAfter(erasingAfter, () -> assertThat(erasingAfter).isNotDone());
         erasingAfter.get(20, TimeUnit.SECONDS);
         assertThat(answer.get())
@@ -552,7 +560,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         jdbc.update("DELETE FROM project_team_member WHERE team_id = ? AND account_id = ?", team, classmate);
         var later = review(ReviewOrigin.REQUEST, team);
         var erasing = HeldTransaction.holdIn(transactions, jdbc, () -> eraseInTransaction(student));
-        var sealing = CompletableFuture.supplyAsync(() -> seal(later));
+        var sealing = CompletableFuture.supplyAsync(() -> seal(later), Thread::startVirtualThread);
         erasing.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("erasure first: the seal waits at the copy fence, and the team's work stays the team's")
@@ -578,7 +586,8 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var first = review(ReviewOrigin.REQUEST, team);
         var answer = new AtomicReference<Choice>();
         var holding = HeldTransaction.holdIn(transactions, jdbc, () -> answer.set(sealSteps(first)));
-        var purgingAfter = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> purgeTeams()));
+        var purgingAfter = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> purgeTeams()), Thread::startVirtualThread);
         holding.commitAfter(purgingAfter, () -> assertThat(purgingAfter).isNotDone());
         purgingAfter.get(20, TimeUnit.SECONDS);
         assertThat(answer.get())
@@ -588,7 +597,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         add(team, student);
         var later = review(ReviewOrigin.REQUEST, team);
         var purging = HeldTransaction.holdIn(transactions, jdbc, this::purgeTeams);
-        var sealing = CompletableFuture.supplyAsync(() -> seal(later));
+        var sealing = CompletableFuture.supplyAsync(() -> seal(later), Thread::startVirtualThread);
         purging.commitAfter(sealing);
         assertThat(sealing.get(20, TimeUnit.SECONDS))
                 .as("purge first: the seal waits at the workspace and finds no member")

@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -42,7 +44,9 @@ import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChang
 import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -75,6 +79,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
+import java.sql.DriverManager;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Duration;
@@ -82,6 +87,7 @@ import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -93,7 +99,7 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.sql.DataSource;
+import liquibase.change.custom.CustomTaskChange;
 import liquibase.database.core.PostgresDatabase;
 import liquibase.database.jvm.JdbcConnection;
 import mockwebserver3.Dispatcher;
@@ -129,8 +135,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     private static final String EMAIL = "someone@example.com";
 
-    /** The check of a new connection asks this server about the token. A reserved name reaches no real host. */
-    private static final String GITLAB = "https://identity.gitlab.example.test";
+    /**
+     * The check of a new connection asks this server about the token, and one server gives a token to one connection. A
+     * reserved name reaches no real host.
+     */
+    private final String gitLabServer = "https://" + Unique.name("identity") + ".gitlab.example.test";
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -154,10 +163,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private JdbcTemplate jdbc;
 
     @Autowired
-    private DataSource dataSource;
+    private CommitIdentityResolutionRepository queue;
 
-    @Autowired
+    /** The queue as a job of this test sees it: only its own repositories wait. */
     private CommitIdentityResolutionRepository resolutions;
+
+    private final Set<Long> ownRepositories = new HashSet<>();
 
     @Autowired
     private ProviderCredentialPauseRepository pauses;
@@ -214,7 +225,12 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
+        resolutions = mock(CommitIdentityResolutionRepository.class, delegatesTo(queue));
+        doAnswer(_ -> queue.findPendingRepositories().stream()
+                        .filter(waiting -> ownRepositories.contains(waiting.getRepositoryId()))
+                        .toList())
+                .when(resolutions)
+                .findPendingRepositories();
         github = provider(IdentityProviderType.GITHUB, "https://github.com");
         scope = workspace();
         monitoredByDefault = List.of(scope);
@@ -241,9 +257,24 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         ConnectionFixtures.storeToken(tokenReplacement, connectionRows, workspace.getId(), kind, token);
     }
 
+    /** One reply for each thing that the queue does with one. ProviderReplyTest classifies all of them. */
+    private static final Set<String> QUEUED_REPLIES = Set.of(
+            "GitHub 200, abuse detection under FORBIDDEN, healthy quota",
+            "GitHub 200, data null, quota spent, reset in 40 minutes",
+            "GitLab 429 with Retry-After only",
+            "GitLab 429 with a delay beyond the timestamp range",
+            "a healthy 403 refuses one read and not the credential",
+            "UNAUTHENTICATED refuses the credential",
+            "a NOT_FOUND of one alias leaves the other fields an answer",
+            "a 502");
+
     static Stream<Arguments> providerReplies() {
         Instant tableTime = Instant.now().truncatedTo(ChronoUnit.SECONDS);
-        return ProviderReplyTest.responsesAt(tableTime).map(reply -> Arguments.of(reply, tableTime));
+        var replies = ProviderReplyTest.responsesAt(tableTime)
+                .filter(reply -> QUEUED_REPLIES.contains(reply.name()))
+                .toList();
+        assertThat(replies).extracting(ReplyCase::name).containsExactlyInAnyOrderElementsOf(QUEUED_REPLIES);
+        return replies.stream().map(reply -> Arguments.of(reply, tableTime));
     }
 
     @ParameterizedTest(name = "{0}")
@@ -252,7 +283,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         Repository project;
         if (reply.kind() == IntegrationKind.GITLAB) {
             connectGitLab();
-            project = repository(provider(IdentityProviderType.GITLAB, GITLAB));
+            project = repository(provider(IdentityProviderType.GITLAB, gitLabServer));
         } else {
             project = repository();
         }
@@ -412,8 +443,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ExchangeFunction answers, PersonProcessingSuppression suppression) {
         var gitlab = GitLabCallsFixture.over(
                 sourceCredentials, () -> applicationWebClients.clone().exchangeFunction(answers));
-        var properties = mock(GitLabSyncProperties.class);
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(10), Duration.ofSeconds(10), Duration.ZERO);
         return new GitLabCommitIdentityProvider(
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,
@@ -487,8 +517,11 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(authorOf(linked)).isEqualTo(right.getId());
         assertThat(authorOf(unlinked)).isEqualTo(right.getId());
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM commit_identity_change WHERE target = 'git_commit.author_id'",
-                        Long.class))
+                        "SELECT count(*) FROM commit_identity_change WHERE target = 'git_commit.author_id'"
+                                + " AND row_id IN (?, ?)",
+                        Long.class,
+                        linked,
+                        unlinked))
                 .isEqualTo(1L);
     }
 
@@ -596,7 +629,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long erased = commit(repository, null, null, "erased@example.com");
         commit(repository, null, null, EMAIL);
         seed();
-        jdbc.update("UPDATE commit_identity_resolution SET state = 'NO_ACCOUNT'");
+        jdbc.update("UPDATE commit_identity_resolution SET state = 'NO_ACCOUNT'" + ofThisTest());
         jdbc.update("UPDATE git_commit SET author_email = NULL, committer_email = NULL WHERE id = ?", erased);
 
         assertThat(resolutions.findNoAccountEmails(Objects.requireNonNull(repository.getId())))
@@ -630,15 +663,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long newer = commit(repository, null, null, "other@example.com");
         jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", EMAIL, newer);
         commit(repository(), null, null, "github@example.com");
-        var change = new GitLabCommitIdentityResolutionSeedChange();
-        try (var connection = dataSource.getConnection()) {
-            var database = new PostgresDatabase();
-            database.setConnection(new JdbcConnection(connection));
-            change.execute(database);
-            connection.commit();
-        }
+        seed(new GitLabCommitIdentityResolutionSeedChange());
 
-        assertThat(jdbc.queryForList("SELECT repository_id FROM commit_identity_resolution", Long.class))
+        assertThat(jdbc.queryForList("SELECT repository_id FROM commit_identity_resolution" + ofThisTest(), Long.class))
                 .containsOnly(Objects.requireNonNull(repository.getId()));
         assertThat(jdbc.queryForList(
                         "SELECT commit_id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, authored))
@@ -706,7 +733,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(authorOf(commit)).isNull();
         assertThat(states()).containsOnly("RESOLVED");
-        assertThat(changes.count()).isEqualTo(1);
+        assertThat(changedLinks()).isEqualTo(1);
         assertThat(meters.counter("commit.identity.resolutions", "outcome", "erased")
                         .count())
                 .isEqualTo(1);
@@ -719,7 +746,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
         // The email has one attempt left: a throttle must not take it.
-        jdbc.update("UPDATE commit_identity_resolution SET attempts = ?", CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
+        jdbc.update(
+                "UPDATE commit_identity_resolution SET attempts = ?" + ofThisTest(),
+                CommitIdentityResolutionJob.MAX_ATTEMPTS - 1);
         Instant reset = Instant.now().plus(Duration.ofHours(hours)).truncatedTo(ChronoUnit.SECONDS);
         List<String> asked = new ArrayList<>();
         provider = question -> {
@@ -739,7 +768,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         assertThat(asked)
                 .as("no server asks again before the provider's deadline")
                 .containsExactly(EMAIL);
-        assertThat(jdbc.queryForList("SELECT deferred_until FROM commit_identity_resolution", Timestamp.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT deferred_until FROM commit_identity_resolution" + ofThisTest(), Timestamp.class))
                 .singleElement()
                 .satisfies(until -> {
                     Instant actual = until.toInstant();
@@ -804,7 +834,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @ValueSource(ints = {1, 2})
     void shouldKeepTheLastAttemptAvailableWhenGitLabRotatesATokenMidBatch(int rotateOnRequest) throws Exception {
         connectGitLab();
-        var repository = repository(provider(IdentityProviderType.GITLAB, GITLAB));
+        var repository = repository(provider(IdentityProviderType.GITLAB, gitLabServer));
         long first = commit(repository, null, null, "first@example.com");
         long second = commit(repository, null, null, EMAIL);
         jdbc.update("""
@@ -1330,7 +1360,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
         assertThat(states()).containsOnly("UNANSWERED");
         assertThat(authorOf(commit)).isEqualTo(wrong.getId());
-        assertThat(changes.count()).isZero();
+        assertThat(changedLinks()).isZero();
     }
 
     @Test
@@ -1486,16 +1516,16 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         seed();
         provider = question -> new Answer.Account(id(right), right.getNativeId());
         run(50);
-        assertThat(changes.count()).isPositive();
+        assertThat(changedLinks()).isPositive();
         jdbc.update(
-                "UPDATE commit_identity_change SET changed_at = ?",
+                "UPDATE commit_identity_change SET changed_at = ?" + ofThisTestsLinks(),
                 Timestamp.from(Instant.now()
                         .minus(CommitIdentityChangeRetentionJob.RETENTION)
                         .minus(Duration.ofHours(1))));
 
         new CommitIdentityChangeRetentionJob(changes, Clock.systemUTC()).deleteExpired();
 
-        assertThat(changes.count()).isZero();
+        assertThat(changedLinks()).isZero();
     }
 
     @Test
@@ -1524,10 +1554,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         seed();
 
         assertThat(jdbc.queryForList(
-                        "SELECT commit_id FROM commit_identity_resolution WHERE source <> 'CONTRIBUTOR'", Long.class))
+                        "SELECT commit_id FROM commit_identity_resolution" + ofThisTest()
+                                + " AND source <> 'CONTRIBUTOR'",
+                        Long.class))
                 .containsOnly(newer);
         assertThat(jdbc.queryForList(
-                        "SELECT commit_id FROM commit_identity_resolution WHERE source = 'CONTRIBUTOR'", Long.class))
+                        "SELECT commit_id FROM commit_identity_resolution" + ofThisTest()
+                                + " AND source = 'CONTRIBUTOR'",
+                        Long.class))
                 .containsExactly(older);
     }
 
@@ -1575,7 +1609,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         Timestamp expired = Timestamp.from(Instant.now().minusSeconds(1));
         jdbc.update("UPDATE provider_credential_pause SET paused_until = ? WHERE workspace_id = ?", expired, scope);
         jdbc.update(
-                "UPDATE commit_identity_resolution SET deferred_until = ? WHERE deferred_until > ?", expired, expired);
+                "UPDATE commit_identity_resolution SET deferred_until = ?" + ofThisTest() + " AND deferred_until > ?",
+                expired,
+                expired);
         job = null;
     }
 
@@ -1612,22 +1648,62 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private void seed() throws Exception {
-        var change = new CommitIdentityResolutionSeedChange();
-        try (var connection = dataSource.getConnection()) {
+        seed(new CommitIdentityResolutionSeedChange());
+    }
+
+    /**
+     * Runs the change as the schema owner, as a migration does. It reads only the repositories of this test: a view in
+     * a schema of its transaction stands before the table.
+     */
+    private void seed(CustomTaskChange change) throws Exception {
+        var owner = PostgreSQLTestContainer.owner();
+        String schema = "commit_seed_" + Unique.id();
+        try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
+                var statement = connection.createStatement()) {
             var database = new PostgresDatabase();
             database.setConnection(new JdbcConnection(connection));
+            statement.execute("CREATE SCHEMA " + schema);
+            statement.execute("CREATE VIEW " + schema + ".repository AS SELECT * FROM public.repository WHERE id IN "
+                    + ownRepositoryIds());
+            statement.execute("SET LOCAL search_path = " + schema + ", public");
             change.execute(database);
+            statement.execute("DROP SCHEMA " + schema + " CASCADE");
             // Liquibase turns autocommit off, and it commits a change set itself.
             connection.commit();
         }
     }
 
+    private String ownRepositoryIds() {
+        return ownRepositories.stream().map(String::valueOf).collect(Collectors.joining(", ", "(", ")"));
+    }
+
+    /** The rows of the queue that belong to this test. */
+    private String ofThisTest() {
+        return " WHERE repository_id IN " + ownRepositoryIds();
+    }
+
+    /** The recorded changes of the links in the repositories of this test. */
+    private String ofThisTestsLinks() {
+        return """
+                 WHERE (target <> 'commit_contributor.user_id'
+                    AND row_id IN (SELECT id FROM git_commit WHERE repository_id IN %1$s))
+                    OR (target = 'commit_contributor.user_id'
+                    AND row_id IN (SELECT person.id FROM commit_contributor person
+                                   JOIN git_commit work ON work.id = person.commit_id WHERE work.repository_id IN %1$s))
+                """.formatted(ownRepositoryIds());
+    }
+
+    private long changedLinks() {
+        return Objects.requireNonNull(
+                jdbc.queryForObject("SELECT count(*) FROM commit_identity_change" + ofThisTestsLinks(), Long.class));
+    }
+
     private List<@Nullable String> states() {
-        return jdbc.queryForList("SELECT state FROM commit_identity_resolution", String.class);
+        return jdbc.queryForList("SELECT state FROM commit_identity_resolution" + ofThisTest(), String.class);
     }
 
     private List<@Nullable Integer> attempts() {
-        return jdbc.queryForList("SELECT attempts FROM commit_identity_resolution", Integer.class);
+        return jdbc.queryForList("SELECT attempts FROM commit_identity_resolution" + ofThisTest(), Integer.class);
     }
 
     private @Nullable Long authorOf(long commit) {
@@ -1647,16 +1723,15 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private IdentityProvider provider(IdentityProviderType type, String serverUrl) {
-        return providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, serverUrl)));
+        return IdentityProviderFixtures.provider(providers, type, serverUrl);
     }
 
     private static long nativeId() {
         return ThreadLocalRandom.current().nextLong(1_000_000_000L, Long.MAX_VALUE);
     }
 
-    private User user(String login) {
+    private User user(String role) {
+        String login = Unique.name(role);
         var user = new User();
         user.setNativeId(nativeId());
         user.setLogin(login);
@@ -1678,7 +1753,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var workspace = workspaces.findById(scope).orElseThrow();
         var original = connections.findActive(scope, IntegrationKind.GITHUB).orElseThrow();
         ConnectionFixtures.end(connectionLifecycle, original);
-        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(GITLAB, 1L, null), "old-test-token");
+        connect(workspace, IntegrationKind.GITLAB, new GitLabConfig(gitLabServer, Unique.id(), null), "old-test-token");
     }
 
     private Repository repository(IdentityProvider provider) {
@@ -1690,7 +1765,9 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         created.setHtmlUrl("https://example.com/identity/" + name);
         created.setVisibility(Repository.Visibility.PRIVATE);
         created.setProviderId(Objects.requireNonNull(provider.getId()));
-        return repositories.save(created);
+        var saved = repositories.save(created);
+        ownRepositories.add(Objects.requireNonNull(saved.getId()));
+        return saved;
     }
 
     private long commit(Repository repository, @Nullable User author, @Nullable User committer, String email) {

@@ -6,16 +6,15 @@ import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
-import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
-import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmPersonDataCatalog;
+import de.tum.cit.aet.hephaestus.work.scm.privacy.RestrictedSweeps;
 import de.tum.cit.aet.hephaestus.work.scm.privacy.ScmRestrictedIdentitySweep;
 import de.tum.cit.aet.hephaestus.work.sync.MutableClock;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -36,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -44,19 +44,13 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The restricted-identity sweep removes the SCM data that a provider sync stored again for an erased identity (#6185).
  * Rows are seeded before the restriction, as a write whose trigger read ran before the erasure committed lands them.
+ *
+ * <p>Each test runs a sweep over its own person. The application's sweep can run a pass at any time too, over the people
+ * of every test.
  */
 class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     @Autowired
-    private ScmRestrictedIdentitySweep sweep;
-
-    @Autowired
-    private ScmPersonDataCatalog catalog;
-
-    @Autowired
-    private ItemEventPersonDataCatalog itemEventCatalog;
-
-    @Autowired
-    private ErasureRequestRows requestRows;
+    private ApplicationContext beans;
 
     @Autowired
     private PersonDataRequestRepository requests;
@@ -96,7 +90,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long lateOrganization = organization();
         membership(frozenOrganization, userId);
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = requestWithScope();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "user",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of("id", Long.toString(userId))))),
@@ -110,7 +104,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(memberships(lateOrganization, userId))
                 .as("the late membership is removed")
@@ -137,14 +131,14 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         long lateOrganization = organization();
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = requestWithScope();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
         request.startErasure(null);
         if (state == PersonDataRequest.State.FAILED) request.fail(PersonDataService.WAITING_FOR_ADMINISTRATOR);
         requests.saveAndFlush(request);
         restrict(nativeId, request.getId());
 
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(tombstoned(userId)).as("the profile is removed at once").isTrue();
         assertThat(memberships(lateOrganization, userId))
@@ -152,7 +146,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(1L);
 
         ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(memberships(lateOrganization, userId))
                 .as("a row that comes after the selection is the sweep's")
@@ -171,7 +165,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long otherUser = restoredUser(nativeId());
         long otherOrganization = organization();
         membership(otherOrganization, otherUser);
-        var request = new PersonDataRequest();
+        var request = requestWithScope();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of(
                 "organization_membership",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
@@ -189,7 +183,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         restrict(nativeId, request.getId());
         String receiptsBefore = receipts(request.getId());
 
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(memberships(completedOrganization, userId))
                 .as("a resumed pass skips the completed store, so the sweep repairs its restored row")
@@ -239,14 +233,13 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long userId = restoredUser(nativeId);
         long lateOrganization = organization();
         membership(lateOrganization, userId);
-        var request = new PersonDataRequest();
+        var request = requestWithScope();
         request.setSelectionsJson(mapper.writeValueAsString(Map.of()));
         request.startErasure(null);
         request.fail("STORE_ERASURE_FAILED");
         requests.saveAndFlush(request);
         UUID requestId = Objects.requireNonNull(request.getId());
         ErasureFixtures.pastTheOpenWrites(jdbc, requestId);
-        restrict(nativeId, requestId);
         String frozen = mapper.writeValueAsString(Map.of(
                 "organization_membership",
                 new PersonDataSelection(List.of(new PersonDataSelection.RowKey(Map.of(
@@ -257,7 +250,8 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         try (var executor = Executors.newFixedThreadPool(2)) {
             // A Resume holds the request's row while it rebuilds the selection, and freezes the late edge.
             var resume = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
-                jdbc.queryForObject("SELECT id FROM person_data_request WHERE id=? FOR UPDATE", UUID.class, requestId);
+                jdbc.queryForObject(
+                        "SELECT id FROM person_data_request WHERE id=? FOR NO KEY UPDATE", UUID.class, requestId);
                 jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", frozen, requestId);
                 resumePid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                 resumed.countDown();
@@ -269,7 +263,9 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                 }
             }));
             assertThat(resumed.await(30, TimeUnit.SECONDS)).isTrue();
-            var pass = executor.submit(() -> sweep.repairAll());
+            // Only now, so that a pass of the application's sweep waits for the Resume as well.
+            restrict(nativeId, requestId);
+            var pass = executor.submit(() -> sweep(nativeId).repairAll());
             // Released only once the pass waits for the request, or has already acted without it.
             await().atMost(Duration.ofSeconds(30)).until(() -> pass.isDone() || waitsFor(resumePid.get()));
             release.countDown();
@@ -298,7 +294,7 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         membership(organization, userId);
         restrict(nativeId, null);
 
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(tombstoned(userId)).isTrue();
         assertThat(memberships(organization, userId)).isZero();
@@ -311,10 +307,10 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         long organization = organization();
         membership(organization, userId);
         restrict(nativeId, null);
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
         String version = xmin(userId);
 
-        sweep.repairAll();
+        sweep(nativeId).repairAll();
 
         assertThat(xmin(userId)).as("the second pass writes no row version").isEqualTo(version);
         assertThat(tombstoned(userId)).isTrue();
@@ -325,21 +321,23 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     void shouldCountRepairedIdentitiesAndResetTheAgeOfTheLastPass() {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
-        var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
+        long nativeId = nativeId();
+        var counted = sweep(nativeId, meters, clock);
         assertThat(age(meters)).isZero();
         clock.advance(Duration.ofMinutes(20));
         assertThat(age(meters)).isEqualTo(1200.0);
-        long nativeId = nativeId();
         long userId = restoredUser(nativeId);
-        restrict(nativeId, null);
 
-        int repaired = counted.repairAll();
+        int repaired;
+        try (var _ = RestrictedSweeps.pause(beans)) {
+            restrict(nativeId, null);
+            repaired = counted.repairAll();
+        }
 
         assertThat(tombstoned(userId)).isTrue();
-        assertThat(repaired).isPositive();
+        assertThat(repaired).isEqualTo(1);
         assertThat(meters.get(ScmMetrics.PERSON_DATA_REERASED).counter().count())
-                .isEqualTo(repaired);
+                .isEqualTo(1.0);
         assertThat(age(meters)).as("a finished pass resets the age").isZero();
     }
 
@@ -347,16 +345,15 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
     void shouldFailAPassThatLeftAStoreUnrepairedAndKeepTheAgeOfTheLastFinishedPass() {
         var clock = MutableClock.atFixedInstant();
         var meters = new SimpleMeterRegistry();
-        var counted = new ScmRestrictedIdentitySweep(
-                jdbc, catalog, itemEventCatalog, requestRows, transactions, meters, clock);
         long nativeId = nativeId();
+        var counted = sweep(nativeId, meters, clock);
         long userId = restoredUser(nativeId);
         long organization = organization();
         membership(organization, userId);
-        restrict(nativeId, null);
         clock.advance(Duration.ofMinutes(20));
 
-        try (var _ = new RefusingTrigger("organization_membership", "DELETE", "user_id", userId)) {
+        try (var _ = RowTrigger.refusing("organization_membership", "DELETE", "OLD.user_id = " + userId)) {
+            restrict(nativeId, null);
             assertThatThrownBy(counted::repairAll)
                     .as("a pass that left a store unrepaired fails")
                     .isInstanceOf(IllegalStateException.class);
@@ -376,10 +373,25 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
         assertThat(age(meters)).isZero();
     }
 
+    private ScmRestrictedIdentitySweep sweep(long nativeId) {
+        return RestrictedSweeps.of(beans, provider, Long.toString(nativeId));
+    }
+
+    private ScmRestrictedIdentitySweep sweep(long nativeId, SimpleMeterRegistry meters, MutableClock clock) {
+        return RestrictedSweeps.of(beans, provider, Long.toString(nativeId), meters, clock);
+    }
+
     private static double age(SimpleMeterRegistry meters) {
         return meters.get(ScmMetrics.PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS)
                 .gauge()
                 .value();
+    }
+
+    /** An export of any test reads the scope of every active request, so this one has a scope, as in the product. */
+    private PersonDataRequest requestWithScope() {
+        var request = new PersonDataRequest();
+        request.setScopeJson(mapper.writeValueAsString(new PersonScope(null, List.of(), List.of())));
+        return request;
     }
 
     /** A mirror row that holds the person's profile again. */

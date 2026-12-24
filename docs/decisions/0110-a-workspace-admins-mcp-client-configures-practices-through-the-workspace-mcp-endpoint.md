@@ -397,7 +397,7 @@ Three facts keep the grant away from instance administration:
 
 **Why.** The MCP endpoint is a limited API: it holds only workspace practice configuration, and decision 15 keeps it there. To refuse an instance admin there makes them use a second account for their own workspace, and that adds no protection to instance administration. The passkey proof at consent gives the grant the same assurance as any passkey-backed grant.
 
-**Confirmation.** `McpPasskeyConsentIntegrationTest` runs with `hephaestus.auth.passkeys.instance-admin-required=true` and fails when:
+**Confirmation.** `McpPasskeyConsentIntegrationTest` uses the policy of `hephaestus.auth.passkeys.instance-admin-required=true` and fails when:
 
 - an instance admin who administers the workspace is refused consent, is not asked for a passkey, or can approve without a fresh passkey proof;
 - that instance admin's passkey-backed grant cannot call a read or a write tool, or a refresh ends it;

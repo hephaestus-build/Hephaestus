@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
+import de.tum.cit.aet.hephaestus.testconfig.IsolatedTests;
 import io.github.bucket4j.Bucket;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
@@ -21,6 +22,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestReporter;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.mail.javamail.JavaMailSender;
 import org.testcontainers.containers.GenericContainer;
@@ -29,6 +31,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** Real SMTP on isolated, dynamically allocated ports; no external relay or credentials. */
 @Tag("integration")
+@ResourceLock(providers = IsolatedTests.class)
 class EmailSmtpIntegrationTest {
 
     @Test

@@ -19,9 +19,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
  * the lock-order pairs of {@code docs/contributor/transactions.mdx} § 6. A pair that takes its locks in opposite orders
  * deadlocks or times out, and the round fails. A fence that misses the other side leaves what the round's check finds.
  *
- * <p>Each side is a step that opens its own transactions and calls the {@code hold} it receives once, at the point where
- * it holds the locks of the pair. The side that runs first waits there until the other side waits on a lock or has
- * ended, as PostgreSQL shows it ({@code pg_stat_activity}); then it goes on and commits.
+ * <p>Each side is a step that opens its own transactions and calls the {@code hold} it receives once, in its transaction,
+ * at the point where it holds the locks of the pair. The side that runs first waits there until the other side waits on a lock or has
+ * ended, as PostgreSQL shows it ({@code pg_blocking_pids}); then it goes on and commits.
  */
 public final class ConversationErasureInterleavings {
 
@@ -33,10 +33,12 @@ public final class ConversationErasureInterleavings {
 
     private static final Duration MEETING = Duration.ofSeconds(30);
 
-    /** Whether another session of this database waits on a lock: the second side met the first side's locks. */
+    /**
+     * Whether another session waits for a lock of this one. The first side asks inside its own transaction, so a wait of
+     * another test's session is not taken for the second side's.
+     */
     private static final String WAITING = """
-            SELECT EXISTS (SELECT 1 FROM pg_stat_activity
-                           WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid())
+            SELECT EXISTS (SELECT 1 FROM pg_locks WHERE NOT granted AND pg_backend_pid() = ANY (pg_blocking_pids(pid)))
             """;
 
     private ConversationErasureInterleavings() {}
@@ -69,7 +71,9 @@ public final class ConversationErasureInterleavings {
         try (var threads = Executors.newFixedThreadPool(2)) {
             Future<?> firstSide = threads.submit(() -> first.accept(() -> {
                 held.countDown();
+                // Another thread would ask on another connection, which blocks nobody.
                 Awaitility.await()
+                        .pollInSameThread()
                         .atMost(MEETING)
                         .until(() -> ended.get() || Boolean.TRUE.equals(jdbc.queryForObject(WAITING, Boolean.class)));
             }));

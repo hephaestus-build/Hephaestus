@@ -127,7 +127,6 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario(DefinitionTestFixtures.definition());
         ws = scenario.workspace().getId();
         owner = Objects.requireNonNull(scenario.account().getId());
@@ -287,9 +286,11 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
         Result two = observed(scenario, hoursAgo(2));
         var written = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var firstPid = new AtomicInteger();
         var secondPid = new AtomicInteger();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var first = executor.submit(() -> transactions.execute(status -> {
+                firstPid.set(pid());
                 var write = revise(one, null);
                 written.countDown();
                 hold(release);
@@ -300,7 +301,7 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
                 secondPid.set(pid());
                 return revise(two, null);
             }));
-            await().atMost(Duration.ofSeconds(10)).until(() -> waitingForARow(secondPid.get()));
+            await().atMost(Duration.ofSeconds(10)).until(() -> waits(secondPid.get(), firstPid.get()));
             release.countDown();
 
             assertThat(first.get(10, TimeUnit.SECONDS)).isInstanceOf(Written.class);
@@ -315,9 +316,11 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
         Result doomed = observed(scenario, hoursAgo(2));
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
+        var deletionPid = new AtomicInteger();
         var writerPid = new AtomicInteger();
         try (var executor = Executors.newFixedThreadPool(2)) {
             var deletion = executor.submit(() -> transactions.executeWithoutResult(status -> {
+                deletionPid.set(pid());
                 redaction.beforeResultsDeleted(ws, List.of(doomed.getId()), AdviceStaleCause.ERASURE);
                 locked.countDown();
                 hold(release);
@@ -333,7 +336,7 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
                 writerPid.set(pid());
                 return revise(doomed, null);
             }));
-            await().atMost(Duration.ofSeconds(10)).until(() -> waitingForARow(writerPid.get()));
+            await().atMost(Duration.ofSeconds(10)).until(() -> waits(writerPid.get(), deletionPid.get()));
             release.countDown();
 
             deletion.get(10, TimeUnit.SECONDS);
@@ -378,7 +381,8 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID latestRevision() {
-        return jdbc.sql("SELECT id FROM practice_advice_revision ORDER BY number DESC LIMIT 1")
+        return jdbc.sql("SELECT id FROM practice_advice_revision WHERE workspace_id=:ws ORDER BY number DESC LIMIT 1")
+                .param("ws", ws)
                 .query(UUID.class)
                 .single();
     }
@@ -411,16 +415,21 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
         return jdbc.sql("SELECT pg_backend_pid()").query(Integer.class).single();
     }
 
-    private boolean waitingForARow(int pid) {
+    /** Whether the backend waits for the holder, and not for an erasure of another test. */
+    private boolean waits(int pid, int holder) {
         return pid != 0
-                && jdbc.sql("SELECT EXISTS(SELECT 1 FROM pg_stat_activity WHERE pid=:pid AND wait_event_type='Lock')")
+                && jdbc.sql("SELECT :holder = ANY(pg_blocking_pids(:pid))")
+                        .param("holder", holder)
                         .param("pid", pid)
                         .query(Boolean.class)
                         .single();
     }
 
     private long count(String table) {
-        return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE workspace_id=:ws")
+                .param("ws", ws)
+                .query(Long.class)
+                .single();
     }
 
     private static Instant hoursAgo(int hours) {

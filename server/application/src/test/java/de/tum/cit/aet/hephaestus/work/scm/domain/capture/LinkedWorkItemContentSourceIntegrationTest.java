@@ -3,9 +3,11 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.capture;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.IssueEvidenceVersion;
@@ -58,11 +60,11 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.example.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com")));
+        // A server of this test alone, so its repositories need no names of their own.
+        provider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITLAB,
+                "https://" + Unique.name("gitlab") + ".example.test");
         repository = persistRepository("acme/web");
     }
 
@@ -105,10 +107,11 @@ class LinkedWorkItemContentSourceIntegrationTest extends BaseIntegrationTest {
         mr.setParentIssue(epic);
         pullRequestRepository.save(mr);
 
+        Issue childless = persistIssue(9, Issue.State.OPEN, null);
         IssueRepository.ChildRollup rollup =
                 issueRepository.countChildrenByParentIssueId(epic.getId(), Issue.State.CLOSED);
         IssueRepository.ChildRollup none =
-                issueRepository.countChildrenByParentIssueId(other.getId() + 1_000, Issue.State.CLOSED);
+                issueRepository.countChildrenByParentIssueId(childless.getId(), Issue.State.CLOSED);
 
         assertThat(rollup.getTotal()).isEqualTo(2);
         assertThat(rollup.getCompleted()).isEqualTo(1);

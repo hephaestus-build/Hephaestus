@@ -60,6 +60,7 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.slf4j.LoggerFactory;
 import org.slf4j.MDC;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -87,18 +88,26 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ApplicationContext context;
+
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
-    private final AttemptSigningKey key = AttemptSigningKey.generate();
+    private final AttemptSigningKey key = AttemptKeyFixtures.KEY;
     private final AttemptTokenVerifier verifier =
             new AttemptTokenVerifier(AttemptKeyFixtures.keyring(key), new SimpleMeterRegistry());
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+    private AgentSandboxRepository ownRows;
     private AgentSandboxes sandboxes;
     private long workspace;
 
     @BeforeEach
     void setUp() {
+        workspace = workspaces
+                .save(TestEntities.activeWorkspace("sandboxes-" + UUID.randomUUID()))
+                .getId();
+        ownRows = SandboxOwnerFixtures.rowsOf(context, workspace);
         sandboxes = new AgentSandboxes(
-                repository,
+                ownRows,
                 workspaceLocks,
                 runs,
                 claims,
@@ -107,9 +116,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 "http://hephaestus-sandbox-gateway.hephaestus.svc:8081",
                 host -> "10.43.0.12",
                 meters);
-        workspace = workspaces
-                .save(TestEntities.activeWorkspace("sandboxes-" + UUID.randomUUID()))
-                .getId();
     }
 
     /** Each limit of the capacity home at its floor of one second, except the idle limit of a conversation. */
@@ -119,7 +125,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
 
     private AgentSandboxReaper reaper(Duration start, Duration conversationIdle) {
         return new AgentSandboxReaper(
-                repository,
+                ownRows,
                 sandboxes,
                 claims,
                 new AgentCapacityProperties(
@@ -158,13 +164,23 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 status -> runs.enqueue(workspace, AgentRunKind.REVIEW, AgentRunBand.BATCH, subject, null));
     }
 
-    private static void waitPast(Duration limit) {
-        try {
-            Thread.sleep(limit.plusMillis(200).toMillis()); // NOPMD - outlives the limit on purpose
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
+    /**
+     * Moves the sandbox's life back by {@code time}, as if that much time had passed. The table's trigger refuses a
+     * time that goes back, so this update runs without the triggers.
+     */
+    private void passTime(AgentSandboxes.LiveSandbox sandbox, Duration time) {
+        transactions.executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            assertThat(jdbc.update(
+                            "UPDATE agent_sandbox SET created_at = created_at - make_interval(secs => ?),"
+                                    + " last_used_at = last_used_at - make_interval(secs => ?),"
+                                    + " shutdown_at = shutdown_at - make_interval(secs => ?) WHERE id = ?",
+                            time.toSeconds(),
+                            time.toSeconds(),
+                            time.toSeconds(),
+                            sandbox.id()))
+                    .isOne();
+        });
     }
 
     @Test
@@ -419,7 +435,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         var token = token(sandbox);
         assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).contains(sandbox);
-        waitPast(Duration.ofSeconds(1));
+        passTime(sandbox, Duration.ofSeconds(1));
         // A poll of the gateway after the idle limit: the sandbox answers, but it leased nothing.
         assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).contains(sandbox);
         assertThat(sandboxes.lease(sandbox, Set.of(AgentRunKind.REVIEW), lease -> true))
@@ -561,7 +577,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
             transactions.executeWithoutResult(status -> {
                 jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(?)", Integer.class, lock);
                 var blocked = executor.submit(() -> sandboxes.lease(
-                        sandbox, Set.of(AgentRunKind.REVIEW), Duration.ofSeconds(2)::toNanos, () -> {}, lease -> {
+                        sandbox, Set.of(AgentRunKind.REVIEW), Duration.ofMillis(300)::toNanos, () -> {}, lease -> {
                             jdbc.queryForObject("SELECT 1 FROM pg_advisory_xact_lock(?)", Integer.class, lock);
                             return true;
                         }));
@@ -627,7 +643,8 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var idle = ensure(done, AgentSandboxKind.REVIEW);
         sandboxes.authenticate(token(kept), ADDRESS);
         sandboxes.authenticate(token(idle), ADDRESS);
-        waitPast(Duration.ofSeconds(1));
+        passTime(kept, Duration.ofSeconds(1));
+        passTime(idle, Duration.ofSeconds(1));
 
         reaper(Duration.ofHours(1)).reap();
 
@@ -654,9 +671,10 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var heldSandbox = ensure(held, AgentSandboxKind.REVIEW);
         var waitingSandbox = ensure(waiting, AgentSandboxKind.REVIEW);
         var ranOutSandbox = ensure(ranOut, AgentSandboxKind.REVIEW);
-        for (var sandbox : List.of(heldSandbox, waitingSandbox, ranOutSandbox))
+        for (var sandbox : List.of(heldSandbox, waitingSandbox, ranOutSandbox)) {
             sandboxes.authenticate(token(sandbox), ADDRESS);
-        waitPast(Duration.ofSeconds(AgentSandboxRepository.HELD_GRACE_SECONDS));
+            passTime(sandbox, Duration.ofSeconds(AgentSandboxRepository.HELD_GRACE_SECONDS));
+        }
 
         var takenBack = takenBack(() -> reaper(Duration.ofHours(1)).reap(), claimName(heldSandbox));
 
@@ -756,7 +774,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldKeepAConversationsSandboxWarmUntilItsOwnIdleLimit() {
         var conversation = ensure("conversation:" + UUID.randomUUID(), AgentSandboxKind.CONVERSATION);
         sandboxes.authenticate(token(conversation), ADDRESS);
-        waitPast(Duration.ofSeconds(1));
+        passTime(conversation, Duration.ofSeconds(1));
 
         reaper(Duration.ofHours(1)).reap();
         assertThat(repository.findById(conversation.id())).isPresent();
@@ -770,7 +788,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
         var silent = ensure(subject, AgentSandboxKind.REVIEW);
-        waitPast(Duration.ofSeconds(1));
+        passTime(silent, Duration.ofSeconds(1));
 
         reaper(Duration.ofHours(1)).reap();
 
@@ -792,7 +810,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         claims.created.remove(claimName(requested));
         // Its Pod may still be stopping; the server did not end it, so its end is deleted, whatever the Pod shows.
         claims.pods.put(claimName(lost), new SandboxClaims.PodEnd("Running", null, null, null, 0, false));
-        keepClaimsOfOtherReadySandboxes(Set.of(lost.id()));
 
         var ended = ended(() -> reaper(Duration.ofHours(1)).reap(), claimName(lost));
 
@@ -836,7 +853,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         claims.finished.add(claimName(exited));
         claims.finished.add(claimName(failed));
         claims.pods.put(claimName(exited), new SandboxClaims.PodEnd("Succeeded", null, "Completed", 0, 0, false));
-        keepClaimsOfOtherReadySandboxes(Set.of());
         // The start limit is far off, so only the finished claim can take back the requested sandbox.
         var reaper = reaper(Duration.ofHours(1), Duration.ofHours(1));
 
@@ -880,7 +896,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var newer = ensure(subject, AgentSandboxKind.REVIEW);
         sandboxes.authenticate(token(newer), ADDRESS);
         claims.finished.add(claimName(older));
-        keepClaimsOfOtherReadySandboxes(Set.of());
 
         reaper(Duration.ofHours(1)).reap();
 
@@ -904,7 +919,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
             claims.created.remove(claimName(sandbox));
             lost.add(sandbox.id());
         }
-        keepClaimsOfOtherReadySandboxes(Set.copyOf(lost));
         var reaper = reaper(Duration.ofHours(1));
 
         reaper.reap();
@@ -921,12 +935,10 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldTakeBackASandboxAtItsShutdownWhileItsSubjectStillNeedsIt() {
         String subject = "review:" + UUID.randomUUID();
         queueRun(subject);
-        // A token's expiry is a whole second, so the shutdown is far enough ahead that the token still verifies now.
-        var sandbox = sandboxes.ensure(
-                workspace, subject, AgentSandboxKind.REVIEW, Instant.now().plus(Duration.ofSeconds(3)));
+        var sandbox = ensure(subject, AgentSandboxKind.REVIEW);
         var token = token(sandbox);
         sandboxes.authenticate(token, ADDRESS);
-        waitPast(Duration.ofSeconds(3));
+        passTime(sandbox, Duration.ofMinutes(61));
 
         assertThat(sandboxes.authenticate(token, ADDRESS).sandbox()).isEmpty();
         reaper(Duration.ofHours(1)).reap();
@@ -937,7 +949,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
     void shouldTryAClaimDeleteAgainOnTheNextTickWhenTheApiRefusedIt() {
         var sandbox = ensure("review:" + UUID.randomUUID(), AgentSandboxKind.REVIEW);
         sandboxes.authenticate(token(sandbox), ADDRESS);
-        waitPast(Duration.ofSeconds(1));
+        passTime(sandbox, Duration.ofSeconds(1));
         claims.failDeletes = true;
 
         var refused = ended(() -> reaper(Duration.ofHours(1)).reap(), claimName(sandbox));
@@ -1188,21 +1200,6 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
                 .toList();
     }
 
-    /** The reaper reads every workspace: ready sandboxes that earlier tests left keep their claims here. */
-    private void keepClaimsOfOtherReadySandboxes(Set<UUID> lost) {
-        for (var other : repository.findRows()) {
-            if (lost.contains(other.getId()) || !"READY".equals(other.getState())) continue;
-            claims.created.putIfAbsent(
-                    other.getClaimName(),
-                    new SandboxClaims.Claim(
-                            other.getClaimName(),
-                            other.getId(),
-                            AgentSandboxKind.valueOf(other.getKind()),
-                            other.getShutdownAt(),
-                            Map.of()));
-        }
-    }
-
     private String state(AgentSandboxes.LiveSandbox sandbox) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT state FROM agent_sandbox WHERE id = ?", String.class, sandbox.id()));
@@ -1293,7 +1290,7 @@ class AgentSandboxesIntegrationTest extends BaseIntegrationTest {
         var sandbox = carrying(subject);
         int cap = sandboxes.live(AgentSandboxKind.CONVERSATION);
 
-        carriers(repository, withTurns(cap)).retire(sandbox);
+        carriers(ownRows, withTurns(cap)).retire(sandbox);
 
         assertThat(sandboxes.isLive(sandbox)).isFalse();
         assertThat(repository.findLive(workspace, subject)).isEmpty();

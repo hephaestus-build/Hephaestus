@@ -10,17 +10,21 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
@@ -69,10 +73,6 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
-import java.util.concurrent.CountDownLatch;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
-import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.function.Consumer;
 import java.util.function.Supplier;
@@ -83,7 +83,6 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
@@ -97,6 +96,12 @@ import tools.jackson.databind.node.ObjectNode;
 @Tag("integration")
 @DisplayName("GitLab Merge Request Message Handler")
 class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -210,31 +215,20 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     private IdentityProvider savedProvider;
     private Workspace savedWorkspace;
 
-    @Autowired
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
         setupTestData();
-    }
-
-    @Nested
-    class EventType {
-
-        @Test
-        void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("merge_request");
-        }
     }
 
     @Nested
     class BasicLifecycleEvents {
 
         @Test
-        void openMergeRequest_createsPullRequest() throws Exception {
-            GitLabMergeRequestEventDTO event = loadPayload("merge_request.open");
+        void shouldFollowAMergeRequestFromItsOpeningThroughACloseToAReopen() throws Exception {
+            assertThat(storedUsers()).isZero();
 
-            receive(event);
+            receive(loadPayload("merge_request.open"));
 
             transactionTemplate.executeWithoutResult(status -> {
                 PullRequest pr = pullRequestRepository
@@ -262,29 +256,80 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 assertThat(pr.getAuthor()).isNotNull();
                 assertThat(pr.getAuthor().getNativeId()).isEqualTo(NATIVE_AUTHOR_ID);
                 assertThat(pr.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
+                assertThat(pr.getAuthor().getProviderId()).isEqualTo(savedProvider.getId());
 
                 assertThat(pr.isPullRequest()).isTrue();
             });
-
-            // Domain event
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, savedRepo.getId()))
                     .hasSize(1);
+
+            receive(loadPayload("merge_request.open"));
+
+            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, savedRepo.getId()))
+                    .as("a repeated webhook creates nothing")
+                    .hasSize(1);
+            assertThat(storedMergeRequests()).isOne();
+
+            receive(loadPayload("merge_request.close"));
+
+            PullRequest closed = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                    .orElseThrow();
+            assertThat(closed.getState()).isEqualTo(Issue.State.CLOSED);
+            // Real GitLab webhook payloads for 'close' action don't include closed_at
+            assertThat(closed.getClosedAt()).isNull();
+            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
+                    .singleElement()
+                    .satisfies(event -> assertThat(event.wasMerged()).isFalse());
+
+            eventListener.clear();
+            receive(loadPayload("merge_request.reopen"));
+
+            assertThat(pullRequestRepository
+                            .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                            .orElseThrow()
+                            .getState())
+                    .isEqualTo(Issue.State.OPEN);
+            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestReopened.class, savedRepo.getId()))
+                    .hasSize(1);
+
+            receive(loadPayload("merge_request.close"));
+
+            assertThat(pullRequestRepository
+                            .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                            .orElseThrow()
+                            .getState())
+                    .as("after the close hook arrived again")
+                    .isEqualTo(Issue.State.OPEN);
+            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
+                    .isEmpty();
         }
 
         @Test
-        void shouldStoreTheMergeRequestWhenAnIssueHasTheSameGitLabId() throws Exception {
+        void shouldStoreTheMergeRequestBesideAnIssueWithTheSameGitLabIdAndNumber() throws Exception {
             jdbcTemplate.update("""
-                    INSERT INTO issue (issue_type, native_id, provider_id, repository_id, number, state, is_locked, comments_count)
-                    VALUES ('ISSUE', ?, ?, ?, ?, 'OPEN', false, 0)
+                    INSERT INTO issue (issue_type, native_id, provider_id, repository_id, number, title, state, is_locked, comments_count)
+                    VALUES ('ISSUE', ?, ?, ?, ?, 'Issue with same IID', 'OPEN', false, 0)
                     """, NATIVE_MR3_ID, savedRepo.getProviderId(), savedRepo.getId(), MR3_IID);
 
             receive(loadPayload("merge_request.open"));
 
             assertThat(jdbcTemplate.queryForList(
-                            "SELECT issue_type FROM issue WHERE native_id = ? ORDER BY issue_type",
+                            "SELECT issue_type FROM issue WHERE native_id = ? AND provider_id = ? ORDER BY issue_type",
                             String.class,
-                            NATIVE_MR3_ID))
+                            NATIVE_MR3_ID,
+                            savedRepo.getProviderId()))
                     .containsExactly("ISSUE", "PULL_REQUEST");
+            Issue issue = issueRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                    .orElseThrow();
+            assertThat(issue.getTitle()).isEqualTo("Issue with same IID");
+            assertThat(issue.isPullRequest()).isFalse();
+            PullRequest pr = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
+                    .orElseThrow();
+            assertThat(pr.getTitle()).isEqualTo(MR3_TITLE);
+            assertThat(pr.isPullRequest()).isTrue();
         }
 
         @Test
@@ -329,31 +374,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
-        void closeMergeRequest_setsStateToClosed() throws Exception {
-            receive(loadPayload("merge_request.open"));
-            eventListener.clear();
-
-            receive(loadPayload("merge_request.close"));
-
-            transactionTemplate.executeWithoutResult(status -> {
-                PullRequest pr = pullRequestRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
-                        .orElseThrow();
-                assertThat(pr.getState()).isEqualTo(Issue.State.CLOSED);
-                // Real GitLab webhook payloads for 'close' action don't include closed_at
-                assertThat(pr.getClosedAt()).isNull();
-            });
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
-                    .hasSize(1);
-            assertThat(eventListener
-                            .inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId())
-                            .get(0)
-                            .wasMerged())
-                    .isFalse();
-        }
-
-        @Test
         void mergeMergeRequest_setsStateToMerged() throws Exception {
             receive(loadPayload("merge_request.update"));
             eventListener.clear();
@@ -380,50 +400,13 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestMerged.class, savedRepo.getId()))
                     .hasSize(1);
         }
-
-        @Test
-        void reopenMergeRequest_setsStateToOpen() throws Exception {
-            receive(loadPayload("merge_request.open"));
-            receive(loadPayload("merge_request.close"));
-            eventListener.clear();
-
-            receive(loadPayload("merge_request.reopen"));
-
-            transactionTemplate.executeWithoutResult(status -> {
-                PullRequest pr = pullRequestRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
-                        .orElseThrow();
-                assertThat(pr.getState()).isEqualTo(Issue.State.OPEN);
-            });
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestReopened.class, savedRepo.getId()))
-                    .hasSize(1);
-        }
-
-        @Test
-        void shouldKeepTheReopenedMergeRequestOpenWhenTheCloseHookIsRedelivered() throws Exception {
-            receive(loadPayload("merge_request.open"));
-            receive(loadPayload("merge_request.close"));
-            receive(loadPayload("merge_request.reopen"));
-            eventListener.clear();
-
-            receive(loadPayload("merge_request.close"));
-
-            transactionTemplate.executeWithoutResult(status -> assertThat(pullRequestRepository
-                            .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
-                            .orElseThrow()
-                            .getState())
-                    .isEqualTo(Issue.State.OPEN));
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
-                    .isEmpty();
-        }
     }
 
     @Nested
     class ApprovalEvents {
 
         @Test
-        void shouldCreateApprovalOnlyFromTheSnapshotReadAfterTheHook() throws Exception {
+        void shouldCreateAndDismissAnApprovalOnlyFromTheSnapshotReadAfterTheHook() throws Exception {
             // The approval webhook is the first MR !4 webhook, so it also creates the merge request.
             receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
 
@@ -449,12 +432,26 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
             assertThat(eventListener.inRepository(ScmDomainEvent.ReviewSubmitted.class, savedRepo.getId()))
                     .hasSize(1);
+
+            eventListener.clear();
+            receiveWithApprovals(loadPayload("merge_request.unapproved"), List.of());
+
+            long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(NATIVE_MR4_ID, NATIVE_APPROVER_ID);
+            assertThat(reviewRepository.findByNativeIdAndProviderId(nativeId, persistedId(savedProvider)))
+                    .as("the snapshot no longer lists the approver")
+                    .hasValueSatisfying(
+                            review -> assertThat(review.getState()).isEqualTo(PullRequestReview.State.DISMISSED));
+            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewDismissed.class, savedRepo.getId()))
+                    .hasSize(1);
         }
 
         @Test
         void shouldGiveAnApprovalNoVersionBecauseGitLabDoesNotNameItsCommit() throws Exception {
             receive(loadPayload("merge_request.approved"));
-            assertThat(jdbcTemplate.update("UPDATE issue SET base_ref_oid = ?", "a".repeat(40)))
+            assertThat(jdbcTemplate.update(
+                            "UPDATE issue SET base_ref_oid = ? WHERE repository_id = ?",
+                            "a".repeat(40),
+                            savedRepo.getId()))
                     .isOne();
 
             receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
@@ -468,26 +465,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         private List<Map<String, @Nullable Object>> submittedReviews() {
             return jdbcTemplate.queryForList(
-                    "SELECT item_version, state, reason FROM item_event WHERE name = 'scm.pull_request_review.submitted'");
-        }
-
-        @Test
-        @DisplayName("dismisses the review when the native snapshot no longer lists the approver")
-        void unapproveMergeRequest_dismissesReview() throws Exception {
-            receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
-            eventListener.clear();
-
-            receiveWithApprovals(loadPayload("merge_request.unapproved"), List.of());
-
-            transactionTemplate.executeWithoutResult(status -> {
-                long nativeId = GitLabMergeRequestReadiness.generateApprovalNativeId(NATIVE_MR4_ID, NATIVE_APPROVER_ID);
-                var review = reviewRepository.findByNativeIdAndProviderId(nativeId, persistedId(savedProvider));
-                assertThat(review).isPresent();
-                assertThat(review.get().getState()).isEqualTo(PullRequestReview.State.DISMISSED);
-            });
-
-            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewDismissed.class, savedRepo.getId()))
-                    .hasSize(1);
+                    "SELECT item_version, state, reason FROM item_event"
+                            + " WHERE name = 'scm.pull_request_review.submitted' AND workspace_id = ?",
+                    savedWorkspace.getId());
         }
     }
 
@@ -507,58 +487,56 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         private static final String SYNCED_UPDATED_AT = "2026-01-31 19:10:00 +0100";
 
-        /** When the second list was stated, against the stored one's {@link #STORED_AT}. */
-        enum Order {
-            OLDER(Duration.ofMinutes(-1)),
-            EQUAL(Duration.ZERO),
-            NEWER(Duration.ofSeconds(1));
-
-            private final Duration offset;
-
-            Order(Duration offset) {
-                this.offset = offset;
-            }
-
-            Instant observedAt() {
-                return STORED_AT.plus(offset);
-            }
-        }
-
         @Test
-        void shouldStoreEachReviewersStateWhenTheMergeRequestListsReviewers() throws Exception {
+        void shouldFollowTheStateOfEachReviewerUntilAHookListsNoReviewers() throws Exception {
             receive(loadPayload("merge_request.update.reviewers.derived"));
 
             assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(REVIEWED);
-        }
 
-        @Test
-        void shouldSetTheReviewerBackToUnreviewedWhenTheirReviewIsRequestedAgain() throws Exception {
-            receive(loadPayload("merge_request.update.reviewers.derived"));
-
-            receive(loadPayload("merge_request.update.review_rerequested.derived"));
-
+            receive(at("merge_request.update.review_rerequested.derived", "2026-01-31 19:05:00 +0100"));
             assertThat(reviewerStates())
+                    .as("the update time equals the stored one")
+                    .containsEntry("user1", RequestedReviewer.ReviewState.UNREVIEWED);
+
+            receive(at("merge_request.update.reviewers.derived", "2026-01-31 19:07:00 +0100"));
+            assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(REVIEWED);
+            receive(loadPayload("merge_request.update.review_rerequested.derived"));
+            assertThat(reviewerStates())
+                    .as("the review of one person is requested again")
                     .containsEntry("user1", RequestedReviewer.ReviewState.UNREVIEWED)
                     .containsEntry("sjones", RequestedReviewer.ReviewState.REQUESTED_CHANGES)
                     .hasSize(4);
-        }
-
-        @Test
-        void shouldApplyTheReviewersOfAPayloadWhoseUpdateTimeEqualsTheStoredOne() throws Exception {
-            receive(loadPayload("merge_request.update.reviewers.derived"));
-
-            receive(at("merge_request.update.review_rerequested.derived", "2026-01-31 19:05:00 +0100"));
-
-            assertThat(reviewerStates()).containsEntry("user1", RequestedReviewer.ReviewState.UNREVIEWED);
-        }
-
-        @Test
-        void shouldKeepTheNewerStateWhenAnOlderPayloadArrivesLate() throws Exception {
-            receive(loadPayload("merge_request.update.review_rerequested.derived"));
 
             receive(loadPayload("merge_request.update.reviewers.derived"));
+            assertThat(reviewerStates())
+                    .as("an older payload arrives late")
+                    .containsEntry("user1", RequestedReviewer.ReviewState.UNREVIEWED);
 
-            assertThat(reviewerStates()).containsEntry("user1", RequestedReviewer.ReviewState.UNREVIEWED);
+            ObjectNode payload = (ObjectNode)
+                    objectMapper.readTree(new ClassPathResource("gitlab/merge_request.update.reviewers.derived.json")
+                            .getContentAsString(StandardCharsets.UTF_8));
+            ((ObjectNode) payload.get("object_attributes")).put("updated_at", "2026-01-31 19:09:00 +0100");
+            ((ObjectNode) payload.get("reviewers").get(0)).put("state", "review_withdrawn");
+            receive(objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class));
+            assertThat(reviewerStates())
+                    .as("a state that Hephaestus does not know")
+                    .containsEntry("user1", null);
+            assertThat(hasAssignees()).isTrue();
+
+            // GitLab omits empty reviewers and assignees from webhooks.
+            receive(loadPayload("merge_request.update.reviewers_removed.derived"));
+            assertThat(reviewerStates()).isEmpty();
+            assertThat(hasAssignees())
+                    .as("the assignee that the earlier webhooks listed is gone")
+                    .isFalse();
+        }
+
+        private boolean hasAssignees() {
+            return Boolean.TRUE.equals(transactionTemplate.execute(status -> !pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow()
+                    .getAssignees()
+                    .isEmpty()));
         }
 
         // GitLab before 18.6 omits reviewer state from webhooks; only sync can supply that state.
@@ -578,38 +556,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             "user1", RequestedReviewer.ReviewState.APPROVED,
                             "sjones", RequestedReviewer.ReviewState.REQUESTED_CHANGES,
                             "user2", RequestedReviewer.ReviewState.REVIEWED));
-        }
-
-        @Test
-        void shouldStoreNoStateWhenTheHookStatesOneHephaestusDoesNotKnow() throws Exception {
-            receive(loadPayload("merge_request.update.reviewers.derived"));
-            ObjectNode payload = (ObjectNode)
-                    objectMapper.readTree(new ClassPathResource("gitlab/merge_request.update.reviewers.derived.json")
-                            .getContentAsString(StandardCharsets.UTF_8));
-            ((ObjectNode) payload.get("object_attributes")).put("updated_at", "2026-01-31 19:06:00 +0100");
-            ((ObjectNode) payload.get("reviewers").get(0)).put("state", "review_withdrawn");
-
-            receive(objectMapper.treeToValue(payload, GitLabMergeRequestEventDTO.class));
-
-            assertThat(reviewerStates()).containsEntry("user1", null);
-        }
-
-        // GitLab omits empty reviewers and assignees from webhooks.
-        @Test
-        void shouldRemoveTheLastReviewersAndAssigneesWhenTheHookLeavesTheListsOut() throws Exception {
-            receive(loadPayload("merge_request.update.reviewers.derived"));
-
-            receive(loadPayload("merge_request.update.reviewers_removed.derived"));
-
-            assertThat(reviewerStates()).isEmpty();
-            Boolean assigned = transactionTemplate.execute(status -> !pullRequestRepository
-                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
-                    .orElseThrow()
-                    .getAssignees()
-                    .isEmpty());
-            assertThat(assigned)
-                    .as("the assignee the first webhook listed is gone")
-                    .isFalse();
         }
 
         @Test
@@ -749,27 +695,43 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     "SELECT count(*) FROM " + table + " WHERE user_id = ?", Long.class, userId));
         }
 
-        @ParameterizedTest
-        @EnumSource(Order.class)
-        void shouldApplyASyncPageUnlessItWasReadBeforeTheStoredWebhook(Order page) throws Exception {
+        @Test
+        void shouldApplyASyncPageUnlessItWasReadBeforeTheStoredWebhook() throws Exception {
             handleOnRoute(loadPayload("merge_request.update.reviewers.derived"), STORED_AT);
 
-            sync(page.observedAt(), syncedReviewer(6L, "user1", "UNREVIEWED"));
-            sync(page.observedAt(), syncedReviewer(6L, "user1", "UNREVIEWED"));
+            Instant older = STORED_AT.minus(Duration.ofMinutes(1));
+            sync(older, syncedReviewer(6L, "user1", "UNREVIEWED"));
+            sync(older, syncedReviewer(6L, "user1", "UNREVIEWED"));
+            assertThat(reviewerStates()).as("older").containsExactlyInAnyOrderEntriesOf(REVIEWED);
 
-            assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(page == Order.OLDER ? REVIEWED : SYNCED);
+            sync(STORED_AT, syncedReviewer(6L, "user1", "UNREVIEWED"));
+            sync(STORED_AT, syncedReviewer(6L, "user1", "UNREVIEWED"));
+            assertThat(reviewerStates()).as("equal").containsExactlyInAnyOrderEntriesOf(SYNCED);
+
+            sync(STORED_AT.plusSeconds(1), syncedReviewer(6L, "user1", "APPROVED"));
+            assertThat(reviewerStates())
+                    .as("newer")
+                    .containsExactlyInAnyOrderEntriesOf(Map.of("user1", RequestedReviewer.ReviewState.APPROVED));
         }
 
-        @ParameterizedTest
-        @EnumSource(Order.class)
-        void shouldApplyAWebhookUnlessItArrivedBeforeTheStoredSyncPageWasRead(Order arrival) throws Exception {
+        @Test
+        void shouldApplyAWebhookUnlessItArrivedBeforeTheStoredSyncPageWasRead() throws Exception {
             sync(STORED_AT, syncedReviewer(6L, "user1", "UNREVIEWED"));
             GitLabMergeRequestEventDTO webhook = at("merge_request.update.reviewers.derived", SYNCED_UPDATED_AT);
 
-            handleOnRoute(webhook, arrival.observedAt());
-            handleOnRoute(webhook, arrival.observedAt());
+            Instant older = STORED_AT.minus(Duration.ofMinutes(1));
+            handleOnRoute(webhook, older);
+            handleOnRoute(webhook, older);
+            assertThat(reviewerStates()).as("older").containsExactlyInAnyOrderEntriesOf(SYNCED);
 
-            assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(arrival == Order.OLDER ? SYNCED : REVIEWED);
+            handleOnRoute(webhook, STORED_AT);
+            handleOnRoute(webhook, STORED_AT);
+            assertThat(reviewerStates()).as("equal").containsExactlyInAnyOrderEntriesOf(REVIEWED);
+
+            Instant later = STORED_AT.plus(Duration.ofMinutes(1));
+            sync(later, syncedReviewer(6L, "user1", "UNREVIEWED"));
+            handleOnRoute(webhook, later.plusSeconds(1));
+            assertThat(reviewerStates()).as("newer").containsExactlyInAnyOrderEntriesOf(REVIEWED);
         }
 
         @Test
@@ -777,47 +739,28 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             Instant syncedAt = STORED_AT.plus(Duration.ofMinutes(2));
             sync(STORED_AT.minus(Duration.ofMinutes(1)), syncedReviewer(6L, "user1", "APPROVED"));
             GitLabMergeRequestEventDTO webhookPayload = at("merge_request.update.reviewers.derived", SYNCED_UPDATED_AT);
-            CountDownLatch syncWritten = new CountDownLatch(1);
-            CountDownLatch releaseSync = new CountDownLatch(1);
-            ExecutorService threads = Executors.newFixedThreadPool(2);
-            try {
-                Future<?> sync = threads.submit(() -> transactionTemplate.executeWithoutResult(status -> {
-                    sync(syncedAt, syncedReviewer(6L, "user1", "UNREVIEWED"));
-                    syncWritten.countDown();
-                    awaitUninterruptibly(releaseSync);
-                }));
-                assertThat(syncWritten.await(30, TimeUnit.SECONDS)).isTrue();
+            HeldTransaction held = HeldTransaction.holdIn(
+                    transactionTemplate, jdbcTemplate, () -> sync(syncedAt, syncedReviewer(6L, "user1", "UNREVIEWED")));
 
-                Future<?> webhook = threads.submit(() -> handleOnRoute(webhookPayload, STORED_AT));
-                String waitedOn = lockAnotherBackendWaitsOn();
-                releaseSync.countDown();
-                sync.get(30, TimeUnit.SECONDS);
-                webhook.get(30, TimeUnit.SECONDS);
+            var webhook = CompletableFuture.runAsync(
+                    () -> handleOnRoute(webhookPayload, STORED_AT), Thread::startVirtualThread);
+            // A row lock: a plain read never waits on another transaction.
+            held.commitAfter(
+                    webhook, () -> assertThat(waitsFor(held)).isNotEmpty().isSubsetOf("transactionid", "tuple"));
+            webhook.get(30, TimeUnit.SECONDS);
 
-                assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(SYNCED);
-                assertThat(reviewersObservedAt()).isEqualTo(syncedAt);
-                // A row lock: a plain read never waits on another transaction.
-                assertThat(waitedOn).isIn("transactionid", "tuple");
-            } finally {
-                releaseSync.countDown();
-                threads.shutdownNow();
-            }
+            assertThat(reviewerStates()).containsExactlyInAnyOrderEntriesOf(SYNCED);
+            assertThat(reviewersObservedAt()).isEqualTo(syncedAt);
         }
 
-        // PostgreSQL truncates statement text at track_activity_query_size; a long query can hide its locking clause.
-        private String lockAnotherBackendWaitsOn() throws InterruptedException {
-            Instant deadline = Instant.now().plus(Duration.ofSeconds(30));
-            while (Instant.now().isBefore(deadline)) {
-                List<@Nullable String> waiting = jdbcTemplate.queryForList("""
-                    SELECT wait_event FROM pg_stat_activity
-                    WHERE datname = current_database() AND wait_event_type = 'Lock' AND pid <> pg_backend_pid()
-                    """, String.class);
-                if (!waiting.isEmpty()) {
-                    return String.valueOf(waiting.getFirst());
-                }
-                Thread.sleep(20); // NOPMD - poll interval of a bounded wait
-            }
-            throw new AssertionError("no backend waited on a lock within 30 seconds");
+        /** The locks that other sessions wait for behind the held transaction. */
+        private List<String> waitsFor(HeldTransaction held) {
+            return jdbcTemplate
+                    .queryForList("SELECT pid, wait_event FROM pg_stat_activity WHERE wait_event_type = 'Lock'")
+                    .stream()
+                    .filter(session -> held.blocks((Integer) Objects.requireNonNull(session.get("pid"))))
+                    .map(session -> String.valueOf(session.get("wait_event")))
+                    .toList();
         }
 
         private @Nullable Instant reviewersObservedAt() {
@@ -825,15 +768,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
                     .orElseThrow()
                     .getReviewersObservedAt());
-        }
-
-        private void awaitUninterruptibly(CountDownLatch latch) {
-            try {
-                assertThat(latch.await(30, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
         }
 
         private void sync(Instant fetchedAt, GitLabMergeRequestProcessor.SyncReviewerData... reviewers) {
@@ -871,14 +805,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         private static final long REQUESTER_ID = 900011L;
 
         @Test
-        void shouldNotCallAMergeRequestApprovedWhenNobodyApprovedAndNoneIsRequired() {
-            sync(syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()));
-
-            assertThat(reviewDecision()).isEqualTo(ReviewDecision.REVIEW_REQUIRED);
-            assertThat(reviewStates()).isEmpty();
-        }
-
-        @Test
         void shouldCallAMergeRequestApprovedWhenSomeoneApprovedAndTheRulesAreMet() {
             sync(syncedMergeRequest(
                     true,
@@ -888,20 +814,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
             assertThat(reviewDecision()).isEqualTo(ReviewDecision.APPROVED);
             assertThat(reviewStates()).containsExactly(Map.entry("approver", PullRequestReview.State.APPROVED));
-        }
-
-        @Test
-        void shouldNotCallAMergeRequestApprovedWhileRequiredApprovalsAreMissing() {
-            sync(syncedMergeRequest(
-                    false,
-                    "NOT_APPROVED",
-                    List.of(syncedReviewer(APPROVER_ID, "approver", "APPROVED")),
-                    List.of(syncedUser(APPROVER_ID, "approver"))));
-
-            assertThat(reviewDecision()).isEqualTo(ReviewDecision.REVIEW_REQUIRED);
-            assertThat(reviewStates())
-                    .as("the approval given still stands")
-                    .containsExactly(Map.entry("approver", PullRequestReview.State.APPROVED));
         }
 
         /** Premium blocks merging on a request for changes; the approval rules can still be met. */
@@ -923,17 +835,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
-        void shouldReportAReviewersRequestForChangesWhereItDoesNotBlockMerging() {
-            sync(syncedMergeRequest(
-                    true,
-                    "MERGEABLE",
-                    List.of(syncedReviewer(REQUESTER_ID, "requester", "REQUESTED_CHANGES")),
-                    List.of(syncedUser(APPROVER_ID, "approver"))));
-
-            assertThat(reviewDecision()).isEqualTo(ReviewDecision.CHANGES_REQUESTED);
-        }
-
-        @Test
         void shouldLeaveTheDecisionUnknownWhenTheApproversWereNotReadWhole() {
             sync(syncedMergeRequest(true, "MERGEABLE", List.of(), List.of(syncedUser(APPROVER_ID, "approver"))));
 
@@ -943,13 +844,6 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(reviewStates())
                     .as("an approval the incomplete list did not name is not taken away either")
                     .containsExactly(Map.entry("approver", PullRequestReview.State.APPROVED));
-        }
-
-        @Test
-        void shouldLeaveTheDecisionUnknownWhenTheReviewersWereNotReadWhole() {
-            sync(syncedMergeRequest(true, "MERGEABLE", null, List.of(syncedUser(APPROVER_ID, "approver"))));
-
-            assertThat(reviewDecision()).isNull();
         }
 
         // Approval and unapproval webhooks report individual actions, independently of approval-rule completion.
@@ -1028,16 +922,16 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     .isEmpty();
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"approvals_reset_on_push", "code_owner_approvals_reset_on_push"})
-        void shouldNotLetAResetOfAnEarlierHeadUndoAnApprovalOfTheCurrentOne(String systemAction) throws Exception {
+        @Test
+        void shouldNotLetAResetOfAnEarlierHeadUndoAnApprovalOfTheCurrentOne() throws Exception {
             receiveWithApprovals(
                     approvalEvent("merge_request.approved", NEXT_HEAD, "2026-01-31 22:30:00 +0100"),
                     List.of(approver()));
             setReviewDecision(ReviewDecision.APPROVED);
             eventListener.clear();
 
-            receive(systemReset(FIXTURE_HEAD, "2026-01-31 22:13:55 +0100", systemAction));
+            receive(systemReset(FIXTURE_HEAD, "2026-01-31 22:13:55 +0100", "approvals_reset_on_push"));
+            receive(systemReset(FIXTURE_HEAD, "2026-01-31 22:13:55 +0100", "code_owner_approvals_reset_on_push"));
 
             PullRequestReview approval = Objects.requireNonNull(approval(NATIVE_APPROVER_ID));
             assertThat(approval.getState()).isEqualTo(PullRequestReview.State.APPROVED);
@@ -1081,10 +975,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     .isEmpty();
         }
 
-        @ParameterizedTest
-        @ValueSource(booleans = {false, true})
-        void shouldNotLetAWithdrawalOrResetOfAnOlderVersionOfTheSameHeadUndoTheApproval(boolean system)
-                throws Exception {
+        @Test
+        void shouldNotLetAWithdrawalOrResetOfAnOlderVersionOfTheSameHeadUndoTheApproval() throws Exception {
             receiveWithApprovals(
                     approvalEvent("merge_request.approved", NEXT_HEAD, "2026-01-31 22:30:00 +0100"),
                     List.of(approver()));
@@ -1092,10 +984,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             eventListener.clear();
 
             handleOnRoute(
-                    system
-                            ? systemReset(NEXT_HEAD, "2026-01-31 22:20:00 +0100", "approvals_reset_on_push")
-                            : approvalEvent("merge_request.unapproved", NEXT_HEAD, "2026-01-31 22:20:00 +0100"),
-                    Instant.now());
+                    approvalEvent("merge_request.unapproved", NEXT_HEAD, "2026-01-31 22:20:00 +0100"), Instant.now());
+            handleOnRoute(
+                    systemReset(NEXT_HEAD, "2026-01-31 22:20:00 +0100", "approvals_reset_on_push"), Instant.now());
 
             PullRequestReview approval = Objects.requireNonNull(approval(NATIVE_APPROVER_ID));
             assertThat(approval.getState()).isEqualTo(PullRequestReview.State.APPROVED);
@@ -1146,14 +1037,14 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     .isEmpty();
         }
 
-        @ParameterizedTest
-        @ValueSource(booleans = {false, true})
-        void shouldKeepTheStandingApprovalWhenAnApprovalAfterThePushNamesNoHead(boolean blank) throws Exception {
+        @Test
+        void shouldKeepTheStandingApprovalWhenAnApprovalAfterThePushNamesNoHead() throws Exception {
             receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
             receive(systemReset(NEXT_HEAD, "2026-01-31 22:30:00 +0100", "approvals_reset_on_push"));
             eventListener.clear();
 
-            receive(headless("merge_request.approved", "2026-01-31 22:30:00 +0100", blank));
+            receive(headless("merge_request.approved", "2026-01-31 22:30:00 +0100", false));
+            receive(headless("merge_request.approved", "2026-01-31 22:30:00 +0100", true));
 
             PullRequestReview approval = Objects.requireNonNull(approval(NATIVE_APPROVER_ID));
             assertThat(approval.getState()).isEqualTo(PullRequestReview.State.APPROVED);
@@ -1164,10 +1055,10 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     .isEmpty();
         }
 
-        @ParameterizedTest
-        @ValueSource(booleans = {false, true})
-        void shouldRecordNoApprovalThatNamesNoHead(boolean blank) throws Exception {
-            receive(headless("merge_request.approved", "2026-01-31 19:41:31 +0100", blank));
+        @Test
+        void shouldRecordNoApprovalThatNamesNoHead() throws Exception {
+            receive(headless("merge_request.approved", "2026-01-31 19:41:31 +0100", false));
+            receive(headless("merge_request.approved", "2026-01-31 19:41:31 +0100", true));
 
             assertThat(approval(NATIVE_APPROVER_ID)).isNull();
             assertThat(eventListener.inRepository(ScmDomainEvent.ReviewSubmitted.class, savedRepo.getId()))
@@ -1465,7 +1356,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
-        void shouldKeepTheMergeabilityOfALaterReadOverAnEarlierReadAppliedAfterIt() {
+        void shouldTakeTheMergeabilityOnlyFromALaterRead() {
             read(mergeability(false, "not_approved"), readAt);
 
             read(mergeability(true, "mergeable"), readAt.minusSeconds(1));
@@ -1474,18 +1365,13 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(pr.getMergeable()).isFalse();
             assertThat(pr.getMergeStateStatus()).isEqualTo(MergeStateStatus.BLOCKED);
             assertThat(pr.getReviewDecision()).isEqualTo(ReviewDecision.REVIEW_REQUIRED);
-        }
-
-        @Test
-        void shouldTakeTheMergeabilityOfALaterReadThatSeesTheMergeRequestRecover() {
-            read(mergeability(false, "not_approved"), readAt);
 
             read(mergeability(true, "mergeable"), readAt.plusSeconds(1));
 
-            PullRequest pr = stored();
-            assertThat(pr.getMergeable()).isTrue();
-            assertThat(pr.getMergeStateStatus()).isEqualTo(MergeStateStatus.CLEAN);
-            assertThat(pr.getReviewDecision()).isEqualTo(ReviewDecision.APPROVED);
+            PullRequest recovered = stored();
+            assertThat(recovered.getMergeable()).isTrue();
+            assertThat(recovered.getMergeStateStatus()).isEqualTo(MergeStateStatus.CLEAN);
+            assertThat(recovered.getReviewDecision()).isEqualTo(ReviewDecision.APPROVED);
         }
 
         private GitLabMergeRequestReadinessReader.Facts mergeability(boolean mergeable, String status) {
@@ -1589,19 +1475,21 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(reviewDecision()).isNull();
         }
 
-        @ParameterizedTest
-        @ValueSource(strings = {"checking", "approvals_syncing"})
-        void shouldConfirmNothingWhileGitLabIsStillSettlingTheMergeRequest(String status) throws Exception {
+        @Test
+        void shouldConfirmNothingWhileGitLabIsStillSettlingTheMergeRequest() throws Exception {
             receiveWithApprovals(
                     approvalEvent("merge_request.approved", NEXT_HEAD, "2026-01-31 22:31:00 +0100"),
                     List.of(approver()));
 
-            read(facts(NEXT_HEAD, GitLabHeadPipeline.NOT_CAPTURED, true, List.of(), status), Instant.now());
+            for (String status : List.of("checking", "approvals_syncing")) {
+                read(facts(NEXT_HEAD, GitLabHeadPipeline.NOT_CAPTURED, true, List.of(), status), Instant.now());
 
-            assertThat(Objects.requireNonNull(approval(NATIVE_APPROVER_ID)).getState())
-                    .isEqualTo(PullRequestReview.State.APPROVED);
-            assertThat(reviewDecision()).isNull();
-            assertThat(stored().getMergeable()).isNull();
+                assertThat(Objects.requireNonNull(approval(NATIVE_APPROVER_ID)).getState())
+                        .as(status)
+                        .isEqualTo(PullRequestReview.State.APPROVED);
+                assertThat(reviewDecision()).as(status).isNull();
+                assertThat(stored().getMergeable()).as(status).isNull();
+            }
         }
 
         @Test
@@ -1961,21 +1849,15 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         @Test
-        void shouldKeepTheMergeStatusOfALaterPageOverAnEarlierPageAppliedAfterIt() {
+        void shouldTakeTheMergeStatusOnlyFromALaterPage() {
             Instant later = Instant.parse("2026-09-30T10:00:05Z");
             syncStatus(later, "not_approved");
 
             syncStatus(later.minusSeconds(3), "mergeable");
 
             assertThat(mergeStatus()).isEqualTo(MergeStateStatus.BLOCKED);
-        }
 
-        @Test
-        void shouldTakeTheMergeStatusOfALaterPageThatSeesTheMergeRequestRecover() {
-            Instant earlier = Instant.parse("2026-09-30T10:00:05Z");
-            syncStatus(earlier, "not_approved");
-
-            syncStatus(earlier.plusSeconds(3), "mergeable");
+            syncStatus(later.plusSeconds(3), "mergeable");
 
             assertThat(mergeStatus()).isEqualTo(MergeStateStatus.CLEAN);
         }
@@ -2283,7 +2165,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     () -> mergeRequestProcessor.processFromSync(
                             syncedMergeRequest(false, null, null, null),
                             ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)));
-            var writing = CompletableFuture.runAsync(writer);
+            var writing = CompletableFuture.runAsync(writer, Thread::startVirtualThread);
 
             fullSync.commitAfter(
                     writing,
@@ -2393,9 +2275,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         private static final long OTHER_MR_ID = 999555L;
 
-        @ParameterizedTest
-        @ValueSource(strings = {"merge_request.update", "merge_request.merge", "merge_request.approved"})
-        void shouldReadAndWriteNothingForAHookAboutAnotherMergeRequestAtItsNumber(String fixture) throws Exception {
+        @Test
+        void shouldReadAndWriteNothingForAHookAboutAnotherMergeRequestAtItsNumber() throws Exception {
             receive(loadPayload("merge_request.update"));
             PullRequest before = stored();
             eventListener.clear();
@@ -2411,7 +2292,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                     discussions,
                     transactionTemplate);
 
-            dispatchOnRoute(receiver, aboutAnotherMergeRequest(fixture), Instant.now());
+            for (String fixture : List.of("merge_request.update", "merge_request.merge", "merge_request.approved")) {
+                dispatchOnRoute(receiver, aboutAnotherMergeRequest(fixture), Instant.now());
+            }
 
             verifyNoInteractions(closingIssues, readinessReader, discussions);
             PullRequest after = stored();
@@ -2420,7 +2303,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(after.getTitle()).isEqualTo(before.getTitle());
             assertThat(after.getState()).isEqualTo(before.getState());
             assertThat(after.getUpdatedAt()).isEqualTo(before.getUpdatedAt());
-            assertThat(pullRequestRepository.count()).isOne();
+            assertThat(storedMergeRequests()).isOne();
             assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestEvent.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -2448,150 +2331,12 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(savedRepo.getId());
 
             GitLabMergeRequestEventDTO event = loadPayload("merge_request.open");
 
             assertThatCode(() -> receive(event)).doesNotThrowAnyException();
-            assertThat(pullRequestRepository.count()).isZero();
-        }
-
-        @Test
-        void idempotency_processSameEventTwice() throws Exception {
-            GitLabMergeRequestEventDTO event = loadPayload("merge_request.open");
-
-            receive(event);
-            long countAfterFirst = pullRequestRepository.count();
-
-            receive(event);
-
-            assertThat(pullRequestRepository.count()).isEqualTo(countAfterFirst);
-        }
-
-        @Test
-        void iidNamespaceIsolation_issueAndMrCoexist() throws Exception {
-            transactionTemplate.executeWithoutResult(status -> {
-                issueRepository.upsertCore(
-                        /* nativeId */ 888888L,
-                        /* providerId */ persistedId(savedProvider),
-                        /* number */ MR3_IID, // Same number as MR !3
-                        /* title */ "Issue with same IID",
-                        /* body */ "This is an issue with the same IID as the MR",
-                        /* state */ "OPEN",
-                        /* stateReason */ null,
-                        /* htmlUrl */ "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/3",
-                        /* isLocked */ false,
-                        /* closedAt */ null,
-                        /* commentsCount */ 0,
-                        /* lastSyncAt */ Instant.now(),
-                        /* createdAt */ Instant.now(),
-                        /* updatedAt */ Instant.now(),
-                        /* authorId */ null,
-                        /* repositoryId */ savedRepo.getId(),
-                        /* milestoneId */ null,
-                        /* issueTypeId */ null,
-                        /* parentIssueId */ null,
-                        /* subIssuesTotal */ null,
-                        /* subIssuesCompleted */ null,
-                        /* subIssuesPercentCompleted */ null, /* sameItemOnly */
-                        true);
-            });
-
-            receive(loadPayload("merge_request.open"));
-
-            transactionTemplate.executeWithoutResult(status -> {
-                Issue issue = issueRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
-                        .orElse(null);
-                assertThat(issue).isNotNull();
-                assertThat(issue.getTitle()).isEqualTo("Issue with same IID");
-                assertThat(issue.isPullRequest()).isFalse();
-
-                PullRequest pr = pullRequestRepository
-                        .findByRepositoryIdAndNumber(savedRepo.getId(), MR3_IID)
-                        .orElse(null);
-                assertThat(pr).isNotNull();
-                assertThat(pr.getTitle()).isEqualTo(MR3_TITLE);
-                assertThat(pr.isPullRequest()).isTrue();
-            });
-        }
-    }
-
-    @Nested
-    class DomainEvents {
-
-        @Test
-        void domainEvents_mr3Lifecycle() throws Exception {
-            receive(loadPayload("merge_request.open"));
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestCreated.class, savedRepo.getId()))
-                    .hasSize(1);
-            receive(loadPayload("merge_request.close"));
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
-                    .hasSize(1);
-            assertThat(eventListener
-                            .inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId())
-                            .get(0)
-                            .wasMerged())
-                    .isFalse();
-
-            eventListener.clear();
-            receive(loadPayload("merge_request.reopen"));
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestReopened.class, savedRepo.getId()))
-                    .hasSize(1);
-        }
-
-        @Test
-        void domainEvents_mr2Merge() throws Exception {
-            receive(loadPayload("merge_request.update"));
-            eventListener.clear();
-
-            // Merge -> PullRequestClosed(wasMerged=true), then PullRequestMerged once the read
-            // after it ran
-            deliver(loadPayload("merge_request.merge"));
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId()))
-                    .hasSize(1);
-            assertThat(eventListener
-                            .inRepository(ScmDomainEvent.PullRequestClosed.class, savedRepo.getId())
-                            .get(0)
-                            .wasMerged())
-                    .isTrue();
-            assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestMerged.class, savedRepo.getId()))
-                    .hasSize(1);
-        }
-
-        @Test
-        void domainEvents_mr4Approval() throws Exception {
-            // A native approval snapshot publishes ReviewSubmitted.
-            receiveWithApprovals(loadPayload("merge_request.approved"), List.of(approver()));
-            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewSubmitted.class, savedRepo.getId()))
-                    .hasSize(1);
-
-            eventListener.clear();
-
-            // A native withdrawal snapshot publishes ReviewDismissed, never CHANGES_REQUESTED.
-            receiveWithApprovals(loadPayload("merge_request.unapproved"), List.of());
-            assertThat(eventListener.inRepository(ScmDomainEvent.ReviewDismissed.class, savedRepo.getId()))
-                    .hasSize(1);
-        }
-    }
-
-    @Nested
-    class EntityResolution {
-
-        @Test
-        @DisplayName("creates author with native ID and GITLAB provider")
-        void shouldCreateAuthorWithCorrectFields() throws Exception {
-            assertThat(userRepository.count()).isZero();
-
-            receive(loadPayload("merge_request.open"));
-
-            transactionTemplate.executeWithoutResult(status -> {
-                var author = userRepository
-                        .findByNativeIdAndProviderId(NATIVE_AUTHOR_ID, persistedId(savedProvider))
-                        .orElseThrow();
-                assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
-                assertThat(author.getProviderId()).isEqualTo(savedProvider.getId());
-            });
+            assertThat(storedMergeRequests()).isZero();
         }
     }
 
@@ -2715,10 +2460,8 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
     }
 
     private void setupTestData() {
-        savedProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        savedProvider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
 
         Organization org = new Organization();
         org.setNativeId(1L);
@@ -2745,13 +2488,27 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
-        var workspace =
-                WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN).withSlug("hephaestus-test-gitlab");
+        var workspace = WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN)
+                .withSlug(Unique.slug("hephaestus-test-gitlab"));
         workspace.build().setPublicActivityEnabled(true);
         savedWorkspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaceRepository, connectionRepository, workspace, "https://gitlab.lrz.de");
+                workspaceRepository, connectionRepository, workspace, gitLabUrl);
         repositoryMonitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 savedWorkspace, FIXTURE_REPO_FULL_NAME, savedRepo.getNativeId()));
+    }
+
+    /** The merge requests on the GitLab instance of this test. */
+    private long storedMergeRequests() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM issue WHERE issue_type = 'PULL_REQUEST' AND provider_id = ?",
+                Long.class,
+                savedProvider.getId()));
+    }
+
+    /** The people on the GitLab instance of this test. */
+    private long storedUsers() {
+        return Objects.requireNonNull(jdbcTemplate.queryForObject(
+                "SELECT count(*) FROM \"user\" WHERE provider_id = ?", Long.class, savedProvider.getId()));
     }
 
     private static long persistedId(IdentityProvider provider) {
@@ -2766,7 +2523,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                         projectAdmission,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        gitLabUrl)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationLlmConfig;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.math.BigDecimal;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 /**
  * Object-mother for the instance LLM catalog entities. Both factories return <b>unsaved</b> entities
@@ -33,7 +34,28 @@ public final class LlmCatalogTestFixtures {
     /** Public IP literal for URL-validation tests: no DNS lookup or HTTP request is needed. */
     public static final String PUBLIC_BASE_URL = "https://8.8.8.8/v1";
 
+    /**
+     * The lock of whether a workspace may have connections of its own. A class that changes it holds the lock and leaves
+     * it allowed. A test that adds a connection of a workspace reads it.
+     */
+    public static final String INSTANCE_SETTINGS = "the AI settings of the instance";
+
+    /**
+     * The lock of the models and the budgets for personal conversations, and of the personal calls of this month, which
+     * all count in one purse. A class that sets the models or the budgets holds the lock. A class that only stores
+     * personal calls reads it.
+     */
+    public static final String PERSONAL_PURSE = "the personal purse of the instance";
+
     private LlmCatalogTestFixtures() {}
+
+    /** Changes only this setting: the budgets in the same row are of the holder of {@link #PERSONAL_PURSE}. */
+    public static void allowWorkspaceConnections(JdbcTemplate jdbc, boolean allowed) {
+        jdbc.update("""
+                INSERT INTO instance_llm_settings (id, allow_workspace_connections) VALUES (1, ?)
+                ON CONFLICT (id) DO UPDATE SET allow_workspace_connections = EXCLUDED.allow_workspace_connections
+                """, allowed);
+    }
 
     public static LlmConnection connection(String slug) {
         LlmConnection connection = new LlmConnection();

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.FeedbackRetentionProperties;
@@ -26,7 +27,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -54,8 +55,6 @@ import tools.jackson.databind.JsonNode;
  * for each person whose erasure must ask for its removal, until that erasure, for one more retention period (#5584).
  */
 class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
-    private static final String QUOTED = "4242";
-    private static final String STRANGER = "4343";
     private static final String COMMENT = "https://copied-places.example/group/project/-/merge_requests/7#note_11";
 
     @Autowired
@@ -90,31 +89,36 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
+    private final String quotedPerson = Long.toString(Unique.id());
+    private final String stranger = Long.toString(Unique.id());
+
     private IdentityProvider provider;
     private Result result;
     private long developer;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        provider = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://copied-places.example"));
+        provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://copied-places.example");
         result = data.result(data.scenario(), ResultOutcome.NOT_MET, Instant.now());
         developer = Objects.requireNonNull(result.getDeveloperId());
     }
 
     @Test
     void shouldKeepThePlaceForTheDeveloperAndForEachQuotedPersonWhenRetentionDeletesTheFeedback() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
 
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
-        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(feedback()).isZero();
         var place = new ExternalDelivery(result.getWorkspaceId(), COMMENT);
         assertThat(listed(developer())).containsExactly(place);
-        assertThat(listed(quoted(QUOTED))).containsExactly(place);
-        assertThat(listed(quoted(STRANGER))).isEmpty();
-        assertThat(owner.queryForList("SELECT to_jsonb(l)::text FROM feedback_copy_location l", String.class))
+        assertThat(listed(quoted(quotedPerson))).containsExactly(place);
+        assertThat(listed(quoted(stranger))).isEmpty();
+        assertThat(owner.queryForList(
+                        "SELECT to_jsonb(l)::text FROM feedback_copy_location l WHERE workspace_id=?",
+                        String.class,
+                        result.getWorkspaceId()))
                 .as("a place holds no text of the feedback")
                 .hasSize(2)
                 .noneMatch(row -> row.contains("Keep the cause."));
@@ -124,7 +128,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
     void shouldKeepTheCommentThatAnEditNamesUnlessTheEditIsProvedAbsent(boolean absent) {
-        UUID feedback = deliveredLongAgo(QUOTED);
+        UUID feedback = deliveredLongAgo(quotedPerson);
         jdbc.update(
                 "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,write_started_at,readback,"
                         + "edited_ref,edited_url) VALUES(?,?,?,'SUMMARY',0,'FAILED',?,?,'note_11',?)",
@@ -137,32 +141,30 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
-        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(feedback()).isZero();
         assertThat(places()).isEqualTo(absent ? 0 : 2);
     }
 
     @Test
     void shouldEndAPlaceAfterOneMoreRetentionPeriod() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
         recordedAt(properties.feedbackRetention().minusDays(1));
         assertThat(lineages.workspacesWithExpired(cutoff())).doesNotContain(result.getWorkspaceId());
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
-        retention.purge();
+        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
         assertThat(places()).isEqualTo(2);
 
         recordedAt(properties.feedbackRetention().plusDays(1));
         assertThat(lineages.workspacesWithExpired(cutoff())).contains(result.getWorkspaceId());
-        ScheduledLocks.free(jdbc, ResultRetentionService.class, "purge");
-        retention.purge();
+        retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
         assertThat(places()).isZero();
     }
 
     /** The expiry deletes no place before 15 days, the shortest retention that a server accepts. */
     @Test
     void shouldKeepAPlaceForFifteenDaysWhateverCutoffTheApplicationGives() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
         recordedAt(Duration.ofHours(359));
@@ -178,35 +180,35 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** The erasure of a quoted person deletes feedback of a colleague. The colleague's own erasure still lists it. */
     @Test
     void shouldKeepThePlaceForTheDeveloperWhenAnotherPersonsErasureDeletesTheFeedback() {
-        commented(deliveredLongAgo(QUOTED, STRANGER), COMMENT);
+        commented(deliveredLongAgo(quotedPerson, stranger), COMMENT);
 
-        erase(quoted(QUOTED));
+        erase(quoted(quotedPerson));
 
-        assertThat(count("SELECT count(*) FROM feedback")).isZero();
-        assertThat(listed(quoted(QUOTED))).isEmpty();
+        assertThat(feedback()).isZero();
+        assertThat(listed(quoted(quotedPerson))).isEmpty();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
-        assertThat(listed(quoted(STRANGER)))
+        assertThat(listed(quoted(stranger)))
                 .extracting(ExternalDelivery::locator)
                 .containsExactly(COMMENT);
     }
 
     @Test
     void shouldDeleteOnlyThePlaceOfThePersonWhoseErasureEnds() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
-        assertThat(erase(quoted(QUOTED)).get("feedback_copy_location")).isOne();
+        assertThat(erase(quoted(quotedPerson)).get("feedback_copy_location")).isOne();
 
-        assertThat(listed(quoted(QUOTED))).isEmpty();
+        assertThat(listed(quoted(quotedPerson))).isEmpty();
         assertThat(listed(developer())).hasSize(1);
     }
 
     /** Retention deleted the feedback after the erasure was admitted, so nobody was asked to remove the comment. */
     @Test
     void shouldStopAnErasureThatNeverListedThePlace() {
-        var person = quoted(QUOTED);
+        var person = quoted(quotedPerson);
         var admitted = asPerson(person, () -> select(person));
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
         assertThatThrownBy(() -> eraseInOrder(admitted, person)).isInstanceOf(PersonDataSelectionIncomplete.class);
@@ -225,8 +227,8 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** The selection listed the copy while the feedback existed. No list of the places shows it since. */
     @Test
     void shouldStopAnErasureWhoseSelectedCopyRetentionDeletedSince() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
-        var person = quoted(QUOTED);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
+        var person = quoted(quotedPerson);
         var admitted = asPerson(person, () -> select(person));
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
 
@@ -240,18 +242,18 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldGiveThePlaceInAnExportOnlyToThePersonWhoGotTheFeedback() {
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         retention.purgeWorkspace(result.getWorkspaceId(), cutoff());
         var selected = asPerson(developer(), () -> store().select(developer()));
 
         assertThat(exported(developer()))
                 .singleElement()
                 .satisfies(row -> assertThat(row.path("locator").asString()).isEqualTo(COMMENT));
-        assertThat(exported(quoted(QUOTED)))
+        assertThat(exported(quoted(quotedPerson)))
                 .as("the comment is on a colleague's work, so the export only names it")
                 .singleElement()
                 .satisfies(row -> assertThat(row.propertyNames()).containsExactlyInAnyOrder("id", "workspace_id"));
-        assertThat(asPerson(quoted(STRANGER), () -> store().export(selected, quoted(STRANGER))))
+        assertThat(asPerson(quoted(stranger), () -> store().export(selected, quoted(stranger))))
                 .as("a frozen key gives no access")
                 .isEmpty();
     }
@@ -276,7 +278,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     /** A disconnect, a channel erasure and each other source withdrawal delete feedback through its results. */
     @Test
     void shouldKeepThePlaceWhenASourceErasureDeletesTheFeedback() {
-        UUID feedback = deliveredLongAgo(QUOTED);
+        UUID feedback = deliveredLongAgo(quotedPerson);
         commented(feedback, COMMENT);
         jdbc.update(
                 "INSERT INTO feedback_basis(id,workspace_id,feedback_id,result_id,person_account_id,ordinal)"
@@ -290,9 +292,11 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
         transactions.executeWithoutResult(status ->
                 lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), AdviceStaleCause.WITHDRAWAL));
 
-        assertThat(count("SELECT count(*) FROM feedback")).isZero();
+        assertThat(feedback()).isZero();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
-        assertThat(listed(quoted(QUOTED))).extracting(ExternalDelivery::locator).containsExactly(COMMENT);
+        assertThat(listed(quoted(quotedPerson)))
+                .extracting(ExternalDelivery::locator)
+                .containsExactly(COMMENT);
     }
 
     @Test
@@ -313,14 +317,14 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveThePlaceToTheClaimingAccountWhenTheClaimMeetsAnotherPersonsErasure() throws Exception {
         var identity = developerIsUnclaimed();
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         long claiming = anotherAccount();
-        var person = quoted(QUOTED);
+        var person = quoted(quotedPerson);
         var selected = asPerson(person, () -> copies().select(person));
 
         var erasure = HeldTransaction.holdIn(transactions, jdbc, () -> copies().erase(selected, person));
-        var claim =
-                CompletableFuture.runAsync(() -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
+        var claim = CompletableFuture.runAsync(
+                () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)), Thread::startVirtualThread);
         erasure.commitAfter(
                 claim,
                 () -> assertThat(erasure.blockedStatements())
@@ -336,14 +340,15 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldGiveThePlaceToTheClaimingAccountWhenAnotherPersonsErasureMeetsTheClaim() throws Exception {
         var identity = developerIsUnclaimed();
-        commented(deliveredLongAgo(QUOTED), COMMENT);
+        commented(deliveredLongAgo(quotedPerson), COMMENT);
         long claiming = anotherAccount();
-        var person = quoted(QUOTED);
+        var person = quoted(quotedPerson);
         var selected = asPerson(person, () -> copies().select(person));
 
         var claim = HeldTransaction.holdIn(
                 transactions, jdbc, () -> people.absorbUnclaimed(verifiedClaim(claiming, developer, identity)));
-        var erasure = CompletableFuture.runAsync(() -> asPerson(person, () -> copies().erase(selected, person)));
+        var erasure = CompletableFuture.runAsync(
+                () -> asPerson(person, () -> copies().erase(selected, person)), Thread::startVirtualThread);
         claim.commitAfter(erasure);
         erasure.get(30, TimeUnit.SECONDS);
 
@@ -382,7 +387,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     /** From here the feedback is for a member whom only a sync knows. */
     private PersonIdentity developerIsUnclaimed() {
-        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "5151", null);
+        var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), Long.toString(Unique.id()), null);
         developer = people.ensureHuman(identity, "Unclaimed developer").requireAccountId();
         jdbc.update(
                 "INSERT INTO membership(workspace_id,account_id,role) VALUES (?,?,'MEMBER')",
@@ -495,15 +500,20 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
 
     private void recordedAt(Duration ago) {
         owner.update(
-                "UPDATE feedback_copy_location SET recorded_at=?",
-                Timestamp.from(Instant.now().minus(ago)));
+                "UPDATE feedback_copy_location SET recorded_at=? WHERE workspace_id=?",
+                Timestamp.from(Instant.now().minus(ago)),
+                result.getWorkspaceId());
     }
 
     private long places() {
-        return Objects.requireNonNull(owner.queryForObject("SELECT count(*) FROM feedback_copy_location", Long.class));
+        return Objects.requireNonNull(owner.queryForObject(
+                "SELECT count(*) FROM feedback_copy_location WHERE workspace_id=?",
+                Long.class,
+                result.getWorkspaceId()));
     }
 
-    private long count(String sql) {
-        return Objects.requireNonNull(jdbc.queryForObject(sql, Long.class));
+    private long feedback() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM feedback WHERE workspace_id=?", Long.class, result.getWorkspaceId()));
     }
 }

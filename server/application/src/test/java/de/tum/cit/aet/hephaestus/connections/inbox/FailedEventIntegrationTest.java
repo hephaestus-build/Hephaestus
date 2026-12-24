@@ -27,6 +27,7 @@ import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -37,6 +38,7 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** The API lists the failed events of the inbox and queues one again on a replay. */
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
@@ -74,8 +76,9 @@ class FailedEventIntegrationTest extends AbstractWorkspaceIntegrationTest {
     void setUp() {
         String unique = UUID.randomUUID().toString().substring(0, 8);
         var owner = persistUser("admin");
-        slug = "failed-events-a-" + unique;
-        workspace = createWorkspace(slug, "Events A", "events-a-" + unique, AccountType.ORG, owner);
+        workspace =
+                createWorkspace("failed-events-a-" + unique, "Events A", "events-a-" + unique, AccountType.ORG, owner);
+        slug = workspace.getWorkspaceSlug();
         other = createWorkspace("failed-events-b-" + unique, "Events B", "events-b-" + unique, AccountType.ORG, owner);
     }
 

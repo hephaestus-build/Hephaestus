@@ -14,6 +14,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupMetrics;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanups;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationOwnerRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperationRepository;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemService;
@@ -35,15 +40,19 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabCo
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.Delivery;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
+import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.net.URI;
+import java.time.Clock;
 import java.time.Duration;
+import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -54,11 +63,14 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
@@ -66,8 +78,8 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
  * A connection that an upgrade finds with a revoked token and the group webhook of a 1.0 release candidate, which records
  * no ownership. The health check runs with the real coordination, and only GitLab is a fake.
  */
+@ResourceLock("instance.public.address") // Tests here store another address of the instance.
 class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
-    private static final long GROUP = 42L;
     private static final long OLD_HOOK = 8944L;
     private static final long NEW_HOOK = 8945L;
     private static final String OLD_ORIGIN = "https://original.example.test";
@@ -107,7 +119,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     private GitLabWebhookSetup setup;
 
     @Autowired
-    private ProviderResourceCleanupDispatcher dispatcher;
+    private ApplicationContext beans;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -117,6 +129,12 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabWebhookClient provider;
+
+    /** One server gives a token to one connection. */
+    private final String server = "https://" + Unique.name("gitlab") + ".example.test";
+
+    /** No other test has a webhook in this group. */
+    private final long group = Unique.id();
 
     /** The group's webhooks at GitLab, each with the URL that it posts to. */
     private final Map<Long, String> gitlab = new ConcurrentHashMap<>();
@@ -134,13 +152,11 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         PublicAddressRows.belongTo(jdbc, urls);
         reset(provider);
-        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("hook-recovery"));
+        var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("hook-recovery")));
         workspaceId = workspace.getId();
-        var starting = new Connection(
-                workspaceId, IntegrationKind.GITLAB, new GitLabConfig("https://gitlab.example.test", GROUP, null));
+        var starting = new Connection(workspaceId, IntegrationKind.GITLAB, new GitLabConfig(server, group, null));
         ConnectionFixtures.reachState(starting, ConnectionState.ACTIVE);
         starting.setCredentials(new BearerToken(REVOKED, null), converter);
         connection = connections.save(starting);
@@ -154,7 +170,8 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
     }
 
     @AfterEach
-    void resetProvider() {
+    void leaveTheAddressAndTheProvider() {
+        PublicAddressRows.belongTo(jdbc, urls);
         reset(provider);
     }
 
@@ -355,17 +372,17 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
 
     /** GitLab answers each request by the token that the connection holds at that time. */
     private void fakeGitLab() {
-        when(provider.getGroupWebhook(eq(workspaceId), eq(GROUP), anyLong())).thenAnswer(call -> {
+        when(provider.getGroupWebhook(eq(workspaceId), eq(group), anyLong())).thenAnswer(call -> {
             long id = call.getArgument(2);
             if (refused() && refusal == 404) return Optional.empty();
             requireWorkingToken();
             return Optional.ofNullable(gitlab.get(id)).map(url -> new WebhookInfo(id, url));
         });
-        when(provider.listGroupWebhooks(workspaceId, GROUP)).thenAnswer(call -> {
+        when(provider.listGroupWebhooks(workspaceId, group)).thenAnswer(call -> {
             requireWorkingToken();
             return listed();
         });
-        when(provider.registerGroupWebhook(eq(workspaceId), eq(GROUP), any(WebhookConfig.class)))
+        when(provider.registerGroupWebhook(eq(workspaceId), eq(group), any(WebhookConfig.class)))
                 .thenAnswer(call -> {
                     requireWorkingToken();
                     WebhookConfig created = call.getArgument(2);
@@ -373,14 +390,14 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
                     return new WebhookInfo(NEW_HOOK, created.url());
                 });
         when(provider.latestDelivery(anyLong(), any(), anyLong(), anyLong())).thenReturn(Delivery.NO_EVENTS);
-        when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(GROUP)))
+        when(provider.listGroupWebhooksWithCredentials(anyString(), anyString(), eq(group)))
                 .thenAnswer(call -> {
                     Runnable step = duringTheRemovalRead;
                     if (step != null) step.run();
                     duringTheRemovalRead = null;
                     return listed();
                 });
-        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(GROUP), anyLong(), any()))
+        when(provider.deregisterGroupWebhookWithCredentials(anyString(), anyString(), eq(group), anyLong(), any()))
                 .thenAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     heldAtRemoval = held();
@@ -414,10 +431,23 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         registrar.check(workspaceId, setup, true, Duration.ofMinutes(1));
     }
 
+    /** The sweep of the server at a time when only the removals of this connection are due. */
     private void sweep() {
-        jdbc.update("UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'");
-        ScheduledLocks.free(jdbc, ProviderResourceCleanupDispatcher.class, "reconcile");
-        dispatcher.reconcile();
+        jdbc.update("""
+                UPDATE provider_resource_operation SET next_attempt_at = TIMESTAMP '1970-01-01'
+                WHERE id IN (SELECT operation_id FROM provider_resource_operation_owner WHERE connection_id = ?)
+                """, connection.getId());
+        var sweeper = new ProviderResourceCleanupDispatcher(
+                beans.getBean(ProviderResourceOperationRepository.class),
+                beans.getBean(ProviderResourceOperationOwnerRepository.class),
+                beans.getBean(ProviderResourceOperations.class),
+                beans.getBean(ProviderResourceCleanups.class),
+                beans.getBean(ProviderChangesQuery.class),
+                beans.getBean(PlatformTransactionManager.class),
+                Clock.fixed(Instant.EPOCH.plus(Duration.ofDays(1)), ZoneOffset.UTC),
+                beans.getBean(ProviderResourceCleanupMetrics.class));
+        beans.getAutowireCapableBeanFactory().autowireBean(sweeper);
+        sweeper.reconcile();
     }
 
     private List<@Nullable String> syncs() {
@@ -454,13 +484,7 @@ class GitLabWebhookRecoveryIntegrationTest extends BaseIntegrationTest {
         String groupPath = Objects.requireNonNull(
                 workspaces.findById(workspaceId).orElseThrow().getAccountLogin());
         var route = new GitLabWebhookRoute(
-                connection.getId(),
-                workspaceId,
-                "https://gitlab.example.test",
-                GROUP,
-                UUID.randomUUID(),
-                UUID.randomUUID(),
-                null);
+                connection.getId(), workspaceId, server, group, UUID.randomUUID(), UUID.randomUUID(), null);
         return urls.originUri(GitLabWebhookSignatureVerifier.PATH_PREFIX + "{connectionId}/", connection.getId())
                 + releaseCandidateRoute(secret, route, groupPath);
     }

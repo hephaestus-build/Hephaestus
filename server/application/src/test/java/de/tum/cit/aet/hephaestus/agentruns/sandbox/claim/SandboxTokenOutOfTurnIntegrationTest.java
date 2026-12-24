@@ -62,10 +62,12 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
-import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestInstance;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -97,10 +99,12 @@ import tools.jackson.databind.node.JsonNodeFactory;
  * over real HTTP through the gateway connector and its security chain, against the run rows in PostgreSQL. The worker
  * role is off in the test context, so the gateway runs as a small application of its own.
  */
+// One gateway serves every test; each test has its own workspaces.
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
 @DisplayName("A sandbox token out of turn Integration")
 class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
 
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
 
     @Autowired
     private AgentSandboxRepository repository;
@@ -149,13 +153,17 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
     private final TurnContextLoads contextLoads = mock(TurnContextLoads.class);
 
     @BeforeEach
-    void startTheGateway() throws Exception {
+    void makeTheWorkspaces() {
         workspace = workspaces
                 .save(TestEntities.activeWorkspace("out-of-turn-" + UUID.randomUUID()))
                 .getId();
         otherWorkspace = workspaces
                 .save(TestEntities.activeWorkspace("out-of-turn-" + UUID.randomUUID()))
                 .getId();
+    }
+
+    @BeforeAll
+    void startTheGateway() throws Exception {
         sandboxes = new AgentSandboxes(
                 repository,
                 workspaceLocks,
@@ -219,7 +227,7 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
         gatewayPort = gateway.getBean(SandboxGatewayConnector.class).port();
     }
 
-    @AfterEach
+    @AfterAll
     void stopTheGateway() {
         gateway.close();
     }

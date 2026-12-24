@@ -4,12 +4,17 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -18,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestRe
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWebhookEvent;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
@@ -29,6 +35,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -70,6 +77,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
+
     @Autowired
     private ObjectMapper objectMapper;
 
@@ -97,23 +107,29 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     private IdentityProvider gitProvider;
     private Repository testRepository;
     private PullRequest testPullRequest = new PullRequest();
+    private long workspaceId;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         setupTestData();
     }
 
+    /** As the inbox handles an event: it knows the workspace, and no login has to name it. */
+    @Override
+    protected <T> void handle(ProviderEventHandler<T> handler, T payload, Instant receivedAt) {
+        new IntegrationDispatchScope(workspaceId).call(() -> {
+            super.handle(handler, payload, receivedAt);
+            return null;
+        });
+    }
+
     private void setupTestData() {
-        // Create git provider
-        gitProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A GitHub server of its own, so the recorded names and ids belong to this test alone.
+        gitProvider = IdentityProviderFixtures.ownGitHub(gitProviderRepository, identityProviders);
 
         // Create organization
         Organization org = new Organization();
-        org.setNativeId(215361191L);
+        org.setNativeId(Unique.id());
         org.setProviderId(Objects.requireNonNull(gitProvider.getId()));
         org.setLogin("HephaestusTest");
         org.setCreatedAt(Instant.now());
@@ -139,7 +155,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
         // Create workspace
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test"));
         workspace.setDisplayName("Hephaestus Test");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -147,12 +163,13 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         workspace.setAccountLogin("HephaestusTest");
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaceRepository.save(workspace);
-        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, 4711L);
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, Unique.id(), gitProvider.getServerUrl());
         RepositoryToMonitor monitor = new RepositoryToMonitor();
         monitor.setNativeId(testRepository.getNativeId());
         monitor.setNameWithOwner(testRepository.getNameWithOwner());
         monitor.setWorkspace(workspace);
         monitors.save(monitor);
+        workspaceId = Objects.requireNonNull(workspace.getId());
     }
 
     private void createTestPullRequest(Long prId, int number) {
@@ -166,11 +183,6 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         testPullRequest.setCreatedAt(Instant.now());
         testPullRequest.setUpdatedAt(Instant.now());
         testPullRequest = pullRequestRepository.save(testPullRequest);
-    }
-
-    @Test
-    void shouldReturnCorrectEventKey() {
-        assertThat(handler.key().eventType()).isEqualTo("repository.pull_request_review");
     }
 
     @Test
@@ -327,8 +339,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         edited.put("action", "edited").put("number", 1);
         ((ObjectNode) edited.get("pull_request")).put("title", "Greet the reader");
         var event = objectMapper.treeToValue(edited, GitHubPullRequestEventDTO.class);
-        pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+        pullRequests.process(required(event.pullRequest()), contextOf(event));
 
         assertThat(storedPullRequest().getTitle()).isEqualTo("Greet the reader");
         assertThat(submittedOccasions(submitted)).isEqualTo(observed);
@@ -405,9 +416,9 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
 
         assertThat(submittedOccasions(event)).hasSize(1);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM item_event WHERE evidence::text LIKE '%Words of the author%'"
-                                + " OR evidence::text LIKE '%More words%'",
-                        Long.class))
+                        "SELECT count(*) FROM item_event WHERE workspace_id = ?"
+                                + " AND (evidence::text LIKE '%Words of the author%' OR evidence::text LIKE '%More words%')",
+                        Long.class, workspaceId))
                 .isZero();
         assertThat(storedPullRequest().getHeadRefOid()).isNotNull();
     }
@@ -456,7 +467,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
                         newerHead,
                         pullRequestId));
 
-        var review = CompletableFuture.runAsync(() -> handle(handler, submitted));
+        var review = CompletableFuture.runAsync(() -> handle(handler, submitted), Thread::startVirtualThread);
         writer.commitAfter(review);
         review.get(20, TimeUnit.SECONDS);
 
@@ -499,8 +510,7 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         ObjectNode created = json("issue_comment.created.pull-request");
         ((ObjectNode) created.get("issue")).put("updated_at", updatedAt);
         var event = objectMapper.treeToValue(created, GitHubIssueCommentEventDTO.class);
-        comments.processWithParentCreation(
-                event.comment(), event.issue(), contexts.forWebhookEvent(event).orElseThrow());
+        comments.processWithParentCreation(event.comment(), event.issue(), contextOf(event));
         assertThat(storedPullRequest().getHeadRefOid()).isNull();
     }
 
@@ -513,8 +523,12 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         pullRequest.put("updated_at", updatedAt);
         if (commits > 0) pullRequest.put("commits", commits).put("changed_files", 1);
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
-        pullRequests.process(
-                required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());
+        pullRequests.process(required(event.pullRequest()), contextOf(event));
+    }
+
+    private ProcessingContext contextOf(GitHubWebhookEvent event) {
+        return new IntegrationDispatchScope(workspaceId)
+                .call(() -> contexts.forWebhookEvent(event).orElseThrow());
     }
 
     private PullRequest storedPullRequest() {

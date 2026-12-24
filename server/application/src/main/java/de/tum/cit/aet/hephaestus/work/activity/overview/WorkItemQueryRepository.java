@@ -142,8 +142,8 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     @WorkspaceAgnostic("Hydrates pull requests already read from this workspace's open work")
     @Query("""
-            SELECT request.pullRequest.id AS pullRequestId, request.pullRequest.providerId AS providerId,
-                reviewer AS reviewer, request.reviewState AS reviewState
+            SELECT request.pullRequest.id AS pullRequestId, reviewer AS reviewer,
+                request.reviewState AS reviewState
             FROM RequestedReviewer request
             JOIN request.user reviewer
             WHERE request.pullRequest.id IN :ids
@@ -178,8 +178,6 @@ public interface WorkItemQueryRepository extends Repository<Issue, Long> {
 
     interface ReviewRequest {
         Long getPullRequestId();
-
-        long getProviderId();
 
         User getReviewer();
 

@@ -2,20 +2,18 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeper;
+import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -27,6 +25,8 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MembershipRoster;
 import java.nio.charset.StandardCharsets;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -42,9 +43,10 @@ import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -55,8 +57,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and for No AI, and stays two identities for a sign-in, an account link and an export.
  */
 class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
-    private static final String FORMER = "https://former-outline.example.test";
-    private static final String PRESENT = "https://present-outline.example.test";
     private static final String TEAM = "team-one";
     private static final String OTHER_TEAM = "team-two";
     private static final String NAME = "Name from the mirror";
@@ -78,7 +78,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private PersonDataWriteFence fence;
 
     @Autowired
-    private AccountHardDeleteSweeper sweeper;
+    private AccountPurger purger;
 
     @Autowired
     private AccountRepository accounts;
@@ -113,18 +113,36 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ApplicationContext beans;
+
+    /** The stores that hold the person of these tests: the account, its links and the documents of the team. */
+    private PersonDataService fewStores;
+
+    /** No account and no connection of another test names these addresses. */
+    private final String formerServer = "https://" + Unique.name("former-outline") + ".example.test";
+
+    private final String presentServer = "https://" + Unique.name("present-outline") + ".example.test";
     private TransactionTemplate transactions;
     private String subject;
     private long former;
 
     @BeforeEach
     void setUpFormerAddress() {
-        databaseTestUtils.cleanDatabase();
         transactions = new TransactionTemplate(transactionManager);
+        fewStores = TestErasure.of(beans)
+                .only(
+                        "account",
+                        "identity",
+                        "outline_document",
+                        "outline_document_editor",
+                        "outline_document_collaborator")
+                .firstLook(Duration.ZERO)
+                .build();
         subject = UUID.randomUUID().toString();
-        former = Objects.requireNonNull(providers
-                .saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, FORMER))
-                .getId());
+        former = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, formerServer)
+                        .getId());
     }
 
     @Test
@@ -133,12 +151,12 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         erase(person);
 
         // Each connection registers its address, here for the first time and then for an address that exists already.
-        var first = connect(PRESENT, TEAM);
-        long present = provider(PRESENT);
+        var first = connect(presentServer, TEAM);
+        long present = provider(presentServer);
         var identity = new PersonIdentity(present, subject, TEAM);
         assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
         jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ?", present);
-        connect(PRESENT, TEAM);
+        connect(presentServer, TEAM);
 
         assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
         assertThat(admits(identity)).isFalse();
@@ -151,13 +169,13 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseThePersonAtTheNewAddressWhenTheAccountLinksOnlyTheFormerOne() {
         long person = signedIn("Person", former, TEAM);
-        var moved = connect(PRESENT, TEAM);
-        long present = provider(PRESENT);
+        var moved = connect(presentServer, TEAM);
+        long present = provider(presentServer);
         var identity = new PersonIdentity(present, subject, TEAM);
         list(moved, identity);
         long listed = owner(present);
         var document = document(moved);
-        var otherTeam = document(connect(PRESENT, OTHER_TEAM));
+        var otherTeam = document(connect(presentServer, OTHER_TEAM));
 
         erase(person);
 
@@ -168,7 +186,11 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertThat(suppression.isSuppressed(present, subject, OTHER_TEAM)).isFalse();
         assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
 
-        sweeper.sweepNow();
+        // One step of the hourly sweep, which would also erase the accounts of other tests.
+        assertThat(accounts.findDeleting(listed - 1, PageRequest.ofSize(1))).containsExactly(listed);
+        // The purge erases through the product's own service, with every store.
+        purger.purge(listed);
+        ErasureFixtures.goOnPastOpenWrites(service, listed);
 
         var gone = accounts.findById(listed).orElseThrow();
         assertThat(gone.getStatus()).isEqualTo(Account.Status.DELETED);
@@ -185,54 +207,63 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         long administrator = administrator();
         var link = new PersonIdentity(former, subject, TEAM);
         Long person = linked ? signedIn("Person", former, TEAM) : null;
-        var moved = connect(PRESENT, TEAM);
-        list(moved, new PersonIdentity(provider(PRESENT), subject, TEAM));
-        long listed = owner(provider(PRESENT));
+        var moved = connect(presentServer, TEAM);
+        list(moved, new PersonIdentity(provider(presentServer), subject, TEAM));
+        long listed = owner(provider(presentServer));
         var document = document(moved);
 
-        var preview = service.preview(administrator, person, linked ? List.of() : List.of(link))
+        var preview = fewStores
+                .preview(administrator, person, linked ? List.of() : List.of(link))
                 .request();
         assertThat(preview.getCountsJson()).contains("\"outline_document\":1");
-        service.requestErasure(preview.getId(), administrator, true, false);
-        service.run(preview.getId());
+        fewStores.requestErasure(preview.getId(), administrator, true, false);
+        ErasureFixtures.run(fewStores, preview.getId());
 
-        assertThat(service.get(preview.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(fewStores.get(preview.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertPersonLeft(document);
-        assertThat(suppression.isSuppressed(provider(PRESENT), subject, TEAM)).isTrue();
+        assertThat(suppression.isSuppressed(provider(presentServer), subject, TEAM))
+                .isTrue();
         assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = Account.Status.class,
-            names = {"ACTIVE", "BLOCKED"})
-    void shouldLeaveOutAnAddressWhereAnotherAccountThatSomeoneSignedInToLinksThePerson(Account.Status status) {
+    /** One erasure meets an active account at one address and a blocked one at another. */
+    @Test
+    void shouldLeaveOutEachAddressWhereAnotherAccountThatSomeoneSignedInToLinksThePerson() {
         long person = signedIn("Person", former, TEAM);
-        var moved = connect(PRESENT, TEAM);
-        long present = provider(PRESENT);
-        long other = signedIn("Other account", present, TEAM);
-        jdbc.update("UPDATE account SET status = ? WHERE id = ?", status.name(), other);
+        var moved = connect(presentServer, TEAM);
+        long present = provider(presentServer);
+        long active = signedIn("Active account", present, TEAM);
         var document = document(moved);
+        String blockedServer = "https://" + Unique.name("blocked-outline") + ".example.test";
+        connect(blockedServer, TEAM);
+        long ofBlocked = provider(blockedServer);
+        long blocked = signedIn("Blocked account", ofBlocked, TEAM);
+        jdbc.update("UPDATE account SET status = ? WHERE id = ?", Account.Status.BLOCKED.name(), blocked);
         // The same address in a second spelling is a second row, and only the first one has the link.
-        connect(PRESENT + "/", TEAM);
-        long spelled = provider(PRESENT + "/");
+        connect(presentServer + "/", TEAM);
+        long spelled = provider(presentServer + "/");
         assertThat(spelled).isNotEqualTo(present);
 
         erase(person);
-        connect(PRESENT, TEAM);
-        connect(PRESENT + "/", TEAM);
+        connect(presentServer, TEAM);
+        connect(presentServer + "/", TEAM);
+        connect(blockedServer, TEAM);
 
         assertThat(suppression.isSuppressed(former, subject, TEAM)).isTrue();
         assertThat(suppression.isSuppressed(present, subject, TEAM)).isFalse();
         assertThat(suppression.isSuppressed(spelled, subject, TEAM)).isFalse();
-        assertThat(suppression.isAccountSuppressed(other)).isFalse();
-        assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(status);
+        assertThat(suppression.isSuppressed(ofBlocked, subject, TEAM)).isFalse();
+        assertThat(suppression.isAccountSuppressed(active)).isFalse();
+        assertThat(suppression.isAccountSuppressed(blocked)).isFalse();
+        assertThat(accounts.findById(active).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
+        assertThat(accounts.findById(blocked).orElseThrow().getStatus()).isEqualTo(Account.Status.BLOCKED);
         assertThat(documents.findById(document.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
 
-        erase(other);
+        erase(active);
 
         assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
+        assertThat(suppression.isSuppressed(ofBlocked, subject, TEAM)).isFalse();
         assertPersonLeft(document);
     }
 
@@ -240,10 +271,10 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldLeaveAnUnclaimedAccountAtAnAddressWhereSomeoneSignedInToAnotherOne() {
         long person = signedIn("Person", former, TEAM);
-        connect(PRESENT, TEAM);
-        signedIn("Other account", provider(PRESENT), TEAM);
-        var otherSpelling = connect(PRESENT + "/", TEAM);
-        long spelled = provider(PRESENT + "/");
+        connect(presentServer, TEAM);
+        signedIn("Other account", provider(presentServer), TEAM);
+        var otherSpelling = connect(presentServer + "/", TEAM);
+        long spelled = provider(presentServer + "/");
         list(otherSpelling, new PersonIdentity(spelled, subject, TEAM));
 
         erase(person);
@@ -255,9 +286,9 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     void shouldGiveNoSignInNoLinkAndNoExportAcrossAddresses() {
         long person = signedIn("Person", former, TEAM);
         long administrator = administrator();
-        var own = document(connect(FORMER, TEAM), "own words");
-        document(connect(PRESENT, TEAM));
-        var present = new PersonIdentity(provider(PRESENT), subject, TEAM);
+        var own = document(connect(formerServer, TEAM), "own words");
+        document(connect(presentServer, TEAM));
+        var present = new PersonIdentity(provider(presentServer), subject, TEAM);
 
         assertThat(resolver.accountFor(present)).isEmpty();
         assertThat(inTransaction(() -> resolver.resolve(person, List.of())).identities())
@@ -265,9 +296,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         UUID request =
                 service.preview(administrator, person, List.of()).request().getId();
         delivery.deliver(request, administrator);
-        var act = mock(PersonAct.class);
-        when(act.requireSelf()).thenReturn(person);
-        String export = new String(delivery.render(request, act).orElseThrow(), StandardCharsets.UTF_8);
+        String export = new String(
+                delivery.render(request, PersonActFixture.self(person)).orElseThrow(), StandardCharsets.UTF_8);
 
         assertThat(export)
                 .contains("own words", own.getDocumentId())
@@ -280,10 +310,10 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
     void shouldKeepADocumentFromAiWhenThePersonChoseNoAiAtTheOtherAddress(boolean choiceAtFormer) {
-        var document = document(connect(choiceAtFormer ? PRESENT : FORMER, TEAM));
-        var otherTeam = document(connect(choiceAtFormer ? PRESENT : FORMER, OTHER_TEAM));
-        if (!choiceAtFormer) connect(PRESENT, TEAM);
-        long chosen = choiceAtFormer ? former : provider(PRESENT);
+        var document = document(connect(choiceAtFormer ? presentServer : formerServer, TEAM));
+        var otherTeam = document(connect(choiceAtFormer ? presentServer : formerServer, OTHER_TEAM));
+        if (!choiceAtFormer) connect(presentServer, TEAM);
+        long chosen = choiceAtFormer ? former : provider(presentServer);
         assertThat(projected(document)).isTrue();
 
         long person = signedIn("Person", chosen, TEAM);
@@ -293,23 +323,24 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertThat(projected(document)).isFalse();
         assertThat(projected(otherTeam)).isTrue();
         assertThat(resolver.accountsAtOtherAddresses(
-                        new PersonIdentity(choiceAtFormer ? provider(PRESENT) : former, subject, TEAM)))
+                        new PersonIdentity(choiceAtFormer ? provider(presentServer) : former, subject, TEAM)))
                 .containsExactly(person);
     }
 
     @Test
     void shouldKeepALinkWithoutATeamAtItsOwnAddress() {
         long person = signedIn("Person", former, "");
-        var document = document(connect(PRESENT, TEAM));
+        var document = document(connect(presentServer, TEAM));
         jdbc.update(
                 "UPDATE account SET ai_choice = ?, ai_choice_at = now() WHERE id = ?", AiChoice.NO_AI.name(), person);
         assertThat(projected(document)).isTrue();
 
         erase(person);
-        connect(PRESENT, TEAM);
+        connect(presentServer, TEAM);
 
         assertThat(suppression.isSuppressed(former, subject, TEAM)).isTrue();
-        assertThat(suppression.isSuppressed(provider(PRESENT), subject, TEAM)).isFalse();
+        assertThat(suppression.isSuppressed(provider(presentServer), subject, TEAM))
+                .isFalse();
         assertThat(documents.findById(document.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
     }
@@ -317,8 +348,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     /** A sync that admitted the person at one address ends before an erasure from the other selects their rows. */
     @Test
     void shouldShareOneWriteLockBetweenTheAddresses() {
-        connect(PRESENT, TEAM);
-        var writer = List.of(new PersonIdentity(provider(PRESENT), subject, TEAM));
+        connect(presentServer, TEAM);
+        var writer = List.of(new PersonIdentity(provider(presentServer), subject, TEAM));
         var erasure = List.of(new PersonIdentity(former, subject, TEAM));
 
         transactions.executeWithoutResult(status -> {
@@ -342,7 +373,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
                     "SELECT pg_advisory_xact_lock_shared("
                             + "hashtextextended(jsonb_build_array('OUTLINE',?::text,?::text)::text,0))",
                     row -> {},
-                    FORMER,
+                    formerServer,
                     subject);
             assertThatThrownBy(() -> eraserIn(erasure))
                     .rootCause()
@@ -363,9 +394,12 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     }
 
     private void erase(long person) {
-        service.eraseForAccount(person);
+        ErasureFixtures.eraseAccount(fewStores, person);
         assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM person_data_request WHERE state <> 'COMPLETE'", Long.class))
+                        "SELECT count(*) FROM person_data_request WHERE state <> 'COMPLETE'"
+                                + " AND scope_json::jsonb ->> 'accountId' = ?",
+                        Long.class,
+                        Long.toString(person)))
                 .isZero();
     }
 

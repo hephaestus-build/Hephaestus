@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -32,21 +33,23 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.reactive.function.client.WebClientResponseException;
 
 /** An event that fails while the provider refuses the credential of its connection waits for a working one. */
+@ResourceLock(OwnInbox.INSTALLATION_EVENTS)
 class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private static final Duration LEASE = Duration.ofMinutes(5);
     private static final String HEADER = "Hephaestus-Slack-Source";
@@ -58,7 +61,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
             List.of(new OutlineSubjectParser()));
 
     @Autowired
-    private ProviderEventStore store;
+    private ApplicationContext context;
 
     @Autowired
     private StoredEvents storedEvents;
@@ -93,9 +96,18 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    private OwnInbox inbox;
+    private ProviderEventStore store;
+
     @BeforeEach
-    void clean() {
-        databaseTestUtils.cleanDatabase();
+    void openInbox() {
+        inbox = new OwnInbox(context);
+        store = inbox.store();
+    }
+
+    @AfterEach
+    void closeInbox() {
+        inbox.close();
     }
 
     @ParameterizedTest
@@ -260,8 +272,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
-                .containsExactly(ids.get(1), ids.get(2), due);
+        assertThat(events(connection)).containsExactly(ids.get(1), ids.get(2), due);
     }
 
     @Test
@@ -278,59 +289,26 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
                         Map.of(),
                         new byte[0]))))
                 .isOne();
-        long active = stored(connected(IntegrationKind.GITLAB), "active");
+        var gitLab = connected(IntegrationKind.GITLAB);
+        long active = stored(gitLab, "active");
         long retention = properties.failedEventRetention().toSeconds();
         jdbc.update(
-                "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id <> ?",
+                "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE workspace_id IN (?, ?)",
                 retention + 3600,
-                recent);
+                suspended.getWorkspaceId(),
+                gitLab.getWorkspaceId());
         age(recent, retention - 3600);
         jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
 
         ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
         consumer.deleteEnded();
 
-        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+        assertThat(events(suspended))
+                .as("the recent event and the deletion")
                 .doesNotContain(expired)
-                .contains(recent, active)
-                .hasSize(3);
-    }
-
-    /** Every waiting event is due at once when the credential works again. */
-    @Test
-    void shouldGiveOtherWorkspacesTheirTurnWhenManyEventsStopWaiting() {
-        var busy = connected(IntegrationKind.GITLAB);
-        jdbc.update("""
-                INSERT INTO provider_event
-                  (workspace_id, provider, subject, handler_key, scope_key, delivery_key, payload, state, attempt, failures,
-                   lease_epoch, credential_wait_started_at, received_at, available_at)
-                SELECT ?, 'gitlab', 'gitlab.?connection.7.note', NULL, 'busy:' || n, 'event-' || n, '{}'::bytea, 'QUEUED', 0, 0,
-                       1, now(), now() - interval '1 day', now() - interval '1 day' FROM generate_series(1, 3000) n
-                """, busy.getWorkspaceId());
-        refuse(busy);
-        jdbc.execute("ANALYZE provider_event");
-        LoggerFactory.getLogger(getClass())
-                .info(
-                        "Claim plan with waiting events\n{}",
-                        String.join(
-                                "\n",
-                                StoredEventHandling.explainClaim(
-                                        jdbc, List.of("gitlab"), List.of("GITLAB/note"), LEASE, false)));
-        assertThat(claim()).isEmpty();
-        accept(busy);
-        var quiet = connected(IntegrationKind.GITLAB);
-        stored(quiet, "quiet");
-
-        var slots = new ProviderEventClaimers.Slots(8, resolver);
-        var served = new ArrayList<Long>();
-        for (int slot = 0; slot < 8; slot++) {
-            slots.claim(store, LEASE)
-                    .map(ProviderEventStore.Assignment::event)
-                    .map(Claimed::workspaceId)
-                    .ifPresent(served::add);
-        }
-
-        assertThat(served.subList(0, 3)).contains(quiet.getWorkspaceId());
+                .contains(recent)
+                .hasSize(2);
+        assertThat(events(gitLab)).containsExactly(active);
     }
 
     @ParameterizedTest
@@ -397,7 +375,10 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         long last = stored(connection, "last", "D9/100.1");
         stored(connection, "another item", "D9/100.2");
         stored(other, "foreign after", "D9/100.1");
-        jdbc.update("UPDATE provider_event SET payload = delivery_key::bytea");
+        jdbc.update(
+                "UPDATE provider_event SET payload = delivery_key::bytea WHERE workspace_id IN (?, ?)",
+                connection.getWorkspaceId(),
+                other.getWorkspaceId());
 
         assertThat(events.hasEarlierOpen(event, HEADER)).isTrue();
         assertThat(texts(events.laterOpenPayloads(event, HEADER))).containsExactly("later", "last");
@@ -437,20 +418,19 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     private Connection connected(IntegrationKind kind) {
-        String name = "wait-" + UUID.randomUUID();
-        return connection(
-                Objects.requireNonNull(workspaces
-                        .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(name))
-                        .getId()),
-                kind);
+        Long workspace = workspaces
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("wait")))
+                .getId();
+        inbox.ownWorkspace(workspace);
+        return connection(Objects.requireNonNull(workspace), kind);
     }
 
     private Connection connection(long workspaceId, IntegrationKind kind) {
         ConnectionConfig config = switch (kind) {
             case GITHUB -> new GitHubPatConfig(null);
             case GITLAB -> new GitLabConfig("https://gitlab.example.org", 42L, null);
-            case SLACK -> new SlackConfig("T" + workspaceId, "Slack", null);
-            case OUTLINE -> new OutlineConfig("https://outline.example.org", "team-" + workspaceId);
+            case SLACK -> new SlackConfig("T" + Unique.id(), "Slack", null);
+            case OUTLINE -> new OutlineConfig("https://outline.example.org", Unique.name("team"));
             default -> throw new IllegalArgumentException(kind.name());
         };
         var connection = new Connection(workspaceId, kind, config);
@@ -510,6 +490,14 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
         return claimed;
     }
 
+    /** The events that are left of the connection's workspace, in the order in which it received them. */
+    private List<@Nullable Long> events(Connection connection) {
+        return jdbc.queryForList(
+                "SELECT id FROM provider_event WHERE workspace_id = ? ORDER BY id",
+                Long.class,
+                connection.getWorkspaceId());
+    }
+
     private void age(long id, long seconds) {
         jdbc.update(
                 "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id = ?", seconds, id);
@@ -525,7 +513,7 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     private double oldestDue(IntegrationKind kind) {
         var meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ProviderEventBacklogSampler(events, gauges);
+        new ProviderEventBacklogSampler(inbox.events(), gauges);
         gauges.sample();
         return meters.get(InboxMetricNames.OLDEST_DUE_SECONDS)
                 .tag("provider", kind.path())

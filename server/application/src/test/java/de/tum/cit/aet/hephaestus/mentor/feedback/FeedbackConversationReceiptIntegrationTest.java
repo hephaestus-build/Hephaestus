@@ -77,6 +77,9 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
 
     UUID conversationId, copyId, ledgerConversationId, turnId;
 
+    /** The place of the next entry in the developer's conversation. */
+    private int seq = 1;
+
     @BeforeEach
     void prepareConversation() {
         conversationId =
@@ -179,16 +182,16 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         }
         jdbc.update(
                 "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,"
-                        + "payload,turn_id,created_at) VALUES (?,?,?,(SELECT account_id FROM conversation WHERE id = ?),1,'ANSWER','APP','Some context.',?::jsonb,?,"
+                        + "payload,turn_id,created_at) VALUES (?,?,?,(SELECT account_id FROM conversation WHERE id = ?),?,'ANSWER','APP','Some context.',?::jsonb,?,"
                         + "now())",
                 entry,
                 workspace.getId(),
                 ledgerConversationId,
                 ledgerConversationId,
+                seq++,
                 "{\"type\":\"message\",\"id\":\"a1\",\"message\":{\"role\":\"assistant\",\"content\":[" + content
                         + "]}}",
                 turnId);
-        int seq = 2;
         for (Call call : calls) {
             if (call.succeeded() == null) continue;
             jdbc.update(
@@ -249,45 +252,6 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     }
 
     @Test
-    void shouldCommitOneCopyAndTurnFenceBeforeReturningAClaim() {
-        var fence = claim();
-        assertThat(fence.feedbackId()).isEqualTo(conversationId);
-        assertThat(fence.copyId()).isEqualTo(copyId);
-        assertThat(fence.conversationTurnId()).isEqualTo(turnId);
-        assertThat(chatCopy().getWriteStartedAt()).isEqualTo(fence.writeStartedAt());
-        assertThat(chatCopy().getConversationTurnId()).isEqualTo(turnId);
-        assertThat(chatCopy().getConversationEntryId()).isNull();
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-        assertThat(chatCopy().getBody()).isNull();
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(conversation().getDeliveredAt()).isNull();
-        assertThat(conversationClaims.claimConversationCopy(
-                        workspace.getId() + 1, developerId, conversationId, turnId, 1))
-                .isEmpty();
-    }
-
-    @Test
-    void shouldReturnTheHeldFenceToARepeatOfTheSameAttempt() {
-        var fence = claim();
-        assertThat(claim(1)).contains(fence);
-        assertThat(conversationClaims.unsettledConversationClaims(
-                        workspace.getId(), turnId, fence.writeStartedAt(), fence.writeStartedAt()))
-                .as("the claim, for the person its feedback is for")
-                .containsExactly(new ConversationClaims.Unsettled(fence, developerId));
-    }
-
-    @Test
-    void shouldRefuseALaterAttemptTheClaimOfALostOne() {
-        claim();
-        retry();
-        assertThat(claim(1)).as("the lost attempt claims nothing more").isEmpty();
-        assertThat(claim(2))
-                .as("the retry does not take over the lost attempt's claim")
-                .isEmpty();
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-    }
-
-    @Test
     void shouldRefuseAnAttemptThatIsNotRunning() {
         retry();
         assertThat(claim(1)).isEmpty();
@@ -298,7 +262,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     }
 
     @Test
-    void shouldRefuseMissingAndForeignReceiptEntriesInTheSameWay() {
+    void shouldRecordADeliveryOnlyForACompletedAnswerOfTheTurnWhoseCallShowedTheFeedback() {
         var fence = claim();
         long other = Objects.requireNonNull(
                 persistAccount("Another conversation owner").getId());
@@ -318,16 +282,33 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 () -> jdbc.update("""
                 INSERT INTO conversation_entry (id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,text,
                     created_at)
-                VALUES (?,?,?,?,?,45,'USER','APP','A question',now())
-                """, question, workspace.getId(), ledgerConversationId, developerId, turnId));
+                VALUES (?,?,?,?,?,?,'USER','APP','A question',now())
+                """, question, workspace.getId(), ledgerConversationId, developerId, turnId, seq++));
         Instant at = fence.writeStartedAt().plusSeconds(1);
 
         UUID ownEntry = answer();
+        UUID withoutSuccess =
+                answer(new Call("refused-call", conversationId.toString(), "Words of a refused call.", false));
+        UUID blank = answer(new Call("blank-call", conversationId.toString(), "   ", true));
+        UUID mixed = answer(
+                new Call("mixed-1", conversationId.toString(), "Words of a refused call.", false),
+                new Call("mixed-2", conversationId.toString().toUpperCase(Locale.ROOT), "Try a focused test.", true),
+                new Call("mixed-3", conversationId.toString(), "Words of a call without a result.", null));
+        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
+                        workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, ownEntry, at, null)))
+                .as("the turn still runs")
+                .isInstanceOf(ResponseStatusException.class);
         endTurn();
 
-        for (UUID refused : List.of(foreignEntry, UUID.randomUUID(), question)) {
-            assertUnavailableReceipt(fence, refused, at);
-        }
+        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
+                        workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, null, at, null)))
+                .as("no answer is named")
+                .isInstanceOf(ResponseStatusException.class);
+        assertUnavailableReceipt("an answer of another person", fence, foreignEntry, at);
+        assertUnavailableReceipt("an answer that does not exist", fence, UUID.randomUUID(), at);
+        assertUnavailableReceipt("the question", fence, question, at);
+        assertUnavailableReceipt("an answer whose only call was refused", fence, withoutSuccess, at);
+        assertUnavailableReceipt("an answer that shows only blank words", fence, blank, at);
         for (UUID named : List.of(foreignEntry, ownEntry)) {
             assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                             workspace.getId(), fence, receipt(ConversationCopyOutcome.FAILED, named, at, null)))
@@ -336,11 +317,25 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         }
         assertThat(chatCopy().getConversationEntryId()).isNull();
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(chatCopy().getPostedAt()).isNull();
+        assertThat(chatCopy().getBody()).isNull();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, mixed, at, null));
+
+        assertThat(chatCopy().getBody()).isNull();
+        assertThat(chatCopy().getConversationEntryId()).isEqualTo(mixed);
+        assertThat(shownWords())
+                .as("only the call that succeeded, also when it names the feedback in capital letters")
+                .isEqualTo("Try a focused test.");
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
-    private void assertUnavailableReceipt(ConversationCopyWriteFence fence, UUID entryId, Instant at) {
+    private void assertUnavailableReceipt(String entry, ConversationCopyWriteFence fence, UUID entryId, Instant at) {
         assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
                         workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, entryId, at, null)))
+                .as(entry)
                 .isInstanceOfSatisfying(ResponseStatusException.class, error -> {
                     assertThat(error.getStatusCode().value()).isEqualTo(409);
                     assertThat(error.getReason()).isEqualTo("The completed assistant words are unavailable.");
@@ -348,7 +343,7 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     }
 
     @Test
-    void shouldRefuseATurnOfAnotherDeveloperAndKeepTheCopyUnclaimed() {
+    void shouldGiveTheCopyOnlyToTheRunningAttemptOfItsDeveloperThatClaimedItFirst() {
         long other = Objects.requireNonNull(
                 persistAccount("Another conversation owner").getId());
         UUID foreign = runningTurn(conversation(other), other);
@@ -361,6 +356,44 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.PLANNED);
         assertThat(chatCopy().getWriteStartedAt()).isNull();
         assertThat(conversation().getState()).isEqualTo(FeedbackState.READY);
+
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+                    claim();
+                    throw new IllegalStateException("outer rollback");
+                }))
+                .isInstanceOf(IllegalStateException.class);
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.PLANNED);
+        assertThat(chatCopy().getWriteStartedAt()).isNull();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.READY);
+
+        // The attempt claims the copy again.
+        var fence = claim();
+        assertThat(fence.feedbackId()).isEqualTo(conversationId);
+        assertThat(fence.copyId()).isEqualTo(copyId);
+        assertThat(fence.conversationTurnId()).isEqualTo(turnId);
+        assertThat(chatCopy().getWriteStartedAt()).isEqualTo(fence.writeStartedAt());
+        assertThat(chatCopy().getConversationTurnId()).isEqualTo(turnId);
+        assertThat(chatCopy().getConversationEntryId()).isNull();
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(chatCopy().getBody()).isNull();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(conversation().getDeliveredAt()).isNull();
+        assertThat(conversationClaims.claimConversationCopy(
+                        workspace.getId() + 1, developerId, conversationId, turnId, 1))
+                .isEmpty();
+
+        assertThat(claim(1)).contains(fence);
+        assertThat(conversationClaims.unsettledConversationClaims(
+                        workspace.getId(), turnId, fence.writeStartedAt(), fence.writeStartedAt()))
+                .as("the claim, for the person its feedback is for")
+                .containsExactly(new ConversationClaims.Unsettled(fence, developerId));
+
+        retry();
+        assertThat(claim(1)).as("the lost attempt claims nothing more").isEmpty();
+        assertThat(claim(2))
+                .as("the retry does not take over the lost attempt's claim")
+                .isEmpty();
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
     }
 
     /**
@@ -371,20 +404,22 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
     void shouldMakeAClaimWaitForAnEndThatHoldsTheTurnAndThenRefuseIt() throws Exception {
         CountDownLatch locked = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        var ending = CompletableFuture.runAsync(() -> writeLedger(developerId, () -> {
-            jdbc.queryForList("SELECT id FROM conversation_turn WHERE id=? FOR UPDATE", turnId);
-            locked.countDown();
-            try {
-                assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(e);
-            }
-            jdbc.queryForList("SELECT id FROM feedback WHERE id=? FOR UPDATE", conversationId);
-            jdbc.update(ConversationTurnRunRows.endDone(turnId));
-        }));
+        var ending = CompletableFuture.runAsync(
+                () -> writeLedger(developerId, () -> {
+                    jdbc.queryForList("SELECT id FROM conversation_turn WHERE id=? FOR UPDATE", turnId);
+                    locked.countDown();
+                    try {
+                        assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                    } catch (InterruptedException e) {
+                        Thread.currentThread().interrupt();
+                        throw new IllegalStateException(e);
+                    }
+                    jdbc.queryForList("SELECT id FROM feedback WHERE id=? FOR UPDATE", conversationId);
+                    jdbc.update(ConversationTurnRunRows.endDone(turnId));
+                }),
+                Thread::startVirtualThread);
         assertThat(locked.await(30, TimeUnit.SECONDS)).isTrue();
-        var claiming = CompletableFuture.supplyAsync(() -> claim(1));
+        var claiming = CompletableFuture.supplyAsync(() -> claim(1), Thread::startVirtualThread);
         waitForALockWait("FOR SHARE OF t");
         assertThat(claiming).as("the claim waits for the end").isNotDone();
         release.countDown();
@@ -405,19 +440,6 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
             Thread.sleep(50); // NOPMD - poll interval of a bounded wait
         }
         throw new AssertionError("No query waited for a lock: " + waitingQuery);
-    }
-
-    @Test
-    void shouldLeaveTheCopyClaimableWhenTheToolCallThatClaimedItRollsBack() {
-        assertThatThrownBy(() -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
-                    claim();
-                    throw new IllegalStateException("outer rollback");
-                }))
-                .isInstanceOf(IllegalStateException.class);
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.PLANNED);
-        assertThat(chatCopy().getWriteStartedAt()).isNull();
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.READY);
-        assertThat(claim(1)).as("the attempt claims the copy again").isPresent();
     }
 
     @Test
@@ -447,159 +469,8 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 receipt(ConversationCopyOutcome.FAILED, null, at.plusSeconds(1), "Late failure"));
         assertThat(chatCopy().getPostedAt()).isEqualTo(at);
         assertThat(conversation().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
 
-    @Test
-    void shouldRecordTheWordsOfACallThatNamesTheFeedbackInCapitalLetters() {
-        var fence = claim();
-        UUID entry = answer(
-                new Call("call-1", conversationId.toString().toUpperCase(Locale.ROOT), "Try a focused test.", true));
-        endTurn();
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-
-        conversationClaims.recordConversationReceipt(
-                workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, entry, at, null));
-
-        assertThat(chatCopy().getBody()).isNull();
-        assertThat(chatCopy().getConversationEntryId()).isEqualTo(entry);
-        assertThat(shownWords()).isEqualTo("Try a focused test.");
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
-
-    @Test
-    void shouldRecordOnlyTheWordsOfTheCallsThatSucceededWhenAnAnswerMixesThem() {
-        var fence = claim();
-        UUID entry = answer(
-                new Call("call-1", conversationId.toString(), "Words of a refused call.", false),
-                new Call("call-2", conversationId.toString(), "Try a focused test.", true),
-                new Call("call-3", conversationId.toString(), "Words of a call without a result.", null));
-        endTurn();
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-
-        conversationClaims.recordConversationReceipt(
-                workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, entry, at, null));
-
-        assertThat(chatCopy().getBody()).isNull();
-        assertThat(shownWords()).isEqualTo("Try a focused test.");
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
-
-    @Test
-    void shouldRefuseADeliveryWhenNoCallOfTheAnswerSucceeded() {
-        var fence = claim();
-        UUID entry = answer(new Call("call-1", conversationId.toString(), "Words of a refused call.", false));
-        endTurn();
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-
-        assertUnavailableReceipt(fence, entry, at);
-        assertThat(chatCopy().getPostedAt()).isNull();
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-    }
-
-    @Test
-    void shouldRefuseADeliveryWhoseAnswerShowsOnlyBlankWords() {
-        var fence = claim();
-        UUID entry = answer(new Call("call-1", conversationId.toString(), "   ", true));
-        endTurn();
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-
-        assertUnavailableReceipt(fence, entry, at);
-        assertThat(chatCopy().getPostedAt()).isNull();
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-    }
-
-    @Test
-    void shouldRefuseADeliveryWhoseAnswerWasRedacted() {
-        var fence = claim();
-        UUID entry = answer();
-        endTurn();
-        writeLedger(developerId, () -> redaction.redact(List.of(entry)));
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-
-        assertUnavailableReceipt(fence, entry, at);
-        assertThat(chatCopy().getPostedAt()).isNull();
-        assertThat(chatCopy().getConversationEntryId()).isNull();
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(conversation().getDeliveredAt()).isNull();
-    }
-
-    @Test
-    void shouldRefuseADeliveryWithoutTheCompletedAnswerOfTheClaimingTurn() {
-        var fence = claim();
-        UUID entry = answer();
-        Instant at = fence.writeStartedAt().plusSeconds(1);
-        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
-                        workspace.getId(), fence, receipt(ConversationCopyOutcome.DELIVERED, entry, at, null)))
-                .as("the turn still runs")
-                .isInstanceOf(ResponseStatusException.class);
-        endTurn();
-        assertThatThrownBy(() -> conversationClaims.recordConversationReceipt(
-                        workspace.getId(),
-                        fence,
-                        new ConversationCopyReceipt(turnId, null, ConversationCopyOutcome.DELIVERED, at, null)))
-                .as("no answer is named")
-                .isInstanceOf(ResponseStatusException.class);
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(chatCopy().getPostedAt()).isNull();
-        assertThat(chatCopy().getBody()).isNull();
-    }
-
-    @Test
-    void shouldPreserveUncertaintyAndFailureWithoutReopeningTheConversationCopy() {
-        var fence = claim();
-        conversationClaims.recordConversationReceipt(
-                workspace.getId(),
-                fence,
-                receipt(
-                        ConversationCopyOutcome.UNCONFIRMED,
-                        null,
-                        fence.writeStartedAt().plusSeconds(1),
-                        "No transport confirmation"));
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
-        assertThat(conversationClaims.unsettledConversationClaims(
-                        workspace.getId(), turnId, fence.writeStartedAt(), fence.writeStartedAt()))
-                .as("a settled claim is not settled again")
-                .isEmpty();
-        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
-                .as("a settled conversation copy is resolved, as a posted one is (#5449)")
-                .doesNotThrowAnyException();
-        conversationClaims.recordConversationReceipt(
-                workspace.getId(),
-                fence,
-                receipt(
-                        ConversationCopyOutcome.FAILED,
-                        null,
-                        fence.writeStartedAt().plusSeconds(2),
-                        "Transport failed"));
-        assertThat(conversation().getState()).isEqualTo(FeedbackState.FAILED);
-        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.FAILED);
-        assertThat(chatCopy().getWriteStartedAt()).isEqualTo(fence.writeStartedAt());
-        assertThat(chatCopy().getConversationTurnId()).isEqualTo(turnId);
-        assertThat(chatCopy().getBody()).isNull();
-        assertThat(conversation().getDeliveredAt()).isNull();
-        assertThat(claim(1)).isEmpty();
-        assertThat(sends.findById(conversationId)).isEmpty();
-        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
-                .doesNotThrowAnyException();
-    }
-
-    /** The person export of a data request copies the stored copy row, so a delivered receipt gives it no words. */
-    @Test
-    void shouldGiveThePersonExportNoWordsOfADeliveredReceipt() {
-        var fence = claim();
-        UUID entry = answer();
-        endTurn();
-        conversationClaims.recordConversationReceipt(
-                workspace.getId(),
-                fence,
-                receipt(
-                        ConversationCopyOutcome.DELIVERED,
-                        entry,
-                        fence.writeStartedAt().plusSeconds(1),
-                        null));
+        // The person export of a data request copies the stored copy row, so the receipt gives it no words.
         var person = new PersonScope(developerId, List.of(), List.of());
         PersonDataContributor copiesStep = practicesStores.contributors().stream()
                 .filter(contributor -> contributor.store().equals("feedback_copy"))
@@ -613,6 +484,22 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                 .contains(copyId.toString())
                 .as("the answer is the only home of the shown words")
                 .doesNotContain("Try a focused test.");
+    }
+
+    @Test
+    void shouldRefuseADeliveryWhoseAnswerWasRedacted() {
+        var fence = claim();
+        UUID entry = answer();
+        endTurn();
+        writeLedger(developerId, () -> redaction.redact(List.of(entry)));
+        Instant at = fence.writeStartedAt().plusSeconds(1);
+
+        assertUnavailableReceipt("a redacted answer", fence, entry, at);
+        assertThat(chatCopy().getPostedAt()).isNull();
+        assertThat(chatCopy().getConversationEntryId()).isNull();
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(conversation().getDeliveredAt()).isNull();
     }
 
     /**
@@ -651,6 +538,31 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         assertThatCode(() -> copiesStep.prepareErasure(settled, person)).doesNotThrowAnyException();
         assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
                 .as("retention and purge pass the settled copy")
+                .doesNotThrowAnyException();
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.UNCONFIRMED);
+        assertThat(conversationClaims.unsettledConversationClaims(
+                        workspace.getId(), turnId, fence.writeStartedAt(), fence.writeStartedAt()))
+                .as("a settled claim is not settled again")
+                .isEmpty();
+
+        // A later failure settles the copy for good and opens it to no other claim.
+        conversationClaims.recordConversationReceipt(
+                workspace.getId(),
+                fence,
+                receipt(
+                        ConversationCopyOutcome.FAILED,
+                        null,
+                        fence.writeStartedAt().plusSeconds(2),
+                        "Transport failed"));
+        assertThat(conversation().getState()).isEqualTo(FeedbackState.FAILED);
+        assertThat(chatCopy().getState()).isEqualTo(FeedbackCopyState.FAILED);
+        assertThat(chatCopy().getWriteStartedAt()).isEqualTo(fence.writeStartedAt());
+        assertThat(chatCopy().getConversationTurnId()).isEqualTo(turnId);
+        assertThat(chatCopy().getBody()).isNull();
+        assertThat(conversation().getDeliveredAt()).isNull();
+        assertThat(claim(1)).isEmpty();
+        assertThat(sends.findById(conversationId)).isEmpty();
+        assertThatCode(() -> custody.requireAcknowledged(workspace.getId(), List.of(conversationId)))
                 .doesNotThrowAnyException();
     }
 
@@ -712,8 +624,8 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
         conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed);
         CountDownLatch deleted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
-        var deletion = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
+        var deletion = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     purge.deleteWorkspaceData(workspace.getId());
                     deleted.countDown();
                     try {
@@ -722,11 +634,13 @@ class FeedbackConversationReceiptIntegrationTest extends AbstractFeedbackDeliver
                         Thread.currentThread().interrupt();
                         throw new IllegalStateException(e);
                     }
-                }));
+                }),
+                Thread::startVirtualThread);
         assertThat(deleted.await(30, TimeUnit.SECONDS)).isTrue();
 
         var settlement = CompletableFuture.runAsync(
-                () -> conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed));
+                () -> conversationClaims.recordConversationReceipt(workspace.getId(), fence, unconfirmed),
+                Thread::startVirtualThread);
         try {
             waitForALockWait("from feedback f");
         } finally {

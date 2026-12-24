@@ -7,6 +7,7 @@ import static org.awaitility.Awaitility.await;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
@@ -17,6 +18,7 @@ import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
@@ -88,19 +90,17 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldSuppressAProviderAliasRegisteredAfterErasureWithoutMatchingAnotherInstanceOrPerson() {
-        databaseTestUtils.cleanDatabase();
-        var original = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test"));
+        String host = "late-alias-" + UUID.randomUUID() + ".example.test";
+        var original = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://" + host);
         databaseTestUtils.erase(Objects.requireNonNull(original.getId()), "42", "");
         // Every provider row is created through the source namespaces, which copy the restrictions of its aliases.
         long aliasId = Objects.requireNonNull(new TransactionTemplate(transactions)
                 .execute(status -> namespaces.createIdentityProvider(
-                        IdentityProviderType.GITLAB, "HTTPS://LATE-ALIAS.EXAMPLE.TEST:443/")));
+                        IdentityProviderType.GITLAB, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/")));
         var alias = providers.findById(aliasId).orElseThrow();
-        var otherInstance = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITLAB, "https://late-alias.example.test:8443"));
-        var otherType = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://late-alias.example.test"));
+        var otherInstance =
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://" + host + ":8443");
+        var otherType = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITHUB, "https://" + host);
         var targetActor = TestUserFactory.createUser(42L, "target-login", alias);
         targetActor.setName("Same display");
         var target = users.saveAndFlush(targetActor);
@@ -118,30 +118,40 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
         assertThat(suppression.isSuppressed(Objects.requireNonNull(otherType.getId()), "42", null))
                 .isFalse();
         var seed = new SchemaRowSeeder(jdbc);
+        long repositoryId = Unique.id();
+        long issueId = Unique.id();
         long workspaceId = Objects.requireNonNull(workspaces
-                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace("late-alias-source"))
+                .saveAndFlush(WorkspaceTestFixtures.activeWorkspace(Unique.name("late-alias-source")))
                 .getId());
         seed.insert(
                 "repository",
                 Map.of(
                         "id",
-                        812202L,
+                        repositoryId,
                         "provider_id",
                         alias.getId(),
                         "native_id",
-                        812202L,
+                        repositoryId,
                         "name",
                         "source",
                         "name_with_owner",
                         "team/source"));
         seed.insert(
                 "repository_to_monitor",
-                Map.of("id", 812203L, "native_id", 812202L, "workspace_id", workspaceId, "generated_paths", "[]"));
+                Map.of(
+                        "id",
+                        Unique.id(),
+                        "native_id",
+                        repositoryId,
+                        "workspace_id",
+                        workspaceId,
+                        "generated_paths",
+                        "[]"));
         seed.insert(
                 "connection",
                 Map.of(
                         "id",
-                        812204L,
+                        Unique.id(),
                         "workspace_id",
                         workspaceId,
                         "kind",
@@ -160,13 +170,13 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                 "issue",
                 Map.of(
                         "id",
-                        812205L,
+                        issueId,
                         "provider_id",
                         alias.getId(),
                         "native_id",
-                        812205L,
+                        issueId,
                         "repository_id",
-                        812202L,
+                        repositoryId,
                         "author_id",
                         target.getId(),
                         "issue_type",
@@ -175,13 +185,13 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                         12L,
                         "state",
                         "OPEN"));
-        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM issue WHERE id = 812205"))
+        assertThat(jdbc.queryForMap("SELECT author_id, authored_text_erased FROM issue WHERE id = ?", issueId))
                 .as("a stored item names no person whom the alias restricts (#6208)")
                 .containsEntry("author_id", null)
                 .containsEntry("authored_text_erased", true);
-        assertThat(suppression.isSourceSuppressed(workspaceId, "scm.issue", 812205L))
+        assertThat(suppression.isSourceSuppressed(workspaceId, "scm.issue", issueId))
                 .isTrue();
-        assertThat(suppression.isSourceSuppressed(-1L, "scm.issue", 812205L)).isFalse();
+        assertThat(suppression.isSourceSuppressed(-1L, "scm.issue", issueId)).isFalse();
         new TransactionTemplate(transactions).executeWithoutResult(status -> {
             assertThat(fence.holdForAccountWrite(otherAccountId)).isTrue();
             assertThat(fence.holdForAccountWrite(targetAccountId)).isFalse();
@@ -265,9 +275,8 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldFinishAnAdmittedWriteBeforeErasureChecksItsRows() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider =
-                providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, "https://fence.example.test"));
+        var provider = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITLAB, "https://" + Unique.name("fence") + ".example.test");
         var user = users.saveAndFlush(TestUserFactory.createUser(42L, "target", provider));
         var identities = List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null));
         var admitted = new CountDownLatch(1);
@@ -305,15 +314,16 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRefuseAWaitingWriterAfterTheErasureControlCommitsWithoutMatchingAnotherSlackTeam() throws Exception {
-        databaseTestUtils.cleanDatabase();
-        var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "https://slack.com"));
+        String host = "fence-" + UUID.randomUUID() + ".example.test";
+        var provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.SLACK, "https://" + host);
         var identity = new PersonIdentity(Objects.requireNonNull(provider.getId()), "UFENCE", "T1");
         var identities = List.of(identity);
         var request = requests.saveAndFlush(new PersonDataRequest());
         var locked = new CountDownLatch(1);
         var release = new CountDownLatch(1);
         var writerPid = new AtomicInteger();
-        var alias = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.SLACK, "HTTPS://SLACK.COM:443/"));
+        var alias = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.SLACK, "HTTPS://" + host.toUpperCase(Locale.ROOT) + ":443/");
         var aliasIdentity = new PersonIdentity(Objects.requireNonNull(alias.getId()), "UFENCE", "T1");
         try (var executor = Executors.newVirtualThreadPerTaskExecutor()) {
             var eraser = executor.submit(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
@@ -349,12 +359,7 @@ class NativePersonDataWriteFenceIntegrationTest extends BaseIntegrationTest {
                     .containsExactly("T1");
         } finally {
             release.countDown();
-            // The erasure copied its restriction to the alias row; a Slack row other than https://slack.com must not
-            // outlive this test, or every later Slack identity resolves to it and is refused.
-            jdbc.update("DELETE FROM identity_restriction WHERE provider_id=?", aliasIdentity.providerId());
-            providers.deleteById(aliasIdentity.providerId());
         }
-        assertThat(providers.findById(aliasIdentity.providerId())).isEmpty();
     }
 
     private boolean waitingForLock(int pid) {

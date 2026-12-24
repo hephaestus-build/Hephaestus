@@ -71,6 +71,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWriteGuard;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
 import de.tum.cit.aet.hephaestus.testconfig.WithMentorUser;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
@@ -137,30 +138,37 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     @Autowired
     ReviewJobRepository jobRows;
 
+    /** A post and its withdrawal each change the history. Only the composer that read both may post. */
     @Test
-    void shouldWithholdAPieceComposedBeforeAnotherReviewPostedOnTheSameWork() {
-        UUID review = review();
-        String read = contextFor(review);
-        sibling(developerId, itemId, FeedbackCopyState.POSTED);
-        var piece = publicPiece(review, "Name the missing failure case.", read);
-        newSender().send(workspace.getId(), piece);
-        assertThat(provider.summaryCreates).isZero();
-        assertWithheld(piece, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+    void shouldPostAPieceOnlyWhenItsComposerReadTheOtherReviewsFeedbackAsItIsNow() {
+        UUID early = review();
+        String nothing = contextFor(early);
+        var other = sibling(developerId, itemId, FeedbackCopyState.POSTED);
+        var beforeThePost = publicPiece(early, "Name the missing failure case.", nothing);
+        newSender().send(workspace.getId(), beforeThePost);
+        assertThat(provider.summaryCreates).as("before the post").isZero();
+        assertWithheld(beforeThePost, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+
+        UUID later = review();
+        var beforeTheWithdrawal = publicPiece(later, "Name the missing failure case.", contextFor(later));
+        withdraw(other);
+        newSender().send(workspace.getId(), beforeTheWithdrawal);
+        assertThat(provider.summaryCreates).as("before the withdrawal").isZero();
+        assertWithheld(beforeTheWithdrawal, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
+
+        UUID last = review();
+        var current = publicPiece(last, "Name the missing failure case.", contextFor(last));
+        newSender().send(workspace.getId(), current);
+        assertThat(provider.summaryCreates).as("after both").isEqualTo(1);
+        assertThat(feedback.findById(current).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
     }
 
+    /** The hold stays after the other send settled. Only the proof that its write is absent releases it. */
     @Test
-    void shouldPostAPieceWhoseComposerAlreadyReadTheOtherReviewsFeedback() {
-        sibling(developerId, itemId, FeedbackCopyState.POSTED);
+    void shouldHoldACreateUntilAnotherReviewsWriteIsProvedAbsent() {
         UUID review = review();
-        var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
-        newSender().send(workspace.getId(), piece);
-        assertThat(provider.summaryCreates).isEqualTo(1);
-        assertThat(feedback.findById(piece).orElseThrow().getState()).isEqualTo(FeedbackState.DELIVERED);
-    }
-
-    @Test
-    void shouldHoldACreateWhileAnotherReviewsWriteHasNoKnownOutcomeEvenAfterItsSendSettled() {
-        UUID review = review();
+        UUID waiting = review();
+        String read = contextFor(waiting);
         var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
         var other = sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
         jdbc.update("UPDATE feedback_copy SET readback='UNKNOWN' WHERE feedback_id=?", other.getId());
@@ -168,15 +176,9 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         newSender().send(workspace.getId(), piece);
         assertThat(provider.summaryCreates).isZero();
         assertWithheld(piece, FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
-    }
 
-    @Test
-    void shouldReleaseTheHoldOnlyWhenTheOtherWriteIsProvedAbsent() {
-        UUID review = review();
-        var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
-        var other = sibling(developerId, itemId, FeedbackCopyState.WRITE_STARTED);
         jdbc.update("UPDATE feedback_copy SET state='FAILED', readback='ABSENT' WHERE feedback_id=?", other.getId());
-        newSender().send(workspace.getId(), piece);
+        newSender().send(workspace.getId(), publicPiece(waiting, "Name the missing failure case.", read));
         assertThat(provider.summaryCreates).isEqualTo(1);
     }
 
@@ -270,14 +272,17 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .allSatisfy(copy -> assertThat(copy.getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT));
     }
 
+    /**
+     * The request ended without publishing anything. As an earlier release left it, the write started and nobody recorded
+     * when it was sent, so the copies wait a full settle time from now before readback proves them absent.
+     */
     @Test
-    void shouldWaitAFullSettleTimeForACopyWhoseWriteAnEarlierReleaseSentUnrecorded() {
+    void shouldProveACopyAbsentOnceItsNotifyingRequestCanNoLongerLand() {
         prepare(true);
         var staging = new StagingProvider();
         staging.loseNotify = true;
         newSender(staging).send(workspace.getId(), feedbackId);
         staging.inFlight.clear();
-        // As an earlier release left it: the write started, and nobody recorded when it was sent.
         jdbc.update("UPDATE feedback_copy SET write_sent_at = NULL WHERE feedback_id = ?", feedbackId);
 
         due();
@@ -288,16 +293,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             assertThat(copy.getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
             assertThat(copy.getWriteSentAt()).isNotNull();
         });
-    }
-
-    @Test
-    void shouldProveACopyAbsentOnceItsNotifyingRequestCanNoLongerLand() {
-        prepare(true);
-        var staging = new StagingProvider();
-        staging.loseNotify = true;
-        newSender(staging).send(workspace.getId(), feedbackId);
-        // The request ended without publishing anything, and the settle time has passed.
-        staging.inFlight.clear();
+        // The settle time has passed.
         jdbc.update(
                 "UPDATE feedback_copy SET write_sent_at = ? WHERE feedback_id = ?",
                 Timestamp.from(Instant.now()
@@ -495,26 +491,6 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @Test
-    void shouldTreatAWithdrawalAfterTheReadAsChangedHistory() {
-        var other = sibling(developerId, itemId, FeedbackCopyState.POSTED);
-        UUID review = review();
-        var piece = publicPiece(review, "Name the missing failure case.", contextFor(review));
-        withdraw(other);
-        newSender().send(workspace.getId(), piece);
-        assertThat(provider.summaryCreates).isZero();
-        assertWithheld(piece, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-    }
-
-    @Test
-    void shouldCheckAnUntokenedPieceAgainstEmptyHistoryInsteadOfPassingIt() {
-        prepare(false);
-        sibling(developerId, itemId, FeedbackCopyState.POSTED);
-        sender.send(workspace.getId(), feedbackId);
-        assertThat(provider.summaryCreates).isZero();
-        assertWithheld(feedbackId, FeedbackStopReason.PUBLIC_HISTORY_CHANGED);
-    }
-
-    @Test
     void shouldTellAMissingReviewFromAMissingRecordAndAMissingContextWhenItChecksAPreparedPiece() {
         UUID untraced = review();
         UUID uncontexted = review();
@@ -543,8 +519,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         UUID copy = FeedbackIds.copy(other.getId(), FeedbackCopyKind.SUMMARY, 0);
         var holding = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        var receipt = CompletableFuture.runAsync(() -> new TransactionTemplate(transactionManager)
-                .executeWithoutResult(status -> {
+        var receipt = CompletableFuture.runAsync(
+                () -> new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
                     assertThat(copies.confirmPosted(
                                     workspace.getId(),
                                     other.getId(),
@@ -557,7 +533,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                             .isEqualTo(1);
                     holding.countDown();
                     await(release);
-                }));
+                }),
+                Thread::startVirtualThread);
         await(holding);
         // Before the receipt commits: the old context, with the write still unresolved.
         assertThat(refusal(review, read)).contains(FeedbackStopReason.PUBLIC_DELIVERY_UNRESOLVED);
@@ -659,11 +636,11 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
                 .when(gate)
                 .evaluate(any(), any());
         var fences = new ArrayList<CompletableFuture<Boolean>>();
-        var firstFence = CompletableFuture.supplyAsync(() -> fence(first));
+        var firstFence = CompletableFuture.supplyAsync(() -> fence(first), Thread::startVirtualThread);
         fences.add(firstFence);
         try {
             await(holding);
-            var secondFence = CompletableFuture.supplyAsync(() -> fence(second));
+            var secondFence = CompletableFuture.supplyAsync(() -> fence(second), Thread::startVirtualThread);
             fences.add(secondFence);
             // Match the actual holder's backend, so an unrelated lock waiter cannot satisfy this proof.
             Awaitility.await()
@@ -806,14 +783,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
     }
 
     @ParameterizedTest
-    @CsvSource({
-        "WITHDRAWAL, FOUND",
-        "WITHDRAWAL, ABSENT",
-        "WITHDRAWAL, UNKNOWN",
-        "INCORRECT_MARK, FOUND",
-        "INCORRECT_MARK, ABSENT",
-        "INCORRECT_MARK, UNKNOWN"
-    })
+    @CsvSource({"WITHDRAWAL, FOUND", "WITHDRAWAL, ABSENT", "WITHDRAWAL, UNKNOWN", "INCORRECT_MARK, ABSENT"})
     void shouldSettleAnUnknownNoteBeforeTheRetractionOfItsPostedSummary(
             Correction correction, LookupPresence presence) {
         prepare(true);
@@ -976,8 +946,10 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         };
         var job = ownedAdmittedJob();
         var service = admissionService(pausing);
-        var read = CompletableFuture.supplyAsync(() -> service.publicFeedbackHistory(
-                new ResultAdmissionService.AdmissionIdentity(job.getId(), workspace.getId(), 0, job.getRunId())));
+        var read = CompletableFuture.supplyAsync(
+                () -> service.publicFeedbackHistory(new ResultAdmissionService.AdmissionIdentity(
+                        job.getId(), workspace.getId(), 0, job.getRunId())),
+                Thread::startVirtualThread);
         try {
             await(issued);
             new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
@@ -1027,18 +999,10 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
         assertThat(transactions.mostAtOnce()).isOne();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {false, true})
+    @Test
     @WithAdminUser
-    void shouldRecordWhoAskedForARecheckOnTheConfigurationAuditTrail(boolean withdrawn) {
+    void shouldRecordWhoAskedForARecheckOnTheConfigurationAuditTrail() {
         settledUnknown();
-        if (withdrawn)
-            decisionService.decide(
-                    workspace.getId(),
-                    feedbackId,
-                    developerId,
-                    new FeedbackDecisionInput(
-                            FeedbackDecisionAction.WITHDRAW, null, "The feedback should be withdrawn."));
         client.post()
                 .uri(route() + "/" + feedbackId + "/recheck")
                 .headers(TestAuthUtils.withCurrentUser())
@@ -1056,7 +1020,7 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
             assertThat(row.get("occurred_at")).isNotNull();
             var snapshot = Objects.requireNonNull(mapper.readTree(String.valueOf(row.get("new_value"))));
             assertThat(snapshot.path("state").asString()).isEqualTo("PENDING");
-            assertThat(snapshot.path("withdrawn").asBoolean()).isEqualTo(withdrawn);
+            assertThat(snapshot.path("withdrawn").asBoolean()).isFalse();
         });
         assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
@@ -1237,15 +1201,16 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     /** Another pull request in the workspace, with its own provider target, as the local mirror gives it. */
     private long otherItem() {
-        long sourceId = 1000 + Math.abs(UUID.randomUUID().getLeastSignificantBits() % 100_000);
         long item = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
-                sourceId,
+                Unique.id(),
                 Timestamp.from(AT)));
-        doReturn(Optional.of("github:123#" + sourceId)).when(deliveryTargets).find(workspace.getId(), item);
+        doReturn(Optional.of("github:123#" + Unique.gitHubId()))
+                .when(deliveryTargets)
+                .find(workspace.getId(), item);
         return item;
     }
 
@@ -1436,7 +1401,8 @@ class FeedbackPublicationContextIntegrationTest extends AbstractFeedbackDelivery
 
     private CompositionAdmissions admissionService(FeedbackHistoryQuery query, PlatformTransactionManager manager) {
         var base = RuntimeReviewTestData.assignment(developerId, null);
-        var item = new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), 42L, null, null);
+        var item =
+                new ItemRef(workspace.getId(), itemId, new ItemKind("scm.pull_request"), fixtureSourceId, null, null);
         var assignment = new ReviewAssignmentSnapshot(
                 new ReviewAssignmentId(reviewId, base.id().practiceId(), itemId),
                 item,

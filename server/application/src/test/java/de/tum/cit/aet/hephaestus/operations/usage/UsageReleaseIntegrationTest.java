@@ -112,7 +112,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreOnlyRoundedFiguresWhenBothFloorsHold() {
+    void shouldStoreOnlyRoundedFiguresOnceAndNeverComputeThemAgain() {
         tenBusyWorkspaces();
 
         assertThat(releaseAt(RELEASED)).containsExactly(PERIOD);
@@ -124,6 +124,22 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(figures.figure(UsageFigure.REVIEWED_WORK)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.PRACTICE_REVIEWS)).isEqualTo(20L);
         assertThat(figures.figure(UsageFigure.FEEDBACK_DELIVERED)).isEqualTo(20L);
+        String first = stored(PERIOD);
+
+        // Work that arrives later, with an event time in the period, is not counted. Ten more would move each figure.
+        for (int i = 0; i < 10; i++) {
+            reviewed(data.scenario(), DURING);
+        }
+
+        assertThat(service.releaseDue(RELEASED.plusSeconds(3600))).isEmpty();
+        assertThat(stored(PERIOD)).isEqualTo(first);
+        assertThat(jdbc.queryForObject(
+                        "SELECT computed_at FROM usage_release WHERE period_start = ?", Instant.class, PERIOD.start()))
+                .isEqualTo(RELEASED);
+        assertThatThrownBy(() -> jdbc.update("UPDATE usage_release SET figures = '{}'::jsonb"))
+                .isInstanceOf(DataAccessException.class);
+        assertThatThrownBy(() -> jdbc.update("DELETE FROM usage_release")).isInstanceOf(DataAccessException.class);
+        assertThat(stored(PERIOD)).isEqualTo(first);
     }
 
     @Test
@@ -222,44 +238,6 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
         assertThat(figures.figures()).isEmpty();
     }
 
-    @Test
-    void shouldReleaseAPeriodOnceAndNeverComputeItAgain() {
-        tenBusyWorkspaces();
-        releaseAt(RELEASED);
-        String first = stored(PERIOD);
-
-        // Work that arrives later, with an event time in the period, is not counted.
-        for (int i = 0; i < 30; i++) {
-            reviewed(data.scenario(), DURING);
-        }
-
-        assertThat(releaseAt(RELEASED.plusSeconds(3600))).isEmpty();
-        assertThat(stored(PERIOD)).isEqualTo(first);
-        assertThat(jdbc.queryForObject(
-                        "SELECT computed_at FROM usage_release WHERE period_start = ?", Instant.class, PERIOD.start()))
-                .isEqualTo(RELEASED);
-        assertThatThrownBy(() -> jdbc.update("UPDATE usage_release SET figures = '{}'::jsonb"))
-                .isInstanceOf(DataAccessException.class);
-        assertThatThrownBy(() -> jdbc.update("DELETE FROM usage_release")).isInstanceOf(DataAccessException.class);
-        assertThat(stored(PERIOD)).isEqualTo(first);
-    }
-
-    @Test
-    void shouldNotComputeAStoredPeriodAgainWhenTheJobRunsAgain() {
-        tenBusyWorkspaces();
-        turnOn();
-        var due = PERIOD.releaseAt();
-
-        assertThat(service.releaseDue(due)).contains(PERIOD);
-        String first = stored(PERIOD);
-        for (int i = 0; i < 30; i++) {
-            reviewed(data.scenario(), DURING);
-        }
-
-        assertThat(service.releaseDue(due.plusSeconds(3600))).isEmpty();
-        assertThat(stored(PERIOD)).isEqualTo(first);
-    }
-
     private void turnOn() {
         jdbc.update("INSERT INTO instance_settings (id, silent_mode_engaged, version, public_usage_allowed)"
                 + " VALUES (1, true, 0, true) ON CONFLICT (id) DO UPDATE SET public_usage_allowed = true");
@@ -330,7 +308,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldMakeASecondReplicaWaitForARunningReleaseAndThenCountNothing() throws Exception {
-        tenBusyWorkspaces();
+        reviewed(data.scenario(), DURING);
         turnOn();
         var due = PERIOD.releaseAt();
         var replicas = Executors.newFixedThreadPool(3);
@@ -379,7 +357,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStoreNothingWhenThePageGoesOffAndOnAgainWhileTheReleaseCounts() throws Exception {
-        tenBusyWorkspaces();
+        reviewed(data.scenario(), DURING);
         turnOn();
         var release = Executors.newSingleThreadExecutor();
         try (Connection hold = holdFeedback(dataSource)) {

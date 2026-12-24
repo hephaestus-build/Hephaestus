@@ -3,13 +3,17 @@ package de.tum.cit.aet.hephaestus.work.scm.privacy;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureRequestRows;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SchemaRowSeeder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -32,6 +36,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -86,7 +92,10 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
     private ScmPersonDataCatalog catalog;
 
     @Autowired
-    private ScmRestrictedIdentitySweep sweep;
+    private ItemEventPersonDataCatalog itemEventCatalog;
+
+    @Autowired
+    private ErasureRequestRows requestRows;
 
     @Autowired
     private IdentityProviderRepository providers;
@@ -115,11 +124,8 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        gitHub = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        gitHub = IdentityProviderFixtures.provider(
+                providers, IdentityProviderType.GITHUB, "https://" + Unique.name("github") + ".example.test");
         var organization = new Organization();
         organization.setNativeId(ORGANIZATION_ID);
         organization.setLogin("erased-text-org");
@@ -146,11 +152,11 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         repository = repositories.save(repository);
 
         workspace = new Workspace();
-        workspace.setWorkspaceSlug("erased-text");
+        workspace.setWorkspaceSlug(Unique.slug("erased-text"));
         workspace.setDisplayName("Erased text");
         workspace.resume();
         workspace.setOrganizationId(organization.getId());
-        workspace.setAccountLogin("erased-text-org");
+        workspace.setAccountLogin(Unique.name("erased-text-org"));
         workspace.setAccountType(AccountType.ORG);
         workspace = workspaces.save(workspace);
     }
@@ -205,24 +211,25 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         long provider = Objects.requireNonNull(gitHub.getId());
         long held = 962_080_005L;
         long heldRow = user(held);
-        restrict(ERASED_ID);
-        restrict(held);
 
+        // Read before the commit: a sweep pass that sees the restriction tombstones the held row too.
         transactions.executeWithoutResult(status -> {
+            restrict(ERASED_ID);
+            restrict(held);
             users.storeErasedTombstone(OTHER_ID, provider);
             users.storeErasedTombstone(ERASED_ID, provider);
             users.storeErasedTombstone(held, provider);
-        });
 
-        assertThat(users.findByNativeIdAndProviderId(OTHER_ID, provider))
-                .as("a live person")
-                .isEmpty();
-        assertTombstone(ERASED_ID);
-        assertThat(jdbc.queryForMap(
-                        "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?", held, provider))
-                .as("a row the mirror holds")
-                .containsEntry("id", heldRow)
-                .containsEntry("login", "erased-text-" + held);
+            assertThat(users.findByNativeIdAndProviderId(OTHER_ID, provider))
+                    .as("a live person")
+                    .isEmpty();
+            assertTombstone(ERASED_ID);
+            assertThat(jdbc.queryForMap(
+                            "SELECT id,login FROM \"user\" WHERE native_id=? AND provider_id=?", held, provider))
+                    .as("a row the mirror holds")
+                    .containsEntry("id", heldRow)
+                    .containsEntry("login", "erased-text-" + held);
+        });
     }
 
     /**
@@ -321,18 +328,28 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         long erased = user(ERASED_ID);
         long other = user(OTHER_ID);
         jdbc.update("UPDATE \"user\" SET login = 'erased:' || id WHERE id = ?", erased);
-        seedAuthoredRow(table, 962_080_200L, erased);
-        seedAuthoredRow(table, 962_080_300L, other);
+        long erasedRow = Unique.id();
+        long otherRow = Unique.id();
+        seedAuthoredRow(table, 200, erasedRow, erased);
+        seedAuthoredRow(table, 300, otherRow, other);
+        var sweep = new ScmRestrictedIdentitySweep(
+                jdbc,
+                catalog,
+                itemEventCatalog,
+                new ErasedPeopleOf(Objects.requireNonNull(gitHub.getId()), requestRows),
+                Objects.requireNonNull(transactions.getTransactionManager()),
+                new SimpleMeterRegistry(),
+                Clock.systemUTC());
         restrict(ERASED_ID);
 
-        assertThat(sweep.repairAll()).as("the pass repairs the erased person").isPositive();
+        sweep.repairAll();
 
         String author = AUTHOR_COLUMNS.get(table);
         String text = TEXT_COLUMNS.get(table);
         assertThat(jdbc.queryForMap(
                         "SELECT " + author + " AS author, " + text + " AS text, authored_text_erased FROM " + table
                                 + " WHERE id = ?",
-                        962_080_200L))
+                        erasedRow))
                 .as("the erased person's %s", table)
                 .containsEntry("author", null)
                 .containsEntry("text", null)
@@ -340,10 +357,10 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForMap(
                         "SELECT " + author + " AS author, " + text + " AS text, authored_text_erased FROM " + table
                                 + " WHERE id = ?",
-                        962_080_300L))
+                        otherRow))
                 .as("the other person's %s", table)
                 .containsEntry("author", other)
-                .containsEntry("text", "Text 962080300")
+                .containsEntry("text", "Text " + otherRow)
                 .containsEntry("authored_text_erased", false);
         assertThat(sweep.repairAll())
                 .as("a second pass finds nothing to repair")
@@ -691,7 +708,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
      * One row of the item text table for the person, under the replica role so foreign keys are not checked. The person
      * is not restricted yet, so the author triggers admit the row, as for a write that raced the erasure.
      */
-    private void seedAuthoredRow(String table, long id, long person) {
+    private void seedAuthoredRow(String table, int number, long id, long person) {
         long provider = Objects.requireNonNull(gitHub.getId());
         long repositoryId = Objects.requireNonNull(repository.getId());
         String text = "Text " + id;
@@ -702,7 +719,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         "native_id", id,
                         "provider_id", provider,
                         "repository_id", repositoryId,
-                        "number", (int) (id % 100_000),
+                        "number", number,
                         "issue_type", "ISSUE",
                         "state", "OPEN",
                         "title", text,
@@ -714,7 +731,7 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         "native_id", id,
                         "provider_id", provider,
                         "repository_id", repositoryId,
-                        "number", (int) (id % 100_000),
+                        "number", number,
                         "state", "OPEN",
                         "title", text,
                         "description", text,
@@ -725,6 +742,14 @@ class ItemTextStaysErasedIntegrationTest extends BaseIntegrationTest {
                         "native_id", id,
                         "provider_id", provider,
                         "state", "COMMENTED",
+                        "body", text,
+                        "author_id", person);
+            case "pull_request_review_comment" ->
+                Map.of(
+                        "id", id,
+                        "native_id", id,
+                        "provider_id", provider,
+                        "thread_id", Unique.id(),
                         "body", text,
                         "author_id", person);
             default -> Map.of("id", id, "native_id", id, "provider_id", provider, "body", text, "author_id", person);

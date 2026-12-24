@@ -23,16 +23,18 @@ import liquibase.database.DatabaseFactory;
 import liquibase.database.jvm.JdbcConnection;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.jdbc.datasource.DataSourceTransactionManager;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * A result records the source kinds that it rests on when it is written, once. A history read then carries those kinds
- * and loads no evidence, and the upgrade records them for earlier rows with its own, fixed extraction.
+ * and loads no evidence, and the upgrade records them for earlier rows with its own, fixed extraction. The upgrade
+ * works on the results of every test, so a test that needs one without kinds shares the lock.
  */
+@ResourceLock("the results without source kinds")
 class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
     private static final String KIND = "scm.pull-request.diff";
 
@@ -54,9 +56,7 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
     @Autowired
     PlatformTransactionManager transactions;
 
-    // The upgrade runs as the schema owner, and only the owner can lift the guard to stage a row an earlier release
-    // wrote. So this test commits its rows: an open test transaction would hold the lock that the owner's DDL waits
-    // for.
+    // The upgrade runs as the schema owner on a connection of its own, so this test commits its rows.
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
 
     @Autowired
@@ -202,16 +202,12 @@ class ResultSourceKindsIntegrationTest extends BaseIntegrationTest {
                 id);
     }
 
-    // One owner transaction: no other test sees the guard lifted.
+    /** Stages a row that an earlier release wrote. Only this transaction runs without the guard of the facts. */
     private void withoutGuard(String update, UUID id) {
-        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(owner.getDataSource())))
-                .executeWithoutResult(status -> {
-                    owner.execute("ALTER TABLE result DISABLE TRIGGER result_facts");
-                    owner.update(update, id);
-                    // The deferred result checks must run before the guard comes back: DDL refuses pending events.
-                    owner.execute("SET CONSTRAINTS ALL IMMEDIATE");
-                    owner.execute("ALTER TABLE result ENABLE TRIGGER result_facts");
-                });
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(update, id);
+        });
     }
 
     // As the migration runs it: as the owner, committed by Liquibase after the change.

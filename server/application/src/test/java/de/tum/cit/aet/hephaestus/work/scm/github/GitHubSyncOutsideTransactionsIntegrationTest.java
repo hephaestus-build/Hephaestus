@@ -4,23 +4,25 @@ import static de.tum.cit.aet.hephaestus.testconfig.RepositoryObservationTestFixt
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleRangeParams;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityPeopleService;
@@ -85,7 +87,6 @@ import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentLinkedQueue;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicLong;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -122,6 +123,12 @@ import tools.jackson.databind.json.JsonMapper;
 @DisplayName("GitHub sync outside transactions")
 class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
+    /**
+     * The base for GitHub's own IDs. GitHub's {@code databaseId} is a 32-bit Int, so no GitHub ID derives from {@link
+     * Unique} or from {@link #repositoryId}. Each test has a GitHub server of its own, so all tests use the same IDs.
+     */
+    private static final long GITHUB_ID = 2_001L;
+
     private static final String RATE_LIMIT =
             "\"rateLimit\":{\"cost\":1,\"limit\":5000,\"remaining\":4999,\"resetAt\":\"2030-01-01T00:00:00Z\"}";
 
@@ -139,6 +146,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private IdentityProviderRepository providers;
+
+    @OwnSpy
+    private IdentityProviderLookup identityProviders;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -158,40 +168,25 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private long workspaceId;
     private long repositoryId;
-    private long repositoryNativeId;
+    private long providerId;
 
-    /** Counts up, because the tests share one database and a random base can repeat an earlier test's IDs. */
-    private static final AtomicLong GITHUB_IDS = new AtomicLong(2_000L);
-
-    /**
-     * The test's base for GitHub's own IDs. GitHub's {@code databaseId} is a 32-bit Int, and the repository sequence
-     * can be far above that range when other tests moved it, so no GitHub ID derives from {@link #repositoryId}.
-     */
-    private long gitHubId;
+    private final long repositoryNativeId = GITHUB_ID * 1_000L;
 
     @BeforeEach
     void repositoryAndGitHub() {
         String unique = UUID.randomUUID().toString();
-        long installation = (unique.hashCode() & 0x7fffffffL) + 1L;
-        workspaceId = Objects.requireNonNull(WorkspaceTestFixtures.persistInstallationWorkspace(
-                        workspaces,
-                        connections,
-                        WorkspaceTestFixtures.installationWorkspace(installation, "outside-" + unique),
-                        installation)
-                .getId());
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() ->
-                        providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")))
-                .getId());
-        gitHubId = GITHUB_IDS.incrementAndGet();
-        long nativeId = gitHubId * 1_000L;
-        repositoryNativeId = nativeId;
-        repositoryId =
-                Objects.requireNonNull(jdbc.queryForObject("""
+        var gitHub = IdentityProviderFixtures.ownGitHub(providers, identityProviders);
+        providerId = Objects.requireNonNull(gitHub.getId());
+        long installation = Unique.id();
+        var workspace = workspaces.save(WorkspaceTestFixtures.installationWorkspace(installation, "outside-" + unique)
+                .build());
+        WorkspaceTestFixtures.connectGitHubApp(connections, workspace, installation, gitHub.getServerUrl());
+        workspaceId = Objects.requireNonNull(workspace.getId());
+        repositoryId = Objects.requireNonNull(
+                jdbc.queryForObject("""
                 INSERT INTO repository(native_id,provider_id,name,name_with_owner,is_private,is_archived,is_disabled,html_url,pushed_at,visibility)
                 VALUES (?,?,'repo',?,false,false,false,'https://example.com/repo',now(),'PUBLIC') RETURNING id
-                """, Long.class, nativeId, providerId, "outside/" + unique));
+                """, Long.class, repositoryNativeId, providerId, "outside/" + unique));
 
         // A filter answers from the script, so no request leaves the test. The WebClient has no exchange function of
         // its
@@ -229,16 +224,14 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldAskGitHubWithNoTransactionOpenAndStoreTheRepository() {
-        long nativeId = 4_000_000L + gitHubId;
+        long nativeId = 4_000_000L + GITHUB_ID;
         String name = "outside-org-" + repositoryId + "/fresh";
         serve("""
                 {"data":{%s,"repository":{"databaseId":%d,"name":"fresh","nameWithOwner":"%s",
                 "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false,
                 "owner":{"__typename":"Organization","databaseId":%d,"login":"outside-org-%d"}}}}
-                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + gitHubId, repositoryId));
+                """.formatted(RATE_LIMIT, nativeId, name, name, 5_000_000L + GITHUB_ID, repositoryId));
 
-        long providerId = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
         var metadata = context.getBean(SyncTargetProvider.class)
                 .beginRepositoryReads(workspaceId, providerId)
                 .forRepository(nativeId);
@@ -264,8 +257,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 repository.getNameWithOwner(),
                 repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
-        long providerId = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
         syncTargets.recordRepositoryLoss(
                 syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId));
         var read = syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId);
@@ -291,7 +282,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldKeepPublicActivityClosedAfterADelayedPublicResponse() {
         var mirrors = context.getBean(RepositoryRepository.class);
         var repository = mirrors.findById(repositoryId).orElseThrow();
-        var provider = IdentityProviderFixtures.gitHub(providers);
         var workspace = workspaces.findById(workspaceId).orElseThrow();
         jdbc.update(
                 "UPDATE workspace SET organization_id = ? WHERE id = ?",
@@ -301,7 +291,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                         workspace, repository.getNameWithOwner(), repository.getNativeId()));
         var syncTargets = context.getBean(SyncTargetProvider.class);
-        long providerId = Objects.requireNonNull(provider.getId());
         confirm(
                 context.getBean(RepositoryObservationStore.class),
                 syncTargets.beginReadersProof(workspaceId, monitor.getId(), repository.getNativeId(), providerId),
@@ -371,12 +360,12 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         RATE_LIMIT,
                         organization.getNativeId(),
                         repositoryId,
-                        7_000_000L + gitHubId,
+                        7_000_000L + GITHUB_ID,
                         slug,
                         organization.getLogin(),
                         slug,
                         repositoryId,
-                        8_000_000L + gitHubId,
+                        8_000_000L + GITHUB_ID,
                         member,
                         repositoryId,
                         repositoryNativeId));
@@ -403,16 +392,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
      * A member or repository list that a failed page cuts short, or whose last page does not say that it is the last,
      * removes nothing it did not reach: the members and permissions stay until a complete list says they are gone.
      */
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "failedNextPage",
-                "firstPageWithoutPageInfo",
-                "firstPageWithoutFlag",
-                "nextPageWithoutPageInfo",
-                "nextPageWithoutFlag"
-            })
-    void shouldKeepTheMembersAndPermissionsThatAnIncompleteTeamListDidNotReach(String cut) {
+    @Test
+    void shouldKeepTheMembersAndPermissionsThatAnIncompleteTeamListDidNotReach() {
         Organization organization = organization();
         String slug = "partial-team-" + repositoryId;
         long first = Objects.requireNonNull(
@@ -421,53 +402,71 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long secondRepositoryId = secondRepository(second);
         String kept = "kept-member-" + repositoryId;
         String unreached = "unreached-member-" + repositoryId;
-        var members = Map.of(kept, 8_100_000L + gitHubId, unreached, 8_200_000L + gitHubId);
+        var members = Map.of(kept, 8_100_000L + GITHUB_ID, unreached, 8_200_000L + GITHUB_ID);
         serve(teamListing(organization, slug, members, false, List.of(first, second), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        // The next listing carries only the first page of each list.
-        boolean more = !cut.startsWith("firstPage");
-        String listing = teamListing(organization, slug, Map.of(kept, members.get(kept)), more, List.of(first), more);
-        serve(
-                switch (cut) {
-                    case "firstPageWithoutPageInfo" ->
-                        listing.replaceAll("\"pageInfo\":\\{\"hasNextPage\":false,\"endCursor\":\"[mr]1\"},", "");
-                    case "firstPageWithoutFlag" ->
-                        listing.replaceAll("\"hasNextPage\":false,(?=\"endCursor\":\"[mr]1\")", "");
-                    default -> listing;
-                });
-        if (more) {
-            for (String list : List.of("members", "repositories")) {
-                serve(
-                        "failedNextPage".equals(cut)
-                                ? "{\"errors\":[{\"message\":\"Something went wrong\"}],\"data\":null}"
-                                : """
-                                {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
-                                "%s":{%s"totalCount":2,"edges":[]}}}}}
-                                """.formatted(
-                                        RATE_LIMIT,
-                                        7_500_000L + gitHubId,
-                                        list,
-                                        "nextPageWithoutFlag".equals(cut) ? "\"pageInfo\":{\"endCursor\":null}," : ""));
-            }
-        }
-        OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        assertThat(List.of(
+                        "failedNextPage",
+                        "firstPageWithoutPageInfo",
+                        "firstPageWithoutFlag",
+                        "nextPageWithoutPageInfo",
+                        "nextPageWithoutFlag"))
+                .allSatisfy(cut -> {
+                    answers.clear();
+                    // The next listing carries only the first page of each list.
+                    boolean more = !cut.startsWith("firstPage");
+                    String listing = teamListing(
+                            organization, slug, Map.of(kept, members.get(kept)), more, List.of(first), more);
+                    serve(
+                            switch (cut) {
+                                case "firstPageWithoutPageInfo" ->
+                                    listing.replaceAll(
+                                            "\"pageInfo\":\\{\"hasNextPage\":false,\"endCursor\":\"[mr]1\"},", "");
+                                case "firstPageWithoutFlag" ->
+                                    listing.replaceAll("\"hasNextPage\":false,(?=\"endCursor\":\"[mr]1\")", "");
+                                default -> listing;
+                            });
+                    if (more) {
+                        for (String list : List.of("members", "repositories")) {
+                            serve(
+                                    "failedNextPage".equals(cut)
+                                            ? "{\"errors\":[{\"message\":\"Something went wrong\"}],\"data\":null}"
+                                            : """
+                                    {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
+                                    "%s":{%s"totalCount":2,"edges":[]}}}}}
+                                    """.formatted(
+                                                            RATE_LIMIT,
+                                                            7_500_000L + GITHUB_ID,
+                                                            list,
+                                                            "nextPageWithoutFlag".equals(cut)
+                                                                    ? "\"pageInfo\":{\"endCursor\":null},"
+                                                                    : ""));
+                        }
+                    }
+                    OptionalInt synced = teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
 
-        assertThat(synced).hasValue(1);
-        long team = Objects.requireNonNull(jdbc.queryForObject(
-                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
-        assertSoftly(softly -> {
-            softly.assertThat(jdbc.queryForList("""
-                            SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
-                            WHERE tm.team_id = ?
-                            """, String.class, team))
-                    .as("members")
-                    .containsExactlyInAnyOrder(kept, unreached);
-            softly.assertThat(jdbc.queryForList(
-                            "SELECT repository_id FROM team_repository_permission WHERE team_id = ?", Long.class, team))
-                    .as("repository permissions")
-                    .containsExactlyInAnyOrder(repositoryId, secondRepositoryId);
-        });
+                    assertThat(synced).hasValue(1);
+                    long team = Objects.requireNonNull(jdbc.queryForObject(
+                            "SELECT id FROM team WHERE organization_id = ? AND slug = ?",
+                            Long.class,
+                            organization.getId(),
+                            slug));
+                    assertSoftly(softly -> {
+                        softly.assertThat(jdbc.queryForList("""
+                                SELECT u.login FROM team_membership tm JOIN "user" u ON u.id = tm.user_id
+                                WHERE tm.team_id = ?
+                                """, String.class, team))
+                                .as("members")
+                                .containsExactlyInAnyOrder(kept, unreached);
+                        softly.assertThat(jdbc.queryForList(
+                                        "SELECT repository_id FROM team_repository_permission WHERE team_id = ?",
+                                        Long.class,
+                                        team))
+                                .as("repository permissions")
+                                .containsExactlyInAnyOrder(repositoryId, secondRepositoryId);
+                    });
+                });
     }
 
     @ParameterizedTest
@@ -480,8 +479,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long second = first + 1;
         secondRepository(second);
         String kept = "listed-" + repositoryId;
-        long keptId = 8_300_000L + gitHubId;
-        Map<String, Long> members = Map.of(kept, keptId, "omitted-" + repositoryId, 8_400_000L + gitHubId);
+        long keptId = 8_300_000L + GITHUB_ID;
+        Map<String, Long> members = Map.of(kept, keptId, "omitted-" + repositoryId, 8_400_000L + GITHUB_ID);
         serve(teamListing(organization, slug, members, false, List.of(first, second), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         serve(teamListing(organization, slug, Map.of(kept, keptId), onTwoPages, List.of(first), onTwoPages));
@@ -490,7 +489,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 serve("""
                         {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
                         "%s":{"pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":1,"edges":[]}}}}}
-                        """.formatted(RATE_LIMIT, 7_500_000L + gitHubId, list));
+                        """.formatted(RATE_LIMIT, 7_500_000L + GITHUB_ID, list));
             }
         }
 
@@ -513,9 +512,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     void shouldAcceptAdditionalTeamPagesOnlyForTheListedTeam(String changedPage) {
         Organization organization = organization();
         String slug = "paged-team-" + repositoryId;
-        long teamId = 7_500_000L + gitHubId;
+        long teamId = 7_500_000L + GITHUB_ID;
         boolean sameTeam = "neither".equals(changedPage);
-        long replacementId = 7_550_000L + gitHubId;
+        long replacementId = 7_550_000L + GITHUB_ID;
         String existing = "existing-" + repositoryId;
         if (!sameTeam) {
             // The mirror has already recorded the new holder of the slug with its own grants.
@@ -523,7 +522,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                     organization,
                     slug,
                     replacementId,
-                    Map.of(existing, 8_200_000L + gitHubId),
+                    Map.of(existing, 8_200_000L + GITHUB_ID),
                     false,
                     List.of(repositoryNativeId),
                     false));
@@ -539,7 +538,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "edges":[{"role":"MEMBER","node":{"id":"U_page","databaseId":%d,"login":"page-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A member","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}}
-                """.formatted(RATE_LIMIT, memberPageId, 8_100_000L + gitHubId, repositoryId));
+                """.formatted(RATE_LIMIT, memberPageId, 8_100_000L + GITHUB_ID, repositoryId));
         serve("""
                 {"data":{%s,"organization":{"team":{"__typename":"Team","databaseId":%d,
                 "repositories":{"totalCount":1,"pageInfo":{"hasNextPage":false,"endCursor":null},
@@ -577,9 +576,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String kept = "kept-member-" + repositoryId;
         String erased = "erased-member-" + repositoryId;
         String neverStored = "never-stored-" + repositoryId;
-        long erasedNativeId = 8_500_000L + gitHubId;
-        long neverStoredNativeId = 8_600_000L + gitHubId;
-        var known = Map.of(kept, 8_550_000L + gitHubId, erased, erasedNativeId);
+        long erasedNativeId = 8_500_000L + GITHUB_ID;
+        long neverStoredNativeId = 8_600_000L + GITHUB_ID;
+        var known = Map.of(kept, 8_550_000L + GITHUB_ID, erased, erasedNativeId);
         serve(teamListing(organization, slug, known, false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long team = Objects.requireNonNull(jdbc.queryForObject(
@@ -630,7 +629,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String stale = "stale-member-" + repositoryId;
         // A second stale member that nothing else deletes: the sync's own delete removes it.
         String gone = "gone-member-" + repositoryId;
-        var members = Map.of(kept, 8_300_000L + gitHubId, stale, 8_400_000L + gitHubId, gone, 8_450_000L + gitHubId);
+        var members = Map.of(kept, 8_300_000L + GITHUB_ID, stale, 8_400_000L + GITHUB_ID, gone, 8_450_000L + GITHUB_ID);
         serve(teamListing(organization, slug, members, false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
         long team = Objects.requireNonNull(jdbc.queryForObject(
@@ -648,7 +647,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> jdbc.update("DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", team, staleUserId));
         var sync = CompletableFuture.supplyAsync(
-                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
+                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()),
+                Thread::startVirtualThread);
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -678,8 +678,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(
                 organization,
                 goneSlug,
-                7_600_000L + gitHubId,
-                Map.of(goneMember, 8_500_000L + gitHubId),
+                7_600_000L + GITHUB_ID,
+                Map.of(goneMember, 8_500_000L + GITHUB_ID),
                 false,
                 List.of(repositoryNativeId),
                 false));
@@ -697,8 +697,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(
                 organization,
                 keptSlug,
-                7_700_000L + gitHubId,
-                Map.of(keptMember, 8_600_000L + gitHubId),
+                7_700_000L + GITHUB_ID,
+                Map.of(keptMember, 8_600_000L + GITHUB_ID),
                 false,
                 List.of(repositoryNativeId),
                 false));
@@ -708,7 +708,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 () -> jdbc.update(
                         "DELETE FROM team_membership WHERE team_id = ? AND user_id = ?", goneTeam, goneMemberId));
         var sync = CompletableFuture.supplyAsync(
-                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()));
+                () -> teams().syncTeamsForOrganization(workspaceId, organization.getLogin()),
+                Thread::startVirtualThread);
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -723,7 +724,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         organization.getId(),
                         keptSlug))
                 .as("the listed team is a row of its own")
-                .isEqualTo(7_700_000L + gitHubId);
+                .isEqualTo(7_700_000L + GITHUB_ID);
         assertThat(jdbc.queryForList("""
                         SELECT u.login FROM team_membership tm JOIN team t ON t.id = tm.team_id
                         JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
@@ -743,7 +744,13 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
             List<Long> repositoryNativeIds,
             boolean moreRepositories) {
         return teamListing(
-                organization, slug, 7_500_000L + gitHubId, members, moreMembers, repositoryNativeIds, moreRepositories);
+                organization,
+                slug,
+                7_500_000L + GITHUB_ID,
+                members,
+                moreMembers,
+                repositoryNativeIds,
+                moreRepositories);
     }
 
     /** One team listing page as above, for the team with GitHub id {@code teamDatabaseId}. */
@@ -800,7 +807,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         long team = syncedTeam(renamed, slug, member);
         storeSettings(team);
         Organization successor = renameAndPassOnTheName(renamed);
-        serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
+        serve(teamListing(successor, slug, 7_900_000L + GITHUB_ID, Map.of(), false, List.of(), false));
 
         assertThat(teams().syncTeamsForOrganization(workspaceId, successor.getLogin()))
                 .hasValue(1);
@@ -817,9 +824,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         String slug = "shared-slug-" + repositoryId;
         long deleted = syncedTeam(renamed, slug, "renamed-member-" + repositoryId);
         Organization successor = renameAndPassOnTheName(renamed);
-        serve(teamListing(successor, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
+        serve(teamListing(successor, slug, 7_900_000L + GITHUB_ID, Map.of(), false, List.of(), false));
         teams().syncTeamsForOrganization(workspaceId, successor.getLogin());
-        serve(teamListing(renamed, "other-" + repositoryId, 7_910_000L + gitHubId, Map.of(), false, List.of(), false));
+        serve(teamListing(renamed, "other-" + repositoryId, 7_910_000L + GITHUB_ID, Map.of(), false, List.of(), false));
 
         teams().syncTeamsForOrganization(workspaceId, renamed.getLogin());
 
@@ -846,7 +853,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         if (anotherSyncsFirst) {
             Organization other = renameAndPassOnTheName(own);
             jdbc.update("UPDATE repository SET organization_id = ? WHERE id = ?", other.getId(), repositoryId);
-            serve(teamListing(other, slug, 7_900_000L + gitHubId, Map.of(), false, List.of(), false));
+            serve(teamListing(other, slug, 7_900_000L + GITHUB_ID, Map.of(), false, List.of(), false));
             teams().syncTeamsForOrganization(workspaceId, other.getLogin());
             assertThat(jdbc.queryForObject("SELECT organization_id FROM team WHERE id = ?", Long.class, team))
                     .isNull();
@@ -855,8 +862,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(
                 own,
                 slug,
-                TEAM_OFFSET + gitHubId,
-                Map.of(member, 8_700_000L + gitHubId),
+                TEAM_OFFSET + GITHUB_ID,
+                Map.of(member, 8_700_000L + GITHUB_ID),
                 false,
                 List.of(repositoryNativeId),
                 false));
@@ -956,8 +963,17 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     private void deleteUnclaimedTeamsOnDay(int day) {
+        // The job reads the teams of the whole instance, so its later clock would end those of the tests beside this
+        // one.
+        var all = context.getBean(TeamRepository.class);
+        var own = mock(TeamRepository.class, delegatesTo(all));
+        doAnswer(read -> all.findAllByOrganizationMissingSinceBefore(read.getArgument(0)).stream()
+                        .filter(team -> team.getProviderId() == providerId)
+                        .toList())
+                .when(own)
+                .findAllByOrganizationMissingSinceBefore(any());
         var job = new UnclaimedTeamRetentionJob(
-                context.getBean(TeamRepository.class),
+                own,
                 context.getBean(WorkspaceProviderAccounts.class),
                 Clock.offset(Clock.systemUTC(), Duration.ofDays(day)));
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> job.deleteUnclaimed());
@@ -977,8 +993,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         serve(teamListing(
                 organization,
                 slug,
-                TEAM_OFFSET + gitHubId,
-                Map.of(member, 8_700_000L + gitHubId),
+                TEAM_OFFSET + GITHUB_ID,
+                Map.of(member, 8_700_000L + GITHUB_ID),
                 false,
                 List.of(repositoryNativeId),
                 false));
@@ -993,7 +1009,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         organization.setLogin(name + "-renamed");
         organizations.saveAndFlush(organization);
         Organization successor = new Organization();
-        successor.setNativeId(3_900_000L + gitHubId);
+        successor.setNativeId(3_900_000L + GITHUB_ID);
         successor.setLogin(name);
         successor.setHtmlUrl("https://github.com/" + name);
         successor.setProviderId(organization.getProviderId());
@@ -1249,7 +1265,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     /** GitHub user ids are GraphQL {@code Int}s, so the fixtures stay in that range. */
     private long readerId(int reader) {
-        return 9_000_000L + gitHubId * 10 + reader;
+        return 9_000_000L + GITHUB_ID * 10 + reader;
     }
 
     private String collaborator(String login, int reader) {
@@ -1274,7 +1290,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 {"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"reader-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}
-                """.formatted(repositoryId, 9_100_000L + gitHubId, repositoryId);
+                """.formatted(repositoryId, 9_100_000L + GITHUB_ID, repositoryId);
         String pageInfo =
                 shape.equals("withoutPageInfo") ? "" : "\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":null},";
         String errors = shape.equals("withFieldErrors")
@@ -1310,7 +1326,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "edges":[{"permission":"READ","node":{"id":"U_%d","databaseId":%d,"login":"first-page-%d",
                 "avatarUrl":"https://avatars.example.com/u","name":"A Reader","email":null,
                 "createdAt":"2025-01-01T00:00:00Z","updatedAt":"2025-01-02T00:00:00Z"}}]}}}}
-                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + gitHubId, repositoryId));
+                """.formatted(RATE_LIMIT, repositoryNativeId, repositoryId, 9_200_000L + GITHUB_ID, repositoryId));
         serve("""
                 {"data":{%s,"repository":{"databaseId":%d,"visibility":"PRIVATE","collaborators":{
                 "pageInfo":{"hasNextPage":false,"endCursor":null},"totalCount":2,"edges":[]}}},
@@ -1336,9 +1352,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldStopCountingTeamReadersBeforeTheOrganizationIsLinked() {
-        long providerId = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
-        String owner = "group-" + gitHubId;
+        String owner = "group-" + GITHUB_ID;
         jdbc.update("UPDATE repository SET name_with_owner = ? WHERE id = ?", owner + "/repo", repositoryId);
         storedReader("former-" + repositoryId);
         var removals = context.getBean(GitHubReaderRemovals.class);
@@ -1352,8 +1366,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldDiscardAListingWhenAccessEndsBetweenPages() {
         var removals = context.getBean(GitHubReaderRemovals.class);
-        long providerId = Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId());
         var sync = collaborators();
         serve(collaboratorsPage(
                 repositoryNativeId,
@@ -1390,7 +1402,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         jdbc.update(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) SELECT ?,provider_id,?,'USER' FROM repository"
                         + " WHERE id = ?",
-                9_300_000L + gitHubId,
+                9_300_000L + GITHUB_ID,
                 login,
                 repositoryId);
         jdbc.update(
@@ -1418,10 +1430,6 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldLeaveAnErasedCollaboratorsRowUnchangedAndStoreNoRelationWhenGitHubListsThem() {
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
-                .getId());
         long erasedNativeId = readerId(2);
         long erasedUserId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
@@ -1485,22 +1493,18 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldStoreTheListedCollaboratorsWhenAnotherTransactionDeletesAStaleOneFirst() throws Exception {
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
-                .getId());
         // Both stale users' GitHub ids lie above readerId's range, so neither is ever the listed collaborator.
         long staleUserId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
-                30_000_000L + gitHubId,
+                30_000_000L + GITHUB_ID,
                 providerId,
                 "stale-collaborator-" + repositoryId));
         // A second stale collaborator that nothing else deletes: the sync's own delete removes it.
         long goneUserId = Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO \"user\"(native_id,provider_id,login,type) VALUES (?,?,?,'USER') RETURNING id",
                 Long.class,
-                32_000_000L + gitHubId,
+                32_000_000L + GITHUB_ID,
                 providerId,
                 "gone-collaborator-" + repositoryId));
         for (long userId : List.of(staleUserId, goneUserId)) {
@@ -1523,7 +1527,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         "DELETE FROM repository_collaborator WHERE repository_id = ? AND user_id = ?",
                         repositoryId,
                         staleUserId));
-        var sync = CompletableFuture.supplyAsync(() -> collaborators().storeCollaborators(repositoryId, listing));
+        var sync = CompletableFuture.supplyAsync(
+                () -> collaborators().storeCollaborators(repositoryId, listing), Thread::startVirtualThread);
         deletion.commitAfter(
                 sync,
                 () -> assertThat(sync).as("the sync waits for the deleted row").isNotDone());
@@ -1537,13 +1542,9 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldNeitherCountNorKeepAnOrganizationMembershipTheDatabaseRefusedForAnErasure() {
-        long providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseThrow()
-                .getId());
         String organizationLogin = "erased-org-" + repositoryId;
-        long erasedNativeId = 9_600_000L + repositoryId;
-        long memberNativeId = 9_700_000L + repositoryId;
+        long erasedNativeId = 9_600_000L + GITHUB_ID;
+        long memberNativeId = 9_700_000L + GITHUB_ID;
         // A sync whose erasure check ran before the erasure committed reaches the database's refusal.
         var organizations = organizationSync(mock(ErasedScmPeople.class));
         serve(organizationListing(organizationLogin, erasedNativeId, memberNativeId));
@@ -1633,9 +1634,8 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("Bug");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"failedNextPage", "noPageInfo", "noNextPageFlag"})
-    void shouldKeepTheIssueTypesThatAnIncompleteListingDidNotReach(String cut) {
+    @Test
+    void shouldKeepTheIssueTypesThatAnIncompleteListingDidNotReach() {
         Organization organization = organization();
         String unreached = "IT_task-" + organization.getId();
         jdbc.update(
@@ -1645,21 +1645,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 "Task",
                 "BLUE",
                 organization.getId());
-        String page =
-                issueTypePage(organization, "failedNextPage".equals(cut), "IT_bug-" + organization.getId(), "Bug");
-        switch (cut) {
-            case "noPageInfo" -> serve(page.replace("\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"c1\"},", ""));
-            case "noNextPageFlag" -> serve(page.replace("\"hasNextPage\":false,", ""));
-            default -> {
-                serve(page);
-                serve("{\"errors\":[{\"message\":\"Something went wrong\"}],\"data\":null}");
+        assertThat(List.of("failedNextPage", "noPageInfo", "noNextPageFlag")).allSatisfy(cut -> {
+            answers.clear();
+            String page =
+                    issueTypePage(organization, "failedNextPage".equals(cut), "IT_bug-" + organization.getId(), "Bug");
+            switch (cut) {
+                case "noPageInfo" ->
+                    serve(page.replace("\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"c1\"},", ""));
+                case "noNextPageFlag" -> serve(page.replace("\"hasNextPage\":false,", ""));
+                default -> {
+                    serve(page);
+                    serve("{\"errors\":[{\"message\":\"Something went wrong\"}],\"data\":null}");
+                }
             }
-        }
 
-        issueTypes(organization).syncIssueTypesForScope(workspaceId);
+            issueTypes(organization).syncIssueTypesForScope(workspaceId);
 
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issue_type WHERE native_id = ?", Integer.class, unreached))
-                .isEqualTo(1);
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM issue_type WHERE native_id = ?", Integer.class, unreached))
+                    .isEqualTo(1);
+        });
     }
 
     private static String issueTypePage(Organization organization, boolean more, String id, String name) {
@@ -1670,51 +1675,62 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
     }
 
     /** Another owner of the name, or a page without an end, says nothing about what the stored repository still has. */
-    @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
-    void shouldKeepTheMilestonesOfARepositoryThatTheListingDoesNotSettle(String page) {
+    @Test
+    void shouldKeepTheMilestonesOfARepositoryThatTheListingDoesNotSettle() {
         serve(milestonePage());
         milestones().syncMilestonesForRepository(workspaceId, repositoryId);
-        serve(emptyPage(page, "repository", repositoryNativeId, "milestones"));
+        assertThat(List.of("anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"))
+                .allSatisfy(page -> {
+                    answers.clear();
+                    serve(emptyPage(page, "repository", repositoryNativeId, "milestones"));
 
-        milestones().syncMilestonesForRepository(workspaceId, repositoryId);
+                    milestones().syncMilestonesForRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList("SELECT title FROM milestone WHERE repository_id = ?", String.class, repositoryId))
-                .containsExactly("Release 1.0");
+                    assertThat(jdbc.queryForList(
+                                    "SELECT title FROM milestone WHERE repository_id = ?", String.class, repositoryId))
+                            .containsExactly("Release 1.0");
+                });
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
-    void shouldKeepTheLabelsOfARepositoryThatTheListingDoesNotSettle(String page) {
+    @Test
+    void shouldKeepTheLabelsOfARepositoryThatTheListingDoesNotSettle() {
         serve(labelPage());
         labels().syncLabelsForRepository(workspaceId, repositoryId);
-        serve(emptyPage(page, "repository", repositoryNativeId, "labels"));
+        assertThat(List.of("anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"))
+                .allSatisfy(page -> {
+                    answers.clear();
+                    serve(emptyPage(page, "repository", repositoryNativeId, "labels"));
 
-        labels().syncLabelsForRepository(workspaceId, repositoryId);
+                    labels().syncLabelsForRepository(workspaceId, repositoryId);
 
-        assertThat(jdbc.queryForList("SELECT name FROM label WHERE repository_id = ?", String.class, repositoryId))
-                .containsExactly("bug");
+                    assertThat(jdbc.queryForList(
+                                    "SELECT name FROM label WHERE repository_id = ?", String.class, repositoryId))
+                            .containsExactly("bug");
+                });
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
-    void shouldKeepTheTeamsOfAnOrganizationThatTheListingDoesNotSettle(String page) {
+    @Test
+    void shouldKeepTheTeamsOfAnOrganizationThatTheListingDoesNotSettle() {
         Organization organization = organization();
         String slug = "kept-team-" + repositoryId;
         String member = "kept-member-" + repositoryId;
         serve(teamListing(
-                organization, slug, Map.of(member, 8_100_000L + gitHubId), false, List.of(repositoryNativeId), false));
+                organization, slug, Map.of(member, 8_100_000L + GITHUB_ID), false, List.of(repositoryNativeId), false));
         teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
-        serve(emptyPage(page, "organization", organization.getNativeId(), "teams"));
+        assertThat(List.of("anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"))
+                .allSatisfy(page -> {
+                    answers.clear();
+                    serve(emptyPage(page, "organization", organization.getNativeId(), "teams"));
 
-        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                .isEmpty();
+                    assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                            .isEmpty();
 
-        assertThat(jdbc.queryForList("""
-                        SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
-                        JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
-                        """, String.class, organization.getId(), slug))
-                .containsExactly(member);
+                    assertThat(jdbc.queryForList("""
+                            SELECT u.login FROM team t JOIN team_membership tm ON tm.team_id = t.id
+                            JOIN "user" u ON u.id = tm.user_id WHERE t.organization_id = ? AND t.slug = ?
+                            """, String.class, organization.getId(), slug))
+                            .containsExactly(member);
+                });
     }
 
     /** The listing of issue types removes nothing when it is empty, so this page lists another organization's type. */
@@ -1737,39 +1753,42 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(kept);
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"})
-    void shouldKeepTheMembersOfAnOrganizationThatTheListingDoesNotSettle(String page) {
+    @Test
+    void shouldKeepTheMembersOfAnOrganizationThatTheListingDoesNotSettle() {
         String login = "paged-org-" + repositoryId;
-        long listed = 9_600_000L + gitHubId;
-        long unreached = 9_700_000L + gitHubId;
+        long listed = 9_600_000L + GITHUB_ID;
+        long unreached = 9_700_000L + GITHUB_ID;
         var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
         serve(organizationListing(login, listed, unreached));
         Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login))
                 .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
         assertThat(memberships(organizationId)).hasSize(2);
-        serve(organizationListing(login, true, listed));
-        serve(emptyPage(page, "organization", organization.getNativeId(), "membersWithRole")
-                .replace("\"nodes\"", "\"edges\""));
+        assertThat(List.of("anotherOwner", "noOwner", "noPageInfo", "noNextPageFlag"))
+                .allSatisfy(page -> {
+                    answers.clear();
+                    serve(organizationListing(login, true, listed));
+                    serve(emptyPage(page, "organization", organization.getNativeId(), "membersWithRole")
+                            .replace("\"nodes\"", "\"edges\""));
 
-        organizations.syncOrganization(workspaceId, login);
+                    organizations.syncOrganization(workspaceId, login);
 
-        assertThat(memberships(organizationId)).hasSize(2);
+                    assertThat(memberships(organizationId)).hasSize(2);
+                });
     }
 
     /** GitHub shows only the public members, with no role, to a token whose owner is not in the organization. */
     @Test
     void shouldKeepTheMembersOfAnOrganizationWhenGitHubShowsOnlyThePublicOnes() {
         String login = "public-org-" + repositoryId;
-        long shown = 9_600_000L + gitHubId;
+        long shown = 9_600_000L + GITHUB_ID;
         var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
-        serve(organizationListing(login, shown, 9_700_000L + gitHubId));
+        serve(organizationListing(login, shown, 9_700_000L + GITHUB_ID));
         var complete = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
         assertThat(complete.rosterComplete()).isTrue();
         long organizationId = Objects.requireNonNull(complete.organization().getId());
         jdbc.update("UPDATE organization_membership SET role='ADMIN' WHERE organization_id=?", organizationId);
-        long firstShown = 9_750_000L + gitHubId;
+        long firstShown = 9_750_000L + GITHUB_ID;
         serve(organizationListing(login, shown, firstShown).replace("\"role\":\"MEMBER\"", "\"role\":null"));
 
         var partial = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
@@ -1783,23 +1802,26 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder("ADMIN", "ADMIN", "MEMBER");
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"o1\"},", "\"hasNextPage\":false,"})
-    void shouldKeepTheMembersOfAnOrganizationWhenItsFirstPageDoesNotSayThatItIsTheLast(String missing) {
+    @Test
+    void shouldKeepTheMembersOfAnOrganizationWhenItsFirstPageDoesNotSayThatItIsTheLast() {
         String login = "endless-org-" + repositoryId;
-        long listed = 9_800_000L + gitHubId;
+        long listed = 9_800_000L + GITHUB_ID;
         var organizations = organizationSync(context.getBean(ErasedScmPeople.class));
-        serve(organizationListing(login, listed, 9_900_000L + gitHubId));
+        serve(organizationListing(login, listed, 9_900_000L + GITHUB_ID));
         Organization organization = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login))
                 .organization();
         long organizationId = Objects.requireNonNull(organization.getId());
-        String page = organizationListing(login, listed);
-        assertThat(page).contains(missing);
-        serve(page.replace(missing, ""));
+        assertThat(List.of("\"pageInfo\":{\"hasNextPage\":false,\"endCursor\":\"o1\"},", "\"hasNextPage\":false,"))
+                .allSatisfy(missing -> {
+                    answers.clear();
+                    String page = organizationListing(login, listed);
+                    assertThat(page).contains(missing);
+                    serve(page.replace(missing, ""));
 
-        organizations.syncOrganization(workspaceId, login);
+                    organizations.syncOrganization(workspaceId, login);
 
-        assertThat(memberships(organizationId)).hasSize(2);
+                    assertThat(memberships(organizationId)).hasSize(2);
+                });
     }
 
     @Test
@@ -1868,11 +1890,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
 
     private Organization organization() {
         Organization organization = new Organization();
-        organization.setNativeId(3_000_000L + gitHubId);
+        organization.setNativeId(3_000_000L + GITHUB_ID);
         organization.setLogin("outside-org-" + repositoryId);
         organization.setHtmlUrl("https://github.com/outside-org-" + repositoryId);
-        organization.setProviderId(Objects.requireNonNull(
-                IdentityProviderFixtures.gitHub(providers).getId()));
+        organization.setProviderId(providerId);
         return context.getBean(OrganizationRepository.class).save(organization);
     }
 
@@ -1970,7 +1991,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         context.getBean(GitHubSyncProperties.class),
                         context.getBean(GitHubExceptionClassifier.class),
                         context.getBean(GitHubGraphQlSyncCoordinator.class),
-                        context.getBean(IdentityProviderLookup.class),
+                        identityProviders,
                         SourceWritesFixture.over(context.getBean(TransactionTemplate.class))));
     }
 

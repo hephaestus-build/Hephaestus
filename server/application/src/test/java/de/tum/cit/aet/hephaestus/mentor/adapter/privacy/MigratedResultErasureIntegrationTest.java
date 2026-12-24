@@ -5,7 +5,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -39,6 +40,7 @@ import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -270,9 +272,8 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         var migrated = migrated(left);
         UUID feedback = migratedFeedback(migrated);
         UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
-        long provider = Objects.requireNonNull(identityProviders
-                .saveAndFlush(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example"))
+        long provider = Objects.requireNonNull(IdentityProviderFixtures.provider(
+                        identityProviders, IdentityProviderType.GITLAB, "https://gitlab.migrated-admission.example")
                 .getId());
         jdbc.update(
                 "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
@@ -315,7 +316,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         // The delivery check proved the copy absent.
         jdbc.update("UPDATE feedback_copy SET state='FAILED',readback='ABSENT' WHERE id=?", copy);
         personData.requestErasure(request, administrator, false, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
@@ -398,6 +399,7 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /** A migrated result whose source kinds the upgrade could not record stays withheld without its evidence. */
+    @ResourceLock("the results without source kinds")
     @Test
     void shouldKeepAMigratedResultWithheldWhenItsSourceKindsAreNotRecorded() {
         var migrated = migrated(otherDeveloper);

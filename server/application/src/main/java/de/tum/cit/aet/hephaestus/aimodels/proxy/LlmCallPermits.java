@@ -55,7 +55,7 @@ public class LlmCallPermits {
     static final int MAINTENANCE_THREADS = 2;
     private static final Logger log = LoggerFactory.getLogger(LlmCallPermits.class);
     static final Duration POLL = Duration.ofMillis(250);
-    private static final Duration RECOVERY_POLL = Duration.ofSeconds(2);
+    static final Duration RECOVERY_POLL = Duration.ofSeconds(2);
     /** A call without a work deadline: its exchange and the one retry of it each get their own ceiling. */
     private static final Duration UNDATED_CALL = ModelAssignmentLimits.CONVERSATION_CALL_CEILING.multipliedBy(2);
 
@@ -64,6 +64,7 @@ public class LlmCallPermits {
     private final TransactionTemplate transactions;
     private final LlmCallPoolProperties properties;
     private final Duration permitAging;
+    private final Duration recoveryPoll;
     private final String ownerId;
     private final LlmPoolMeters meters;
     private final LlmPoolLearning learning;
@@ -92,6 +93,7 @@ public class LlmCallPermits {
                 transactions,
                 properties,
                 capacity.permitAging(),
+                RECOVERY_POLL,
                 UUID.randomUUID().toString(),
                 registry,
                 callPools,
@@ -104,6 +106,7 @@ public class LlmCallPermits {
             TransactionTemplate transactions,
             LlmCallPoolProperties properties,
             Duration permitAging,
+            Duration recoveryPoll,
             String ownerId,
             MeterRegistry registry,
             LlmModelResolver models) {
@@ -113,6 +116,7 @@ public class LlmCallPermits {
                 transactions,
                 properties,
                 permitAging,
+                recoveryPoll,
                 ownerId,
                 registry,
                 new LlmCallPools(pools, rows, models, properties, permitAging),
@@ -125,6 +129,7 @@ public class LlmCallPermits {
             TransactionTemplate transactions,
             LlmCallPoolProperties properties,
             Duration permitAging,
+            Duration recoveryPoll,
             String ownerId,
             MeterRegistry registry,
             LlmCallPools callPools,
@@ -136,6 +141,7 @@ public class LlmCallPermits {
         this.transactions = transactions;
         this.properties = properties;
         this.permitAging = permitAging;
+        this.recoveryPoll = recoveryPoll;
         this.ownerId = ownerId;
         this.meters = new LlmPoolMeters(registry);
         this.learning = new LlmPoolLearning(pools, rows, transactions, properties, meters);
@@ -275,13 +281,13 @@ public class LlmCallPermits {
             // Asking whether a call ended can read the database, and hundreds can wait. The handoff asks again.
             long checkedEnded = System.nanoTime();
             while (!expired(deadline)) {
-                if (System.nanoTime() - checkedEnded >= RECOVERY_POLL.toNanos()) {
+                if (System.nanoTime() - checkedEnded >= recoveryPoll.toNanos()) {
                     if (ended.getAsBoolean()) return null;
                     checkedEnded = System.nanoTime();
                 }
                 admit(poolId, arrived);
                 arrived = false;
-                admitted = waiter.awaitGrant();
+                admitted = waiter.awaitGrant(recoveryPoll);
                 if (admitted != null) {
                     meters.pool(admitted.pool).granted(band);
                     meters.pool(admitted.pool).waited(band, "capacity", System.nanoTime() - began);
@@ -583,10 +589,10 @@ public class LlmCallPermits {
         }
 
         /** A hint wakes the waiter at once; polling recovers missed hints, rate refills and expired owners. */
-        private @Nullable Permit awaitGrant() {
+        private @Nullable Permit awaitGrant(Duration recoveryPoll) {
             try {
                 if (!granted.isDone()) {
-                    long millis = RECOVERY_POLL.toMillis();
+                    long millis = recoveryPoll.toMillis();
                     if (deadline != null)
                         millis = Math.max(
                                 1,

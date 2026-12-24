@@ -23,6 +23,7 @@ import java.sql.SQLException;
 import java.sql.SQLRecoverableException;
 import java.sql.SQLTransientException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -82,6 +83,11 @@ public class PersonDataService implements AccountErasure {
     void registerFailureCounter() {
         meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         meters.counter(CoreMetrics.PERSON_DATA_ERASURE_DEFERRALS);
+    }
+
+    /** How long a pass looks for the end of the writes that are open when it starts. */
+    Duration firstLookAtOpenWrites() {
+        return PersonDataOpenWrites.FIRST_LOOK;
     }
 
     /** Who acts on a copy outside Hephaestus that the erasure lists. */
@@ -454,7 +460,9 @@ public class PersonDataService implements AccountErasure {
         var failures = meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES);
         try {
             // A recovery runs with no other writer, so it only selects again.
-            if (recovery == null && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures)) return true;
+            if (recovery == null
+                    && PersonDataOpenWrites.holdUp(id, requests, tx, jdbc, failures, firstLookAtOpenWrites()))
+                return true;
             var admission = hold.erase();
             try (admission) {
                 // Another pass can commit a store receipt and a new fact while this pass waits for the lease.

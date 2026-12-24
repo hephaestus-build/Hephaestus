@@ -19,11 +19,14 @@ import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import tools.jackson.databind.json.JsonMapper;
 
+@ResourceLock(InstanceCatalog.LOCK)
 class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     CatalogService catalog;
@@ -39,6 +42,11 @@ class CatalogEntryServiceIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     JdbcTemplate jdbc;
+
+    @AfterEach
+    void resetTheCatalog() {
+        InstanceCatalog.reset(jdbc);
+    }
 
     @Test
     void shouldKeepKindInItsColumnWithoutDuplicatingAuthoredContent() {

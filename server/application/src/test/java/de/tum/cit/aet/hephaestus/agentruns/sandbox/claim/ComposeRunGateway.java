@@ -18,14 +18,14 @@ import de.tum.cit.aet.hephaestus.agentruns.gateway.testing.AgentReviewDrainFixtu
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.call.CallTranscript;
-import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.ProxyAccounting;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.SandboxModelProxy;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.mentor.composer.ComposerTranscript;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionPlans;
-import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessions;
+import de.tum.cit.aet.hephaestus.mentor.composer.CompositionSessionsFixtures;
 import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
@@ -45,7 +45,6 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxGatewaySessions;
 import de.tum.cit.aet.hephaestus.reviews.job.SandboxReviewClaims;
-import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -58,7 +57,9 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.TimeUnit;
 import java.util.function.UnaryOperator;
 import org.springframework.boot.SpringApplication;
@@ -95,13 +96,14 @@ import tools.jackson.databind.json.JsonMapper;
  * one run, with the sandbox's own token.
  */
 public final class ComposeRunGateway implements AutoCloseable {
-    private static final AttemptSigningKey KEY = AttemptSigningKey.generate();
+    private static final AttemptSigningKey KEY = AttemptKeyFixtures.KEY;
     private static final Path DRIVER = Path.of("src/test/resources/agent/review-compose-sandbox.ts");
     private static final Path FORGED_CALLS = Path.of("src/test/resources/agent/review-compose-forged-calls.ts");
 
     private final ConfigurableApplicationContext gateway;
     private final AgentSandboxes sandboxes;
     private final FakeSandboxClaims claims = new FakeSandboxClaims();
+    private final Set<Long> workspaces = ConcurrentHashMap.newKeySet();
     private final ScheduledTaskRegistrar outbox = new ScheduledTaskRegistrar();
     private final int port;
 
@@ -141,14 +143,7 @@ public final class ComposeRunGateway implements AutoCloseable {
                 context.getBean(CompositionToolTrace.class),
                 custody,
                 new SimpleMeterRegistry());
-        var sessions = new CompositionSessions(
-                compositionAdmissions,
-                context.getBean(PracticeReviewProperties.class),
-                context.getBean(JsonMapper.class),
-                context.getBean(FeedbackRepair.class),
-                context.getBean(CompositionToolTrace.class),
-                plans,
-                context.getBean(RunModelAdmission.class));
+        var sessions = CompositionSessionsFixtures.withShortReadbackPause(context, plans);
         var closing = new CompositionClosing(
                 compositionAdmissions,
                 runs.capacity(),
@@ -222,18 +217,25 @@ public final class ComposeRunGateway implements AutoCloseable {
         });
         gateway = application.run(
                 "--server.port=0",
+                "--server.shutdown=immediate",
                 "--spring.main.banner-mode=off",
                 "--spring.mvc.problemdetails.enabled=true",
                 "--" + RuntimeRole.AGENT_ENABLED_PROPERTY + "=true",
                 "--hephaestus.sandbox.gateway.port=0");
         port = gateway.getBean(SandboxGatewayConnector.class).port();
         // The isolated test context has no scheduler; composition waits for the outbox's provider readback.
-        outbox.addFixedDelayTask(context.getBean(ActionExecutor.class)::runDue, Duration.ofSeconds(1));
+        // It runs only the actions of the workspaces that have a sandbox here: other tests share the outbox.
+        var executor = context.getBean(ActionExecutor.class);
+        var jdbc = context.getBean(JdbcTemplate.class);
+        outbox.addFixedDelayTask(
+                () -> workspaces.forEach(workspace -> ActionTestSupport.drain(executor, jdbc, workspace)),
+                Duration.ofMillis(50));
         outbox.afterPropertiesSet();
     }
 
     /** The token of the review sandbox of {@code subjectKey}, as its claim gives it to the sandbox. */
     public String sandbox(long workspaceId, String subjectKey) {
+        workspaces.add(workspaceId);
         var live = sandboxes.ensure(
                 workspaceId, subjectKey, AgentSandboxKind.REVIEW, Instant.now().plus(Duration.ofHours(1)));
         return Objects.requireNonNull(Objects.requireNonNull(claims.created.get(AgentSandboxes.claimName(live.id())))

@@ -48,6 +48,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.annotation.Transactional;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @TestComponent
@@ -100,7 +101,6 @@ public class ReviewAdmissionData {
             String itemVersion,
             ReviewOrigin origin,
             @Nullable UUID setup) {
-        // ck_review_origin_links: only a requested review or a trial names who started it.
         return pending(
                 scenario,
                 orderedAt,
@@ -108,12 +108,11 @@ public class ReviewAdmissionData {
                 itemVersion,
                 origin,
                 setup,
-                origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL
-                        ? scenario.account().getId()
-                        : null,
+                requester(scenario, origin),
                 ReviewVersionKind.ITEM_REVISION,
                 NoSetupAudience.of(ReviewKind.ITEM, origin),
-                null);
+                null,
+                resultData.capturedSources(scenario));
     }
 
     /**
@@ -128,7 +127,50 @@ public class ReviewAdmissionData {
             ReviewVersionKind versionKind,
             ReviewAudience audience,
             @Nullable UUID team) {
-        return pending(scenario, Instant.now(), null, itemVersion, origin, null, null, versionKind, audience, team);
+        return pending(
+                scenario,
+                Instant.now(),
+                null,
+                itemVersion,
+                origin,
+                null,
+                null,
+                versionKind,
+                audience,
+                team,
+                resultData.capturedSources(scenario));
+    }
+
+    /**
+     * A pending review whose capture recorded only the sources of its practice, as the product's capture does. Each
+     * check of a result's freshness reads the recorded sources again, so it then reads these alone.
+     */
+    @Transactional
+    public Pending pendingOnDeclaredSources(
+            ReviewIntegrationData.Scenario scenario,
+            Instant orderedAt,
+            @Nullable Long developerId,
+            String itemVersion,
+            ReviewOrigin origin) {
+        return pending(
+                scenario,
+                orderedAt,
+                developerId,
+                itemVersion,
+                origin,
+                null,
+                requester(scenario, origin),
+                ReviewVersionKind.ITEM_REVISION,
+                NoSetupAudience.of(ReviewKind.ITEM, origin),
+                null,
+                resultData.declaredSources(scenario));
+    }
+
+    /** ck_review_origin_links: only a requested review or a trial names who started it. */
+    private static @Nullable Long requester(ReviewIntegrationData.Scenario scenario, ReviewOrigin origin) {
+        return origin == ReviewOrigin.REQUEST || origin == ReviewOrigin.TRIAL
+                ? scenario.account().getId()
+                : null;
     }
 
     private Pending pending(
@@ -141,7 +183,8 @@ public class ReviewAdmissionData {
             @Nullable Long requestedBy,
             ReviewVersionKind versionKind,
             ReviewAudience audience,
-            @Nullable UUID team) {
+            @Nullable UUID team,
+            JsonNode capturedSources) {
         var now = Instant.now();
         var review = reviews.saveAndFlush(Review.builder()
                 .id(UUID.randomUUID())
@@ -174,7 +217,7 @@ public class ReviewAdmissionData {
                 .practiceVersionId(scenario.practice().getCurrentVersion().getId())
                 .level(PracticeLevel.ITEM)
                 .status(ReviewPracticeStatus.READY)
-                .captureDecision(resultData.capturedSources(scenario))
+                .captureDecision(capturedSources)
                 .itemsListed(1)
                 .listingComplete(true)
                 .method(new ReviewMethod(1, digest, slots))

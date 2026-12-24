@@ -11,7 +11,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustodyQuery;
-import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceStatementInspector;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -33,6 +32,8 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewPracticeStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -47,35 +48,30 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import tools.jackson.databind.json.JsonMapper;
 
 /** A requested review keeps the result of a practice whose version and captured sources are unchanged. */
 class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
     // The doubles of ScanReportIntegrationTest, which tests the scan side of this reuse: both share one Spring context.
-    @MockitoBean
+    @OwnMock
     PersonIdentityResolver people;
 
-    @MockitoSpyBean
-    WorkspaceStatementInspector statements;
-
-    @MockitoBean
+    @OwnMock
     EvidenceAuthorization authorization;
 
-    @MockitoBean
+    @OwnMock
     ReviewRuntimeQuery runtime;
 
-    @MockitoBean
+    @OwnMock
     ReviewModelBindings models;
 
-    @MockitoBean
+    @OwnMock
     ReviewBudget budget;
 
-    @MockitoBean
+    @OwnMock
     HistoryCustodyQuery custody;
 
-    @MockitoBean
+    @OwnMock
     ReviewAttemptGuard ownership;
 
     private static final String SAME = "a".repeat(64);
@@ -104,7 +100,7 @@ class RequestedReviewReuseIntegrationTest extends BaseIntegrationTest {
     @Autowired
     JsonMapper json;
 
-    @MockitoSpyBean
+    @OwnSpy
     ProductItemQuery productItems;
 
     private static final SourceKind CORE = new SourceKind("scm.pull-request.core");

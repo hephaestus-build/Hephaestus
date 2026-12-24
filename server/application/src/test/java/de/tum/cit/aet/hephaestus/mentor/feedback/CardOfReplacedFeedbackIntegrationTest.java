@@ -26,10 +26,13 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.OwnMock;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewHistoryStartRows;
 import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -51,8 +54,6 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.bean.override.mockito.MockitoBean;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -77,22 +78,22 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     FeedbackSupersession supersession;
 
     // The mocks of FeedbackPreparationReceiptIntegrationTest, so that both share one reviewed context.
-    @MockitoBean
+    @OwnMock
     CurrentDeveloperLookup currentDeveloper;
 
-    @MockitoBean
+    @OwnMock
     RegisteredItemLabels itemLabels;
 
-    @MockitoBean
+    @OwnMock
     ResultVisibilityPolicy resultVisibility;
 
-    @MockitoBean
+    @OwnMock
     PracticePageFeedbackRouter pageRouter;
 
-    @MockitoSpyBean
+    @OwnSpy
     Clock clock;
 
-    @MockitoSpyBean
+    @OwnSpy
     HistoryCustodyQuery historyCustody;
 
     /** Evidence authorization has its own tests; here the page shows each card whose evidence it reads. */
@@ -142,7 +143,12 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         provider.retraction = CopyUpdateKind.EDITED;
         var first = posted();
         withEvidence(first);
-        ReviewHistoryStartRows.set(jdbc, Instant.now());
+        // The whole instance has one start: it is before every other review, and this one goes before it.
+        ReviewHistoryStartRows.set(jdbc, Instant.EPOCH.plusSeconds(1));
+        assertThat(jdbc.update(
+                        "UPDATE review SET created_at = to_timestamp(0) WHERE id = (SELECT review_id FROM feedback WHERE id = ?)",
+                        first))
+                .isOne();
 
         var replacement = replaceAnswered(first, otherWork());
 
@@ -639,17 +645,20 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
     }
 
     /**
-     * The practice no longer shows the card unasked, so it shows only its copy. The work merged before the person's
-     * restore ran, and the restore was refused: the card shows why for as long as the page shows a closed card, then
-     * leaves the page.
+     * The practice no longer shows the card unasked, so it shows only its copy. The person takes the copy off the work and
+     * puts it back from there. After a second withdrawal, the work merged before the person's restore ran, and the
+     * restore was refused: the card shows why for as long as the page shows a closed card, then leaves the page.
      */
     @Test
-    void shouldShowTheRefusedRestoreOnACopyOnlyCardForAsLongAsAClosedCard() {
+    void shouldPutTheCopyBackFromACopyOnlyCardAndShowARefusedRestoreForAsLongAsAClosedCard() {
         provider.retraction = CopyUpdateKind.EDITED;
         var first = posted();
         withEvidence(first);
         narrowTheMode();
         assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        withdrawAndRestore(first);
+        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertNoWords(card(first));
         withdrawFromThePage(first);
         assertNoWords(card(first));
 
@@ -782,21 +791,6 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(row.getDeliveredAt()).isNull();
     }
 
-    /** The person took the copy off the work from a card that shows only the copy, and puts it back from there. */
-    @Test
-    void shouldPutTheWithdrawnCopyBackFromACardThatShowsOnlyTheCopy() {
-        provider.retraction = CopyUpdateKind.EDITED;
-        var first = posted();
-        withEvidence(first);
-        narrowTheMode();
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-
-        withdrawAndRestore(first);
-
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-        assertNoWords(card(first));
-    }
-
     /**
      * The words missed their deadline, and the post of them was refused. Then the practice stops showing feedback on the
      * page unasked, so the card shows only the copy. The person never read those words there, so the card offers no post
@@ -829,12 +823,19 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
 
     /**
      * A newer send of the same person in the same copy lane outruns the send of the replaced card's copy: the fence stops
-     * that send before it writes, so the copy is not live and the card leaves the page and the card read.
+     * that send before it writes, so the copy is not live and the card leaves the page and the card read. A newer send of
+     * another lane or of another person outruns nothing, so the card stays.
      */
     @Test
-    void shouldDropTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfTheSameLane() {
+    void shouldDropTheReplacedCardWhoseSendWaitsOnlyForANewerGenerationOfItsOwnLaneAndPerson() {
         var first = replacedWhileItsSendWaits();
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
+        assertWaitsOnThePage(first, "no newer send");
+
+        newerGeneration(developerId, false);
+        assertWaitsOnThePage(first, "a newer send of another lane");
+
+        newerGeneration(anotherMember("Other developer"), true);
+        assertWaitsOnThePage(first, "a newer send of another person");
         long writes = writes();
 
         newerGeneration(developerId, true);
@@ -844,26 +845,11 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
         assertThat(writes()).isEqualTo(writes);
     }
 
-    /** A newer send of another copy lane does not outrun the send of the replaced card's copy, so the card stays. */
-    @Test
-    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherLane() {
-        var first = replacedWhileItsSendWaits();
-
-        newerGeneration(developerId, false);
-
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
-    }
-
-    /** A send of another person does not outrun the send of the replaced card's copy, so the card stays. */
-    @Test
-    void shouldKeepTheReplacedCardWhoseSendWaitsWhenTheNewerGenerationIsOfAnotherPerson() {
-        var first = replacedWhileItsSendWaits();
-
-        newerGeneration(anotherMember("Other developer"), true);
-
-        assertThat(onThePage(first).path("kind").asString()).isEqualTo("COPY_ONLY");
-        assertThat(onThePage(first).path("copy").path("state").asString()).isEqualTo("STAGED");
+    private void assertWaitsOnThePage(UUID first, String after) {
+        assertThat(onThePage(first).path("kind").asString()).as(after).isEqualTo("COPY_ONLY");
+        assertThat(onThePage(first).path("copy").path("state").asString())
+                .as(after)
+                .isEqualTo("STAGED");
     }
 
     /** A send that started its write is not outrun by a newer generation: its write may reach the work. */
@@ -1178,16 +1164,13 @@ class CardOfReplacedFeedbackIntegrationTest extends AbstractCardCommandIntegrati
                 .getId();
     }
 
-    /** The source ID of the next other work; the fixture's own work has 42. */
-    private long nextSourceId = 43;
-
     private long otherItem() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 "INSERT INTO item(workspace_id,kind,source_id,created_at) VALUES (?,'scm.pull_request',?,?)"
                         + " RETURNING id",
                 Long.class,
                 workspace.getId(),
-                nextSourceId++,
+                Unique.id(),
                 Timestamp.from(AT)));
     }
 

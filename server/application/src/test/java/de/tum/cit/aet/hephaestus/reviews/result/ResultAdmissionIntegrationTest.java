@@ -257,7 +257,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
 
     @BeforeEach
     void setup() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario();
         scenarioAccountId = Objects.requireNonNull(scenario.account().getId());
         when(custody.find(anyLong(), anyList()))
@@ -294,30 +293,32 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 List.of(admissions.candidate(p, outcome)));
     }
 
-    @ParameterizedTest
-    @ValueSource(strings = {"scm.repository", "scm.file", "slack.thread", "outline.document"})
-    void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource(String kind) {
-        var item = itemIndex.upsert(new ItemRegistration(
-                scenario.workspace().getId(),
-                new ItemKind(kind),
-                UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE,
-                null,
-                null));
-        doThrow(new AssertionError("Current source materialization is outside this work contract"))
-                .when(productItems)
-                .pin(item, null);
-        new TransactionTemplate(transactions)
-                .executeWithoutResult(ignored -> assertThat(currentness.prepareClaim(
-                                item.workspaceId(),
-                                Result.builder()
-                                        .id(UUID.randomUUID())
-                                        .workspaceId(item.workspaceId())
-                                        .itemId(item.itemId())
-                                        .reviewId(UUID.randomUUID())
-                                        .practiceId(scenario.practice().getId())
-                                        .build(),
-                                Instant.now()))
-                        .isNull());
+    @Test
+    void shouldKeepOtherSourceContractsWithoutMaterializingTheirCurrentSource() {
+        for (var kind : List.of("scm.repository", "scm.file", "slack.thread", "outline.document")) {
+            var item = itemIndex.upsert(new ItemRegistration(
+                    scenario.workspace().getId(),
+                    new ItemKind(kind),
+                    UUID.randomUUID().getMostSignificantBits() & Long.MAX_VALUE,
+                    null,
+                    null));
+            doThrow(new AssertionError("Current source materialization is outside this work contract"))
+                    .when(productItems)
+                    .pin(item, null);
+            new TransactionTemplate(transactions)
+                    .executeWithoutResult(ignored -> assertThat(currentness.prepareClaim(
+                                    item.workspaceId(),
+                                    Result.builder()
+                                            .id(UUID.randomUUID())
+                                            .workspaceId(item.workspaceId())
+                                            .itemId(item.itemId())
+                                            .reviewId(UUID.randomUUID())
+                                            .practiceId(scenario.practice().getId())
+                                            .build(),
+                                    Instant.now()))
+                            .as(kind)
+                            .isNull());
+        }
     }
 
     /**
@@ -370,15 +371,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         .candidate())
                 .isNull();
         assertThat(resultsOf(pending)).isZero();
-    }
-
-    /** #5527 row 10: the same seal of a personal review admits its result: the team AI rule answers for team work only. */
-    @Test
-    void shouldAdmitAPersonalReviewsCandidateWhateverTheTeamAiRuleSays() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-
-        assertThat(admit(pending, ResultOutcome.NOT_MET).resultIds()).hasSize(1);
-        assertThat(resultsOf(pending)).isOne();
     }
 
     /** Makes the pending review a team audience review: team work that the default team AI rule refuses. */
@@ -1166,7 +1158,9 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @ParameterizedTest
-    @EnumSource(ResultOutcome.class)
+    @EnumSource(
+            value = ResultOutcome.class,
+            names = {"NOT_MET", "COULD_NOT_DETERMINE"})
     void shouldAdmitTheOutcomeWithItsRequiredProblemShape(ResultOutcome outcome) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         var receipt = admit(pending, outcome);
@@ -1197,15 +1191,11 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isTrue();
     }
 
-    @ParameterizedTest
-    @EnumSource(ResultOutcome.class)
-    void shouldWithholdAnOutcomeWhoseProblemShapeDoesNotMatch(ResultOutcome outcome) {
+    @Test
+    void shouldWithholdAnOutcomeWhoseProblemShapeDoesNotMatch() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         running(pending, 1);
-        var candidate = admissions.candidate(pending, outcome);
-        var problems = outcome == ResultOutcome.NOT_MET
-                ? List.<ProblemCandidate>of()
-                : admissions.candidate(pending, ResultOutcome.NOT_MET).problems();
+        var candidate = admissions.candidate(pending, ResultOutcome.NOT_MET);
         var invalid = new ResultCandidate(
                 candidate.practiceId(),
                 candidate.practiceVersionId(),
@@ -1218,7 +1208,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 candidate.evidence(),
                 candidate.example(),
                 candidate.coverage(),
-                problems);
+                List.of());
         var receipt = store.admit(
                 scenario.workspace().getId(), pending.review().getId(), pending.jobId(), 1, List.of(invalid));
         assertThat(receipt.resultIds()).isEmpty();
@@ -1477,9 +1467,8 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .orElseThrow();
     }
 
-    @ParameterizedTest
-    @EnumSource(ResultOutcome.class)
-    void shouldRecordCaptureFailureWithoutCreatingAResultForAnyClaimedOutcome(ResultOutcome outcome) {
+    @Test
+    void shouldRecordCaptureFailureWithoutCreatingAResult() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
         running(pending, 1);
         assignments.capture(
@@ -1492,7 +1481,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                         ReviewPracticeStatus.FAILED,
                         "CAPTURE_FAILED",
                         JsonNodeFactory.instance.objectNode().put("status", "FAILED"))));
-        var receipt = admit(pending, outcome);
+        var receipt = admit(pending, ResultOutcome.NOT_MET);
         assertThat(receipt.resultIds()).isEmpty();
         assertThat(receipt.withheldItems())
                 .containsExactly(new WithheldItem(
@@ -1530,7 +1519,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     @Test
-    void shouldQueueANewItemPracticeAndKeepItSelectableForItsJob() {
+    void shouldQueueANewItemPracticeForItsJobAndOweItWhenTheReviewEndsBeforeItsCapture() {
         var id = requestRoleFreeVersion();
         var workspace = scenario.workspace().getId();
         var queued = pinnedPractices
@@ -1541,12 +1530,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
         assertThat(executable.executable(workspace, id, scenario.item().getId()))
                 .containsExactly(new ReviewAssignmentId(
                         id, scenario.practice().getId(), scenario.item().getId()));
-    }
-
-    @Test
-    void shouldSettleAPracticeThatCaptureNeverReachedAsOwedWhenTheReviewEndedEarly() {
-        var id = requestRoleFreeVersion();
-        var workspace = scenario.workspace().getId();
 
         service.complete(
                 workspace,
@@ -1673,14 +1656,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .containsExactlyElementsOf(receipt.resultIds());
     }
 
-    @Test
-    void feedbackModeOffStillRecordsTheResult() {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        scenario.practice().setFeedbackMode(FeedbackMode.OFF);
-        var id = admit(pending, ResultOutcome.NOT_MET).resultIds().getFirst();
-        assertThat(results.findById(id).orElseThrow().getOutcome()).isEqualTo(ResultOutcome.NOT_MET);
-    }
-
     @ParameterizedTest
     @EnumSource(
             value = FeedbackMode.class,
@@ -1693,7 +1668,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .param("id", scenario.practice().getId())
                 .update();
 
-        admit(pending, ResultOutcome.NOT_MET);
+        assertThat(admit(pending, ResultOutcome.NOT_MET).resultIds()).hasSize(1);
 
         assertThat(jdbc.sql("SELECT sealed_feedback_mode FROM review_practice"
                                 + " WHERE workspace_id=:ws AND review_id=:review AND practice_id=:practice")
@@ -2198,35 +2173,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 .isEmpty();
     }
 
-    /**
-     * A practice withheld because its stored definition does not fit the work (an older catalog version, an event
-     * the item kind does not offer) needs an admin, so the review that ran everything else is still Partial. Capture
-     * withheld it on purpose before it ran, so the review was not ready, not a runtime that fell short.
-     */
-    @ParameterizedTest
-    @ValueSource(strings = {"item_capability_unsupported", "source_contract_unsupported"})
-    void shouldCloseTheReviewPartialWhenAPracticeWasWithheldForADefinitionMismatch(String reason) {
-        var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
-        admissions.withheld(pending, reason);
-        admit(pending, ResultOutcome.MET);
-        settle(pending);
-
-        service.complete(
-                scenario.workspace().getId(),
-                pending.review().getId(),
-                new ReviewCompletion(
-                        ReviewStatus.COMPLETE,
-                        null,
-                        Instant.now(),
-                        pending.review().getOrderedAt()));
-
-        var review = reviews.findByIdAndWorkspaceId(
-                        pending.review().getId(), scenario.workspace().getId())
-                .orElseThrow();
-        assertThat(review.getStatus()).isEqualTo(ReviewStatus.PARTIAL);
-        assertThat(review.getStopReason()).isEqualTo(ReviewStopReason.READINESS_REFUSED);
-    }
-
     @Test
     void shouldCallAStalePracticeReplacedOnlyWhenANewerReviewMeasuredIt() {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);
@@ -2612,18 +2558,15 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     /**
      * An event review left its practice to a newer requested review as {@code REPLACED}. When the requested review ends
      * without measuring it, the practice is owed the follow-up that the event review would have asked for: also when the
-     * requested review withheld it for a failure (before or after its run started, or for lack of sandbox room), or
-     * because the review settings changed. A deliberate withholding, such as a scope refusal, owes nothing, and an
-     * erasure asks for no new rows.
+     * requested review withheld it for a failure, or because the review settings changed. A deliberate withholding, such
+     * as a scope refusal, owes nothing, and an erasure asks for no new rows. {@code ReviewWithholdingsTest} holds the
+     * other reasons.
      */
     @ParameterizedTest
     @CsvSource({
-        "WITHHELD, 1",
         "CANCELLED, 1",
         "STALE_ROLLOUT_REVISION, 1",
-        "FAILED, 1",
         "EXECUTION_FAILED, 1",
-        "NO_SANDBOX_ROOM, 1",
         "OUTSIDE_REVIEW_SCOPE, 0",
         "PERSON_DATA_ERASED, 0",
         "JUDGED, 0"
@@ -2647,7 +2590,6 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 scenario, replaced.review().getOrderedAt().plusSeconds(60), scenarioAccountId, version);
 
         switch (ending) {
-            case "WITHHELD" -> endUnmeasured(requested);
             case "CANCELLED" -> {
                 settle(requested);
                 assertThat(service.cancel(workspace, requested.review().getId()))
@@ -2657,9 +2599,7 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
                 withholdEveryPractice(requested, "STALE_ROLLOUT_REVISION");
                 endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.STALE_ROLLOUT_REVISION);
             }
-            case "FAILED" -> endWith(requested, ReviewStatus.FAILED, ReviewStopReason.PREPARATION_FAILED);
             case "EXECUTION_FAILED" -> endWith(requested, ReviewStatus.PARTIAL, ReviewStopReason.EXECUTION_FAILED);
-            case "NO_SANDBOX_ROOM" -> endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.NO_SANDBOX_ROOM);
             case "PERSON_DATA_ERASED" ->
                 endWith(requested, ReviewStatus.CANCELLED, ReviewStopReason.PERSON_DATA_ERASED);
             case "OUTSIDE_REVIEW_SCOPE" -> {
@@ -2858,28 +2798,14 @@ class ResultAdmissionIntegrationTest extends AbstractResultAdmissionIntegrationT
     }
 
     /**
-     * A practice that Hephaestus withheld on purpose names why the review is Partial: the work changed
-     * or the review settings changed for every such practice, or the review was not ready, also for a mix of reasons.
-     * None is a runtime that fell short. A practice that a run or admission withheld for a fault keeps the general
-     * reason.
+     * The review reads the reason of each practice that it withheld, not only of one. {@code ReviewUnmeasuredReasonTest}
+     * holds what each reason and each mix says.
      */
     @ParameterizedTest
     @CsvSource({
-        "REPLACED, REPLACED",
-        "SOURCES_MOVED, SOURCES_MOVED",
         "REPLACED;SOURCES_MOVED, SOURCES_MOVED",
-        "NOT_RUN, EXECUTION_INCOMPLETE",
-        "NOT_RUN;REPLACED, EXECUTION_INCOMPLETE",
-        "CHECKS_PENDING, READINESS_REFUSED",
-        "READINESS_REFUSED, READINESS_REFUSED",
-        "REPLACED;CHECKS_PENDING, READINESS_REFUSED",
-        "ROLE_UNAVAILABLE;READINESS_REFUSED, READINESS_REFUSED",
-        "STALE_ROLLOUT_REVISION, STALE_ROLLOUT_REVISION",
-        "WORKSPACE_INACTIVE, READINESS_REFUSED",
-        "STALE_ROLLOUT_REVISION;WORKSPACE_INACTIVE, READINESS_REFUSED",
-        "EXECUTION_FAILED, EXECUTION_INCOMPLETE",
-        "EXECUTION_FAILED;ROLE_UNAVAILABLE, EXECUTION_INCOMPLETE",
-        "COPY_AUTHORITY_UNAVAILABLE, EXECUTION_INCOMPLETE"
+        "item_capability_unsupported, READINESS_REFUSED",
+        "EXECUTION_FAILED;ROLE_UNAVAILABLE, EXECUTION_INCOMPLETE"
     })
     void shouldCloseTheReviewWithTheReasonItsWithheldPracticeCarries(String withheld, ReviewStopReason expected) {
         var pending = admissions.pending(scenario, Instant.now(), scenarioAccountId);

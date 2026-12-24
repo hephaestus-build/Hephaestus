@@ -5,9 +5,8 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
@@ -18,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubAccountDTO;
 import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationEventDTO.GitHubInstallationDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -29,9 +29,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
-import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.NullSource;
-import org.junit.jupiter.params.provider.ValueSource;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -45,10 +44,16 @@ import reactor.core.publisher.Mono;
 
 /** A connection without an App ID gets one only when GitHub lists its installation for the configured App. */
 @ExtendWith(MockitoExtension.class)
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
 class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
     private static final long APP = 7L;
     private static final long OTHER_APP = 8L;
-    private static final long INSTALLATION = 5001L;
+
+    private final long installationId = Unique.id();
+    private final long accountId = Unique.id();
+    private final String login = Unique.name("acme");
 
     @Mock
     private GitHubAppTokenService appTokens;
@@ -93,12 +98,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        if (identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .isEmpty()) {
-            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        }
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
+        IdentityProviderFixtures.gitHub(identityProviders);
         lenient().when(appTokens.appId()).thenReturn(APP);
         lenient().when(appTokens.isAppConfigured()).thenReturn(true);
         binding = new GitHubInstallationBinding(
@@ -112,81 +114,63 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 uninstalls,
                 recorder,
                 workspaceSetup);
-        doReturn(false).when(appTokens).isInstallationSuspended(INSTALLATION);
-        receiveCreated("acme");
-        assertThat(storedApp()).isEqualTo(APP);
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"null", "\"2026-11-01T00:00:00Z\""})
-    void shouldRecordTheAppWhenGitHubListsTheInstallation(String suspendedAt) {
-        storeApp(null);
-
-        startWhileGitHubAnswers(HttpStatus.OK, listed(INSTALLATION, suspendedAt));
-
+        doReturn(false).when(appTokens).isInstallationSuspended(installationId);
+        receiveCreated(login);
         assertThat(storedApp()).isEqualTo(APP);
     }
 
     @Test
-    void shouldLeaveTheAppEmptyWhenGitHubDoesNotListTheInstallation() {
+    void shouldRecordTheAppOnlyWhenGitHubListsTheInstallationAndNoAppIsSet() {
         storeApp(null);
+        startWhileGitHubAnswers(HttpStatus.OK, listed(installationId, "\"2026-11-01T00:00:00Z\""));
+        assertThat(storedApp()).as("listed as suspended").isEqualTo(APP);
 
-        startWhileGitHubAnswers(HttpStatus.OK, listed(INSTALLATION + 1, "\"2026-11-01T00:00:00Z\""));
-
-        assertThat(storedApp()).isNull();
-    }
-
-    @Test
-    void shouldLeaveTheAppEmptyWhenTheListCannotBeRead() {
         storeApp(null);
+        startWhileGitHubAnswers(HttpStatus.OK, listed(installationId, "null"));
+        assertThat(storedApp()).as("listed").isEqualTo(APP);
 
+        storeApp(OTHER_APP);
+        startWhileGitHubAnswers(HttpStatus.OK, listed(installationId, "null"));
+        assertThat(storedApp()).as("listed, but another App is set").isEqualTo(OTHER_APP);
+
+        storeApp(null);
         startWhileGitHubAnswers(HttpStatus.BAD_GATEWAY, "");
+        assertThat(storedApp()).as("the list cannot be read").isNull();
 
-        assertThat(storedApp()).isNull();
+        startWhileGitHubAnswers(HttpStatus.OK, listed(Unique.id(), "\"2026-11-01T00:00:00Z\""));
+        assertThat(storedApp()).as("only another installation is listed").isNull();
     }
 
     /** The event passes the bind, but nothing shows that the configured App has the installation. */
     @Test
-    void shouldLeaveTheAppEmptyWhenAnEventArrivesAndGitHubDoesNotAnswer() {
+    void shouldKeepTheStoredAppWhenAnEventArrives() {
         storeApp(null);
         doThrow(new UncheckedIOException(new IOException("fixture provider unavailable")))
                 .when(appTokens)
-                .isInstallationSuspended(INSTALLATION);
+                .isInstallationSuspended(installationId);
+        receiveCreated(login);
+        assertThat(storedApp()).as("GitHub does not answer").isNull();
 
-        receiveCreated("acme");
+        doReturn(false).when(appTokens).isInstallationSuspended(installationId);
+        receiveCreated(login + "-renamed");
+        assertThat(storedApp()).as("no App, renamed account").isNull();
+        assertThat(displayName()).isEqualTo(login + "-renamed");
 
-        assertThat(storedApp()).isNull();
-    }
-
-    @Test
-    void shouldKeepTheAppThatIsSetWhenAnotherAppIsConfigured() {
         storeApp(OTHER_APP);
-
-        startWhileGitHubAnswers(HttpStatus.OK, listed(INSTALLATION, "null"));
-
-        assertThat(storedApp()).isEqualTo(OTHER_APP);
+        receiveCreated(login + "-again");
+        assertThat(storedApp()).as("another App, renamed account").isEqualTo(OTHER_APP);
+        assertThat(displayName()).isEqualTo(login + "-again");
     }
 
-    @ParameterizedTest
-    @NullSource
-    @ValueSource(longs = OTHER_APP)
-    void shouldKeepTheStoredAppWhenTheAccountIsRenamed(@Nullable Long app) {
-        storeApp(app);
-
-        receiveCreated("acme-renamed");
-
-        assertThat(storedApp()).isEqualTo(app);
-        assertThat(jdbc.queryForObject(
-                        "SELECT display_name FROM connection WHERE github_installation_id = ?",
-                        String.class,
-                        INSTALLATION))
-                .isEqualTo("acme-renamed");
+    private @Nullable String displayName() {
+        return jdbc.queryForObject(
+                "SELECT display_name FROM connection WHERE github_installation_id = ?", String.class, installationId);
     }
 
-    private void receiveCreated(String login) {
-        var account = new GitHubAccountDTO(99L, login, "Organization", "https://avatars.test/99");
+    private void receiveCreated(String accountLogin) {
+        var account = new GitHubAccountDTO(accountId, accountLogin, "Organization", "https://avatars.test/99");
         var installation =
-                new GitHubInstallationDTO(INSTALLATION, APP, "Organization", "all", Map.of(), List.of(), account);
+                new GitHubInstallationDTO(installationId, APP, "Organization", "all", Map.of(), List.of(), account);
         handle(
                 new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens),
                 new GitHubInstallationEventDTO("created", installation, List.of()));
@@ -194,20 +178,22 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
     private void storeApp(@Nullable Long app) {
         assertThat(jdbc.update(
-                        "UPDATE connection SET github_app_id = ? WHERE github_installation_id = ?", app, INSTALLATION))
+                        "UPDATE connection SET github_app_id = ? WHERE github_installation_id = ?",
+                        app,
+                        installationId))
                 .isEqualTo(1);
     }
 
     private @Nullable Long storedApp() {
         return jdbc.queryForObject(
-                "SELECT github_app_id FROM connection WHERE github_installation_id = ?", Long.class, INSTALLATION);
+                "SELECT github_app_id FROM connection WHERE github_installation_id = ?", Long.class, installationId);
     }
 
-    private static String listed(long installation, String suspendedAt) {
+    private String listed(long installation, String suspendedAt) {
         return """
                 [{"id": %d, "repository_selection": "all", "suspended_at": %s,
-                  "account": {"id": 99, "login": "acme", "type": "Organization"}}]
-                """.formatted(installation, suspendedAt);
+                  "account": {"id": %d, "login": "%s", "type": "Organization"}}]
+                """.formatted(installation, suspendedAt, accountId, login);
     }
 
     private void startWhileGitHubAnswers(HttpStatus status, String installations) {

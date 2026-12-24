@@ -11,16 +11,19 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection.RowKey;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.LoginProviderRows;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.sql.SQLException;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -32,6 +35,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.ObjectMapper;
@@ -60,6 +64,9 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
     private PersonDataRegistry registry;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** The store of the placements, the two that it depends on, and the sign-in events, which a disconnect adds to. */
     private PersonDataService personData;
 
     @Autowired
@@ -76,6 +83,10 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
 
     @BeforeEach
     void setUp() {
+        personData = TestErasure.of(beans)
+                .only(STORE, "identity", "auth_event", "account")
+                .firstLook(Duration.ZERO)
+                .build();
         course = place();
         otherCourse = place();
         provider = provider();
@@ -130,7 +141,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
         long adminId = administrator();
         UUID request = personData.preview(adminId, subject, List.of()).request().getId();
         personData.requestErasure(request, adminId, true, false);
-        personData.run(request);
+        ErasureFixtures.run(personData, request);
 
         var receipts = PersonDataStoreReceipt.counts(
                 mapper, Objects.requireNonNull(personData.get(request).request().getCompletedJson()));
@@ -164,7 +175,7 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
                         row -> row.path("identifier").asString())
                 .containsExactly(tuple(pending.toString(), provider, IDENTIFIER));
 
-        personData.eraseForAccount(subject);
+        ErasureFixtures.eraseAccount(personData, subject);
 
         assertThat(exists(pending)).isFalse();
         assertThat(exists(otherProviderPlacement)).isTrue();
@@ -193,13 +204,13 @@ class ProjectTeamPlacementPersonDataIntegrationTest extends BaseIntegrationTest 
         assertThat(store.export(beforeDisconnect, scope))
                 .extracting(row -> row.path("id").asString())
                 .containsExactly(applied.toString());
-        // The disconnect changes what the preview listed, so the administrator previews again.
+        // The disconnect adds a sign-in event to what the preview listed, so the administrator previews again.
         assertThatThrownBy(() -> personData.requestErasure(request, admin, true, false))
                 .isInstanceOf(ResponseStatusException.class)
                 .hasMessageContaining("The preview scope changed");
         UUID again = personData.preview(admin, subject, List.of()).request().getId();
         personData.requestErasure(again, admin, true, false);
-        personData.run(again);
+        ErasureFixtures.run(personData, again);
 
         assertThat(exists(applied)).isFalse();
         assertThat(exists(pending)).isTrue();

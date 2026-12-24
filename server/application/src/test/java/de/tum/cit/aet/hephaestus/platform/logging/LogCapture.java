@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.platform.logging;
 import ch.qos.logback.classic.Level;
 import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.filter.Filter;
 import ch.qos.logback.core.read.ListAppender;
+import ch.qos.logback.core.spi.FilterReply;
+import de.tum.cit.aet.hephaestus.testconfig.CurrentTest;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -17,6 +20,19 @@ public final class LogCapture implements AutoCloseable {
 
     public LogCapture(Class<?> source) {
         this(source.getName());
+    }
+
+    /** Only the records of the threads that work for the running test, where tests beside it use {@code source} too. */
+    public static LogCapture ofThisTest(Class<?> source) {
+        var capture = new LogCapture(source);
+        String test = CurrentTest.id();
+        capture.appender.addFilter(new Filter<>() {
+            @Override
+            public FilterReply decide(ILoggingEvent event) {
+                return CurrentTest.id().equals(test) ? FilterReply.NEUTRAL : FilterReply.DENY;
+            }
+        });
+        return capture;
     }
 
     public LogCapture(String loggerName) {

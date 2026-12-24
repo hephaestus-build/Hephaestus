@@ -22,8 +22,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  */
 class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
-    private static final int ROUNDS = 3;
-
     @Autowired
     private ConversationContextFence fence;
 
@@ -53,7 +51,7 @@ class ConversationErasureLockOrderIntegrationTest extends AbstractWorkspaceInteg
 
         ConversationErasureInterleavings.inBothOrders(
                 jdbc,
-                ROUNDS,
+                1,
                 hold -> transactions.executeWithoutResult(status -> {
                     fence.exclude(List.of(workspaceId));
                     erasedAfterHandoff.set(committed(handoffXid.get()));

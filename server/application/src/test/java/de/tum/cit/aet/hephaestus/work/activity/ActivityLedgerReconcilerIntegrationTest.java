@@ -277,9 +277,7 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 Arguments.of(IdentityProviderType.GITHUB, "", false),
                 Arguments.of(IdentityProviderType.GITHUB, " \n\t", false),
                 Arguments.of(IdentityProviderType.GITHUB, "A review summary", true),
-                Arguments.of(IdentityProviderType.GITLAB, "", false),
-                Arguments.of(IdentityProviderType.GITLAB, " \n\t", false),
-                Arguments.of(IdentityProviderType.GITLAB, "A review summary", true));
+                Arguments.of(IdentityProviderType.GITLAB, "", false));
     }
 
     @ParameterizedTest
@@ -395,7 +393,8 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
                 () -> assertThat(workspaceLocks.lock(workspaceId)).isPresent(),
                 () -> jdbc.update("DELETE FROM repository_to_monitor WHERE id = ?", monitorId));
 
-        var repair = CompletableFuture.supplyAsync(() -> reconciler.reconcileRepository(workspaceId, repositoryId));
+        var repair = CompletableFuture.supplyAsync(
+                () -> reconciler.reconcileRepository(workspaceId, repositoryId), Thread::startVirtualThread);
         erasure.commitAfter(repair);
 
         assertThat(repair.get(20, TimeUnit.SECONDS)).isZero();

@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -34,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService.AppInstallation;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -56,6 +56,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -65,9 +66,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * Under {@code SELF_SERVICE}, an installation that GitHub reports while a person connects a workspace waits for that
  * person. The attempt ends with their callback, or by its age, and then the scheduled pass decides.
  */
+@ResourceLock("github.connect.attempts") // An open one holds every installation of the instance back.
 class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceIntegrationTest {
-
-    private static final long INSTALLER = 4242L;
 
     @Autowired
     private OAuthStateService states;
@@ -137,10 +137,12 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
 
     private long installationId;
     private long accountId;
+    private final long installer = Unique.id();
     private String login = "";
 
     @BeforeEach
     void setUp() {
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
         ensureGitHubProvider();
         installationId = ThreadLocalRandom.current().nextLong(1_000_000, Long.MAX_VALUE);
         accountId = ThreadLocalRandom.current().nextLong(1_000_000, Integer.MAX_VALUE);
@@ -209,7 +211,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         pass().decidePending();
 
         assertWaits();
-        verify(github, never()).installation(anyLong());
+        verify(github, never()).installation(installationId);
     }
 
     @Test
@@ -294,7 +296,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         pass().decidePending();
 
         assertDeclined();
-        verify(github, never()).installation(anyLong());
+        verify(github, never()).installation(installationId);
     }
 
     @Test
@@ -328,7 +330,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         pass().decidePending();
 
         assertWaits();
-        verify(github, never()).installation(anyLong());
+        verify(github, never()).installation(installationId);
     }
 
     @Test
@@ -336,15 +338,15 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         attemptElsewhere();
         reported();
         gitHubHasTheInstallation();
-        Account installer = persistAccount("Installer");
+        Account person = persistAccount("Installer");
         Identity link = new Identity();
-        link.setAccount(installer);
+        link.setAccount(person);
         link.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        link.setProviderUserKey(Long.toString(INSTALLER));
+        link.setProviderUserKey(Long.toString(installer));
         identities.saveAndFlush(link);
 
         assertThat(setupPage()
-                        .claim(installationId, "code-1", Objects.requireNonNull(installer.getId()))
+                        .claim(installationId, "code-1", Objects.requireNonNull(person.getId()))
                         .outcome())
                 .isEqualTo(GitHubInstallationClaimDTO.Outcome.SETTING_UP);
     }
@@ -362,7 +364,7 @@ class GitHubPendingInstallationJobIntegrationTest extends AbstractWorkspaceInteg
         when(userAuthorization.findAccessibleInstallation("ghu_user", installationId))
                 .thenReturn(Optional.of(new UserInstallation(
                         installationId, "Organization", new UserInstallation.Account(accountId, login))));
-        when(userAuthorization.userId("ghu_user")).thenReturn(INSTALLER);
+        when(userAuthorization.userId("ghu_user")).thenReturn(installer);
         return new GitHubInstallationClaimService(
                 userAuthorization,
                 accountIdentities,

@@ -41,7 +41,7 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
         UUID review = teamReview(place, team);
         var sealing = HeldTransaction.holdIn(transactions, jdbc, () -> listener.on(sealed(review)));
 
-        var second = CompletableFuture.runAsync(() -> seal(review));
+        var second = CompletableFuture.runAsync(() -> seal(review), Thread::startVirtualThread);
         sealing.commitAfter(second, () -> assertThat(second).isNotDone());
         second.join();
         seal(review);
@@ -86,7 +86,7 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
         UUID late = teamReview(place, team);
         var deleting = HeldTransaction.holdIn(
                 transactions, jdbc, () -> jdbc.update("DELETE FROM project_team WHERE id = ?", team));
-        var seal = CompletableFuture.runAsync(() -> seal(late));
+        var seal = CompletableFuture.runAsync(() -> seal(late), Thread::startVirtualThread);
         // The seal holds rows that a team delete takes next, so it passes the delete instead of waiting for it.
         deleting.commitAfter(seal, () -> assertThat(seal).isCompleted());
         assertThat(threadsOf(late)).isEmpty();
@@ -94,7 +94,8 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
         UUID other = team(place, author);
         UUID first = teamReview(place, other);
         var sealing = HeldTransaction.holdIn(transactions, jdbc, () -> listener.on(sealed(first)));
-        var deletion = CompletableFuture.runAsync(() -> jdbc.update("DELETE FROM project_team WHERE id = ?", other));
+        var deletion = CompletableFuture.runAsync(
+                () -> jdbc.update("DELETE FROM project_team WHERE id = ?", other), Thread::startVirtualThread);
         sealing.commitAfter(deletion, () -> assertThat(deletion).isNotDone());
         deletion.join();
         assertThat(threadsOf(first)).isEmpty();
@@ -108,14 +109,14 @@ class TeamThreadAtSealIntegrationTest extends AbstractTeamDiscussionStorageInteg
             UUID changed = team(place, author);
             UUID during = teamReview(place, changed);
             var changing = HeldTransaction.holdIn(transactions, jdbc, () -> jdbc.update(change, changed));
-            var seal = CompletableFuture.runAsync(() -> seal(during));
+            var seal = CompletableFuture.runAsync(() -> seal(during), Thread::startVirtualThread);
             changing.commitAfter(seal, () -> assertThat(seal).as(change).isCompleted());
             assertThat(threadsOf(during)).containsExactly(changed);
 
             UUID again = team(place, author);
             UUID first = teamReview(place, again);
             var sealing = HeldTransaction.holdIn(transactions, jdbc, () -> listener.on(sealed(first)));
-            var after = CompletableFuture.runAsync(() -> jdbc.update(change, again));
+            var after = CompletableFuture.runAsync(() -> jdbc.update(change, again), Thread::startVirtualThread);
             sealing.commitAfter(after, () -> assertThat(after).as(change).isCompleted());
             assertThat(threadsOf(first)).containsExactly(again);
         }

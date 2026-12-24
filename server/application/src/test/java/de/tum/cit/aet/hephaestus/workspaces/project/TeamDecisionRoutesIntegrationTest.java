@@ -360,7 +360,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         // The withdrawal holds the version, as the withdrawal route does, until the request waits for it.
         var withdrawal = HeldTransaction.holdIn(transactions, jdbc, () -> end(version, "WITHDRAWN"));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the withdrawal", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the withdrawal", first)),
+                Thread::startVirtualThread);
 
         withdrawal.commitAfter(superseding);
 
@@ -380,7 +381,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                         version,
                         ws()));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry", first)),
+                Thread::startVirtualThread);
 
         expiry.commitAfter(superseding);
 
@@ -393,7 +395,7 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         UUID first = recorded(author, problem, "OPEN", NOTE, null);
         // The version is available when the citation is read. Nothing writes it when its expiry date passes.
         jdbc.update(
-                "UPDATE team_item_version SET expires_at = clock_timestamp() + interval '3 seconds'"
+                "UPDATE team_item_version SET expires_at = clock_timestamp() + interval '1 second'"
                         + " WHERE id = ? AND workspace_id = ?",
                 version,
                 ws());
@@ -406,7 +408,8 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
                         version,
                         ws()));
         var superseding = CompletableFuture.supplyAsync(
-                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry date", first)));
+                () -> statusOf(record(author, problem, "ACTED_ON", "After the expiry date", first)),
+                Thread::startVirtualThread);
 
         holder.commitAfter(
                 superseding,
@@ -470,90 +473,27 @@ class TeamDecisionRoutesIntegrationTest extends BaseIntegrationTest {
         body.jsonPath("$[0].author.former").isEqualTo(true);
     }
 
+    /** The rules of a body are in {@code RecordTeamDecisionRequestDTOTest}; here the route applies them. */
     @Test
-    void shouldRefuseABodyThatIsNotValid() {
-        var unknownState = new LinkedHashMap<String, Object>(Map.of("problemId", problem, "state", "MAYBE"));
-        var noProblem = new LinkedHashMap<String, Object>(Map.of("state", "OPEN"));
-        var longNote = new LinkedHashMap<String, Object>(
-                Map.of("problemId", problem, "state", "OPEN", "note", "x".repeat(2001)));
-        var blankNote = new LinkedHashMap<String, Object>(Map.of("problemId", problem, "state", "OPEN", "note", "  "));
+    void shouldRefuseABodyThatIsNotValidAndRecordNothing() {
+        for (var state : List.<Object>of("MAYBE", 1, "1"))
+            refusesWithNoRecord(body(state, null)).expectBody(Void.class);
+        refusesWithNoRecord(Map.of("state", "OPEN")).expectBody(Void.class);
+        refusesWithNoRecord(body("OPEN", "x".repeat(2001))).expectBody(Void.class);
+        for (var note : List.of("  ", "a\0b", "\u2003\u2003"))
+            refusesWithNoRecord(body("OPEN", note))
+                    .expectBody()
+                    .jsonPath("$.errors.note")
+                    .isNotEmpty();
 
-        for (var body : List.of(unknownState, noProblem, longNote, blankNote))
-            post(author, team, body).expectStatus().isBadRequest().expectBody(Void.class);
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM team_decision WHERE team_id = ?", Long.class, team))
-                .isZero();
         // The cap counts characters: a note of exactly 2000 is the member's to write.
         recorded(author, problem, "OPEN", "x".repeat(2000), null);
     }
 
+    // A person and a laptop joined as one: the joiner shows nothing alone.
     @Test
-    void shouldRefuseAStateThatIsANumber() {
-        refusesWithNoRecord(body(1, null)).expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseAStateThatIsANumberInAString() {
-        refusesWithNoRecord(body("1", null)).expectBody(Void.class);
-    }
-
-    @Test
-    void shouldRefuseANoteWithANullCharacter() {
-        refusesWithNoRecord(body("OPEN", "a\0b"))
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    @Test
-    void shouldRefuseANoteOfUnicodeSpacesOnly() {
-        refusesWithNoRecord(body("OPEN", "\u2003\u2003"))
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    // The JSON escapes reach the server as sent: a client library might refuse to write a lone surrogate.
-    @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "\\u200B",
-                "\\u200D\\u200D",
-                "\\uFEFF",
-                "\\u001C",
-                "\\uD800",
-                "a\\uD800b",
-                "\\u2800",
-                "\\u115F",
-                "\\u1160",
-                "\\u3164",
-                "\\uFFA0",
-                "\\uFE0F",
-                "\\uFE0E\\uFE0F",
-                "\\uDB40\\uDD00",
-                "\\u180B",
-                "\\u180C",
-                "\\u180D",
-                "\\u180F",
-                "\\u034F"
-            })
-    void shouldRefuseANoteThatShowsNothingOrThatStorageWouldChange(String escapedNote) {
-        refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":\"" + escapedNote + "\"}")
-                .expectBody()
-                .jsonPath("$.errors.note")
-                .isNotEmpty();
-    }
-
-    @ParameterizedTest
-    @ValueSource(strings = {"true", "123", "{}", "[\"a\"]"})
-    void shouldRefuseANoteThatIsNotAJsonString(String note) {
-        refusesWithNoRecord("{\"problemId\":\"" + problem + "\",\"state\":\"OPEN\",\"note\":" + note + "}")
-                .expectBody(Void.class);
-    }
-
-    // A heart with its emoji variation selector, a thumbs-up with a joiner, and a person and a laptop joined as one.
-    @ParameterizedTest
-    @ValueSource(strings = {"\u2764\uFE0F", "\uD83D\uDC4D\u200D ok", "\uD83D\uDC69\u200D\uD83D\uDCBB"})
-    void shouldStoreANoteWithAVisibleCharacterBesideAnIgnorableOneAsSent(String note) {
+    void shouldStoreANoteWithAVisibleCharacterBesideAnIgnorableOneAsSent() {
+        String note = "\uD83D\uDC69\u200D\uD83D\uDCBB";
         post(author, team, body("OPEN", note)).expectStatus().isCreated();
         assertThat(notesOfTeam()).containsExactly(note);
     }

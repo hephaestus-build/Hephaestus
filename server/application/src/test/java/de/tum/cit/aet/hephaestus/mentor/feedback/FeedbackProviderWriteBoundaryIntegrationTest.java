@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
@@ -116,7 +117,7 @@ class FeedbackProviderWriteBoundaryIntegrationTest extends AbstractFeedbackDeliv
         var outcomes = new ArrayList<String>();
         provider.duringWrite = () -> {
             try {
-                personData.eraseForAccount(developerId);
+                ErasureFixtures.eraseAccount(personData, developerId);
                 outcomes.add("completed");
             } catch (RuntimeException stopped) {
                 outcomes.add(stopped.getClass().getSimpleName() + " " + stopped.getMessage());

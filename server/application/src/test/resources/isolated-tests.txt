@@ -1,0 +1,28 @@
+# The integration test classes that still need the application and its database for themselves (IsolatedTests).
+de.tum.cit.aet.hephaestus.accounts.auth.AccountBootstrapServiceIntegrationTest # only an instance without an administrator has a bootstrap
+de.tum.cit.aet.hephaestus.accounts.auth.AccountHardDeleteSweeperIntegrationTest # it purges and counts every deleting account of the instance
+de.tum.cit.aet.hephaestus.accounts.auth.web.LastAdministratorIntegrationTest # the last administrator is of the whole instance
+de.tum.cit.aet.hephaestus.accounts.privacy.ErasureRecoveryRestoreIntegrationTest # it restores the one instance
+de.tum.cit.aet.hephaestus.accounts.privacy.RestoreBarrierEngagementIntegrationTest # it needs an instance without a restore barrier
+de.tum.cit.aet.hephaestus.agentruns.run.AgentRunSamplerIntegrationTest # its gauges count every run of the instance
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmInstallationBudgetIntegrationTest # it reads the spend of the whole installation
+de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionIntegrationTest # it deletes the calls of earlier months of every workspace
+de.tum.cit.aet.hephaestus.connections.cleanup.ProviderChangesStopIntegrationTest # another public address stops the provider changes of every workspace
+de.tum.cit.aet.hephaestus.connections.connection.CredentialReencryptionJobIntegrationTest # one batch takes the oldest credentials of the instance and gives them another key
+de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventFairnessIntegrationTest # the claim shares its turns between every workspace of the instance
+de.tum.cit.aet.hephaestus.delivery.action.ActionUnknownKindIntegrationTest # it drops a constraint of the action table, and every writer of an action waits for it
+de.tum.cit.aet.hephaestus.mentor.conversation.ConversationDeletionPlanIntegrationTest # it needs the planner statistics of an empty ledger
+de.tum.cit.aet.hephaestus.operations.settings.OperatorStatementWriteIntegrationTest # it needs an instance without settings and the revision of its settings
+de.tum.cit.aet.hephaestus.operations.settings.PublicAddressIntegrationTest # another public address stops the provider changes of every workspace
+de.tum.cit.aet.hephaestus.operations.settings.RestoreBarrierAdminControllerIntegrationTest # it counts the held actions of the whole instance
+de.tum.cit.aet.hephaestus.operations.usage.UsageReleaseIntegrationTest # it counts every workspace, and each change of the instance settings discards a release
+de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtilsIntegrationTest # it empties the whole database
+de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorAuthorRelinkIntegrationTest # the migration reads the commits of the whole instance and counts what it linked
+de.tum.cit.aet.hephaestus.work.scm.github.GitHubLiveIssueSyncIntegrationTest # it syncs the one organization that the live tests share
+de.tum.cit.aet.hephaestus.work.scm.github.GitHubLiveLabelSyncIntegrationTest # it syncs the one organization that the live tests share
+de.tum.cit.aet.hephaestus.work.scm.github.GitHubLiveMilestoneSyncIntegrationTest # it syncs the one organization that the live tests share
+de.tum.cit.aet.hephaestus.work.scm.github.GitHubLivePullRequestSyncIntegrationTest # it syncs the one organization that the live tests share
+de.tum.cit.aet.hephaestus.workspaces.MembershipSyncGitHubLiveIntegrationTest # it syncs the one organization that the live tests share
+de.tum.cit.aet.hephaestus.workspaces.OperatorStatementUnsetIntegrationTest # it needs an instance without settings
+de.tum.cit.aet.hephaestus.workspaces.RepositoryReadersMeterIntegrationTest # it measures the repositories of the whole instance
+de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdminControllerIntegrationTest # the overview lists every workspace of the instance

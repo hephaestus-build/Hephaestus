@@ -22,6 +22,7 @@ import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -58,44 +59,29 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
         WorkspaceContextHolder.clearContext();
     }
 
+    /** One workspace takes each change in turn; an assertion reads the entries that its change added. */
     @Test
     @Transactional
-    void changingARoleIsRecorded() {
-        Workspace workspace = workspace("audit-producer-role");
-        User member = persistUser("audit-producer-role-member");
-
+    void shouldRecordEachChangeOfAMembership() {
+        Workspace workspace = workspace("audit-producer-members");
+        User member = persistUser("audit-producer-member");
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
-        membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.ADMIN);
 
+        membershipService.assignRole(workspace.getId(), accountId(member), Membership.WorkspaceRole.ADMIN);
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
                 .containsExactly(ConfigAuditAction.UPDATED);
-    }
-
-    @Test
-    @Transactional
-    void revokingAMembershipIsRecorded() {
-        Workspace workspace = workspace("audit-producer-revoke");
-        User member = persistUser("audit-producer-revoke-member");
-        ensureMembership(workspace, member, Membership.WorkspaceRole.ADMIN);
-
-        membershipService.removeMembership(workspace.getId(), accountId(member));
-
-        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
-                .containsExactly(ConfigAuditAction.DELETED);
-    }
-
-    @Test
-    @Transactional
-    void hidingAMemberIsRecordedBecauseItOutlivesOrgRemoval() {
-        Workspace workspace = workspace("audit-producer-hidden");
-        User member = persistUser("audit-producer-hidden-member");
-        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
 
         membershipService.updateMemberVisibility(workspace.getId(), accountId(member), true);
-
-        assertThat(snapshotsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
+        assertThat(rowsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
+                .hasSize(2)
+                .last()
+                .extracting(ConfigAuditEvent::getNewValue, InstanceOfAssertFactories.STRING)
                 .as("hidden decides whether access survives leaving the org")
-                .anyMatch(newValue -> newValue.contains("\"hidden\":true"));
+                .contains("\"hidden\":true");
+
+        membershipService.removeMembership(workspace.getId(), accountId(member));
+        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE))
+                .containsExactly(ConfigAuditAction.UPDATED, ConfigAuditAction.UPDATED, ConfigAuditAction.DELETED);
     }
 
     @Test
@@ -118,22 +104,12 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @Transactional
-    void togglingPublicVisibilityIsRecorded() {
+    void shouldRecordAChangeOfThePublicVisibilityOnceWhenTheSameChoiceIsSentTwice() {
         Workspace workspace = workspace("audit-producer-visibility");
+        var choice = new PublicActivityChoice(true, false, false);
 
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
-
-        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_VISIBILITY))
-                .containsExactly(ConfigAuditAction.UPDATED);
-    }
-
-    @Test
-    @Transactional
-    void aNoOpVisibilityUpdateIsNotRecorded() {
-        Workspace workspace = workspace("audit-producer-noop");
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
-
-        settingsService.updatePublicActivity(workspace.getId(), new PublicActivityChoice(true, false, false));
+        settingsService.updatePublicActivity(workspace.getId(), choice);
+        settingsService.updatePublicActivity(workspace.getId(), choice);
 
         assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_VISIBILITY))
                 .as("re-submitting a form unchanged must not add a row that says nothing")
@@ -152,12 +128,6 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
     private List<ConfigAuditAction> actionsFor(Workspace workspace, ConfigAuditEntityType entityType) {
         return rowsFor(workspace, entityType).stream()
                 .map(ConfigAuditEvent::getAction)
-                .toList();
-    }
-
-    private List<String> snapshotsFor(Workspace workspace, ConfigAuditEntityType entityType) {
-        return rowsFor(workspace, entityType).stream()
-                .map(row -> row.getNewValue() == null ? "" : row.getNewValue())
                 .toList();
     }
 

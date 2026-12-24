@@ -7,7 +7,6 @@ import static org.mockito.Mockito.doReturn;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeMetrics;
@@ -22,13 +21,14 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import io.micrometer.core.instrument.MeterRegistry;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -37,11 +37,13 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -57,7 +59,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     ReviewService reviews;
 
     @Autowired
-    ReviewJobCompletionService completion;
+    ApplicationContext beans;
 
     @Autowired
     ReviewRuntimeRepository runtimeRows;
@@ -72,7 +74,18 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     TransactionTemplate transactions;
 
     @Autowired
-    MeterRegistry meters;
+    ReviewOutcomeMeters outcomes;
+
+    @Autowired
+    ApplicationContext context;
+
+    private final MeterRegistry meters = new SimpleMeterRegistry();
+
+    /** The reviews of the tests beside this one end too, so this test counts only its own. */
+    @BeforeEach
+    void countOwnReviews() {
+        OwnDoubles.useWith(context, outcomes, meters);
+    }
 
     @Test
     void shouldCountAReplacedReviewAndCloseItsMembersAndAssignments() {
@@ -395,8 +408,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 .when(runtime)
                 .activeJobIds(
                         pending.review().getWorkspaceId(), pending.review().getId());
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
+        settle(pending);
 
         assertClosedWithheld(pending, "CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
@@ -440,8 +452,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 cause,
                 pending.jobId());
 
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
+        settle(pending);
 
         assertThat(jdbc.queryForObject(
                         "SELECT cancellation_reason FROM review_job WHERE id=?", String.class, pending.jobId()))
@@ -452,6 +463,12 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         pending.review().getWorkspaceId(),
                         pending.review().getId()))
                 .isEqualTo(ended);
+    }
+
+    /** One pass over the ended jobs of the review's own workspace. */
+    private void settle(ReviewAdmissionData.Pending pending) {
+        RuntimeJobTestData.completionOf(beans, transactions, pending.review().getWorkspaceId())
+                .run();
     }
 
     /**
@@ -505,8 +522,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                 practiceState,
                 scenario.practice().getId());
 
-        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-        completion.tick();
+        settle(pending);
 
         assertThat(jdbc.queryForObject(
                         "SELECT processing_status FROM review_job WHERE id=?", String.class, pending.jobId()))

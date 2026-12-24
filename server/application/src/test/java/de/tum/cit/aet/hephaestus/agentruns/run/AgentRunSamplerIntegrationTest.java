@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
@@ -156,6 +157,46 @@ class AgentRunSamplerIntegrationTest extends BaseIntegrationTest {
                 .isOne();
         assertThat(due(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isOne();
         assertThat(oldestDue(AgentRunKind.REVIEW, AgentRunBand.BATCH)).isGreaterThanOrEqualTo(7200.0);
+    }
+
+    @Test
+    void shouldCountAnExpiredPoolHoldFromTheOriginalReadyTime() {
+        AgentRunRef run = enqueue(AgentRunKind.REVIEW, AgentRunBand.BATCH, "review:deferred");
+        dueSince(run, "40 seconds");
+        AgentRunLease lease = Objects.requireNonNull(transactions.execute(
+                        status -> runs.claimSubject(workspace, "review:deferred", Set.of(AgentRunKind.REVIEW))))
+                .orElseThrow();
+        transactions.executeWithoutResult(status -> runs.deferReviewForPool(lease.fence()));
+        jdbc.update(
+                "UPDATE agent_run SET deferred_until = clock_timestamp() + interval '1 hour' WHERE id = ?", run.id());
+        assertThat(repository.open(timing.read())).singleElement().satisfies(row -> {
+            assertThat(row.getHoldReason()).isEqualTo("MODEL_POOL");
+            assertThat(row.getDue()).isZero();
+        });
+
+        jdbc.update("UPDATE agent_run SET deferred_until = clock_timestamp() WHERE id = ?", run.id());
+        assertThat(repository.open(timing.read())).singleElement().satisfies(row -> {
+            assertThat(row.getDue()).isOne();
+            assertThat(row.getOldestDueSeconds()).isGreaterThanOrEqualTo(40);
+        });
+    }
+
+    /** The wait of a claim counts only the runs that were claimed. */
+    @Test
+    void shouldShowTheAgeOfAnAnswerThatNothingClaims() {
+        AgentRunRef forgotten = Objects.requireNonNull(transactions.execute(status -> runs.enqueueServer(
+                new RunScope.Workspace(workspace),
+                AgentRunKind.ANSWER,
+                AgentRunBand.INTERACTIVE,
+                "place:" + UUID.randomUUID(),
+                Instant.now().plus(Duration.ofHours(1)))));
+        dueSince(forgotten, "2 minutes");
+
+        new AgentRunSampler(repository, meters, timing).sample();
+
+        assertThat(oldestDue(AgentRunKind.ANSWER, AgentRunBand.INTERACTIVE))
+                .as("past the minute of the alert")
+                .isBetween(120.0, 600.0);
     }
 
     private AgentRunRef enqueue(AgentRunKind kind, AgentRunBand band, String subject) {

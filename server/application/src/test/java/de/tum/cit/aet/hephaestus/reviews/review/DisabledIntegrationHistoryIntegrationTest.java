@@ -6,32 +6,42 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultSourcesFixture;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.chat.item.ThreadEvents;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.registry.ScanScopes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
+import de.tum.cit.aet.hephaestus.work.spi.ItemChecksSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemFingerprintReader;
+import de.tum.cit.aet.hephaestus.work.spi.ItemHoldSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.test.context.TestPropertySource;
+import org.springframework.context.ApplicationContext;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.json.JsonMapper;
 
-@TestPropertySource(
-        properties = {"hephaestus.integration.slack.enabled=false", "hephaestus.integration.outline.enabled=false"})
 class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
     @Autowired
     ReviewIntegrationData data;
@@ -53,6 +63,36 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     ProductItemQuery items;
+
+    @Autowired
+    ProductItemRepository itemRows;
+
+    @Autowired
+    List<ItemSource> sources;
+
+    @Autowired
+    List<ItemHoldSource> holds;
+
+    @Autowired
+    List<ItemUrlResolver> urlResolvers;
+
+    @Autowired
+    List<ItemChecksSource> checks;
+
+    @Autowired
+    List<ItemFingerprintReader> fingerprintReaders;
+
+    @Autowired
+    ScanScopes scanScopes;
+
+    @Autowired
+    RegisteredItemLabels labels;
+
+    @Autowired
+    JsonMapper json;
+
+    @Autowired
+    ApplicationContext application;
 
     @Autowired
     PullRequestRepository pulls;
@@ -77,6 +117,7 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
         var thread = historyItem(ThreadEvents.THREAD, 101);
         var document = historyItem(DocumentEvents.DOCUMENT, 102);
         var refs = List.of(github, thread, document);
+        withoutSourcesOf(thread, document);
         for (var ref : refs) {
             var result =
                     data.result(history(ref), ResultOutcome.MET, Instant.now().minusSeconds(60));
@@ -171,6 +212,23 @@ class DisabledIntegrationHistoryIntegrationTest extends BaseIntegrationTest {
                 .expectBody()
                 .jsonPath("$.finishedAfterMerge")
                 .isEmpty();
+    }
+
+    /**
+     * What reads work and its results has no source for these items, as on a server with Slack and Outline turned off.
+     * The browser suite starts such a server.
+     */
+    private void withoutSourcesOf(ItemRef thread, ItemRef document) {
+        var others = sources.stream()
+                .filter(source -> !source.supports(thread) && !source.supports(document))
+                .toList();
+        assertThat(others).hasSize(sources.size() - 2);
+        OwnDoubles.use(labels, new RegisteredItemLabels(new ItemSourceRegistry(others)));
+        OwnDoubles.use(
+                items,
+                new ProductItemQuery(
+                        itemRows, others, holds, urlResolvers, checks, json, fingerprintReaders, scanScopes));
+        ResultSourcesFixture.withoutSourcesOf(application, Set.of(thread.kind(), document.kind()));
     }
 
     private ItemRef historyItem(ItemKind kind, long sourceId) {

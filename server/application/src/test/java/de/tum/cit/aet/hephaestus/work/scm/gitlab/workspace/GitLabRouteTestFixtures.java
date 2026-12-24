@@ -17,6 +17,7 @@ import java.util.UUID;
 import java.util.concurrent.atomic.AtomicReference;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
+import org.springframework.context.ApplicationContext;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -28,6 +29,17 @@ import tools.jackson.databind.ObjectMapper;
 public final class GitLabRouteTestFixtures {
 
     private GitLabRouteTestFixtures() {}
+
+    /**
+     * Why the application drops each event on {@code route}, or null when it takes them. The handlers themselves only log
+     * that they skipped the event. Called in a transaction, which holds the connection.
+     */
+    public static @Nullable String mismatch(
+            ApplicationContext application, GitLabEventInterceptor.AdmittedRoute route) {
+        return application
+                .getBean(GitLabRouteHold.class)
+                .mismatch(route.workspaceId(), route.connectionId(), route.groupId());
+    }
 
     /** Runs {@code handling} as a delivery admitted on {@code route}, with what GitLab reported for it. */
     public static void handle(

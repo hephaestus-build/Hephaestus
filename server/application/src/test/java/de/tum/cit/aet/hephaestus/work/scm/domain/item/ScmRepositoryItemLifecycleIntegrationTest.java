@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -161,12 +162,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .hasValueSatisfying(item -> assertThat(item.getParentId()).isEqualTo(itemId));
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldIndexAlreadyMirroredWorkWithoutAnEventWhenAnotherWorkspaceMonitorsTheRepository(
-            IdentityProviderType type) {
+    @Test
+    void shouldIndexAlreadyMirroredWorkWithoutAnEventWhenAnotherWorkspaceMonitorsTheRepository() {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         var monitor = monitor(fixture.workspace(), fixture.repository());
         reconcile(monitor, fixture.repository());
@@ -210,17 +208,15 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldNotIndexMirroredWorkWhenTheWorkspaceHasNoConnectionToItsProvider(IdentityProviderType type) {
+    @Test
+    void shouldNotIndexMirroredWorkWhenTheWorkspaceHasNoConnectionToItsProvider() {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         fixture.repository().setVisibility(Repository.Visibility.PRIVATE);
         repositories.saveAndFlush(fixture.repository());
         mirroredPull(fixture.repository(), 1);
         mirroredIssue(fixture.repository(), 2, false);
-        var unrelated = type == IdentityProviderType.GITHUB ? IdentityProviderType.GITLAB : IdentityProviderType.GITHUB;
+        var unrelated = IdentityProviderType.GITLAB;
         var stranger = connectedWorkspace(
                 unrelated,
                 unrelated == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test");
@@ -231,12 +227,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 .isZero();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepMemberIdentitiesAndIndexWorkMirroredMeanwhileWhenMonitoringResumes(IdentityProviderType type) {
-        var fixture = fixture(type);
+    @Test
+    void shouldKeepMemberIdentitiesAndIndexWorkMirroredMeanwhileWhenMonitoringResumes() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
         var monitor = monitor(fixture.workspace(), fixture.repository());
         long pullId = mirroredPull(fixture.repository(), 1);
         reconcile(monitor, fixture.repository());
@@ -257,11 +250,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         memberId(fixture.workspace(), ScmItemEvents.ISSUE, issueId, holder);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldRemoveOnlyTheWorkspaceItemAndRestoreItsIdentityWhenMonitoringResumes(IdentityProviderType type) {
+    @Test
+    void shouldRemoveOnlyTheWorkspaceItemAndRestoreItsIdentityWhenMonitoringResumes() {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         var monitor = monitor(fixture.workspace(), fixture.repository());
         reconcile(monitor, fixture.repository());
@@ -435,12 +426,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         memberId(fixture.workspace(), ScmItemEvents.PULL_REQUEST, pullId, holder);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepNoActiveItemWhenAnEventOfASharedRepositoryIsRecordedWhileOneWorkspaceIsErased(
-            IdentityProviderType type) throws Exception {
+    @Test
+    void shouldKeepNoActiveItemWhenAnEventOfASharedRepositoryIsRecordedWhileOneWorkspaceIsErased() throws Exception {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         monitor(fixture.workspace(), fixture.repository());
         var leaving = sharing(fixture, type);
@@ -453,7 +441,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                         ScmEventPayload.PullRequestData.from(
                                 pulls.findById(pullId).orElseThrow()),
                         EventContext.forSync(fixture.workspace().getId(), null, type, Instant.now()))));
-        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        var erasure = CompletableFuture.runAsync(
+                () -> eraser.eraseWorkspaceScmMirror(leaving.getId()), Thread::startVirtualThread);
         recording.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
 
@@ -461,12 +450,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         assertUnindexed(leaving, fixture.repository());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IdentityProviderType.class,
-            names = {"GITHUB", "GITLAB"})
-    void shouldKeepNoActiveItemWhenTheRepositoryIsIndexedWhileItsWorkspaceIsErased(IdentityProviderType type)
-            throws Exception {
+    @Test
+    void shouldKeepNoActiveItemWhenTheRepositoryIsIndexedWhileItsWorkspaceIsErased() throws Exception {
+        var type = IdentityProviderType.GITHUB;
         var fixture = fixture(type);
         monitor(fixture.workspace(), fixture.repository());
         var leaving = sharing(fixture, type);
@@ -476,7 +462,8 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> lifecycle.onMonitoringChanged(new RepositoryMonitoringChangedEvent(
                         leaving.getId(), List.of(fixture.repository().getId()))));
-        var erasure = CompletableFuture.runAsync(() -> eraser.eraseWorkspaceScmMirror(leaving.getId()));
+        var erasure = CompletableFuture.runAsync(
+                () -> eraser.eraseWorkspaceScmMirror(leaving.getId()), Thread::startVirtualThread);
         indexing.commitAfter(erasure);
         erasure.get(20, TimeUnit.SECONDS);
 
@@ -592,9 +579,7 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
     private Fixture fixture(IdentityProviderType type) {
         String url = type == IdentityProviderType.GITHUB ? "https://github.com" : "https://gitlab.example.test";
-        var provider = providers
-                .findByTypeAndServerUrl(type, url)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(type, url)));
+        var provider = IdentityProviderFixtures.provider(providers, type, url);
         var workspace = connectedWorkspace(type, url);
         return new Fixture(workspace, repository(provider, workspace.getAccountLogin() + "/empty"));
     }

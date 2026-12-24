@@ -122,7 +122,6 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
         scenario = data.scenario(DefinitionTestFixtures.definition());
         ws = scenario.workspace().getId();
         owner = Objects.requireNonNull(scenario.account().getId());
@@ -205,7 +204,8 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(refused(AdviceRefusal.VERSION_MOVED));
         assertThat(revise(later.getReviewId(), 1L, TEXT, List.of(ref(later, null)), List.of()))
                 .isEqualTo(new Written(written.adviceId(), 2));
-        assertThat(jdbc.sql("SELECT max(number) FROM practice_advice_revision")
+        assertThat(jdbc.sql("SELECT max(number) FROM practice_advice_revision WHERE workspace_id=:ws")
+                        .param("ws", ws)
                         .query(Integer.class)
                         .single())
                 .isEqualTo(2);
@@ -272,7 +272,9 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
         Result newItem = observed(scenario, hoursAgo(1));
         assertThat(revise(newItem.getReviewId(), 1L, TEXT, List.of(ref(newItem, null)), List.of()))
                 .isEqualTo(new Written(written.adviceId(), 2));
-        assertThat(jdbc.sql("SELECT dismissed_at IS NULL AND dismissed_items IS NULL FROM practice_advice")
+        assertThat(jdbc.sql("SELECT dismissed_at IS NULL AND dismissed_items IS NULL FROM practice_advice"
+                                + " WHERE workspace_id=:ws")
+                        .param("ws", ws)
                         .query(Boolean.class)
                         .single())
                 .isTrue();
@@ -310,7 +312,8 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
         assertThat(retire(observed(scenario, hoursAgo(1)).getReviewId(), 1))
                 .isEqualTo(refused(AdviceRefusal.VERSION_MOVED));
         assertThat(jdbc.sql("SELECT state || ':' || retire_reason || ':' || (dismissed_at IS NOT NULL)"
-                                + " FROM practice_advice")
+                                + " FROM practice_advice WHERE workspace_id=:ws")
+                        .param("ws", ws)
                         .query(String.class)
                         .single())
                 .isEqualTo("RETIRED:RESOLVED:true");
@@ -329,7 +332,8 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
             assertThat(retire(review, 1)).isInstanceOf(Written.class);
             assertThat(retire(otherReview, 1)).isEqualTo(refused(AdviceRefusal.VERSION_MOVED));
         });
-        assertThat(jdbc.sql("SELECT version FROM practice_advice")
+        assertThat(jdbc.sql("SELECT version FROM practice_advice WHERE workspace_id=:ws")
+                        .param("ws", ws)
                         .query(Long.class)
                         .single())
                 .isEqualTo(2);
@@ -363,7 +367,8 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(write).isEqualTo(refused(AdviceRefusal.OWNER_DISMISSED));
-        assertThat(jdbc.sql("SELECT dismissed_at IS NOT NULL FROM practice_advice")
+        assertThat(jdbc.sql("SELECT dismissed_at IS NOT NULL FROM practice_advice WHERE workspace_id=:ws")
+                        .param("ws", ws)
                         .query(Boolean.class)
                         .single())
                 .isTrue();
@@ -429,7 +434,10 @@ class PracticeAdviceWriterIntegrationTest extends BaseIntegrationTest {
     }
 
     private long count(String table) {
-        return jdbc.sql("SELECT count(*) FROM " + table).query(Long.class).single();
+        return jdbc.sql("SELECT count(*) FROM " + table + " WHERE workspace_id=:ws")
+                .param("ws", ws)
+                .query(Long.class)
+                .single();
     }
 
     private List<Map.Entry<UUID, String>> receipts(UUID adviceId) {

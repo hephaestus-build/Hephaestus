@@ -28,13 +28,14 @@ import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.system.CapturedOutput;
 import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -42,11 +43,7 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A third transaction holds a queued action, so the first of the two stops with half of its locks while the second
  * starts. If they took the rows in opposite orders, PostgreSQL would end one of them as a deadlock.
  */
-@TestPropertySource(
-        properties = {
-            "hephaestus.integration.slack.enabled=true",
-            "hephaestus.integration.slack.signing-secret=test-signing-secret",
-        })
+@ResourceLock(Resources.SYSTEM_OUT)
 class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String CHANNEL = "C1";
     private static final String OTHER_CHANNEL = "C2";
@@ -152,8 +149,10 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
     }
 
     /** A purge that PostgreSQL rolled back to end a deadlock runs again and hides the deadlock. */
-    private static void assertNoPurgeRepeated(CapturedOutput output) {
-        assertThat(output.getAll()).doesNotContain("Workspace purge repeats");
+    private void assertNoPurgeRepeated(CapturedOutput output) {
+        assertThat(output.getAll().lines())
+                .noneMatch(line ->
+                        line.contains("Workspace purge repeats") && line.contains("workspaceId=" + workspaceId + ","));
     }
 
     enum SlackReport {

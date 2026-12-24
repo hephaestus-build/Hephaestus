@@ -343,7 +343,7 @@ class CascadeTableTest extends BaseUnitTest {
                             PERSON_ERASURE + "shouldEraseTheToolResultsOfTurnsThatRanWhileTheErasureFailedAndResumed",
                             PERSON_ERASURE + "shouldEraseAnAnswerThatUsesEarlierContextWithoutAnotherToolCall",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#outlineErasureStateTable",
-                            CLAIMED + "shouldRedactALaterAnswerThatReadTheMessageWhichShowedTheFeedback",
+                            CLAIMED + "shouldRedactEveryAnswerThatReadTheMessageWhichShowedTheFeedback",
                             ADVICE + "shouldEraseTheAnswerThatReadAdviceWhenItsEvidenceIsErased",
                             ADVICE + "shouldEraseALaterAnswerThatReadOnlyTheAnswerThatReadAdvice",
                             "accounts.privacy.PersonOutlineCopiesIntegrationTest#shouldEraseALaterAnswerThatReadAnErasedOutlineCopy"),
@@ -448,9 +448,7 @@ class CascadeTableTest extends BaseUnitTest {
                     CascadeCause.SOURCE_ERASURE,
                     CascadeDependent.BACKUP,
                     Action.KEEP,
-                    List.of(
-                            RESTORE + "shouldTakeAMonitoredRepositoryOffTheListAgain",
-                            RESTORE + "shouldRemoveAgainTheKeptWorkOfAnExcludedRepository"),
+                    List.of(RESTORE + "shouldRemoveAgainAMonitoredRepositoryAndTheKeptWorkOfAnExcludedOne"),
                     "A backup keeps its copy until the backup expires. A restore reapplies the disconnects, collection"
                             + " removals, Slack channel erasures and repository removals that its recovery manifest"
                             + " names before it serves data. A disconnect erases the SCM mirror again."),

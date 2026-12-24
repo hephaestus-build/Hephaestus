@@ -29,9 +29,11 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.support.TransactionTemplate;
 
+@Isolated("the instance has one restore barrier")
 abstract class AbstractFeedbackRestoreIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     private FeedbackRestoreLookup lookup;

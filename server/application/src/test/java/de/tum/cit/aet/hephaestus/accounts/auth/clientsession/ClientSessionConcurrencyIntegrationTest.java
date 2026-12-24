@@ -5,7 +5,6 @@ import static de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignIn
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountService;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.SessionRevocation;
@@ -16,12 +15,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.HephaestusJwtIssuer;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwt;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -31,12 +32,13 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicLong;
 import java.util.function.Supplier;
-import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseCookie;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -44,7 +46,6 @@ import org.springframework.mock.web.MockHttpServletRequest;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -56,7 +57,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * commits the first. Every pair is run in both acquisition orders; both must finish without a deadlock
  * abort, and once a revocation has committed no token of the family authenticates or refreshes.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Autowired
@@ -87,10 +87,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     private AccountFeatureRepository accountFeatureRepository;
 
     @Autowired
-    private AccountPurger accountPurger;
-
-    @Autowired
-    private PersonDataService personData;
+    private ApplicationContext beans;
 
     @Autowired
     private HephaestusJwtIssuer jwtIssuer;
@@ -110,6 +107,9 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
+    /** Ends each user name of a test, so that no other test signs the same person in. */
+    private final String suffix = Unique.name("");
+
     private ClientSignInFlow flow;
     private TransactionTemplate tx;
 
@@ -121,7 +121,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheRotatedFamilyWhenASignOutByItsSessionIdWaitsBehindARefresh() throws Exception {
-        ClientSignInFlow.Tokens r0 = flow.signIn("race-single-a");
+        ClientSignInFlow.Tokens r0 = flow.signIn("race-single-a" + suffix);
         UUID sid = ClientSignInFlow.sid(r0.accessToken());
         Long accountId = accountOf(r0);
 
@@ -137,7 +137,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindASingleSessionRevoke() throws Exception {
-        ClientSignInFlow.Tokens r0 = flow.signIn("race-single-b");
+        ClientSignInFlow.Tokens r0 = flow.signIn("race-single-b" + suffix);
         UUID sid = ClientSignInFlow.sid(r0.accessToken());
         Long accountId = accountOf(r0);
 
@@ -154,7 +154,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldMintOnceAndThenEndTheFamilyWhenTheSameSecretIsRefreshedTwiceConcurrently() throws Exception {
-        ClientSignInFlow.Tokens r0 = flow.signIn("race-same-secret");
+        ClientSignInFlow.Tokens r0 = flow.signIn("race-same-secret" + suffix);
         UUID sid = sidOf(r0.accessToken());
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Optional<ClientSessionService.ClientTokens>> outcome =
@@ -172,15 +172,19 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEraseTheTokenARefreshMintedWhenAPurgeWaitsBehindIt() throws Exception {
-        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-a");
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-a" + suffix);
         Long accountId = accountOf(tokens);
         UUID sid = sidOf(tokens.accessToken());
+        flow.handoff("race-purge-a" + suffix);
+        var erasure = accountStores().firstLook(Duration.ZERO).build();
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
                 inOrder(() -> clientSessions.refresh(tokens.refreshToken(), null, null), () -> {
-                    accountPurger.purge(accountId);
+                    erasure.eraseForAccount(accountId);
                     return true;
                 });
+
+        ErasureFixtures.goOnPastOpenWrites(erasure, accountId);
 
         ClientSessionService.ClientTokens minted = outcome.first().orElseThrow();
         flow.assertRejected(minted.accessToken());
@@ -195,18 +199,21 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
      */
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindAPurgeThatHoldsTheAccount() throws Exception {
-        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-b");
+        var erasure = accountStores().build();
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-b" + suffix);
         Long accountId = accountOf(tokens);
         UUID sid = sidOf(tokens.accessToken());
         accountFeatureRepository.save(new AccountFeature(accountId, "conversation_access"));
-        var request = Objects.requireNonNull(tx.execute(status -> personData.admitAccountErasure(accountId)));
+        var request = Objects.requireNonNull(tx.execute(status -> erasure.admitAccountErasure(accountId)));
         ErasureFixtures.pastTheOpenWrites(jdbc, request.getId());
 
         CountDownLatch featureHeld = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        var holder = new AtomicLong();
         ExecutorService pool = Executors.newFixedThreadPool(3);
         try {
             Future<Boolean> blocker = pool.submit(() -> tx.execute(status -> {
+                holder.set(ownBackend());
                 jdbc.queryForList("SELECT flag FROM account_feature WHERE account_id = ? FOR UPDATE", accountId);
                 featureHeld.countDown();
                 await(release);
@@ -214,13 +221,13 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             }));
             assertThat(featureHeld.await(20, TimeUnit.SECONDS)).isTrue();
             Future<Boolean> purge = pool.submit(() -> {
-                accountPurger.purge(accountId);
+                erasure.eraseForAccount(accountId);
                 return true;
             });
-            awaitLockWaiters(1, purge);
+            long purging = awaitWaiterBehind(holder.get(), purge);
             Future<Optional<ClientSessionService.ClientTokens>> refresh =
                     pool.submit(() -> clientSessions.refresh(tokens.refreshToken(), null, null));
-            awaitLockWaiters(2, refresh);
+            awaitWaiterBehind(purging, refresh);
             release.countDown();
 
             assertThat(blocker.get(20, TimeUnit.SECONDS)).isTrue();
@@ -241,7 +248,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
      */
     @Test
     void shouldRefuseTheRefreshWhileAPurgeWaitsForAnOpenWrite() throws Exception {
-        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-c");
+        var erasure = accountStores().firstLook(Duration.ZERO).build();
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-purge-c" + suffix);
         Long accountId = accountOf(tokens);
         UUID sid = sidOf(tokens.accessToken());
         accountFeatureRepository.save(new AccountFeature(accountId, "conversation_access"));
@@ -258,7 +266,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             }));
             assertThat(featureHeld.await(20, TimeUnit.SECONDS)).isTrue();
 
-            accountPurger.purge(accountId);
+            erasure.eraseForAccount(accountId);
 
             assertThat(jdbc.queryForObject(
                             "SELECT waiting_for FROM person_data_request WHERE (scope_json::jsonb)->>'accountId' = ?",
@@ -275,23 +283,36 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
             pool.shutdownNow();
         }
 
-        // Another transaction of the shared database server can hold the wait for a moment longer.
-        Awaitility.await().atMost(Duration.ofSeconds(20)).untilAsserted(() -> {
-            accountPurger.purge(accountId);
-            assertErased(accountId, sid);
-        });
+        ErasureFixtures.goOnPastOpenWrites(erasure, accountId);
+        assertErased(accountId, sid);
+    }
+
+    /** An account's purge visits every store. These are the ones that hold a session or its account. */
+    private TestErasure accountStores() {
+        return TestErasure.of(beans)
+                .only(
+                        "account_feature",
+                        "issued_jwt",
+                        "client_session",
+                        "client_sign_in_handoff",
+                        "identity",
+                        "account");
     }
 
     private void assertErased(Long accountId, UUID sid) {
         assertThat(sessionRepository.findById(sid)).isEmpty();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM issued_jwt WHERE account_id = ?", Long.class, accountId))
-                .isZero();
+        for (String table : List.of("client_session", "client_sign_in_handoff", "issued_jwt")) {
+            assertThat(jdbc.queryForObject(
+                            "SELECT count(*) FROM " + table + " WHERE account_id = ?", Long.class, accountId))
+                    .as(table)
+                    .isZero();
+        }
     }
 
     @Test
     void shouldRevokeTheTokenARefreshMintedWhenSignOutEverywhereWaitsBehindIt() throws Exception {
-        ClientSignInFlow.Tokens target = flow.signIn("race-all-a");
-        ClientSignInFlow.Tokens keeper = flow.signIn("race-all-a");
+        ClientSignInFlow.Tokens target = flow.signIn("race-all-a" + suffix);
+        ClientSignInFlow.Tokens keeper = flow.signIn("race-all-a" + suffix);
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
@@ -308,7 +329,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindSignOutEverywhere() throws Exception {
-        ClientSignInFlow.Tokens target = flow.signIn("race-all-b");
+        ClientSignInFlow.Tokens target = flow.signIn("race-all-b" + suffix);
         Long accountId = accountOf(target);
 
         Outcome<Integer, Optional<ClientSessionService.ClientTokens>> outcome = inOrder(
@@ -322,7 +343,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRevokeTheTokenARefreshMintedWhenAnAdministratorsRevokeAllWaitsBehindIt() throws Exception {
-        ClientSignInFlow.Tokens target = flow.signIn("race-admin-a");
+        ClientSignInFlow.Tokens target = flow.signIn("race-admin-a" + suffix);
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Integer> outcome = inOrder(
@@ -336,7 +357,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRevokeTheTokenARefreshMintedWhenAccountDeletionWaitsBehindIt() throws Exception {
-        ClientSignInFlow.Tokens target = flow.signIn("race-delete-a");
+        ClientSignInFlow.Tokens target = flow.signIn("race-delete-a" + suffix);
         Long accountId = accountOf(target);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Boolean> outcome =
@@ -351,7 +372,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindAccountDeletion() throws Exception {
-        ClientSignInFlow.Tokens target = flow.signIn("race-delete-b");
+        ClientSignInFlow.Tokens target = flow.signIn("race-delete-b" + suffix);
         Long accountId = accountOf(target);
 
         Outcome<Boolean, Optional<ClientSessionService.ClientTokens>> outcome = inOrder(
@@ -367,8 +388,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldEndTheNewSessionWhenRevokeAllWaitsBehindAnExchange() throws Exception {
-        ClientSignInFlow.Handoff handoff = flow.handoff("race-exchange-a");
-        Long accountId = accountIdOf("race-exchange-a");
+        ClientSignInFlow.Handoff handoff = flow.handoff("race-exchange-a" + suffix);
+        Long accountId = accountIdOf("race-exchange-a" + suffix);
 
         Outcome<Optional<ClientSessionService.ClientTokens>, Integer> outcome = inOrder(
                 () -> clientSessions.exchange(CLIENT_ID, CALLBACK, handoff.code(), handoff.verifier(), null),
@@ -380,8 +401,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheExchangeWhenItWaitsBehindRevokeAll() throws Exception {
-        ClientSignInFlow.Handoff handoff = flow.handoff("race-exchange-b");
-        Long accountId = accountIdOf("race-exchange-b");
+        ClientSignInFlow.Handoff handoff = flow.handoff("race-exchange-b" + suffix);
+        Long accountId = accountIdOf("race-exchange-b" + suffix);
 
         Outcome<Integer, Optional<ClientSessionService.ClientTokens>> outcome = inOrder(
                 () -> sessionRevocation.revokeAccount(accountId, IssuedJwt.RevokedReason.ADMIN_REVOKE, null, null),
@@ -394,8 +415,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldBurnAHandoffWhenRevokeAllWaitsBehindItsCreation() throws Exception {
-        flow.handoff("race-create-a");
-        Long accountId = accountIdOf("race-create-a");
+        flow.handoff("race-create-a" + suffix);
+        Long accountId = accountIdOf("race-create-a" + suffix);
         String verifier = Pkce.newSecret();
 
         Outcome<Optional<String>, Integer> outcome = inOrder(
@@ -415,7 +436,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
      */
     @Test
     void shouldCreateTheHandoffAfterwardsWhenItsCreationWaitsBehindRevokeAll() throws Exception {
-        ClientSignInFlow.Tokens earlier = flow.signIn("race-create-b");
+        ClientSignInFlow.Tokens earlier = flow.signIn("race-create-b" + suffix);
         Long accountId = accountOf(earlier);
         String verifier = Pkce.newSecret();
 
@@ -430,8 +451,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldMintTheDemotedRoleWhenAnIssuanceWaitsBehindADemotion() throws Exception {
-        Long target = admin("race-demote-a-target");
-        Long actor = admin("race-demote-a-actor");
+        Long target = admin("race-demote-a-target" + suffix);
+        Long actor = admin("race-demote-a-actor" + suffix);
 
         Outcome<Account, HephaestusJwtIssuer.Token> outcome = inOrder(
                 () -> accountService.adminSetRole(target, "USER", actor),
@@ -446,8 +467,8 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRevokeTheAdminTokenWhenADemotionWaitsBehindItsIssuance() throws Exception {
-        Long target = admin("race-demote-b-target");
-        Long actor = admin("race-demote-b-actor");
+        Long target = admin("race-demote-b-target" + suffix);
+        Long actor = admin("race-demote-b-actor" + suffix);
 
         Outcome<HephaestusJwtIssuer.Token, Account> outcome = inOrder(
                 () -> jwtIssuer.issue(
@@ -460,7 +481,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRevokeTheRotatedCookieTokenWhenRevokeAllWaitsBehindACookieRefresh() throws Exception {
-        String cookie = webLogin("race-cookie-a");
+        String cookie = webLogin("race-cookie-a" + suffix);
         Jwt token = jwtDecoder.decode(cookie);
         Long accountId = Long.parseLong(Objects.requireNonNull(token.getSubject()));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -479,7 +500,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldMintNothingWhenACookieRefreshWaitsBehindRevokeAll() throws Exception {
-        String cookie = webLogin("race-cookie-b");
+        String cookie = webLogin("race-cookie-b" + suffix);
         Jwt token = jwtDecoder.decode(cookie);
         Long accountId = Long.parseLong(Objects.requireNonNull(token.getSubject()));
         MockHttpServletResponse response = new MockHttpServletResponse();
@@ -501,7 +522,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldSkipTheLockedSessionWhenCleanupRunsWhileAnExpiredRefreshHoldsIt() throws Exception {
-        ClientSignInFlow.Tokens tokens = flow.signIn("race-cleanup-a");
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-cleanup-a" + suffix);
         UUID sid = sidOf(tokens.accessToken());
         expire(sid);
 
@@ -535,7 +556,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     @Test
     void shouldRefuseTheRefreshWhenItWaitsBehindCleanupDeletingItsExpiredSession() throws Exception {
-        ClientSignInFlow.Tokens tokens = flow.signIn("race-cleanup-b");
+        ClientSignInFlow.Tokens tokens = flow.signIn("race-cleanup-b" + suffix);
         UUID sid = sidOf(tokens.accessToken());
         expire(sid);
 
@@ -555,14 +576,16 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
 
     /**
      * Runs {@code first} to completion in a transaction held open, starts {@code second} on another
-     * thread, waits until PostgreSQL reports a backend blocked on a lock, then commits {@code first}.
+     * thread, waits until PostgreSQL reports a backend blocked by the first, then commits {@code first}.
      */
     private <A, B> Outcome<A, B> inOrder(Supplier<A> first, Supplier<B> second) throws Exception {
         CountDownLatch firstDone = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
+        var holder = new AtomicLong();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<A> a = pool.submit(() -> tx.execute(status -> {
+                holder.set(ownBackend());
                 try {
                     return first.get();
                 } finally {
@@ -577,7 +600,7 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
                 a.get(); // surfaces the first operation's failure
             }
             Future<B> b = pool.submit(() -> tx.execute(status -> second.get()));
-            awaitLockWaiters(1, b);
+            awaitWaiterBehind(holder.get(), b);
             release.countDown();
             A firstResult = Objects.requireNonNull(a.get(20, TimeUnit.SECONDS));
             B secondResult = Objects.requireNonNull(b.get(20, TimeUnit.SECONDS));
@@ -588,23 +611,33 @@ class ClientSessionConcurrencyIntegrationTest extends RealAuthIntegrationTest {
         }
     }
 
-    /** Waits until PostgreSQL reports {@code waiters} backends blocked on a lock; {@code watched} must not finish first. */
-    private void awaitLockWaiters(int waiters, Future<?> watched) throws Exception {
+    /** The database backend of the transaction that calls this. */
+    private long ownBackend() {
+        return Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Long.class));
+    }
+
+    /**
+     * Waits until PostgreSQL reports a backend that a lock of {@code holder} blocks, and returns it; {@code watched} must
+     * not finish first. The backends of other tests wait for locks too, but not for one of this holder.
+     */
+    private long awaitWaiterBehind(long holder, Future<?> watched) throws Exception {
         long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(20);
         while (System.nanoTime() < deadline) {
             if (watched.isDone()) {
                 watched.get();
                 fail("the operation finished without waiting for the locks held before it");
             }
-            Long waiting = jdbc.queryForObject(
-                    "SELECT count(*) FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()",
-                    Long.class);
-            if (waiting != null && waiting >= waiters) {
-                return;
+            var waiting = jdbc.queryForList(
+                    "SELECT pid FROM pg_stat_activity WHERE wait_event_type = 'Lock' AND datname = current_database()"
+                            + " AND ? = ANY(pg_blocking_pids(pid))",
+                    Long.class,
+                    holder);
+            if (!waiting.isEmpty()) {
+                return Objects.requireNonNull(waiting.getFirst());
             }
             Thread.sleep(20); // NOPMD - poll interval of a bounded wait
         }
-        fail("the second operation never blocked on a lock");
+        return fail("the second operation never blocked on a lock");
     }
 
     private static void await(CountDownLatch latch) {

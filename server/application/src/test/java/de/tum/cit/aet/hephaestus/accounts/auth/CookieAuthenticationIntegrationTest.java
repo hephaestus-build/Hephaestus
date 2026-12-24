@@ -45,9 +45,8 @@ import org.springframework.web.servlet.mvc.method.annotation.RequestMappingHandl
  * {@code Authorization} header. The framework default resolver reads ONLY the header, so a
  * cookie-only request proves the custom resolver is wired.
  *
- * <p>Unlike most integration tests this one deliberately uses the <b>real</b>
- * {@code RevocationAwareJwtDecoder} (it does NOT import {@code TestSecurityConfig}'s mock decoder)
- * and mints a genuine ES256 cookie-JWT through {@link HephaestusJwtIssuer}, so the full
+ * <p>Unlike most integration tests this one uses no mock token of {@code TestSecurityConfig}. It
+ * mints a genuine ES256 cookie-JWT through {@link HephaestusJwtIssuer}, so the full
  * resolver → decoder → revocation → controller path is exercised end-to-end.
  */
 class CookieAuthenticationIntegrationTest extends RealAuthIntegrationTest {

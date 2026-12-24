@@ -9,8 +9,6 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnection;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
-import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
-import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -19,16 +17,16 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
-import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
 @Tag("integration")
@@ -52,7 +50,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     private WorkspaceRepository workspaceRepository;
 
     @Autowired
-    private FxRateRepository fxRateRepository;
+    private JdbcTemplate jdbc;
 
     @Autowired
     private WorkspaceLlmConnectionRepository workspaceLlmConnectionRepository;
@@ -298,14 +296,14 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
      * {@code fx} is the unset property.
      */
     @Test
+    @ResourceLock("the exchange rates of the instance")
     void rollupOmitsFxEntirelyWhenNoDisplayCurrencyConfigured() {
         Workspace workspace = setupWorkspace("adm-no-fx");
         seedEvent(workspace, "3.00");
-        FxRate rate = new FxRate();
-        rate.setRateDate(LocalDate.now(ZoneOffset.UTC));
-        rate.setUsdPerEur(new BigDecimal("1.1377"));
-        rate.setFetchedAt(Instant.now());
-        fxRateRepository.save(rate);
+        // Another test may store the rate of today at the same moment.
+        jdbc.update("INSERT INTO fx_rate (rate_date, usd_per_eur, fetched_at)"
+                + " VALUES ((now() AT TIME ZONE 'UTC')::date, 1.1377, now())"
+                + " ON CONFLICT (rate_date) DO UPDATE SET fetched_at = excluded.fetched_at");
 
         byte[] body = webTestClient
                 .get()

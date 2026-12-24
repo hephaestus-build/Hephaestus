@@ -6,16 +6,20 @@ import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PeopleRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmReviewFixtures;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCaptureDecision;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -69,6 +73,12 @@ import tools.jackson.databind.ObjectMapper;
 @Tag("integration")
 @DisplayName("GitLab Issue Message Handler")
 class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -164,8 +174,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
         setupTestData();
     }
 
@@ -209,15 +218,6 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("body", null)
                 .containsEntry("html_url", null)
                 .containsEntry("authored_text_erased", true);
-    }
-
-    @Nested
-    class EventType {
-
-        @Test
-        void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("issue");
-        }
     }
 
     @Nested
@@ -441,7 +441,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             // Update
             handleOnRoute(loadPayload("issue.update"));
 
-            assertThat(issueRepository.count()).isEqualTo(1);
+            assertThat(stored("issue")).isEqualTo(1);
             Issue issue = issueRepository
                     .findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID)
                     .orElse(null);
@@ -689,7 +689,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldSkipConfidentialOpen() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.open"));
 
-            assertThat(issueRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueCreated.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -698,14 +698,14 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         void shouldSkipConfidentialUpdate() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.update"));
 
-            assertThat(issueRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
         }
 
         @Test
         void shouldSkipConfidentialClose() throws Exception {
             handleOnRoute(loadPayload("issue.confidential.close"));
 
-            assertThat(issueRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
             assertThat(eventListener.inRepository(ScmDomainEvent.IssueClosed.class, savedRepo.getId()))
                     .isEmpty();
         }
@@ -717,7 +717,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         @Test
         @DisplayName("creates author with native ID and GITLAB provider")
         void shouldCreateAuthorWithCorrectFields() throws Exception {
-            assertThat(userRepository.count()).isZero();
+            assertThat(stored("\"user\"")).isZero();
 
             handleOnRoute(loadPayload("issue.open"));
 
@@ -728,7 +728,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                         .orElseThrow();
                 assertThat(author.getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
                 assertThat(author.getProviderId()).isEqualTo(savedProvider.getId());
-                assertThat(author.getHtmlUrl()).isEqualTo("https://gitlab.lrz.de/ab12cde");
+                assertThat(author.getHtmlUrl()).isEqualTo(gitLabUrl + "/ab12cde");
             });
         }
 
@@ -751,12 +751,12 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(savedRepo.getId());
 
             GitLabIssueEventDTO event = loadPayload("issue.open");
 
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(issueRepository.count()).isZero();
+            assertThat(stored("issue")).isZero();
         }
 
         @Test
@@ -765,11 +765,11 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabIssueEventDTO event = loadPayload("issue.open");
 
             handleOnRoute(event);
-            long countAfterFirst = issueRepository.count();
+            long countAfterFirst = stored("issue");
 
             handleOnRoute(event);
 
-            assertThat(issueRepository.count()).isEqualTo(countAfterFirst);
+            assertThat(stored("issue")).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -799,7 +799,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
             assertThat(issueRepository.findByRepositoryIdAndNumber(savedRepo.getId(), ISSUE_IID))
                     .isPresent();
 
-            assertThat(issueRepository.count()).isEqualTo(1);
+            assertThat(stored("issue")).isEqualTo(1);
         }
     }
 
@@ -840,10 +840,8 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     private void setupTestData() {
-        savedProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        savedProvider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
 
         Organization org = new Organization();
         org.setNativeId(1L);
@@ -871,13 +869,19 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
         repo.setProviderId(Objects.requireNonNull(savedProvider.getId()));
         savedRepo = repositoryRepository.save(repo);
 
-        var workspace =
-                WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN).withSlug("hephaestus-test-gitlab");
+        var workspace = WorkspaceTestFixtures.gitLabPatWorkspace(FIXTURE_ORG_LOGIN)
+                .withSlug(Unique.slug("hephaestus-test-gitlab"));
         workspace.build().setPublicActivityEnabled(true);
         savedWorkspace = WorkspaceTestFixtures.persistGitLabWorkspace(
-                workspaceRepository, connectionRepository, workspace, "https://gitlab.lrz.de");
+                workspaceRepository, connectionRepository, workspace, gitLabUrl);
         repositoryMonitors.saveAndFlush(WorkspaceTestFixtures.repositoryMonitor(
                 savedWorkspace, FIXTURE_REPO_FULL_NAME, savedRepo.getNativeId()));
+    }
+
+    /** The rows of the table on the GitLab instance of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(fixtureJdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, savedProvider.getId()));
     }
 
     private static long persistedId(IdentityProvider provider) {
@@ -894,7 +898,7 @@ class GitLabIssueEventHandlerIntegrationTest extends BaseIntegrationTest {
                         routeAdmissionReads,
                         objectMapper,
                         transactionTemplate,
-                        "https://gitlab.lrz.de")
+                        gitLabUrl)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

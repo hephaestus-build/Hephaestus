@@ -14,6 +14,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
+import de.tum.cit.aet.hephaestus.testconfig.OwnSpy;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -29,7 +31,6 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -54,10 +55,10 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private ExportGenerationWorker exporter;
 
-    @MockitoSpyBean
+    @OwnSpy
     private ExportBundleAssembler assembler;
 
-    @MockitoSpyBean
+    @OwnSpy
     private AccountPersonalGoalExport goalExport;
 
     @Autowired
@@ -278,7 +279,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         var workerPid = new CompletableFuture<Integer>();
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
-                    var words = call.callRealMethod();
+                    var words = OwnDoubles.real(call);
                     workerPid.complete(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class));
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
                     return words;
@@ -319,7 +320,7 @@ class PersonalGoalIntegrationTest extends RealAuthIntegrationTest {
         var assembled = new CountDownLatch(1);
         var resume = new CountDownLatch(1);
         doAnswer(call -> {
-                    var bundle = call.callRealMethod();
+                    var bundle = OwnDoubles.real(call);
                     assembled.countDown();
                     assertThat(resume.await(30, TimeUnit.SECONDS)).isTrue();
                     return bundle;

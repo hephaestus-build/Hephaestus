@@ -11,21 +11,17 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnBackgroundWork;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import java.io.IOException;
-import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.time.LocalDate;
-import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
-import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
-import java.util.TreeMap;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -35,10 +31,7 @@ import org.springframework.context.SmartLifecycle;
 import org.springframework.context.annotation.Profile;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Component;
-import tools.jackson.databind.DeserializationFeature;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
-import tools.jackson.databind.ObjectReader;
 
 /**
  * Reapplies the privacy facts that a database restore undid, from the operator-held manifest (version 6). Facts replay
@@ -178,37 +171,8 @@ final class PersonDataRecovery implements SmartLifecycle {
             long size = Files.size(path);
             reason = FailureReason.MANIFEST_INVALID;
             if (size > MAX_MANIFEST_BYTES) throw new IllegalStateException();
-            JsonNode tree = mapper.readTree(Files.readAllBytes(path));
-            // The version comes first: an earlier manifest has other fields, and it must not read as a broken one.
-            reason = FailureReason.MANIFEST_VERSION;
-            if (!tree.path("version").isIntegralNumber()
-                    || tree.path("version").intValue() != PrivacyJournalManifest.VERSION) {
-                throw new IllegalStateException();
-            }
-            // Jackson also reads epoch numbers and quoted decimal seconds, and both can round. PostgreSQL keeps
-            // microseconds, so a finer point would no longer match the manifest after it is stored.
-            reason = FailureReason.RESTORE_POINT_FORMAT;
-            if (!tree.path("restorePoint").isString()) throw new IllegalStateException();
-            Instant point = Instant.parse(tree.path("restorePoint").stringValue());
-            if (!point.truncatedTo(ChronoUnit.MICROS).equals(point)) throw new IllegalStateException();
-            reason = FailureReason.MANIFEST_INVALID;
-            ObjectReader strict = mapper.reader()
-                    .with(DeserializationFeature.FAIL_ON_UNKNOWN_PROPERTIES)
-                    .without(DeserializationFeature.ACCEPT_FLOAT_AS_INT);
-            PrivacyJournalManifest manifest =
-                    strict.forType(PrivacyJournalManifest.class).readValue(tree);
-            Instant now = Instant.now();
-            List<PrivacyJournalManifest.Fact> facts = Objects.requireNonNull(manifest.facts());
-            if (Objects.requireNonNull(manifest.restorePoint()).isAfter(now)
-                    || manifest.noLaterFacts() != facts.isEmpty()) {
-                throw new IllegalStateException();
-            }
-            List<Replay> declared = new ArrayList<>();
-            Map<JournalIdSequence, Long> idMarks = new EnumMap<>(JournalIdSequence.class);
-            for (var fact : facts) {
-                declared.add(replay(fact, manifest.restorePoint(), strict, now));
-                JournalIdSequence.merge(idMarks, fact.idMarks());
-            }
+            var manifest = RecoveryManifest.read(mapper, Files.readAllBytes(path), Instant.now());
+            List<Replay> declared = manifest.facts();
             List<Replay> replays = journal.unapplied(declared);
             reason = FailureReason.JOURNAL_STEP_MISSING;
             if (replays.stream().anyMatch(replay -> !RecoveryOrder.STEPS.contains(replay.kind())))
@@ -224,7 +188,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
                     && (administrator == null || administrator <= 0)) throw new IllegalStateException();
             reason = FailureReason.ID_SEQUENCES;
-            journal.reserveIds(declared, idMarks);
+            journal.reserveIds(declared, manifest.idMarks());
             reason = FailureReason.ERASURE_INCOMPLETE;
             steps.reapply(replays, manifest.restorePoint());
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
@@ -263,6 +227,7 @@ final class PersonDataRecovery implements SmartLifecycle {
                             releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
                     .log("Erasure recovery completed");
         } catch (IOException | RuntimeException failure) {
+            if (failure instanceof RecoveryManifest.Refused refused) reason = refused.reason();
             // Parser and provider exceptions can quote identifying input. Never attach their cause.
             log.atError()
                     .addKeyValue("event.name", "person_data.recovery.failed")
@@ -274,30 +239,6 @@ final class PersonDataRecovery implements SmartLifecycle {
             throw new IllegalStateException(
                     "Erasure recovery is incomplete (" + reason + "). Keep all other roles stopped. " + advice);
         }
-    }
-
-    /**
-     * A hand fact without an entry ID takes a name from the recovery point, its recording time, its kind and its
-     * references. A restart with the same manifest names the same fact. The same references after a later recovery
-     * point name a new fact, such as a person removed from the same team again.
-     */
-    private Replay replay(PrivacyJournalManifest.Fact fact, Instant restorePoint, ObjectReader strict, Instant now) {
-        Map<String, Object> refs = PrivacyJournalReferences.parse(Objects.requireNonNull(fact.refs()), strict);
-        PrivacyJournalReferences.validate(Objects.requireNonNull(fact.kind()), refs);
-        Instant recordedAt = fact.recordedAt();
-        // The last end of a workspace or a team project wins, so its facts need the order that the journal recorded.
-        if ((recordedAt == null && fact.kind() == PrivacyJournalKind.TEAM_WORK_END_CHANGED)
-                || (recordedAt != null && recordedAt.isAfter(now))
-                || PrivacyJournalReferences.hasFutureEvent(fact.kind(), refs, now)) {
-            throw new IllegalStateException();
-        }
-        UUID given = fact.entryId();
-        UUID entryId = given != null
-                ? given
-                : UUID.nameUUIDFromBytes((restorePoint + " " + recordedAt + " " + fact.kind() + " "
-                                + mapper.writeValueAsString(new TreeMap<>(refs)))
-                        .getBytes(StandardCharsets.UTF_8));
-        return new Replay(entryId, fact.kind(), refs, recordedAt);
     }
 
     /**

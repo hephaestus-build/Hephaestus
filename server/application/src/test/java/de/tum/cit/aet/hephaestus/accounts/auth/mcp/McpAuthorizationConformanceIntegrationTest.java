@@ -40,7 +40,6 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -50,7 +49,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * and the ADR 0048 refresh rotation that the MCP client session inherits. Each test asserts on the rows it
  * created and on what crosses HTTP.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
 class McpAuthorizationConformanceIntegrationTest extends RealAuthIntegrationTest {
 
     private static final String LIST_TOOLS = """

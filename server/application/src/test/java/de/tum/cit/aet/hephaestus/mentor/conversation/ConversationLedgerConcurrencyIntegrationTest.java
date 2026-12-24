@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -84,8 +85,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         AtomicReference<ConversationEntry> first = new AtomicReference<>();
         HeldTransaction holder =
                 holdIn(() -> first.set(entries.append(workspace.getId(), main.getId(), hephaestus("One"))));
-        CompletableFuture<ConversationEntry> second =
-                CompletableFuture.supplyAsync(() -> entries.append(workspace.getId(), main.getId(), hephaestus("Two")));
+        CompletableFuture<ConversationEntry> second = CompletableFuture.supplyAsync(
+                () -> entries.append(workspace.getId(), main.getId(), hephaestus("Two")), Thread::startVirtualThread);
 
         holder.commitAfter(second);
 
@@ -95,11 +96,13 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
 
     @Test
     void shouldInsertOnceWhenTwoRunsAppendTheSameServerWriteAtOnce() throws Exception {
+        String request = Unique.name("wd-race");
         AtomicReference<ConversationEntryService.Appended> first = new AtomicReference<>();
         HeldTransaction holder = holdIn(() -> first.set(
-                entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-race"))));
-        CompletableFuture<ConversationEntryService.Appended> second = CompletableFuture.supplyAsync(() ->
-                entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest("wd-race")));
+                entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest(request))));
+        CompletableFuture<ConversationEntryService.Appended> second = CompletableFuture.supplyAsync(
+                () -> entries.appendOnce(workspace.getId(), main.getId(), ConversationLedgerFixtures.digest(request)),
+                Thread::startVirtualThread);
 
         holder.commitAfter(second);
 
@@ -119,8 +122,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                 null);
         AtomicReference<ConversationTurnService.Submission> first = new AtomicReference<>();
         HeldTransaction holder = holdIn(() -> first.set(turns.submit(workspace.getId(), main.getId(), question)));
-        CompletableFuture<ConversationTurnService.Submission> retry =
-                CompletableFuture.supplyAsync(() -> turns.submit(workspace.getId(), main.getId(), question));
+        CompletableFuture<ConversationTurnService.Submission> retry = CompletableFuture.supplyAsync(
+                () -> turns.submit(workspace.getId(), main.getId(), question), Thread::startVirtualThread);
 
         holder.commitAfter(retry);
 
@@ -136,8 +139,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         ConversationEntry parent = entries.append(workspace.getId(), main.getId(), hephaestus("Parent"));
         AtomicReference<Conversation> first = new AtomicReference<>();
         HeldTransaction holder = holdIn(() -> first.set(conversations.openThread(workspace.getId(), parent.getId())));
-        CompletableFuture<Conversation> second =
-                CompletableFuture.supplyAsync(() -> conversations.openThread(workspace.getId(), parent.getId()));
+        CompletableFuture<Conversation> second = CompletableFuture.supplyAsync(
+                () -> conversations.openThread(workspace.getId(), parent.getId()), Thread::startVirtualThread);
 
         holder.commitAfter(second);
 
@@ -149,8 +152,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     void shouldRefuseTheThreadWhenItsParentIsErasedWhileTheThreadOpens() throws Exception {
         ConversationEntry parent = entries.append(workspace.getId(), main.getId(), hephaestus("Parent"));
         HeldTransaction erasure = holdIn(() -> redaction.redact(List.of(parent.getId())));
-        CompletableFuture<Conversation> thread =
-                CompletableFuture.supplyAsync(() -> conversations.openThread(workspace.getId(), parent.getId()));
+        CompletableFuture<Conversation> thread = CompletableFuture.supplyAsync(
+                () -> conversations.openThread(workspace.getId(), parent.getId()), Thread::startVirtualThread);
 
         erasure.commitAfter(thread);
 
@@ -169,8 +172,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         long newcomer = accountId(persistUser("ask-concurrency-newcomer"));
         AtomicReference<Conversation> first = new AtomicReference<>();
         HeldTransaction holder = holdIn(() -> first.set(conversations.findOrCreateMain(workspace.getId(), newcomer)));
-        CompletableFuture<Conversation> second =
-                CompletableFuture.supplyAsync(() -> conversations.findOrCreateMain(workspace.getId(), newcomer));
+        CompletableFuture<Conversation> second = CompletableFuture.supplyAsync(
+                () -> conversations.findOrCreateMain(workspace.getId(), newcomer), Thread::startVirtualThread);
 
         holder.commitAfter(second);
 
@@ -183,8 +186,9 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         ConversationTurn head = submit("First question").turn();
         ConversationTurn next = submit("Second question").turn();
         AtomicReference<Optional<ConversationTurn>> first = new AtomicReference<>();
-        HeldTransaction holder = holdIn(() -> first.set(claims.claimNext()));
-        CompletableFuture<Optional<ConversationTurn>> second = CompletableFuture.supplyAsync(() -> claims.claimNext());
+        HeldTransaction holder = holdIn(() -> first.set(claims.claimNextOf(main)));
+        CompletableFuture<Optional<ConversationTurn>> second =
+                CompletableFuture.supplyAsync(() -> claims.claimNextOf(main), Thread::startVirtualThread);
 
         holder.commitAfter(second);
 
@@ -202,7 +206,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         ConversationEntry answer = entries.append(workspace.getId(), main.getId(), hephaestus("A secret answer"));
         HeldTransaction holder = holdIn(() -> redaction.redact(List.of(answer.getId())));
         CompletableFuture<ConversationEntry> vote = CompletableFuture.supplyAsync(
-                () -> entries.vote(workspace.getId(), answer.getId(), ConversationEntry.Vote.HELPFUL));
+                () -> entries.vote(workspace.getId(), answer.getId(), ConversationEntry.Vote.HELPFUL),
+                Thread::startVirtualThread);
 
         holder.commitAfter(vote);
 
@@ -225,11 +230,16 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                 workspace.getId(),
                 main.getId(),
                 new ConversationTurnService.Question(
-                        ConversationTurn.Surface.SLACK, "My token is abc", "slack:T:D:9.0", "9.0", null));
+                        ConversationTurn.Surface.SLACK,
+                        "My token is abc",
+                        "slack:T" + Unique.id() + ":D:9.0",
+                        "9.0",
+                        null));
         HeldTransaction holder =
                 holdIn(() -> redaction.redact(List.of(asked.question().getId())));
         CompletableFuture<ConversationEntry> edit = CompletableFuture.supplyAsync(
-                () -> entries.editSlackMessage(workspace.getId(), main.getId(), "9.0", "My token is abcd"));
+                () -> entries.editSlackMessage(workspace.getId(), main.getId(), "9.0", "My token is abcd"),
+                Thread::startVirtualThread);
 
         holder.commitAfter(edit);
 
@@ -253,9 +263,9 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
         ConversationEntry kept = entries.append(workspace.getId(), main.getId(), hephaestus("Kept"));
         ConversationTurnService.Submission asked = submit("What now?");
         HeldTransaction erasure = holdIn(() -> redaction.redact(List.of(secret.getId())));
-        ConversationTurn turn = claimNext(asked);
-        CompletableFuture<ConversationContextPathBuilder.TurnContext> read =
-                CompletableFuture.supplyAsync(() -> paths.forTurn(workspace.getId(), turn.getId(), ZoneOffset.UTC));
+        ConversationTurn turn = claim(asked);
+        CompletableFuture<ConversationContextPathBuilder.TurnContext> read = CompletableFuture.supplyAsync(
+                () -> paths.forTurn(workspace.getId(), turn.getId(), ZoneOffset.UTC), Thread::startVirtualThread);
 
         erasure.commitAfter(read);
 
@@ -271,10 +281,11 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     void shouldEraseTheSummaryWhenTheErasureWaitedForThePathRead() throws Exception {
         ConversationEntry secret = entries.append(workspace.getId(), main.getId(), hephaestus("Secret plan"));
         ConversationEntry kept = entries.append(workspace.getId(), main.getId(), hephaestus("Kept"));
-        ConversationTurn turn = claimNext(submit("What now?"));
+        ConversationTurn turn = claim(submit("What now?"));
         AtomicReference<ConversationContextPathBuilder.TurnContext> path = new AtomicReference<>();
         HeldTransaction read = holdIn(() -> path.set(paths.forTurn(workspace.getId(), turn.getId(), ZoneOffset.UTC)));
-        CompletableFuture<Void> erasure = CompletableFuture.runAsync(() -> redaction.redact(List.of(secret.getId())));
+        CompletableFuture<Void> erasure =
+                CompletableFuture.runAsync(() -> redaction.redact(List.of(secret.getId())), Thread::startVirtualThread);
 
         read.commitAfter(erasure);
         erasure.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
@@ -288,10 +299,10 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
     @Test
     void shouldEraseWhatAnEndingTurnStoresWhenTheDeveloperDeletesTheQuotedMessageMeanwhile() throws Exception {
         ConversationTurnService.Submission secret = submit("My secret question");
-        ConversationTurn first = claimNext(secret);
+        ConversationTurn first = claim(secret);
         ConversationEntry kept =
                 ended(first, ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Kept answer"));
-        ConversationTurn turn = claimNext(submit("Next"));
+        ConversationTurn turn = claim(submit("Next"));
         HeldTransaction end = holdIn(() -> turns.end(
                 turn.getWorkspaceId(),
                 turn.getId(),
@@ -303,7 +314,7 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                         null,
                         null)));
         CompletableFuture<Void> deletion = CompletableFuture.runAsync(
-                () -> entries.deleteMessage(workspace.getId(), secret.question().getId()));
+                () -> entries.deleteMessage(workspace.getId(), secret.question().getId()), Thread::startVirtualThread);
 
         end.commitAfter(deletion);
         deletion.get(PATIENCE_SECONDS, TimeUnit.SECONDS);
@@ -319,10 +330,8 @@ class ConversationLedgerConcurrencyIntegrationTest extends AbstractWorkspaceInte
                 .isTrue();
     }
 
-    private ConversationTurn claimNext(ConversationTurnService.Submission submission) {
-        ConversationTurn claimed = claims.claimNext().orElseThrow();
-        assertThat(claimed.getId()).isEqualTo(submission.turn().getId());
-        return claimed;
+    private ConversationTurn claim(ConversationTurnService.Submission submission) {
+        return claims.claim(submission.turn());
     }
 
     /** Ends the turn with one Pi entry its host appended, and returns that entry as stored. */

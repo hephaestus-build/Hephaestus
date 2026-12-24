@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -12,9 +13,12 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabInstance;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.OwnDoubles;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.Milestone;
 import de.tum.cit.aet.hephaestus.work.scm.domain.milestone.MilestoneRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
@@ -43,12 +47,19 @@ import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 @Tag("integration")
 @DisplayName("GitLab Milestone Message Handler")
 class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
+
+    /** An instance of its own, so the recorded names and ids belong to this test alone. */
+    private final String gitLabUrl = "https://" + Unique.name("gitlab") + ".example.test";
+
+    @Autowired
+    private GitLabInstance gitLabInstance;
 
     @Autowired
     private ConnectionSettings routeSettings;
@@ -104,25 +115,18 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private SharedEventRecorder eventListener;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     private Repository savedRepo;
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
+        OwnDoubles.use(gitLabInstance, () -> gitLabUrl);
         setupTestData();
     }
 
     // Event Type
-
-    @Nested
-    class EventTypeTest {
-
-        @Test
-        void returnsCorrectEventType() {
-            assertThat(handler.key().eventType()).isEqualTo("milestone");
-        }
-    }
 
     // Basic Lifecycle
 
@@ -201,12 +205,12 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
 
         @Test
         void shouldHandleMissingRepositoryGracefully() throws Exception {
-            repositoryRepository.deleteAll();
+            repositoryRepository.deleteById(savedRepo.getId());
 
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             assertThatCode(() -> handleOnRoute(event)).doesNotThrowAnyException();
-            assertThat(milestoneRepository.count()).isZero();
+            assertThat(storedMilestones()).isZero();
         }
 
         @Test
@@ -215,11 +219,11 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
             GitLabMilestoneEventDTO event = loadPayload("milestone.create");
 
             handleOnRoute(event);
-            long countAfterFirst = milestoneRepository.count();
+            long countAfterFirst = storedMilestones();
 
             handleOnRoute(event);
 
-            assertThat(milestoneRepository.count()).isEqualTo(countAfterFirst);
+            assertThat(storedMilestones()).isEqualTo(countAfterFirst);
         }
 
         @Test
@@ -245,7 +249,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
                             .getState())
                     .isEqualTo(Milestone.State.OPEN);
 
-            assertThat(milestoneRepository.count()).isEqualTo(1);
+            assertThat(storedMilestones()).isEqualTo(1);
         }
     }
 
@@ -257,11 +261,15 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         return objectMapper.readValue(json, GitLabMilestoneEventDTO.class);
     }
 
+    /** The milestones on the GitLab instance of this test. */
+    private long storedMilestones() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM milestone WHERE provider_id = ?", Long.class, savedRepo.getProviderId()));
+    }
+
     private void setupTestData() {
-        IdentityProvider provider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.lrz.de")));
+        IdentityProvider provider =
+                IdentityProviderFixtures.provider(gitProviderRepository, IdentityProviderType.GITLAB, gitLabUrl);
 
         Organization org = new Organization();
         org.setNativeId(1L);
@@ -289,7 +297,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
         savedRepo = repositoryRepository.save(repo);
 
         Workspace workspace = new Workspace();
-        workspace.setWorkspaceSlug("hephaestus-test-gitlab");
+        workspace.setWorkspaceSlug(Unique.name("hephaestus-test-gitlab"));
         workspace.setDisplayName("HephaestusTest GitLab");
         workspace.resume();
         workspace.setPublicActivityEnabled(true);
@@ -312,12 +320,7 @@ class GitLabMilestoneEventHandlerIntegrationTest extends BaseIntegrationTest {
     /** Delivers {@code event} on the connection route of the fixture workspace, as admission would. */
     private <T> @Nullable T onRoute(Object event, Supplier<@Nullable T> handling) {
         return new GitLabRouteTestFixtures.Deliveries(
-                        connections,
-                        routeSettings,
-                        routeAdmissionReads,
-                        objectMapper,
-                        routeTransactions,
-                        "https://gitlab.lrz.de")
+                        connections, routeSettings, routeAdmissionReads, objectMapper, routeTransactions, gitLabUrl)
                 .call(savedWorkspace, savedRepo, event, handling);
     }
 

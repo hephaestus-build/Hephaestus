@@ -432,6 +432,30 @@ class SlackMessageServiceTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldConfirmTheMemberAfterSlackAcceptsARateLimitRetry() throws Exception {
+        try (MockWebServer slackApi = new MockWebServer()) {
+            slackApi.start();
+            slackApi.enqueue(new MockResponse.Builder()
+                    .code(429)
+                    .addHeader("Retry-After", "1")
+                    .build());
+            slackApi.enqueue(json("""
+                    {"ok":true,"user":{"id":"U1","team_id":"T1","deleted":false,"is_restricted":false,
+                    "is_ultra_restricted":false,"is_bot":false,"is_app_user":false}}
+                    """));
+
+            try (LocalSlackMessages local = localService(slackApi)) {
+                assertThat(local.isCurrentFullMember(7L, "T1", "U1")).isTrue();
+            }
+
+            assertThat(slackApi.getRequestCount()).isEqualTo(2);
+            assertThat(time.waits())
+                    .singleElement()
+                    .satisfies(wait -> assertThat(wait).isGreaterThanOrEqualTo(1_000L));
+        }
+    }
+
+    @Test
     void shouldNotTryAThrottledWriteAgainWhenSilentModeEngagesDuringTheWait() throws Exception {
         List<String> paths = new CopyOnWriteArrayList<>();
         try (MockWebServer slackApi = new MockWebServer()) {

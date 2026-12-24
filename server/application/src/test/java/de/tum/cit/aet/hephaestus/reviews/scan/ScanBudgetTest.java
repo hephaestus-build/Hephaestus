@@ -65,6 +65,7 @@ class ScanBudgetTest extends BaseUnitTest {
             BigDecimal.TEN,
             Instant.now(),
             false,
+            false,
             true,
             true,
             Set.of(31L),

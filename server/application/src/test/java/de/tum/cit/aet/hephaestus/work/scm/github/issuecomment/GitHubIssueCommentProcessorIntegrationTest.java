@@ -10,11 +10,13 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.platform.time.TimeRange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.activity.ActivityEventType;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityQueryRepository;
 import de.tum.cit.aet.hephaestus.work.activity.overview.ActivityScope;
@@ -130,17 +132,16 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        eventListener.clear();
         setupTestData();
     }
 
     private void setupTestData() {
         // Create GitHub provider
-        githubProvider = gitProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> gitProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
+        // A server of its own, so the recorded names and ids belong to this test alone.
+        githubProvider = IdentityProviderFixtures.provider(
+                gitProviderRepository,
+                IdentityProviderType.GITHUB,
+                "https://" + Unique.name("github") + ".example.test");
 
         // Create organization
         Organization org = new Organization();
@@ -171,7 +172,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
 
         // Create workspace
         testWorkspace = new Workspace();
-        testWorkspace.setWorkspaceSlug("test-workspace");
+        testWorkspace.setWorkspaceSlug(Unique.name("test-workspace"));
         testWorkspace.setDisplayName("Test Workspace");
         testWorkspace.resume();
         testWorkspace.setPublicActivityEnabled(true);
@@ -313,8 +314,8 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
                     storedRepository(githubProvider, TEST_REPO_ID + 1, "HephaestusTest/OtherRepository");
             Issue sameNumberElsewhere = issueRepository.save(stored(new Issue(), otherRepository, 42, 4201));
             IssueComment elsewhere = storedComment(sameNumberElsewhere, 4);
-            var gitlab = gitProviderRepository.save(
-                    new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.example.com"));
+            var gitlab = IdentityProviderFixtures.provider(
+                    gitProviderRepository, IdentityProviderType.GITLAB, "https://gitlab.example.com");
             Repository gitlabRepository = storedRepository(gitlab, 77, "group/project");
             Issue gitlabIssue = issueRepository.save(stored(new Issue(), gitlabRepository, 42, 4202));
             storedPullRequest(gitlabRepository, 42, 4203);
@@ -724,7 +725,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             ProcessingContext context = createContext();
 
             // Get initial issue count
-            long initialCount = issueRepository.count();
+            long initialCount = stored("issue");
 
             IssueComment result = processor.processWithParentCreation(commentDto, issueDto, context);
 
@@ -734,7 +735,7 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(result.getIssue().getId()).isEqualTo(testIssue.getId());
 
             // Verify no new issue was created
-            assertThat(issueRepository.count()).isEqualTo(initialCount);
+            assertThat(stored("issue")).isEqualTo(initialCount);
         }
 
         @Test
@@ -931,6 +932,12 @@ class GitHubIssueCommentProcessorIntegrationTest extends BaseIntegrationTest {
         when(response.field("repository.issue.comments")).thenReturn(field);
         when(field.toEntity(GHIssueCommentConnection.class)).thenReturn(connection);
         return response;
+    }
+
+    /** The rows of the table on the GitHub server of this test. */
+    private long stored(String table) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM " + table + " WHERE provider_id = ?", Long.class, githubProvider.getId()));
     }
 
     private Long githubProviderId() {

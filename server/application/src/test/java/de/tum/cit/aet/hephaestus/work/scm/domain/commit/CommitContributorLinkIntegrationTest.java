@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -47,10 +48,7 @@ class CommitContributorLinkIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void provider() {
-        provider = providers
-                .findByTypeAndServerUrl(IdentityProviderType.GITLAB, "https://gitlab.com")
-                .orElseGet(
-                        () -> providers.save(new IdentityProvider(IdentityProviderType.GITLAB, "https://gitlab.com")));
+        provider = IdentityProviderFixtures.provider(providers, IdentityProviderType.GITLAB, "https://gitlab.com");
         email = UUID.randomUUID() + "@example.com";
     }
 

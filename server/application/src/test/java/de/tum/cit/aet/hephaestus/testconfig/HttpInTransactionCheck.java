@@ -31,7 +31,10 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @TestComponent
 public class HttpInTransactionCheck implements ObservationHandler<RequestReplySenderContext<?, ?>> {
 
-    private static final Queue<String> VIOLATIONS = new ConcurrentLinkedQueue<>();
+    private static final Queue<Violation> VIOLATIONS = new ConcurrentLinkedQueue<>();
+
+    /** A request that {@code test} caused inside a transaction. */
+    private record Violation(String test, String message) {}
 
     @Override
     public boolean supportsContext(Observation.Context context) {
@@ -41,12 +44,14 @@ public class HttpInTransactionCheck implements ObservationHandler<RequestReplySe
     @Override
     public void onStart(RequestReplySenderContext<?, ?> context) {
         if (!TransactionSynchronizationManager.isActualTransactionActive() || TestTransaction.isActive()) return;
-        VIOLATIONS.add("%s in transaction %s on thread %s, called from:%n%s"
-                .formatted(
-                        context.getName(),
-                        TransactionSynchronizationManager.getCurrentTransactionName(),
-                        Thread.currentThread().getName(),
-                        applicationFrames()));
+        VIOLATIONS.add(new Violation(
+                CurrentTest.id(),
+                "%s in transaction %s on thread %s, called from:%n%s"
+                        .formatted(
+                                context.getName(),
+                                TransactionSynchronizationManager.getCurrentTransactionName(),
+                                Thread.currentThread().getName(),
+                                applicationFrames())));
     }
 
     /** The application's own frames of the current stack, the place to fix. */
@@ -59,11 +64,13 @@ public class HttpInTransactionCheck implements ObservationHandler<RequestReplySe
                 .collect(Collectors.joining(System.lineSeparator()));
     }
 
-    /** Clears the recorded requests and returns them. */
+    /** Forgets the recorded requests of this test, and of each test that ended, and returns them. */
     public static List<String> reset() {
-        List<String> found = List.copyOf(VIOLATIONS);
-        VIOLATIONS.clear();
-        return found;
+        List<Violation> found = VIOLATIONS.stream()
+                .filter(violation -> CurrentTest.reports(violation.test()))
+                .toList();
+        VIOLATIONS.removeAll(found);
+        return found.stream().map(Violation::message).toList();
     }
 
     public static void assertNoViolations() {

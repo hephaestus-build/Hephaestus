@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.IdentityRestrictionService;
@@ -18,6 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceIdentityContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
+import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
@@ -249,8 +248,14 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
         var item = submit(null, "figma-v1.json", submitter, true).itemId();
         var job = new ReviewJob();
         RuntimeJobTestData.initialize(job, id(course));
-        var assignment = mock(ReviewAssignmentSnapshot.class);
-        when(assignment.item()).thenReturn(new ItemRef(id(course), 1L, new ItemKind(BOARD), item, null, null));
+        var some = RuntimeReviewTestData.assignment(null, null);
+        var assignment = new ReviewAssignmentSnapshot(
+                some.id(),
+                new ItemRef(id(course), 1L, new ItemKind(BOARD), item, null, null),
+                some.version(),
+                some.developerId(),
+                some.practiceSlug(),
+                some.practice());
         UUID restriction = restrict(linkSlackSubmitter());
 
         assertThat(policy.suppressedAssignment(job, List.of(assignment)))
@@ -613,10 +618,8 @@ class TeamPersonSourceIdentityIntegrationTest extends BaseIntegrationTest {
     }
 
     private long provider(IdentityProviderType type, String serverUrl) {
-        return Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(type, serverUrl)
-                .orElseGet(() -> providers.save(new IdentityProvider(type, serverUrl)))
-                .getId());
+        return Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, type, serverUrl).getId());
     }
 
     private long account(Workspace workspace, WorkspaceRole role) {

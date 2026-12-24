@@ -4,9 +4,9 @@ import static java.nio.charset.StandardCharsets.UTF_8;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.within;
-import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -15,6 +15,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -32,12 +33,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.OwnInbox;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventConsumer;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
-import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
 import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.VerifiedEvent;
@@ -58,9 +58,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewPracticeRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.testconfig.ApiWebTestClient;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
@@ -69,7 +71,6 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.IntegrationDispatchScope;
 import java.security.GeneralSecurityException;
-import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.HexFormat;
@@ -85,6 +86,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
@@ -101,9 +104,11 @@ import org.springframework.transaction.support.TransactionTemplate;
  * A Slack disconnect erases the Slack data at once, the conversation-derived practice rows included. A removal of the
  * Slack app closes the connection at once and erases the same data on its erasure date.
  */
+@ResourceLock(ConnectionFixtures.DUE_ERASURES)
+@ResourceLock(value = OwnInbox.SLACK_WEBHOOKS, mode = ResourceAccessMode.READ)
 class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
-    private static final String TEAM = "TERASE";
+    private final String team = "TERASE" + Unique.id();
     private static final String CHANNEL = "CERASE";
     private static final String TS = "1700000000.000100";
 
@@ -130,12 +135,6 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ProviderEventReceiver receiver;
-
-    @Autowired
-    private ProviderEventConsumer consumer;
-
-    @Autowired
-    private ProviderEventStore eventStore;
 
     @Autowired
     private SlackOAuthClient slackOAuthClient;
@@ -212,6 +211,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Value("${hephaestus.integration.slack.signing-secret}")
     private String signingSecret;
 
+    /** Its consumer handles the events of this test alone. */
+    private OwnInbox inbox;
+
     private long workspaceId;
     private long memberId;
     private Practice practice;
@@ -219,27 +221,29 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        IdentityProvider provider = identityProviderRepository
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .orElseGet(() -> identityProviderRepository.save(
-                        new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com")));
-        Workspace workspace = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-disconnect-erase"));
+        IdentityProvider provider = IdentityProviderFixtures.provider(
+                identityProviderRepository, IdentityProviderType.GITHUB, "https://github.com");
+        Workspace workspace =
+                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-disconnect-erase")));
         workspaceId = workspace.getId();
-        memberId =
-                SlackThreadTestSupport.accountWithIdentity(accounts, identities, provider, 300L, "slack-erase-member");
+        inbox = new OwnInbox(context);
+        inbox.ownWorkspace(workspaceId);
+        memberId = SlackThreadTestSupport.accountWithIdentity(
+                accounts, identities, provider, Unique.id(), "slack-erase-member");
         memberships.createMembership(workspace, memberId, Membership.WorkspaceRole.ADMIN);
         practice = SlackThreadTestSupport.newPractice(practiceVersions, workspace, "disconnect-erase");
-        Connection slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(TEAM, null, null));
+        Connection slack = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         slack.setCredentials(new BearerToken("xoxb-erase", null), credentialConverter);
         connection = connectionRepository.saveAndFlush(slack);
-        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ENDED));
+        when(slackOAuthClient.check(eq(team), any())).thenReturn(says(SlackTokenAnswer.ENDED));
     }
 
     @AfterEach
     void resetSlack() {
+        inbox.close();
         reset(slackOAuthClient);
+        jdbcTemplate.update("DELETE FROM restore_barrier WHERE held_since = '1900-01-01'");
     }
 
     @Test
@@ -264,9 +268,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 INSERT INTO provider_event (
                     workspace_id, provider, subject, scope_key, delivery_key, headers, payload,
                     state, attempt, failures, lease_epoch, available_at, ended_at)
-                VALUES (?, 'slack', 'slack.TERASE.DERASE.message_im', 'mentor-fixture', 'mentor-receipt',
+                VALUES (?, 'slack', ?, 'mentor-fixture', 'mentor-receipt',
                     jsonb_build_object(CAST(? AS text), 'MENTOR'), ''::bytea, 'DONE', 0, 0, 0, now(), now())
-                """, workspaceId, ProviderEvent.PRODUCER);
+                """, workspaceId, "slack." + team + ".DERASE.message_im", ProviderEvent.PRODUCER);
 
         ConnectionFixtures.disconnect(
                 connectionLifecycle,
@@ -292,9 +296,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldCloseAccessNowAndEraseOnTheDateForBothNoticesInAnyOrder(String first, String second) {
         BoundConversation conversation = seedConversation();
 
-        uninstall(TEAM, first, "EvFirst");
+        uninstall(team, first, "EvFirst");
         Instant eraseAfter = Objects.requireNonNull(stored().getEraseAfter());
-        uninstall(TEAM, second, "EvSecond");
+        uninstall(team, second, "EvSecond");
 
         assertRemovedWithItsData(conversation);
         assertThat(eraseAfter)
@@ -325,17 +329,22 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRemoveAndEraseOnlyThisWorkspacesSlackDataDuringAPause() {
         BoundConversation conversation = seedConversation();
-        Workspace neighbour = workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace("slack-neighbour"));
-        var other = new Connection(neighbour.getId(), IntegrationKind.SLACK, new SlackConfig("TOTHER", null, null));
+        Workspace neighbour =
+                workspaceRepository.save(WorkspaceTestFixtures.activeWorkspace(Unique.name("slack-neighbour")));
+        String otherTeam = "TOTHER" + Unique.id();
+        inbox.ownWorkspace(neighbour.getId());
+        var other = new Connection(neighbour.getId(), IntegrationKind.SLACK, new SlackConfig(otherTeam, null, null));
         ConnectionFixtures.reachState(other, ConnectionState.ACTIVE);
         other.setCredentials(new BearerToken("xoxb-other", null), credentialConverter);
         long otherId = connectionRepository.saveAndFlush(other).getId();
         new SlackThreadTestSupport(jdbcTemplate)
-                .seedMessage(neighbour.getId(), "TOTHER", CHANNEL, TS, TS, "a message of the other workspace");
-        long queued = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "slack.TERASE.CERASE.message");
-        long otherProvider = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
-        long otherQueued =
-                StoredEventHandling.stored(eventStore, jdbcTemplate, neighbour.getId(), "slack.TOTHER.CERASE.message");
+                .seedMessage(neighbour.getId(), otherTeam, CHANNEL, TS, TS, "a message of the other workspace");
+        long queued = StoredEventHandling.stored(
+                inbox.store(), jdbcTemplate, workspaceId, "slack." + team + ".CERASE.message");
+        long otherProvider =
+                StoredEventHandling.stored(inbox.store(), jdbcTemplate, workspaceId, "github.acme.app.push");
+        long otherQueued = StoredEventHandling.stored(
+                inbox.store(), jdbcTemplate, neighbour.getId(), "slack." + otherTeam + ".CERASE.message");
         // Not due, so the claims below cannot take it.
         jdbcTemplate.update(
                 "UPDATE provider_event SET available_at = clock_timestamp() + interval '1 hour' WHERE id = ?",
@@ -346,19 +355,17 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
         assertThat(receiver.receive(
                         IntegrationKind.SLACK,
-                        fromSlack("slack.TERASE.CERASE.message", false),
+                        fromSlack("slack." + team + ".CERASE.message", false),
                         "EvDuringPause",
                         "{}".getBytes(UTF_8)))
                 .isEqualTo(new Stored(0));
         assertThat(receiveRemoval("EvRemoved")).isEqualTo(new Stored(1));
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(consumer.claimAndHandle())
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle())
                 .as("the pause holds every other event")
                 .isFalse();
 
-        assertThat(jdbcTemplate.queryForObject(
-                        "SELECT state FROM provider_event WHERE delivery_key = 'EvRemoved'", String.class))
-                .isEqualTo("DONE");
+        assertThat(eventState("EvRemoved")).isEqualTo("DONE");
         assertRemovedWithItsData(conversation);
         makeDue();
         sweeper.sweepNow();
@@ -384,7 +391,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStoreAndHandleTheSignedRemovalNoticeDuringAPause() throws GeneralSecurityException {
         BoundConversation conversation = seedConversation();
-        long waiting = StoredEventHandling.stored(eventStore, jdbcTemplate, workspaceId, "github.acme.app.push");
+        long waiting = StoredEventHandling.stored(inbox.store(), jdbcTemplate, workspaceId, "github.acme.app.push");
         var paused = workspaceRepository.findById(workspaceId).orElseThrow();
         paused.suspend();
         workspaceRepository.saveAndFlush(paused);
@@ -392,8 +399,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         postSignedRemoval("EvSigned");
 
         assertThat(eventState("slack-EvSigned")).isEqualTo("QUEUED");
-        assertThat(consumer.claimAndHandle()).isTrue();
-        assertThat(consumer.claimAndHandle())
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle())
                 .as("the pause holds every other event")
                 .isFalse();
         assertThat(eventState("slack-EvSigned")).isEqualTo("DONE");
@@ -428,9 +435,11 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepARestoredInstallationAfterTheRestoreHoldEndedUntilAnAdminConnectsAgain() {
         var conversation = seedConversation();
+        // The hold is older than everything that a test beside this one sends, so it concerns only this connection.
+        jdbcTemplate.update("UPDATE connection SET activated_at = '1899-01-01' WHERE id = ?", connection.getId());
         jdbcTemplate.update("""
                 INSERT INTO restore_barrier (id, held_since, lifted_at, lift_counts)
-                VALUES (1, clock_timestamp() - interval '1 minute', clock_timestamp(), '{}')
+                VALUES (1, '1900-01-01', '1900-01-02', '{}')
                 """);
 
         tokenAnswers.answered(workspaceId, "xoxb-erase", SlackTokenAnswer.ENDED);
@@ -458,9 +467,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepAReconnectedInstallationWhenAnOldNoticeArrives() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
+        when(slackOAuthClient.check(eq(team), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
 
-        uninstall(TEAM, "app_uninstalled", "EvLate");
+        uninstall(team, "app_uninstalled", "EvLate");
 
         assertKept(conversation);
         assertThat(ConnectionFixtures.problemsOf(stored())).isEmpty();
@@ -474,9 +483,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheDataUnusedAndWithoutADateWhileSlackOnlyRefusesTheToken() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.REFUSED));
+        when(slackOAuthClient.check(eq(team), any())).thenReturn(says(SlackTokenAnswer.REFUSED));
 
-        uninstall(TEAM, "app_uninstalled", "EvRefused");
+        uninstall(team, "app_uninstalled", "EvRefused");
         ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
         botTokenRevocationService.checkRefusedTokens();
 
@@ -489,7 +498,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
 
         // Slack accepts the token again, for example because it now allows the address of the server.
-        when(slackOAuthClient.check(any(), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
+        when(slackOAuthClient.check(eq(team), any())).thenReturn(says(SlackTokenAnswer.ACCEPTED));
         ScheduledLocks.free(jdbcTemplate, SlackBotTokenRevocationService.class, "checkRefusedTokens");
         botTokenRevocationService.checkRefusedTokens();
 
@@ -504,9 +513,9 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepEverythingWhenSlackGivesNoClearAnswer() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any())).thenThrow(new SlackOAuthException("bot_identity_unavailable"));
+        when(slackOAuthClient.check(eq(team), any())).thenThrow(new SlackOAuthException("bot_identity_unavailable"));
 
-        assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvUnclear"))
+        assertThatThrownBy(() -> uninstall(team, "app_uninstalled", "EvUnclear"))
                 .isInstanceOf(SlackOAuthException.class);
 
         assertKept(conversation);
@@ -515,7 +524,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldAskAgainWhenAReconnectStoresANewTokenDuringTheCheck() {
         var conversation = seedConversation();
-        when(slackOAuthClient.check(any(), any()))
+        when(slackOAuthClient.check(eq(team), any()))
                 .thenAnswer(call -> {
                     var reconnected = stored();
                     reconnected.setCredentials(new BearerToken("xoxb-reconnected", null), credentialConverter);
@@ -525,31 +534,32 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(says(SlackTokenAnswer.ACCEPTED));
 
         // The inbox tries the notice again after any transient failure, and the second check asks about the new token.
-        assertThatThrownBy(() -> uninstall(TEAM, "app_uninstalled", "EvRace"))
+        assertThatThrownBy(() -> uninstall(team, "app_uninstalled", "EvRace"))
                 .isInstanceOf(TransientDataAccessException.class);
         assertKept(conversation);
 
-        uninstall(TEAM, "app_uninstalled", "EvRace");
-        verify(slackOAuthClient).check(TEAM, new BearerToken("xoxb-reconnected", null));
+        uninstall(team, "app_uninstalled", "EvRace");
+        verify(slackOAuthClient).check(team, new BearerToken("xoxb-reconnected", null));
         assertKept(conversation);
     }
 
     @Test
     void shouldKeepTheReconnectedInstallationWhenTheSameUninstallIsHandledAgain() {
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(1));
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
         assertThat(stored().getState()).isEqualTo(ConnectionState.DISCONNECTED);
         reconnect();
         new SlackThreadTestSupport(jdbcTemplate)
-                .seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message after the reconnect");
+                .seedMessage(workspaceId, team, CHANNEL, TS, TS, "a message after the reconnect");
 
         // Even if Slack refuses the new token too, an event that already ended the connection cannot end it again.
         // The event is queued as after a server that stopped before it could record the end of its work.
         assertThat(receiveRemoval("EvRepeated")).isEqualTo(new Stored(0));
         jdbcTemplate.update(
                 "UPDATE provider_event SET state = 'QUEUED', ended_at = NULL, available_at = clock_timestamp()"
-                        + " WHERE delivery_key = 'EvRepeated'");
-        assertThat(consumer.claimAndHandle()).isTrue();
+                        + " WHERE workspace_id = ? AND delivery_key = 'EvRepeated'",
+                workspaceId);
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
 
         assertThat(connectionRepository.findById(connection.getId()))
                 .get()
@@ -575,7 +585,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheDataWhenTheTeamReconnectsBeforeTheErasure() {
         var conversation = seedConversation();
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
 
         reconnect();
         sweeper.sweepNow();
@@ -588,7 +598,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldRefuseTheReconnectWhenTheErasureIsDue() {
         seedConversation();
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
         makeDue();
 
         assertThatThrownBy(this::reconnect).isInstanceOf(ConnectionDataKeptException.class);
@@ -601,7 +611,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @ValueSource(booleans = {true, false})
     void shouldApplyAQueuedDeletionOrEditToTheDataThatAReconnectKeeps(boolean deleted) {
         seedConversation();
-        new SlackThreadTestSupport(jdbcTemplate).seedChannel(workspaceId, TEAM, CHANNEL, "ACTIVE");
+        new SlackThreadTestSupport(jdbcTemplate).seedChannel(workspaceId, team, CHANNEL, "ACTIVE");
         jdbcTemplate.update(
                 "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
         String change = deleted
@@ -610,17 +620,17 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
                         + "\",\"user\":\"U1\",\"text\":\"the corrected words\",\"edited\":{\"ts\":\"1700000100.000100\"}}";
         assertThat(receiver.receive(
                         IntegrationKind.SLACK,
-                        fromSlack("slack.TERASE.CERASE.message", false),
+                        fromSlack("slack." + team + ".CERASE.message", false),
                         "EvChange",
                         """
-                        {"type":"event_callback","team_id":"TERASE","event_id":"EvChange",
+                        {"type":"event_callback","team_id":"%s","event_id":"EvChange",
                          "event":{"type":"message","channel_type":"channel","channel":"CERASE",
                                   "event_ts":"1700000100.000100",%s}}
-                        """.formatted(change).getBytes(UTF_8)))
+                        """.formatted(team, change).getBytes(UTF_8)))
                 .isEqualTo(new Stored(1));
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
 
-        assertThat(consumer.claimAndHandle()).isTrue();
+        assertThat(inbox.consumer().claimAndHandle()).isTrue();
         reconnect();
 
         assertThat(jdbcTemplate.queryForMap(
@@ -635,7 +645,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldStartEmptyWhenTheTeamReconnectsAfterTheErasure() {
         var conversation = seedConversation();
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
         makeDue();
         sweeper.sweepNow();
 
@@ -648,15 +658,17 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepTheDataWhenAReconnectCommitsWhileThePassWaits() throws Exception {
         var conversation = seedConversation();
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
-        Instant date = Instant.now().plusSeconds(3);
-        jdbcTemplate.update(
-                "UPDATE connection SET erase_after = ? WHERE id = ?", Timestamp.from(date), connection.getId());
+        uninstall(team, "app_uninstalled", "EvRemoved");
+        makeDue();
 
-        // The person connects just before the date, and the date passes before that commits.
-        var reconnect = HeldTransaction.holdIn(transactions, jdbcTemplate, this::reconnect);
-        await().until(() -> Instant.now().isAfter(date));
-        var pass = CompletableFuture.runAsync(sweeper::sweepNow);
+        // The person connected before the date, and the date passed before that commits: only the uncommitted
+        // transaction still sees a date to come.
+        var reconnect = HeldTransaction.holdIn(transactions, jdbcTemplate, () -> {
+            jdbcTemplate.update(
+                    "UPDATE connection SET erase_after = now() + interval '1 hour' WHERE id = ?", connection.getId());
+            reconnect();
+        });
+        var pass = CompletableFuture.runAsync(sweeper::sweepNow, Thread::startVirtualThread);
         reconnect.commitAfter(pass, () -> assertThat(pass).isNotDone());
         pass.get(20, TimeUnit.SECONDS);
 
@@ -667,7 +679,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldEraseTheDataOfARemovedConnectionAtOnceWhenAnAdminAsksAndOnlyOnce() {
         var conversation = seedConversation();
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
 
         disconnect(stored());
         disconnect(stored());
@@ -682,14 +694,16 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldEraseAPersonAndKeepTheDateWhileTheDataOfTheOthersWaits() {
         seedConversation();
         new SlackThreadTestSupport(jdbcTemplate)
-                .seedMessage(workspaceId, TEAM, CHANNEL, "1700000000.000200", TS, "a message of the member");
+                .seedMessage(workspaceId, team, CHANNEL, "1700000000.000200", TS, "a message of the member");
         jdbcTemplate.update(
-                "UPDATE slack_message SET author_account_id = ?, author_slack_user_id = 'UMEMBER' WHERE slack_ts = ?",
+                "UPDATE slack_message SET author_account_id = ?, author_slack_user_id = 'UMEMBER'"
+                        + " WHERE workspace_id = ? AND slack_ts = ?",
                 memberId,
+                workspaceId,
                 "1700000000.000200");
-        uninstall(TEAM, "app_uninstalled", "EvRemoved");
+        uninstall(team, "app_uninstalled", "EvRemoved");
 
-        personData.eraseForAccount(memberId);
+        ErasureFixtures.eraseAccount(personData, memberId);
 
         assertThat(messages.existsByWorkspaceIdAndSlackChannelIdAndSlackTs(workspaceId, CHANNEL, "1700000000.000200"))
                 .isFalse();
@@ -702,7 +716,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
     void shouldRollBackTheRemovalAndItsDateTogether() {
         BoundConversation conversation = seedConversation();
         transactions.executeWithoutResult(status -> {
-            uninstall(TEAM, "app_uninstalled", "EvRollback");
+            uninstall(team, "app_uninstalled", "EvRollback");
             assertThat(stored().getEraseAfter()).isNotNull();
             status.setRollbackOnly();
         });
@@ -711,27 +725,27 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(facts()).isEmpty();
     }
 
-    private static VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
-        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, Map.of());
+    private VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
+        return new VerifiedEvent(subject, new Team("https://slack.com", team), onlyRemoves, Map.of());
     }
 
     /** @return how many events the receiver stored */
     private Reception receiveRemoval(String eventId) {
         return receiver.receive(
                 IntegrationKind.SLACK,
-                fromSlack("slack.TERASE.workspace.app_uninstalled", true),
+                fromSlack("slack." + team + ".workspace.app_uninstalled", true),
                 eventId,
                 """
-                {"type":"event_callback","team_id":"TERASE","event_id":"%s",
+                {"type":"event_callback","team_id":"%s","event_id":"%s",
                  "event":{"type":"app_uninstalled"}}
-                """.formatted(eventId).getBytes(UTF_8));
+                """.formatted(team, eventId).getBytes(UTF_8));
     }
 
     /** Sends the removal notice as Slack does. */
     private void postSignedRemoval(String eventId) throws GeneralSecurityException {
         String body = """
-                {"type":"event_callback","team_id":"TERASE","event_id":"%s","event":{"type":"app_uninstalled"}}
-                """.formatted(eventId);
+                {"type":"event_callback","team_id":"%s","event_id":"%s","event":{"type":"app_uninstalled"}}
+                """.formatted(team, eventId);
         String time = Long.toString(Instant.now().getEpochSecond());
         Mac mac = Mac.getInstance("HmacSHA256");
         mac.init(new SecretKeySpec(signingSecret.getBytes(UTF_8), "HmacSHA256"));
@@ -826,7 +840,7 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
 
     private BoundConversation seedConversation() {
         var seed = new SlackThreadTestSupport(jdbcTemplate);
-        seed.seedMessage(workspaceId, TEAM, CHANNEL, TS, TS, "a message in the thread");
+        seed.seedMessage(workspaceId, team, CHANNEL, TS, TS, "a message in the thread");
         seed.seedThread(workspaceId, CHANNEL, TS, TS, 1, "{" + memberId + "}");
         Long threadId = jdbcTemplate.queryForObject(
                 "SELECT id FROM slack_thread WHERE workspace_id = ? AND slack_channel_id = ?",

@@ -65,7 +65,7 @@ A rule that main does not satisfy yet says "1.0 target".
 13. **Disconnect is storage limitation, not a person's erasure.** The UI and the docs never call a disconnect "GDPR erasure". Erasing the mirror never changes the source on the provider.
     Not enforced. Review of UI text catches it.
 14. **Person erasure runs in the app.** `PersonDataService` erases one person across every workspace and every registered store. Account deletion reaches it through `AccountPurger` ([ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)). An instance admin starts it for anyone else.
-    Enforced by: `AccountErasureIntegrationTest#erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson`.
+    Enforced by: `EveryStoreErasureIntegrationTest#erasesTargetAcrossTwoWorkspacesAndEveryRegisteredStoreWithoutTouchingAnotherPerson`.
 15. **A restore reapplies person erasures before work resumes.** Off-host pgBackRest backups are optional and off by default. Erased data stays in a backup until that backup expires. After a restore, the `erasure-recovery` profile reapplies each later person erasure from a private manifest. It does this before schedulers and consumers start.
     Enforced by: `PersonDataRecoveryIntegrationTest#shouldReapplyAnErasureLostByARestoreBeforeProcessingStarts`, `PersonDataRecoveryStartupIntegrationTest#shouldBindTheRecoveryProfileAndCompleteBeforeSchedulersAndConsumersStart`.
 16. **An erasure survives a backup restore.** The `erasure-recovery` profile reapplies the erasures after the recovery point. It reapplies disconnects, workspace purges, erased Outline collections and deleted conversation messages.

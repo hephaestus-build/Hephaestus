@@ -342,7 +342,7 @@ class ActionExecutorTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldEndTheOtherStaleActionsAndStillClaimWhenOneDomainRowFails() {
+    void shouldEndTheOtherStaleActionsForgetOldEndsAndStillClaimWhenOneDomainRowFails() {
         UUID failing = UUID.randomUUID();
         UUID ending = UUID.randomUUID();
         var executor = executor(attempt -> new ActionResult.Done(null));
@@ -354,6 +354,7 @@ class ActionExecutorTest extends BaseUnitTest {
         executor.runDue();
 
         verify(store).endStale(eq(ending), any(), any());
+        verify(store).deleteEnded(Duration.ofDays(30));
         verify(store).claim(anyInt(), any(), any());
     }
 

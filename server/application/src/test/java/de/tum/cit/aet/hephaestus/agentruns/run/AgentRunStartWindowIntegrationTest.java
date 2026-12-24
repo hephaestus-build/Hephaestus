@@ -15,6 +15,7 @@ import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -24,13 +25,16 @@ import java.util.function.Supplier;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.Isolated;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Checks the dispatch, wake, lease and reap decisions for the same rows on PostgreSQL. */
+@Isolated("a migration stops the claims of the whole instance")
 class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     private static final String ELAPSE_WINDOW = """
@@ -64,9 +68,6 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
     private AgentRunTiming timing;
 
     @Autowired
-    private AgentRunReaper reaper;
-
-    @Autowired
     private ConversationService conversations;
 
     @Autowired
@@ -84,8 +85,14 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
     @Autowired
     private DataSource dataSource;
 
+    @Autowired
+    private ApplicationContext beans;
+
     private long workspace;
     private Conversation conversation;
+    private AgentRunRepository ownRuns;
+    private AgentRuns uncapped;
+    private AgentRunReaper reaper;
 
     @BeforeEach
     void openConversation() {
@@ -93,6 +100,11 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
         workspace = createWorkspace("start-window", "Start window", "start-window-org", AccountType.ORG, developer)
                 .getId();
         conversation = conversations.findOrCreateMain(workspace, accountId(developer));
+        ownRuns = AgentRunsFixtures.rowsOf(runRows, jdbc, run -> run.workspaceId() == workspace);
+        reaper = AgentRunsFixtures.reaperOf(beans, workspace);
+        // Turns that other tests left leased fill the cap of the test profile, and a full cap refuses every subject
+        // claim.
+        uncapped = AgentRunsFixtures.withoutTurnCap(beans);
     }
 
     @ParameterizedTest
@@ -120,7 +132,7 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             }
 
             assertStartPaths(turn, AgentRunKind.TURN, queueState == QueueState.DUE, excluded);
-            var overdue = runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read());
+            var overdue = ownRuns.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read());
             if (queueState == QueueState.PAST_START_WINDOW || queueState == QueueState.PAST_DEADLINE) {
                 assertThat(overdue).hasValueSatisfying(row -> {
                     assertThat(row.getId()).isEqualTo(run.id());
@@ -172,7 +184,7 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
         var queued = runRows.findByRef(run.id(), workspace).orElseThrow();
         assertThat(queued.getState()).isEqualTo(AgentRunState.QUEUED);
         assertThat(queued.getLeaseEpoch()).isZero();
-        var overdue = runRows.findOverdueQueued(AgentRunKind.FEEDBACK.name(), List.of(), timing.read());
+        var overdue = ownRuns.findOverdueQueued(AgentRunKind.FEEDBACK.name(), List.of(), timing.read());
         if (queueState == ServerQueueState.PAST_DEADLINE) {
             assertThat(overdue).hasValueSatisfying(row -> {
                 assertThat(row.getId()).isEqualTo(run.id());
@@ -197,11 +209,11 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             try (var migration = RunningMigration.start(dataSource)) {
                 assertStartPaths(expiring, AgentRunKind.TURN, false, List.of(controlRun.id()));
                 assertStartPaths(control, AgentRunKind.TURN, false, List.of(expiredRun.id()));
-                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
+                assertThat(ownRuns.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
                         .isEmpty();
                 // Move the due time on the migration session so the window elapses while the barrier is up.
                 migration.update(ELAPSE_WINDOW, expiredRun.id());
-                assertThat(runRows.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
+                assertThat(ownRuns.findOverdueQueued(AgentRunKind.TURN.name(), List.of(), timing.read()))
                         .map(AgentRunRepository.ExpiredRow::getId)
                         .contains(expiredRun.id());
             }
@@ -209,7 +221,8 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             assertStartPaths(expiring, AgentRunKind.TURN, false, List.of(controlRun.id()));
             assertStartPaths(control, AgentRunKind.TURN, true, List.of());
             transactions.executeWithoutResult(status -> {
-                var lease = runs.claim(Set.of(AgentRunKind.TURN), List.of()).orElseThrow();
+                var lease = runs.claim(Set.of(AgentRunKind.TURN), withRunsOfOthers(List.of()))
+                        .orElseThrow();
                 assertThat(lease.runId()).isEqualTo(controlRun.id());
                 assertThat(turns.start(workspace, lease.runId(), lease.epoch())).isPresent();
             });
@@ -244,13 +257,13 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
         var kinds = Set.of(kind);
         String subject = "conversation:" + turn.getConversationId();
         assertSoftly(softly -> {
-            softly.assertThat(probeLease(() -> runs.claim(kinds, excluded), run))
+            softly.assertThat(probeLease(() -> runs.claim(kinds, withRunsOfOthers(excluded)), run))
                     .as("fleet claim")
                     .isEqualTo(offered);
-            softly.assertThat(probeLease(() -> runs.claimSubject(workspace, subject, kinds), run))
+            softly.assertThat(probeLease(() -> uncapped.claimSubject(workspace, subject, kinds), run))
                     .as("subject claim")
                     .isEqualTo(offered);
-            softly.assertThat(runs.due(kinds, 0, 100).stream()
+            softly.assertThat(runs.due(kinds, 0, Integer.MAX_VALUE).stream()
                             .anyMatch(row -> row.run().equals(run)))
                     .as("dispatch")
                     .isEqualTo(offered);
@@ -260,6 +273,16 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .isEqualTo(offered);
         });
         assertQueuedWithoutLease(turn);
+    }
+
+    /** The runs that a claim passes over: these, and the ones that earlier tests left. */
+    private List<UUID> withRunsOfOthers(List<UUID> excluded) {
+        var skipped = new ArrayList<>(excluded);
+        skipped.addAll(jdbc.queryForList(
+                "SELECT id FROM agent_run WHERE state <> 'ENDED' AND workspace_id IS DISTINCT FROM ?",
+                UUID.class,
+                workspace));
+        return skipped;
     }
 
     /** Rolls each probe back so both claims and both reads see the same queued row. */

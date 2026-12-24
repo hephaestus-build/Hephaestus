@@ -9,9 +9,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
+import de.tum.cit.aet.hephaestus.accounts.privacy.TestErasure;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorWorkspaceCleanup;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
@@ -49,6 +51,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.ConnectionCallback;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -59,8 +62,8 @@ import org.springframework.transaction.support.TransactionTemplate;
  * id (transactions.mdx § 6). Each race holds the lowest contended row in a member's erasure step, as the step's own
  * first lock would. It then starts a workspace purge or a Slack disconnect and waits until that waits on the step. Then
  * the step runs for real. Before the one order, the other side held a higher row by then, and one side ended with
- * 40P01. Now both finish and no row is left. Case 10 runs the whole erasure, because the step's account locks are part
- * of its race.
+ * 40P01. Now both finish and no row is left. Case 10 runs the erasure's own pass, because the step's account locks are
+ * part of its race.
  */
 class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     private static final String DIGEST = "a".repeat(64);
@@ -99,7 +102,13 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     private List<PersonDataCatalog> catalogs;
 
     @Autowired
+    private ApplicationContext beans;
+
+    /** Case 10 meets the purge in the first store that it visits, and the purge holds a request. */
     private PersonDataService personData;
+
+    @Autowired
+    private PersonDataCopyFence copies;
 
     @Autowired
     private OwnerScope owners;
@@ -122,6 +131,8 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         fixture = MentorReviewFixture.member(owner, workspaces, accounts, identities, providers);
         person = fixture.account();
         workspace = fixture.workspace();
+        personData =
+                TestErasure.of(beans).only("mentor_request", "mentor_source").build();
     }
 
     /** Case 1: the review deletion's cascade reached the higher request first and waited on the lower one. */
@@ -309,7 +320,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
             try (var hold = connection.prepareStatement("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE")) {
                 hold.setLong(1, workspace);
                 hold.executeQuery().close();
-                return intake.admit(person, 10);
+                return admitted(10);
             } finally {
                 connection.rollback();
                 connection.setAutoCommit(true);
@@ -332,7 +343,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         UUID event = reviewEvent(UUID.randomUUID(), fixture.sealed("MENTOR").review());
         owner.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
 
-        assertThat(intake.admit(person, 10)).isOne();
+        assertThat(admitted(10)).isOne();
 
         assertThat(owner.queryForObject("SELECT disposition FROM mentor_event WHERE id = ?", String.class, event))
                 .isNotEqualTo("PENDING");
@@ -364,13 +375,13 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                     workspace,
                     administrator);
         });
-        var purge = CompletableFuture.runAsync(this::purge);
+        var purge = CompletableFuture.runAsync(this::purge, Thread::startVirtualThread);
         Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holderPid.get()));
         assertThat(owner.queryForList("SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", request))
                 .as("the purge holds the mentor request while it waits for the membership")
                 .isEmpty();
 
-        var erasing = CompletableFuture.runAsync(() -> personData.run(erasure));
+        var erasing = CompletableFuture.runAsync(() -> personData.run(erasure), Thread::startVirtualThread);
         membership.commitAfter(
                 erasing,
                 () -> Awaitility.await()
@@ -435,7 +446,8 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var commit = Objects.requireNonNull(transactions.execute(status -> {
             int holder = Objects.requireNonNull(jdbc.queryForObject(
                     "SELECT pg_backend_pid() FROM workspace WHERE id = ? FOR UPDATE", Integer.class, workspace));
-            var waiting = CompletableFuture.supplyAsync(() -> attempts.commit(lease, outcome));
+            var waiting =
+                    CompletableFuture.supplyAsync(() -> attempts.commit(lease, outcome), Thread::startVirtualThread);
             Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksAnother(holder));
             if (suspend) jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace);
             return waiting;
@@ -449,6 +461,13 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                                         MentorAttempt.EndReason.ANSWERED, MentorRequest.State.ANSWERED));
     }
 
+    /** One intake pass. It does not wait for the copy fence, so the lease keeps the erasures of other tests out. */
+    private int admitted(int limit) {
+        try (var _ = copies.capture()) {
+            return intake.admit(person, limit);
+        }
+    }
+
     private AttemptLease claim(WorkClass workClass) {
         if (workClass == WorkClass.INTERACTIVE) {
             UUID request = messageRequest(source(UUID.randomUUID(), person, "APP"));
@@ -460,13 +479,30 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
             });
         } else {
             fixture.event(fixture.sealed("MENTOR"), "now()");
-            assertThat(intake.admit(person, 1)).isOne();
+            assertThat(admitted(1)).isOne();
         }
         return attempts.claim(person, workClass, 1, Duration.ofMinutes(2)).getFirst();
     }
 
+    /**
+     * Runs {@code action} while a purge holds the lease's request. The thread of the action holds the copy fence from
+     * before the purge on: a commit waits for that fence without a limit, so an erasure of another test could keep it
+     * from the purge's rows until the purge itself gave up its wait.
+     */
     private <T> T duringPurge(AttemptLease lease, Supplier<T> action) throws Exception {
         try (var workers = Executors.newVirtualThreadPerTaskExecutor()) {
+            var admitted = new CompletableFuture<Void>();
+            var purgeWaits = new CountDownLatch(1);
+            var waiting = CompletableFuture.supplyAsync(
+                    () -> {
+                        try (var _ = copies.capture()) {
+                            admitted.complete(null);
+                            await(purgeWaits);
+                            return action.get();
+                        }
+                    },
+                    workers);
+            CompletableFuture.anyOf(admitted, waiting).get();
             var both = Objects.requireNonNull(transactions.execute(status -> {
                 int holder = Objects.requireNonNull(jdbc.queryForObject(
                         "SELECT pg_backend_pid() FROM membership WHERE workspace_id = ? AND account_id = ? FOR UPDATE",
@@ -479,7 +515,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
                                 "SELECT id FROM mentor_request WHERE id = ? FOR UPDATE SKIP LOCKED", lease.requestId()))
                         .as("the purge holds the request before the attempt proceeds")
                         .isEmpty();
-                var waiting = CompletableFuture.supplyAsync(action, workers);
+                purgeWaits.countDown();
                 Awaitility.await().atMost(Duration.ofSeconds(8)).until(() -> blocksBehindAnother(holder));
                 return purge.thenCombine(waiting, (ignored, result) -> result);
             }));
@@ -519,20 +555,22 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
         var locked = new CountDownLatch(1);
         var go = new CountDownLatch(1);
         var pid = new AtomicInteger();
-        var erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            owners.ofJob(person);
-            prefix.forEach(Runnable::run);
-            pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
-            locked.countDown();
-            await(go);
-            var contributor = store(store);
-            var scope = new PersonScope(person, List.of(), List.of());
-            contributor.erase(contributor.select(scope), scope);
-        }));
+        var erasure = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    owners.ofJob(person);
+                    prefix.forEach(Runnable::run);
+                    pid.set(Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
+                    locked.countDown();
+                    await(go);
+                    var contributor = store(store);
+                    var scope = new PersonScope(person, List.of(), List.of());
+                    contributor.erase(contributor.select(scope), scope);
+                }),
+                Thread::startVirtualThread);
         CompletableFuture<Void> running = CompletableFuture.completedFuture(null);
         try {
             await(locked);
-            running = CompletableFuture.runAsync(other);
+            running = CompletableFuture.runAsync(other, Thread::startVirtualThread);
             Awaitility.await().atMost(Duration.ofSeconds(20)).until(() -> blocksAnother(pid.get()));
         } finally {
             go.countDown();
@@ -555,6 +593,7 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
     /**
      * Two sealed reviews, in the order in which the purge's review deletion reaches them. A rolled-back probe of the
      * same statement tells that order: a table that held rows before can store the second review in front of the first.
+     * The probe is a condition of the statement. A trigger would hold the table that the other tests write.
      */
     private List<UUID> reviewsInPurgeOrder() {
         var first = fixture.sealed("MENTOR").review();
@@ -567,12 +606,11 @@ class MentorEraserLockOrderIntegrationTest extends BaseIntegrationTest {
             connection.setAutoCommit(false);
             try (var statement = connection.createStatement()) {
                 statement.execute("""
-                        CREATE FUNCTION public.probe_first_review() RETURNS trigger LANGUAGE plpgsql AS $$
-                        BEGIN RAISE EXCEPTION 'first review %', OLD.id; END $$
+                        CREATE FUNCTION public.probe_first_review(id uuid) RETURNS boolean LANGUAGE plpgsql AS $$
+                        BEGIN RAISE EXCEPTION 'first review %', id; END $$
                         """);
-                statement.execute("CREATE TRIGGER probe_first_review BEFORE DELETE ON public.review FOR EACH ROW"
-                        + " EXECUTE FUNCTION public.probe_first_review()");
-                try (var delete = connection.prepareStatement("DELETE FROM review WHERE workspace_id=?")) {
+                try (var delete = connection.prepareStatement(
+                        "DELETE FROM review WHERE workspace_id=? AND public.probe_first_review(id)")) {
                     delete.setLong(1, workspace);
                     delete.executeUpdate();
                 }

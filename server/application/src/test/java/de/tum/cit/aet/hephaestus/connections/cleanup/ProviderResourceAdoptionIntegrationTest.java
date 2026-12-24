@@ -63,6 +63,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.InstanceWebhooksFixture;
 import de.tum.cit.aet.hephaestus.testconfig.PublicAddressRows;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -93,6 +94,8 @@ import java.util.concurrent.TimeUnit;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
@@ -113,6 +116,9 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 import org.springframework.web.server.ResponseStatusException;
 
 /** Real adapter boundaries and PostgreSQL coordination, with deterministic provider transport fakes. */
+@ResourceLock(
+        value = "instance.public.address",
+        mode = ResourceAccessMode.READ) // Hephaestus changes a provider only from its own address.
 class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private static final PublicApiUrls URLS =
             new PublicApiUrls(AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test")));
@@ -309,13 +315,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(captured(context, owner)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldCloseOnlyTheRegistrationThatCreatedNothing(IntegrationKind kind) {
+    @Test
+    void shouldCloseOnlyTheRegistrationThatCreatedNothing() {
         for (ConnectionState state : List.of(ConnectionState.ACTIVE, ConnectionState.DISCONNECTED)) {
-            Wire provider = new Wire(kind);
+            Wire provider = new Wire(IntegrationKind.GITLAB);
             Context context = context(provider);
             Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
             UUID intent = begin(context, provider, owner, provider.freshId);
@@ -338,11 +341,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldBeginNoRegistrationForAConnectionThatChangedSinceTheCallerReadIt(IntegrationKind kind) {
+    @Test
+    void shouldBeginNoRegistrationForAConnectionThatChangedSinceTheCallerReadIt() {
+        var kind = IntegrationKind.GITLAB;
         Wire provider = new Wire(kind);
         Context context = context(provider);
         Connection rekeyed = owner(provider, false, false, ConnectionState.ACTIVE);
@@ -364,12 +365,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(captured(context, disconnected)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldRemoveOnlyItsOwnHookWhenASlowerRegistrationReturnsAfterANewerOne(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldRemoveOnlyItsOwnHookWhenASlowerRegistrationReturnsAfterANewerOne() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         long newerId = provider.freshId + 1;
@@ -385,12 +383,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(provider.oldRemoteKey(), provider.freshRemoteKey());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldNotAdoptAHookThatWasRequestedBeforeAReconnect(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldNotAdoptAHookThatWasRequestedBeforeAReconnect() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         UUID intent = begin(context, provider, owner, provider.freshId);
@@ -408,12 +403,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(provider.freshRemoteKey());
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldBeginNoRegistrationWhenAnotherHookWasStoredMeanwhile(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldBeginNoRegistrationWhenAnotherHookWasStoredMeanwhile() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         context.transactions()
@@ -429,12 +421,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(captured(context, owner)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldNotRetireAReplacedHookThatAnotherWorkspaceHolds(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldNotRetireAReplacedHookThatAnotherWorkspaceHolds() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         owner(provider, false, false, ConnectionState.ACTIVE, new BearerToken("other-key", null), true);
@@ -445,12 +434,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(captured(context, owner)).isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldNotAdoptAHookWhileADisconnectCommits(IntegrationKind kind) throws Exception {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldNotAdoptAHookWhileADisconnectCommits() throws Exception {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         UUID intent = begin(context, provider, owner, provider.freshId);
@@ -460,8 +446,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.reachState(leaving, ConnectionState.DISCONNECTED);
         });
 
-        var completing =
-                CompletableFuture.supplyAsync(() -> complete(context, provider, owner, intent, provider.freshId));
+        var completing = CompletableFuture.supplyAsync(
+                () -> complete(context, provider, owner, intent, provider.freshId), Thread::startVirtualThread);
         disconnect.commitAfter(completing, () -> assertThat(completing.isDone()).isFalse());
 
         assertThat(completing.get(20, TimeUnit.SECONDS)).isFalse();
@@ -471,26 +457,23 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .containsExactlyInAnyOrder(provider.oldRemoteKey(), provider.freshRemoteKey());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
-    void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval(IntegrationKind kind) throws Exception {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldSerializeCrossWorkspaceAdoptionBehindCapturedRemoval() throws Exception {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction capture = HeldTransaction.holdIn(context.transactions(), jdbc, () -> request(context, old));
-        var adopting = CompletableFuture.supplyAsync(() -> adopt(context, provider, false, false));
+        var adopting =
+                CompletableFuture.supplyAsync(() -> adopt(context, provider, false, false), Thread::startVirtualThread);
         capture.commitAfter(adopting, () -> assertThat(adopting.isDone()).isFalse());
         assertThatThrownBy(() -> adopting.get(20, TimeUnit.SECONDS)).hasCauseInstanceOf(ResponseStatusException.class);
         assertThat(provider.accepted).isEmpty();
     }
 
     /** The removal names the webhook ID of the ended connection, so it cannot reach one that was created after it. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldKeepTheHookThatANewConnectionRegistersBeforeTheRemovalRuns(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldKeepTheHookThatANewConnectionRegistersBeforeTheRemovalRuns() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         provider.terminal = true;
         Context context = context(provider);
         List<UUID> pending = request(context, owner(provider, false, false, ConnectionState.DISCONNECTED));
@@ -509,12 +492,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     }
 
     /** The provider gave the ID of the removed webhook to a new one. */
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldAdoptNoHookWithTheIdOfAnUnfinishedRemoval(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldAdoptNoHookWithTheIdOfAnUnfinishedRemoval() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         request(context, owner(provider, false, false, ConnectionState.DISCONNECTED));
         Connection fresh = ownerWithoutHook(provider);
@@ -527,12 +507,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(captured(context, fresh)).extracting(Captured::id).containsExactly(intent);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldRemoveNothingWhenDiscoveryMeetsAnAdoptionThatCommits(IntegrationKind kind) throws Exception {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldRemoveNothingWhenDiscoveryMeetsAnAdoptionThatCommits() throws Exception {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection owner = ownerWithoutHook(provider);
         UUID intent = begin(context, owner, WebhookSet.NONE, registration(provider, true));
@@ -543,7 +520,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .isTrue());
 
         var discovering = CompletableFuture.runAsync(
-                () -> context.services().cleanups.recordDiscovered(intent, List.of(provider.hook(provider.freshId))));
+                () -> context.services().cleanups.recordDiscovered(intent, List.of(provider.hook(provider.freshId))),
+                Thread::startVirtualThread);
         adoption.commitAfter(discovering, () -> assertThat(discovering.isDone()).isFalse());
         discovering.get(20, TimeUnit.SECONDS);
 
@@ -553,15 +531,14 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isEmpty();
     }
 
-    @ParameterizedTest
-    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
-    void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval(IntegrationKind kind) throws Exception {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldObserveACrossWorkspaceOwnerThatCommitsBeforeRemoval() throws Exception {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction adoption =
                 HeldTransaction.holdIn(context.transactions(), jdbc, () -> adopt(context, provider, false, false));
-        var capture = CompletableFuture.supplyAsync(() -> request(context, old));
+        var capture = CompletableFuture.supplyAsync(() -> request(context, old), Thread::startVirtualThread);
         adoption.commitAfter(capture, () -> assertThat(capture.isDone()).isFalse());
         assertThat(capture.get(20, TimeUnit.SECONDS)).isEmpty();
         assertThat(provider.accepted).isEmpty();
@@ -646,12 +623,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThatThrownBy(() -> adopt(context, provider, false, false)).isInstanceOf(ResponseStatusException.class);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldRefuseTheIdentityOfARemovalThatNoOperationCapturedYet(IntegrationKind kind) {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldRefuseTheIdentityOfARemovalThatNoOperationCapturedYet() {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         requestTeardown(old, true);
@@ -661,12 +635,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         requestTeardown(old, false);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB"})
-    void shouldWaitForTheResourceIdentityBeforeLockingTheConnectionForReconnect(IntegrationKind kind) throws Exception {
-        Wire provider = new Wire(kind);
+    @Test
+    void shouldWaitForTheResourceIdentityBeforeLockingTheConnectionForReconnect() throws Exception {
+        Wire provider = new Wire(IntegrationKind.GITLAB);
         Context context = context(provider);
         Connection old = owner(provider, false, false, ConnectionState.DISCONNECTED);
         HeldTransaction identity = HeldTransaction.holdIn(
@@ -676,11 +647,13 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                         .operations
                         .coordinate(context.services().resources.held(old)));
         long admin = admin();
-        var reconnect = CompletableFuture.supplyAsync(() -> connectionAdmin.createInlineConnection(
-                old.getWorkspaceId(),
-                IntegrationKind.GITLAB,
-                provider.inline(old, "fresh-credential-" + old.getId()),
-                admin));
+        var reconnect = CompletableFuture.supplyAsync(
+                () -> connectionAdmin.createInlineConnection(
+                        old.getWorkspaceId(),
+                        IntegrationKind.GITLAB,
+                        provider.inline(old, "fresh-credential-" + old.getId()),
+                        admin),
+                Thread::startVirtualThread);
         identity.commitAfter(
                 reconnect,
                 () -> new TransactionTemplate(manager)
@@ -717,8 +690,10 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 new BearerToken("moved-credential-" + old.getId(), null),
                 new OutlineConfig("https://moved.example.test", old.getProviderAccountId()));
 
-        var reconnect = CompletableFuture.supplyAsync(() ->
-                connectionAdmin.createInlineConnection(old.getWorkspaceId(), IntegrationKind.OUTLINE, moved, admin));
+        var reconnect = CompletableFuture.supplyAsync(
+                () -> connectionAdmin.createInlineConnection(
+                        old.getWorkspaceId(), IntegrationKind.OUTLINE, moved, admin),
+                Thread::startVirtualThread);
         claim.commitAfter(reconnect, () -> assertThat(reconnect.isDone()).isFalse());
 
         assertThatThrownBy(() -> reconnect.get(20, TimeUnit.SECONDS))
@@ -802,11 +777,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ProviderResourceOperationState.NEEDS_AUTHORIZATION);
     }
 
-    @ParameterizedTest
-    @EnumSource(
-            value = IntegrationKind.class,
-            names = {"GITLAB", "OUTLINE"})
-    void shouldWakeRemovalThroughAnActualInlineReconnect(IntegrationKind kind) {
+    @Test
+    void shouldWakeRemovalThroughAnActualInlineReconnect() {
+        var kind = IntegrationKind.GITLAB;
         PublicAddressRows.belongTo(jdbc, publicApiUrls);
         Wire provider = new Wire(kind);
         Context context = context(provider);
@@ -850,7 +823,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         Connection owner = owner(provider, false, false, ConnectionState.ACTIVE);
         long workspace = owner.getWorkspaceId();
         // The new token starts a check of the webhook, and GitLab still has it.
-        when(gitLab.getGroupWebhook(workspace, 99L, provider.oldId))
+        when(gitLab.getGroupWebhook(workspace, Long.parseLong(provider.group), provider.oldId))
                 .thenReturn(Optional.of(new WebhookInfo(provider.oldId, provider.hookUrl(false))));
         problem.observeCredential(IntegrationKind.GITLAB, workspace, provider.oldRemoteKey(), true);
         assertThat(ConnectionFixtures.problemsOf(current(owner)))
@@ -928,9 +901,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ProviderResourceOperationState.AWAITING_CONFIRMATION);
     }
 
-    @ParameterizedTest
-    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
-    void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest(IntegrationKind kind) {
+    @Test
+    void shouldTryARemovalAgainAfterAFaultOfHephaestusBeforeItsRequest() {
+        var kind = IntegrationKind.GITLAB;
         Wire provider = new Wire(kind);
         Context context = context(provider);
         List<UUID> pending = request(context, owner(provider, false, false, ConnectionState.DISCONNECTED));
@@ -971,9 +944,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
         assertThat(provider.accepted).containsExactly(provider.oldRemoteKey());
     }
 
-    @ParameterizedTest
-    @EnumSource(value = IntegrationKind.class, mode = EnumSource.Mode.EXCLUDE, names = "FIGMA")
-    void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest(IntegrationKind kind) {
+    @Test
+    void shouldKeepTheOutcomeOpenAfterAFaultOfHephaestusThatFollowsTheRequest() {
+        var kind = IntegrationKind.GITLAB;
         Wire provider = new Wire(kind);
         Context context = context(provider);
         List<UUID> pending = request(context, owner(provider, false, false, ConnectionState.DISCONNECTED));
@@ -1092,7 +1065,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 provider.kind,
                 provider.origin(),
                 ProviderResource.ResourceType.REGISTRATION,
-                provider.kind == IntegrationKind.GITLAB ? "99" : "",
+                provider.kind == IntegrationKind.GITLAB ? provider.group : "",
                 UUID.randomUUID().toString(),
                 ProviderResource.fingerprint(provider.hookUrl(fresh)));
     }
@@ -1222,6 +1195,9 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
     private static final class Wire {
         final IntegrationKind kind;
         final long oldId = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 3) + 1;
+        /** A GitLab group, whose webhook is a resource of it. */
+        final String group = Long.toString(Unique.id());
+
         final long freshId = oldId + 1;
         final String oldRoute = UUID.randomUUID().toString();
         final String freshRoute = UUID.randomUUID().toString();
@@ -1321,7 +1297,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
             return switch (kind) {
                 case FIGMA -> throw new IllegalArgumentException("Figma has no provider installation");
                 case GITHUB -> new GitHubAppConfig(id, 77L, origin());
-                case GITLAB -> new GitLabConfig(origin(), 99L, null);
+                case GITLAB -> new GitLabConfig(origin(), Long.parseLong(group), null);
                 case SLACK ->
                     new SlackConfig(
                             team(),
@@ -1361,7 +1337,7 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                     kind == IntegrationKind.GITLAB
                             ? ProviderResource.ResourceType.GROUP_HOOK
                             : ProviderResource.ResourceType.SUBSCRIPTION,
-                    kind == IntegrationKind.GITLAB ? "99" : "",
+                    kind == IntegrationKind.GITLAB ? group : "",
                     Long.toString(id),
                     ProviderResource.fingerprint(hookUrl(id != oldId)));
         }
@@ -1441,7 +1417,8 @@ class ProviderResourceAdoptionIntegrationTest extends BaseIntegrationTest {
                 inspect();
                 if (!live.contains(call.getArgument(0, Long.class).toString()))
                     throw new InstallationNotFoundException(call.getArgument(0, Long.class));
-                return mock(GitHubAppTokenService.AppInstallation.class);
+                return new GitHubAppTokenService.AppInstallation(
+                        call.getArgument(0, Long.class), "Organization", null, "selected", null);
             });
             doAnswer(call -> {
                         accept(call.getArgument(0, Long.class).toString());

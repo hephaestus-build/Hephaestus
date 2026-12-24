@@ -14,12 +14,18 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.util.AopTestUtils;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Runs the outbox in a test. */
 public final class ActionTestSupport {
+
+    /** The resource lock of the classes that run the actions without a workspace. */
+    public static final String INSTANCE = "the actions of the instance";
+
     private ActionTestSupport() {}
 
     static RestoreScope fixtureScope(ActionKind kind) {
@@ -69,23 +75,28 @@ public final class ActionTestSupport {
     }
 
     /**
-     * Joins a scheduled run, then runs due actions and waits for their attempts, while holding the same test-only
-     * barrier. An EXECUTING row can
-     * be an ended attempt waiting for readback, so database state does not say whether a Java call still runs.
+     * Runs the admitted actions of one workspace, also those that wait for a later attempt, until none of them can
+     * run. The actions of other tests stay as they are.
+     *
+     * @param workspaceId null for the actions of the instance. The classes that run those share {@link #INSTANCE}.
      */
-    public static void drain(ActionExecutor executor, JdbcTemplate jdbc) {
-        Object target = AopTestUtils.getUltimateTargetObject(executor);
-        synchronized (target) {
-            jdbc.update("UPDATE agent_action SET next_attempt_at = now() WHERE state = 'ADMITTED'");
-            for (int run = 0; run < 100; run++) {
-                executor.runDue();
-                executor.awaitIdle(ActionExecutor.LEASE);
-                Long due = jdbc.queryForObject(
-                        "SELECT count(*) FROM agent_action WHERE state = 'ADMITTED' AND next_attempt_at <= now()",
-                        Long.class);
-                if (due == null || due == 0) return;
-            }
-        }
+    public static void drain(ActionExecutor executor, JdbcTemplate jdbc, @Nullable Long workspaceId) {
+        jdbc.update(
+                "UPDATE agent_action SET next_attempt_at = now()"
+                        + " WHERE workspace_id IS NOT DISTINCT FROM ? AND state = 'ADMITTED'",
+                workspaceId);
+        long ran;
+        do {
+            ran = jdbc
+                    .queryForList(
+                            "SELECT id FROM agent_action WHERE workspace_id IS NOT DISTINCT FROM ? AND state = 'ADMITTED'"
+                                    + " AND next_attempt_at <= now() ORDER BY id",
+                            UUID.class,
+                            workspaceId)
+                    .stream()
+                    .filter(id -> executor.runNow(id).isPresent())
+                    .count();
+        } while (ran > 0);
     }
 
     /** The lane of the newest action in the workspace whose key starts with {@code keyPrefix}. */
@@ -151,6 +162,24 @@ public final class ActionTestSupport {
                         claim.nativeRecipient() == null
                                 ? null
                                 : mapper.readValue(claim.nativeRecipient(), PersonIdentity.class)));
+    }
+
+    /**
+     * The work lanes of one workspace among those that the operator's alert counts as held. The alert counts the whole
+     * instance, so this counts twice in one snapshot: with the waiting writes of the workspace, and without them.
+     */
+    public static long heldWorkLanes(ApplicationContext context, JdbcTemplate jdbc, long workspaceId) {
+        var uncertainty = context.getBean(ActionUncertainty.class);
+        var snapshot = new TransactionTemplate(context.getBean(PlatformTransactionManager.class));
+        snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+        return Objects.requireNonNull(snapshot.execute(status -> {
+            status.setRollbackOnly();
+            long all = uncertainty.blockedWorkLanes().lanes();
+            jdbc.update(
+                    "UPDATE agent_action SET next_attempt_at = 'infinity' WHERE workspace_id = ? AND state = 'ADMITTED'",
+                    workspaceId);
+            return all - uncertainty.blockedWorkLanes().lanes();
+        }));
     }
 
     /**

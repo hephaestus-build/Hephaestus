@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
@@ -98,16 +99,15 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        LlmConnection connection = instanceConnectionRepository.save(LlmCatalogTestFixtures.connection("purge-shared"));
-        sharedModel =
-                instanceModelRepository.save(LlmCatalogTestFixtures.model(connection, "purge-shared", "shared-model"));
+        String slug = Unique.slug("purge-shared");
+        LlmConnection connection = instanceConnectionRepository.save(LlmCatalogTestFixtures.connection(slug));
+        sharedModel = instanceModelRepository.save(LlmCatalogTestFixtures.model(connection, slug, "shared-model"));
     }
 
     @Test
     void shouldEraseWorkspaceAgentContentAndCredentialsButRetainAccounting() {
-        Workspace purgedWorkspace = workspaceRepository.save(TestEntities.activeWorkspace("agent-purge"));
-        Workspace otherWorkspace = workspaceRepository.save(TestEntities.activeWorkspace("agent-keep"));
+        Workspace purgedWorkspace = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("agent-purge")));
+        Workspace otherWorkspace = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("agent-keep")));
         AgentData purgedData = seedAgentData(purgedWorkspace, "purge");
         AgentData otherData = seedAgentData(otherWorkspace, "keep");
 
@@ -159,7 +159,7 @@ class AgentWorkspacePurgeIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldExplainHowToResolvePendingFeedbackDeliveryBeforePurge() {
-        Workspace workspace = workspaceRepository.save(TestEntities.activeWorkspace("pending-delivery"));
+        Workspace workspace = workspaceRepository.save(TestEntities.activeWorkspace(Unique.name("pending-delivery")));
         ReviewJob job = new ReviewJob();
         RuntimeJobTestData.initialize(job, workspace.getId());
 

@@ -1,19 +1,20 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.InstallationConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubAppCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationRepositoriesEventHandler;
 import de.tum.cit.aet.hephaestus.work.scm.github.installation.GitHubInstallationTargetEventHandler;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
@@ -21,12 +22,16 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import java.nio.charset.StandardCharsets;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.assertj.core.api.ThrowableAssert.ThrowingCallable;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.parallel.ResourceAccessMode;
+import org.junit.jupiter.api.parallel.ResourceLock;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.http.HttpHeaders;
@@ -44,7 +49,14 @@ import tools.jackson.databind.node.ObjectNode;
  * another workspace in its place. The installation events arrive through the real handlers and the startup
  * reconciliation through the real reconciler; only GitHub itself is a fixture.
  */
+@ResourceLock(
+        value = "github.connect.attempts",
+        mode = ResourceAccessMode.READ) // An open one holds every installation back.
 class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
+    private final long gitHubId = Unique.id();
+    private final long accountId = Unique.id();
+    private final String login = Unique.name("HephaestusTest");
+
     private final GitHubAppTokenService appTokens = mock(GitHubAppTokenService.class);
 
     private GitHubInstallationEventHandler installations;
@@ -84,85 +96,58 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void setUp() {
-        databaseTestUtils.cleanDatabase();
-        if (identityProviders
-                .findByTypeAndServerUrl(IdentityProviderType.GITHUB, "https://github.com")
-                .isEmpty()) {
-            identityProviders.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
-        }
+        // An attempt that an earlier test left open would hold a new installation back.
+        jdbc.update("DELETE FROM oauth_state_nonce WHERE kind = 'GITHUB'");
+        IdentityProviderFixtures.gitHub(identityProviders);
         installations = new GitHubInstallationEventHandler(binding, workspaceSetup, appTokens);
     }
 
+    /** No event changes the workspace, so all of them ask one. The uninstall comes last, because it ends the rest. */
     @Test
-    void shouldKeepAPurgedWorkspaceWhenItsInstallationIsCreatedAgain() throws Exception {
-        var event = installationEvent("installation.created");
-        var purged = purgedWorkspace(installationId(event));
+    void shouldKeepAPurgedWorkspaceWhateverGitHubReportsAboutItsInstallation() throws Exception {
+        long installation = installationId(installationEvent("installation.created"));
+        var purged = purgedWorkspace(installation);
+        var reports = new LinkedHashMap<String, ThrowingCallable>();
+        reports.put("created", () -> handle(installations, withInstallation("installation.created", installation)));
+        reports.put("unsuspended", () -> {
+            when(appTokens.isInstallationSuspended(installation)).thenReturn(false);
+            handle(installations, withInstallation("installation.unsuspend", installation));
+        });
+        reports.put("suspended", () -> {
+            when(appTokens.isInstallationSuspended(installation)).thenReturn(true);
+            handle(installations, withInstallation("installation.suspend", installation));
+        });
+        reports.put(
+                "repositories added",
+                () -> handle(
+                        repositories,
+                        ProviderEvents.event(
+                                "github.?.?.installation_repositories",
+                                resource("installation_repositories.added", installation))));
+        reports.put(
+                "repositories removed",
+                () -> handle(
+                        repositories,
+                        ProviderEvents.event(
+                                "github.?.?.installation_repositories",
+                                resource("installation_repositories.removed", installation))));
+        reports.put(
+                "account renamed",
+                () -> handle(
+                        targets,
+                        ProviderEvents.event(
+                                "github.?.?.installation_target", resource("installation_target", installation))));
+        reports.put(
+                "active at server start", () -> reconciler(installation, false).ensureGitHubAppInstallations());
+        reports.put(
+                "suspended at server start",
+                () -> reconciler(installation, true).ensureGitHubAppInstallations());
+        reports.put("deleted", () -> handle(installations, withInstallation("installation.deleted", installation)));
 
-        handle(installations, event);
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenGitHubUnsuspendsItsInstallation() throws Exception {
-        var event = installationEvent("installation.unsuspend");
-        var purged = purgedWorkspace(installationId(event));
-        when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(false);
-
-        handle(installations, event);
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenGitHubSuspendsItsInstallation() throws Exception {
-        var event = installationEvent("installation.suspend");
-        var purged = purgedWorkspace(installationId(event));
-        when(appTokens.isInstallationSuspended(installationId(event))).thenReturn(true);
-
-        handle(installations, event);
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenItsInstallationIsDeletedAgain() throws Exception {
-        var event = installationEvent("installation.deleted");
-        var purged = purgedWorkspace(installationId(event));
-
-        handle(installations, event);
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenRepositoriesAreAddedToItsInstallation() throws Exception {
-        var event = resource("installation_repositories.added");
-        var purged = purgedWorkspace(installationOf(event));
-
-        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenRepositoriesAreRemovedFromItsInstallation() throws Exception {
-        var event = resource("installation_repositories.removed");
-        var purged = purgedWorkspace(installationOf(event));
-
-        handle(repositories, ProviderEvents.event("github.?.?.installation_repositories", event));
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenTheInstallationAccountIsRenamed() throws Exception {
-        var event = resource("installation_target");
-        var purged = purgedWorkspace(installationOf(event));
-
-        handle(targets, ProviderEvents.event("github.?.?.installation_target", event));
-
-        assertUnchanged(purged);
+        reports.forEach((name, report) -> {
+            assertThatCode(report).as(name).doesNotThrowAnyException();
+            assertUnchanged(name, purged);
+        });
     }
 
     @Test
@@ -199,26 +184,6 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         assertThat(paused.getStatus()).isEqualTo(Workspace.WorkspaceStatus.SUSPENDED);
     }
 
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenTheStartupReconciliationFindsItsInstallationActive() throws Exception {
-        long installationId = installationId(installationEvent("installation.created"));
-        var purged = purgedWorkspace(installationId);
-
-        reconciler(installationId, false).ensureGitHubAppInstallations();
-
-        assertUnchanged(purged);
-    }
-
-    @Test
-    void shouldKeepAPurgedWorkspaceWhenTheStartupReconciliationFindsItsInstallationSuspended() throws Exception {
-        long installationId = installationId(installationEvent("installation.created"));
-        var purged = purgedWorkspace(installationId);
-
-        reconciler(installationId, true).ensureGitHubAppInstallations();
-
-        assertUnchanged(purged);
-    }
-
     /**
      * The installation's workspace, created by its installation event as GitHub sends it and purged by its owner,
      * with its row as it is now.
@@ -237,14 +202,22 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
     }
 
     private GitHubInstallationEventDTO withInstallation(String name, long installationId) throws Exception {
-        var event = (ObjectNode) objectMapper.readTree(resource(name));
-        ((ObjectNode) event.get("installation")).put("id", installationId);
-        return objectMapper.treeToValue(event, GitHubInstallationEventDTO.class);
+        return objectMapper.readValue(resource(name, installationId), GitHubInstallationEventDTO.class);
     }
 
-    private void assertUnchanged(Purged purged) {
-        assertThat(row(purged.id())).containsEntry("status", "PURGED").isEqualTo(purged.row());
+    private String resource(String name, long installationId) throws Exception {
+        var event = (ObjectNode) objectMapper.readTree(resource(name));
+        ((ObjectNode) event.get("installation")).put("id", installationId);
+        return objectMapper.writeValueAsString(event);
+    }
+
+    private void assertUnchanged(String report, Purged purged) {
+        assertThat(row(purged.id()))
+                .as(report)
+                .containsEntry("status", "PURGED")
+                .isEqualTo(purged.row());
         assertThat(workspacesOf(purged.installationId(), purged.row().get("account_login")))
+                .as(report)
                 .isEqualTo(purged.workspaces());
     }
 
@@ -257,8 +230,9 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
                 {"id": 1, "name": "Hephaestus", "slug": "hephaestus", "owner": {"login": "HephaestusTest"}}""";
         String installation = """
                 [{"id": %d, "repository_selection": "all", "suspended_at": %s,
-                  "account": {"id": 215361191, "login": "HephaestusTest", "type": "Organization",
-                              "avatar_url": "https://avatars.githubusercontent.com/u/215361191?v=4"}}]""".formatted(installationId, suspended ? "\"2026-11-01T00:00:00Z\"" : "null");
+                  "account": {"id": %d, "login": "%s", "type": "Organization",
+                              "avatar_url": "https://avatars.githubusercontent.com/u/%d?v=4"}}]""".formatted(
+                        installationId, suspended ? "\"2026-11-01T00:00:00Z\"" : "null", accountId, login, accountId);
         ExchangeFilterFunction github = (request, _) -> Mono.just(ClientResponse.create(HttpStatus.OK)
                 .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                 .body(request.url().getPath().endsWith("/installations") ? installation : app)
@@ -283,12 +257,13 @@ class GitHubPurgedWorkspaceIntegrationTest extends BaseIntegrationTest {
         return objectMapper.readValue(resource(name), GitHubInstallationEventDTO.class);
     }
 
-    private long installationOf(String event) {
-        return objectMapper.readTree(event).at("/installation/id").asLong();
-    }
-
-    private static String resource(String name) throws Exception {
-        return new ClassPathResource("github/" + name + ".json").getContentAsString(StandardCharsets.UTF_8);
+    /** The payload that GitHub sent, about an installation and an organization of this test. */
+    private String resource(String name) throws Exception {
+        return new ClassPathResource("github/" + name + ".json")
+                .getContentAsString(StandardCharsets.UTF_8)
+                .replaceAll("78180416|78181208|85578532", Long.toString(gitHubId))
+                .replace("215361191", Long.toString(accountId))
+                .replace("HephaestusTest", login);
     }
 
     private static long installationId(GitHubInstallationEventDTO event) {

@@ -32,6 +32,8 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.junit.jupiter.api.parallel.ResourceLock;
+import org.junit.jupiter.api.parallel.Resources;
 import org.slf4j.LoggerFactory;
 import org.slf4j.bridge.SLF4JBridgeHandler;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -57,6 +59,7 @@ import org.springframework.web.client.RestTemplate;
 import org.springframework.web.context.request.async.WebAsyncTask;
 
 /** Framework boundaries that write request or row content before application code sees the failure. */
+@ResourceLock(Resources.SYSTEM_OUT)
 class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
 
     private static final String TOMCAT_PARSER = "org.apache.coyote.http11.Http11Processor";
@@ -74,11 +77,18 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
     @Test
     void shouldKeepRejectedRowValuesOutOfTheDriverMessage() {
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        owner.execute("CREATE TABLE public.log_privacy_canary (email text CONSTRAINT uq_log_privacy_canary UNIQUE)");
+        // A schema of its own, so the checks of the public schema beside this one never see the table.
+        // PostgreSQL names the refused value only to a role that may read the column.
+        owner.execute("""
+                CREATE SCHEMA log_privacy_fixture;
+                CREATE TABLE log_privacy_fixture.canary (email text CONSTRAINT uq_log_privacy_canary UNIQUE);
+                GRANT USAGE ON SCHEMA log_privacy_fixture TO hephaestus_app;
+                GRANT SELECT, INSERT ON log_privacy_fixture.canary TO hephaestus_app
+                """);
         try {
             Rejection rejection = Objects.requireNonNull(jdbc.execute((ConnectionCallback<Rejection>) connection -> {
                 try (Statement statement = connection.createStatement()) {
-                    String insert = "INSERT INTO public.log_privacy_canary VALUES ('private-row-canary@example.test')";
+                    String insert = "INSERT INTO log_privacy_fixture.canary VALUES ('private-row-canary@example.test')";
                     statement.execute(insert);
                     try {
                         statement.execute(insert);
@@ -94,7 +104,7 @@ class ServerLogPrivacyIntegrationTest extends BaseIntegrationTest {
             assertThat(rejection.sqlState()).isEqualTo("23505");
             assertThat(rejection.message()).contains("uq_log_privacy_canary").doesNotContain("private-row-canary");
         } finally {
-            owner.execute("DROP TABLE public.log_privacy_canary");
+            owner.execute("DROP SCHEMA log_privacy_fixture CASCADE");
         }
     }
 

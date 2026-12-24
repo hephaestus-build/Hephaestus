@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.submission;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -12,7 +13,9 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.submission.adapter.TeamSubmissionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -34,6 +37,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -93,7 +97,10 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
         other = board("other-course");
     }
 
-    /** K3 and K4: the team keeps each version in its state, without the person or their note. */
+    /**
+     * K3, K4, K7 and K8: the team keeps each version in its state, without the person or their note. The export of the
+     * person lists nothing, and no new version takes them.
+     */
     @Test
     void shouldKeepEveryVersionOfThePersonWithoutThePersonOrTheirNote() {
         UUID available = submit(course, student);
@@ -115,28 +122,20 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("title", "Cup return");
             assertThat(notes(version)).isZero();
             assertThat(work(version)).isEqualTo(2);
+            assertThat(sourceKeys(version)).isOne();
         }
         assertThat(version(withdrawn)).containsEntry("state", "WITHDRAWN").containsEntry("submitted_by", null);
         assertThat(version(expired)).containsEntry("state", "EXPIRED").containsEntry("submitted_by", null);
         assertThat(version(theirs)).containsEntry("state", "AVAILABLE").containsEntry("submitted_by", classmate);
         assertThat(notes(theirs)).isOne();
         assertThat(work(theirs)).isEqualTo(2);
-    }
-
-    /** K8: once the person is erased, their export lists no version and no note, and the team's work is not theirs. */
-    @Test
-    void shouldListNothingOfThePersonAfterTheErasure() {
-        UUID mine = submit(course, student);
-        UUID theirs = submit(course, classmate);
-
-        eraseThroughARequest(student, false);
 
         for (String store : stores().keySet())
             assertThat(export(store, student)).as(store).isEmpty();
         assertThat(export("team_item_version", classmate))
                 .singleElement()
                 .satisfies(record -> assertThat(record.path("id").asString()).isEqualTo(theirs.toString()));
-        assertThat(version(mine)).containsEntry("state", "AVAILABLE");
+        assertThatThrownBy(() -> submit(course, student)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     /**
@@ -147,9 +146,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
     void shouldListThePersonsVersionsAndNotesWhileARestrictionWithholdsTheTeamsWork() {
         UUID mine = submit(course, student);
         long provider = Objects.requireNonNull(jdbc.queryForObject(
-                "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', 'https://export.example.test')"
-                        + " RETURNING id",
-                Long.class));
+                "INSERT INTO identity_provider(type, server_url) VALUES ('GITLAB', ?) RETURNING id",
+                Long.class,
+                "https://" + Unique.name("export") + ".example.test"));
         jdbc.update(
                 "INSERT INTO identity(account_id, provider_id, provider_user_key, linked_via)"
                         + " VALUES (?, ?, 'student', 'MANUAL')",
@@ -250,8 +249,9 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
      */
     @Test
     void shouldHoldNoLaterVersionWhileAnErasureWaits() throws Exception {
-        UUID first = new UUID(0, 1);
-        UUID second = new UUID(0, 2);
+        long order = Unique.id();
+        UUID first = new UUID(order, 1);
+        UUID second = new UUID(order, 2);
         // Written in the other order, so a scan reaches the second one first.
         submit(second, course, student);
         submit(first, course, student);
@@ -260,7 +260,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                 transactions,
                 jdbc,
                 () -> jdbc.queryForList("SELECT id FROM team_item_version WHERE id = ? FOR SHARE", first));
-        var erasing = CompletableFuture.runAsync(() -> erase(frozen, student));
+        var erasing = CompletableFuture.runAsync(() -> erase(frozen, student), Thread::startVirtualThread);
 
         writer.commitAfter(erasing, () -> {
             assertThat(erasing).as("the erasure waits for the writer").isNotDone();
@@ -373,6 +373,11 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
                 version));
     }
 
+    private long sourceKeys(UUID version) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(source_key) FROM team_snapshot WHERE version_id = ?", Long.class, version));
+    }
+
     private long notes(UUID version) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT count(*) FROM team_context WHERE version_id = ?", Long.class, version));
@@ -416,7 +421,7 @@ class TeamSubmissionPersonDataIntegrationTest extends BaseIntegrationTest {
             stores().keySet().forEach(selections::remove);
             jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", selections.toString(), id);
         }
-        personData.run(id);
+        ErasureFixtures.run(personData, id);
         return id;
     }
 

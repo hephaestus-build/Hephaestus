@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.ErasureFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
@@ -152,34 +153,6 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(submitter(mine)).isNull();
     }
 
-    /** K3 and K4: an erasure keeps every version of the account in its state and removes only the account. */
-    @Test
-    void shouldKeepEveryVersionOfAnErasedAccountAndRemoveOnlyTheAccountFromIt() {
-        join(otherCourse, student);
-        long elsewhere = item(otherCourse, team(otherCourse, student));
-        UUID withdrawn = version(course, board, student);
-        end(withdrawn, "WITHDRAWN");
-        UUID expired = version(course, board, student);
-        end(expired, "EXPIRED");
-        UUID available = version(course, board, student);
-        UUID theirs = version(course, board, classmate);
-        UUID abroad = version(otherCourse, elsewhere, student);
-
-        personData.eraseForAccount(student);
-
-        for (UUID mine : List.of(withdrawn, expired, available, abroad))
-            assertThat(submitter(mine)).isNull();
-        assertThat(state(withdrawn)).isEqualTo("WITHDRAWN");
-        assertThat(state(expired)).isEqualTo("EXPIRED");
-        for (UUID mine : List.of(available, abroad)) {
-            assertThat(state(mine)).isEqualTo("AVAILABLE");
-            assertThat(title(mine)).isEqualTo("Cup return");
-        }
-        for (UUID ended : List.of(withdrawn, expired)) assertThat(title(ended)).isNull();
-        assertThat(state(theirs)).isEqualTo("AVAILABLE");
-        assertThat(submitter(theirs)).isEqualTo(classmate);
-    }
-
     /** K1 and K2: a removal from a team or the end of the workspace membership ends no version. */
     @Test
     void shouldKeepTheVersionsOfAPersonWhoIsRemovedOrLeaves() {
@@ -212,23 +185,18 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
         assertThat(submitter(left)).isEqualTo(student);
     }
 
-    /** K7: a person who left the team or whose account was erased submits nothing new. */
+    /** K7: a person who left the team submits nothing new. */
     @Test
-    void shouldRefuseANewVersionOfAPersonWhoLeftTheTeamOrWasErased() {
+    void shouldRefuseANewVersionOfAPersonWhoLeftTheTeam() {
         version(course, board, student);
-        version(course, board, classmate);
 
         jdbc.update(
                 "DELETE FROM project_team_member WHERE workspace_id = ? AND team_id = ? AND account_id = ?",
                 id(course),
                 team,
                 student);
-        personData.eraseForAccount(classmate);
 
-        for (long refused : new long[] {student, classmate}) {
-            assertThatThrownBy(() -> version(course, board, refused))
-                    .isInstanceOf(DataIntegrityViolationException.class);
-        }
+        assertThatThrownBy(() -> version(course, board, student)).isInstanceOf(DataIntegrityViolationException.class);
     }
 
     @Test
@@ -333,7 +301,7 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
                         id(course),
                         student));
 
-        var insert = CompletableFuture.runAsync(() -> version(course, board, student));
+        var insert = CompletableFuture.runAsync(() -> version(course, board, student), Thread::startVirtualThread);
         leaving.commitAfter(insert);
 
         assertThatThrownBy(insert::join)
@@ -350,7 +318,8 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
             note(id);
         });
 
-        var leave = CompletableFuture.runAsync(() -> memberships.leave(id(course), student));
+        var leave =
+                CompletableFuture.runAsync(() -> memberships.leave(id(course), student), Thread::startVirtualThread);
         submitting.commitAfter(leave);
         leave.join();
 
@@ -367,9 +336,10 @@ class TeamSubmissionStorageIntegrationTest extends BaseIntegrationTest {
             note(id);
         });
 
-        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student));
+        var erasure = CompletableFuture.runAsync(() -> personData.eraseForAccount(student), Thread::startVirtualThread);
         submitting.commitAfter(erasure);
         erasure.join();
+        ErasureFixtures.goOnPastOpenWrites(personData, student);
 
         assertThat(state(id)).isEqualTo("AVAILABLE");
         assertThat(submitter(id)).isNull();

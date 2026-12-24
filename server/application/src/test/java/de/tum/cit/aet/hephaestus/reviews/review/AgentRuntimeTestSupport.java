@@ -1,8 +1,14 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
+import static org.mockito.ArgumentMatchers.anyInt;
+import static org.mockito.ArgumentMatchers.anySet;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
+import de.tum.cit.aet.hephaestus.agentruns.gateway.RunAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRun;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxRunKind;
@@ -10,12 +16,11 @@ import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxKind;
 import de.tum.cit.aet.hephaestus.agentruns.sandbox.claim.AgentSandboxes;
+import de.tum.cit.aet.hephaestus.agentruns.spi.EndedRunInputs;
 import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmConnectionRequestDTO;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmModelRequestDTO;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
-import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionService;
@@ -27,30 +32,42 @@ import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.mentor.composer.CompositionClosing;
 import de.tum.cit.aet.hephaestus.mentor.composer.ReviewComposeSandboxKind;
 import de.tum.cit.aet.hephaestus.reviews.composer.CompositionStop;
-import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
-import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.math.BigDecimal;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.time.Duration;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.TimeUnit;
 import lombok.RequiredArgsConstructor;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.awaitility.core.ConditionTimeoutException;
+import org.eclipse.jgit.util.FileUtils;
+import org.springframework.beans.factory.BeanFactory;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.TestComponent;
 import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.util.TestPropertyValues;
+import org.springframework.context.ApplicationContextInitializer;
+import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -94,9 +111,41 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         }
     }
 
+    /** The settings of the one application that every class of the agent runtime shares. */
+    public static class Settings implements ApplicationContextInitializer<ConfigurableApplicationContext> {
+        @Override
+        public void initialize(ConfigurableApplicationContext application) {
+            // The Kubernetes sandbox runtime needs a fixed gateway port.
+            int port = FixedGatewayPort.pick();
+            TestPropertyValues.of(
+                            // The shared database is a copy that is already migrated. A migration stops the leases of
+                            // the tests beside this start, also when it has nothing to do.
+                            "spring.liquibase.enabled=false",
+                            "hephaestus.agent.enabled=true",
+                            "hephaestus.sandbox.gateway.port=" + port,
+                            // A review's sandbox reaches the gateway at this address, as the claim passes it.
+                            "hephaestus.agent.sandbox.gateway-url=http://127.0.0.1:" + port,
+                            "hephaestus.sandbox.kubernetes.namespace=agent-runtime",
+                            // The stub provider listens on this host.
+                            "hephaestus.llm.egress.allow-loopback=true",
+                            // A scan pins and captures the repository from its mirror.
+                            "hephaestus.git.enabled=true",
+                            "hephaestus.fabric.root=" + ROOT.resolve("fabric"))
+                    .applyTo(application);
+        }
+    }
+
+    /** The files of the agent runtime: its mirrors, and the local upstreams that a scan fetches from. */
+    static final Path ROOT = temporaryRoot();
+
     private final MockWebServer provider = new MockWebServer();
     private volatile int promptTokens = PROMPT_TOKENS;
-    private final InstanceLlmSettingsRepository instanceLlmSettings;
+    /** The dispatch of each workspace that a test asked for. */
+    private final Map<Long, SandboxDispatcher> dispatchers = new ConcurrentHashMap<>();
+
+    /** The settlement of each workspace that a test asked for. */
+    private final Map<Long, Runnable> completions = new ConcurrentHashMap<>();
+
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
     private final ModelAssignmentService bindings;
@@ -106,8 +155,12 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     private final TransactionTemplate transactions;
     private final JdbcTemplate jdbc;
     private final ReviewSandboxStub sandbox;
-    private final SandboxDispatcher dispatcher;
-    private final ReviewJobCompletionService completion;
+    private final AgentSandboxes sandboxes;
+    private final List<SandboxRunKind> kinds;
+    private final EndedRunInputs inputs;
+    private final RunAdmission admission;
+    private final MeterRegistry meters;
+    private final BeanFactory beans;
 
     @Override
     public void afterPropertiesSet() throws IOException {
@@ -130,7 +183,47 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     @Override
     public void destroy() {
+        forgetWorkspaces();
         provider.close();
+    }
+
+    private void forgetWorkspaces() {
+        dispatchers.values().forEach(SandboxDispatcher::destroy);
+        dispatchers.clear();
+        completions.clear();
+    }
+
+    /** The directory goes when the JVM ends, because the application keeps its mirrors here until then. */
+    private static Path temporaryRoot() {
+        try {
+            Path root = Files.createTempDirectory("agent-runtime");
+            Runtime.getRuntime().addShutdownHook(new Thread(() -> {
+                try {
+                    FileUtils.delete(root.toFile(), FileUtils.RECURSIVE | FileUtils.IGNORE_ERRORS);
+                } catch (IOException failure) {
+                    throw new UncheckedIOException(failure);
+                }
+            }));
+            return root;
+        } catch (IOException failure) {
+            throw new UncheckedIOException(failure);
+        }
+    }
+
+    /** The stubs are as at the start of the application. Each test calls this first. */
+    public void reset() {
+        promptTokens = PROMPT_TOKENS;
+        sandbox.reset();
+        forgetWorkspaces();
+        try {
+            // The provider keeps each request with its body until it is taken.
+            boolean taken;
+            do taken = provider.takeRequest(0, TimeUnit.MILLISECONDS) != null;
+            while (taken);
+        } catch (InterruptedException interrupted) {
+            Thread.currentThread().interrupt();
+            throw new IllegalStateException(interrupted);
+        }
     }
 
     /** Each later stub answer reports {@code tokens} prompt tokens, so each model call costs what they are worth. */
@@ -144,17 +237,46 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     }
 
     /**
+     * One pass of the dispatch over the due runs of this workspace. The dispatch of the instance would also start a
+     * sandbox for each due run of a test beside this one, whose own stub could then never start it.
+     */
+    void dispatch(long workspaceId) {
+        dispatchers.computeIfAbsent(workspaceId, this::dispatcherOf).dispatch();
+    }
+
+    /** One pass of the settlement over the ended jobs of this workspace. */
+    void complete(long workspaceId) {
+        completions
+                .computeIfAbsent(workspaceId, id -> RuntimeJobTestData.completionOf(beans, transactions, id))
+                .run();
+    }
+
+    private SandboxDispatcher dispatcherOf(long workspaceId) {
+        AgentRuns own = mock(AgentRuns.class, delegatesTo(agentRuns));
+        doAnswer(call -> {
+                    var subjects = jdbc.query(
+                            "SELECT concurrency_key FROM agent_run WHERE workspace_id = ? AND state = 'QUEUED'",
+                            (row, number) -> Objects.requireNonNull(row.getString(1)),
+                            workspaceId);
+                    int offset = call.getArgument(1);
+                    int limit = call.getArgument(2);
+                    return agentRuns.dueOf(call.getArgument(0), List.of(workspaceId), subjects).stream()
+                            .skip(offset)
+                            .limit(limit)
+                            .toList();
+                })
+                .when(own)
+                .due(anySet(), anyInt(), anyInt());
+        return new SandboxDispatcher(
+                sandboxes, own, kinds, Map.of(AgentSandboxKind.REVIEW, Integer.MAX_VALUE), inputs, admission, meters);
+    }
+
+    /**
      * Binds a priced review model on the stub provider to practice reviews in {@code workspace}, as its admin does. The
      * admin's workspace context stays set for the caller; the test clears it after each test.
      */
     public void bindReviewModel(Workspace workspace) {
-        InstanceLlmSettings settings = instanceLlmSettings.findById((short) 1).orElseGet(() -> {
-            InstanceLlmSettings created = new InstanceLlmSettings();
-            created.setId((short) 1);
-            return created;
-        });
-        settings.setAllowWorkspaceConnections(true);
-        instanceLlmSettings.save(settings);
+        LlmCatalogTestFixtures.allowWorkspaceConnections(jdbc, true);
         WorkspaceContext context =
                 WorkspaceContext.fromWorkspace(workspace, Set.of(Membership.WorkspaceRole.ADMIN), null);
         WorkspaceContextHolder.setContext(context);
@@ -240,24 +362,23 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
      * settles each practice of the review: each pass here does what a scheduler does outside the test profile.
      */
     public void settle(UUID reviewId) {
+        long workspaceId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT workspace_id FROM review WHERE id = ?", Long.class, reviewId));
         try {
-            await().atMost(Duration.ofMinutes(2))
-                    .pollInterval(Duration.ofMillis(250))
-                    .until(() -> {
-                        dispatcher.dispatch();
-                        sandbox.drive();
-                        composeQueued(reviewId);
-                        ScheduledLocks.free(jdbc, ReviewJobCompletionService.class, "tick");
-                        completion.tick();
-                        // A practice withheld at its start is final before the review that held it ends.
-                        return !jdbc.queryForList(
-                                        "SELECT p.status FROM review_practice p JOIN review r ON r.id = p.review_id"
-                                                + " WHERE p.review_id = ? AND p.status IN ('DONE', 'WITHHELD', 'FAILED')"
-                                                + " AND r.status NOT IN ('QUEUED', 'RUNNING')",
-                                        String.class,
-                                        reviewId)
-                                .isEmpty();
-                    });
+            await().atMost(Duration.ofMinutes(2)).until(() -> {
+                dispatch(workspaceId);
+                sandbox.drive();
+                composeQueued(reviewId);
+                complete(workspaceId);
+                // A practice withheld at its start is final before the review that held it ends.
+                return !jdbc.queryForList(
+                                "SELECT p.status FROM review_practice p JOIN review r ON r.id = p.review_id"
+                                        + " WHERE p.review_id = ? AND p.status IN ('DONE', 'WITHHELD', 'FAILED')"
+                                        + " AND r.status NOT IN ('QUEUED', 'RUNNING')",
+                                String.class,
+                                reviewId)
+                        .isEmpty();
+            });
         } catch (ConditionTimeoutException timeout) {
             throw new AssertionError("The review did not settle: " + state(reviewId) + " " + sandbox.calls, timeout);
         }

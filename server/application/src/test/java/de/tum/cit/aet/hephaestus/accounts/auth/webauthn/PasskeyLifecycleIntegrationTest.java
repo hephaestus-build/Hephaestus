@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.jwt.TokenConstraints;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.Unique;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -30,17 +31,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.ApplicationContext;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.security.oauth2.jwt.JwtDecoder;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
-// The same declaration as McpPasskeyConsentIntegrationTest, so both share one context.
-@TestPropertySource(
-        properties = {"hephaestus.auth.dev-login-enabled=true", "hephaestus.auth.passkeys.instance-admin-required=true"
-        })
 class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JwtDecoder decoder;
@@ -75,17 +72,12 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private ApplicationContext beans;
+
     @BeforeEach
-    void retainMigrationOnlyAuditConstraint() {
-        // Hibernate omits this constraint because AuthEvent stores a scalar account ID.
-        jdbc.execute("""
-                DO $$ BEGIN
-                    IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'sfk_auth_event_account_id') THEN
-                        ALTER TABLE auth_event ADD CONSTRAINT sfk_auth_event_account_id
-                        FOREIGN KEY (account_id) REFERENCES account(id) ON DELETE SET NULL;
-                    END IF;
-                END $$
-                """);
+    void requirePasskeyOfInstanceAdmins() {
+        OwnAdminAssurance.requirePasskeyOfInstanceAdmins(beans);
     }
 
     @Test
@@ -447,9 +439,10 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
         String otherSession = token(account, Instant.now());
         assertThat(credentials.findByAccountId(Objects.requireNonNull(account.getId())))
                 .hasSize(1);
-        recoveryCodes.save(new PasskeyRecoveryCode(PasskeyService.hash("test-code"), account));
+        String code = Unique.name("test-code");
+        recoveryCodes.save(new PasskeyRecoveryCode(PasskeyService.hash(code), account));
         var result = post("/user/passkeys/recovery", initiating, csrf)
-                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO("test-code"))
+                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO(code))
                 .exchange()
                 .expectStatus()
                 .isOk()
@@ -468,7 +461,7 @@ class PasskeyLifecycleIntegrationTest extends RealAuthIntegrationTest {
                 .isForbidden()
                 .expectBody(Void.class);
         post("/user/passkeys/recovery", recovered, csrf)
-                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO("test-code"))
+                .bodyValue(new PasskeyController.RecoverPasskeyRequestDTO(code))
                 .exchange()
                 .expectStatus()
                 .isBadRequest()

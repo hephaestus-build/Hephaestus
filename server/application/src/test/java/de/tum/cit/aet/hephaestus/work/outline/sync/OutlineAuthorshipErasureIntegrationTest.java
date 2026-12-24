@@ -2,7 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
+import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -40,7 +40,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
@@ -48,7 +47,6 @@ import org.springframework.transaction.support.TransactionTemplate;
  * is the team's, so its title and words stay readable. Each case sends one export through the real mirror write, which
  * admits the document's people before it saves the row.
  */
-@TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
     private static final String SERVER = "https://outline-erasure.example.test";
     private static final String TEAM = "team-erasure";
@@ -107,10 +105,9 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         collection.setState(OutlineCollection.MirrorState.ENABLED);
         collection.setSyncStatus(OutlineCollection.SyncStatus.PENDING);
         collections.saveAndFlush(collection);
-        providerId = Objects.requireNonNull(providers
-                .findByTypeAndServerUrl(IdentityProviderType.OUTLINE, SERVER)
-                .orElseGet(() -> providers.saveAndFlush(new IdentityProvider(IdentityProviderType.OUTLINE, SERVER)))
-                .getId());
+        providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.provider(providers, IdentityProviderType.OUTLINE, SERVER)
+                        .getId());
         erased = UUID.randomUUID().toString();
         restrict(erased);
     }
@@ -209,15 +206,17 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
         String late = other();
         var held = new CountDownLatch(1);
         var release = new CountDownLatch(1);
-        CompletableFuture<Void> erasure = CompletableFuture.runAsync(() -> transactions.executeWithoutResult(status -> {
-            fence.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
-            held.countDown();
-            await(release);
-            restrict(late);
-        }));
+        CompletableFuture<Void> erasure = CompletableFuture.runAsync(
+                () -> transactions.executeWithoutResult(status -> {
+                    fence.holdForErasure(List.of(new PersonIdentity(providerId, late, TEAM)));
+                    held.countDown();
+                    await(release);
+                    restrict(late);
+                }),
+                Thread::startVirtualThread);
         await(held);
-        CompletableFuture<OutlineDocument> sync =
-                CompletableFuture.supplyAsync(() -> export(late, "Ada", null, null, List.of()));
+        CompletableFuture<OutlineDocument> sync = CompletableFuture.supplyAsync(
+                () -> export(late, "Ada", null, null, List.of()), Thread::startVirtualThread);
         awaitLockWait();
         assertThat(sync.isDone()).as("the export waits for the erasure's fence").isFalse();
 
@@ -253,7 +252,8 @@ class OutlineAuthorshipErasureIntegrationTest extends BaseIntegrationTest {
                 doc -> {
                     if (erasedOnce.compareAndSet(false, true)) {
                         // Another transaction erases the row after this one read it.
-                        CompletableFuture.runAsync(() -> store.erase(store.select(person), person))
+                        CompletableFuture.runAsync(
+                                        () -> store.erase(store.select(person), person), Thread::startVirtualThread)
                                 .join();
                     }
                     doc.setArchivedAt(archivedAt);

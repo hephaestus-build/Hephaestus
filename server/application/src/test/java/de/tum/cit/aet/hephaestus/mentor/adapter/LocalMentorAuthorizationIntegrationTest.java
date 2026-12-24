@@ -300,7 +300,8 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
-        var leave = CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account));
+        var leave =
+                CompletableFuture.runAsync(() -> memberships.leave(workspaceId(), account), Thread::startVirtualThread);
         recheck.commitAfter(leave, () -> {
             assertThat(leave).as("the leave waits for the recheck").isNotDone();
             assertThat(workspaceGeneration()).isEqualTo(before);
@@ -320,7 +321,8 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
                 jdbc,
                 () -> assertThat(authorization.recheck(stamp, APP)).isEqualTo(Recheck.CURRENT));
 
-        var suspend = CompletableFuture.runAsync(() -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()));
+        var suspend = CompletableFuture.runAsync(
+                () -> lifecycle.suspendWorkspace(workspace.getWorkspaceSlug()), Thread::startVirtualThread);
         recheck.commitAfter(suspend, () -> assertThat(suspend).isNotDone());
         suspend.join();
 
@@ -340,8 +342,9 @@ class LocalMentorAuthorizationIntegrationTest extends BaseIntegrationTest {
                         .stamped()
                         .orElseThrow()));
 
-        var block =
-                CompletableFuture.runAsync(() -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin));
+        var block = CompletableFuture.runAsync(
+                () -> accountService.adminSetStatus(account, Account.Status.BLOCKED, admin),
+                Thread::startVirtualThread);
         capture.commitAfter(block, () -> {
             assertThat(block).as("the block waits for the capture").isNotDone();
             assertThat(accountGeneration()).isEqualTo(before);
