@@ -73,14 +73,3 @@ export const OwnMessage = meta.story({
 		await expect(args.onDelete).toHaveBeenCalledOnce();
 	},
 });
-
-/** A question and its answers can be shared with support; the action opens the preview first. */
-export const ShareWithSupport = meta.story({
-	args: { onShareWithSupport: fn() },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Share with support (Hephaestus, 10:42)" }),
-		);
-		await expect(args.onShareWithSupport).toHaveBeenCalledOnce();
-	},
-});

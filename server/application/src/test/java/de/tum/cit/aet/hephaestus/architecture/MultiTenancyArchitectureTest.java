@@ -29,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.webhook.WebhookController;
 import de.tum.cit.aet.hephaestus.delivery.notification.preferences.NotificationPreferencesController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.ConversationTurnController;
 import de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextController;
-import de.tum.cit.aet.hephaestus.mentor.conversation.support.OwnSupportShareController;
 import de.tum.cit.aet.hephaestus.mentor.gateway.CompositionController;
 import de.tum.cit.aet.hephaestus.mentor.proxy.ResultAdmissionController;
 import de.tum.cit.aet.hephaestus.operations.feature.FeatureFlagController;
@@ -307,9 +306,6 @@ class MultiTenancyArchitectureTest extends HephaestusArchitectureTest {
             // (ActivityControllerIntegrationTest).
             NotificationPreferencesController.class,
             MyProductFeedbackController.class,
-            // The caller's own support shares: each read binds the caller's account, and a share names its workspace
-            // only for display (SupportShareIntegrationTest).
-            OwnSupportShareController.class,
             // The caller's own memberships: the workspaces come from their active membership rows, and each one is
             // read through its own context and membership check (WorkAcrossWorkspacesIntegrationTest).
             WorkAcrossWorkspacesController.class,

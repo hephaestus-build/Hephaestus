@@ -11,7 +11,4 @@ public interface GitHubApp {
 
     /** The ID of this server's App; 0 without one. */
     long appId();
-
-    /** Whether GitHub paused the installation, as this server last heard. It asks GitHub nothing. */
-    boolean isInstallationMarkedSuspended(long installationId);
 }

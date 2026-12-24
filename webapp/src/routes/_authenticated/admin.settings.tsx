@@ -113,13 +113,14 @@ function WorkspaceSettingsPage() {
 	const settingsQuery = useQuery(settingsOptions);
 	useQueryReadRefusal(settingsOptions.queryKey, settingsQuery.isError, settingsQuery.error);
 
-	// The statement, silent mode, the public address and the public usage switch are one settings row, and its version is
+	// The statement, silent mode, the public address and the two public switches are one settings row, and its version is
 	// the revision of each write. A change to one makes the revision that the others hold stale.
 	const refreshRevisions = async () => {
 		await Promise.all([
 			queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetOperatorStatementQueryKey() }),
 			queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() }),
 		]);
 	};
 
@@ -203,7 +204,6 @@ function WorkspaceSettingsPage() {
 			);
 			// The saved setting reaches the card only through a fresh read, so a read that is refused
 			// by the time the change returns stays refused.
-			await queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			await refreshRevisions();
 		},
 		onError: (error) => {
@@ -212,7 +212,6 @@ function WorkspaceSettingsPage() {
 				setChallenge(stepUp);
 				return;
 			}
-			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			void refreshRevisions();
 			toast.error(problemDetailOf(error, "We could not change public activity pages. Try again."));
 		},
@@ -248,6 +247,7 @@ function WorkspaceSettingsPage() {
 			void queryClient.invalidateQueries({ queryKey: getOperatorStatementQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetInstanceSettingsQueryKey() });
 			void queryClient.invalidateQueries({ queryKey: adminGetPublicAddressQueryKey() });
+			void queryClient.invalidateQueries({ queryKey: getPublicActivityPolicyQueryKey() });
 			toast.success("Statement saved. People read it in their settings.");
 		},
 		onError: async (error) => {
@@ -577,7 +577,11 @@ function WorkspaceSettingsPage() {
 				/>
 				<InstancePublicActivityCard
 					state={publicActivity}
-					onAllowedChange={(allowed) => policyMutation.mutate({ body: { allowed } })}
+					onAllowedChange={(allowed) => {
+						if (policy !== undefined) {
+							policyMutation.mutate({ headers: { "If-Match": policy.etag }, body: { allowed } });
+						}
+					}}
 				/>
 				<InstancePublicUsageCard
 					state={publicUsage}

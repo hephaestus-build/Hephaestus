@@ -1570,6 +1570,10 @@ export const zGeneratedPathReview = z.object({
 	withheld: z.boolean(),
 });
 
+export const zGetStartedRequest = z.object({
+	hidden: z.boolean(),
+});
+
 export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 
 export const zGitHubInstallationClaimOutcome = z.enum([
@@ -4052,8 +4056,12 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	etag: z.string(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -5055,6 +5063,11 @@ export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
+	"REVIEWS_OFF",
+	"AUTOMATIC_REVIEWS_OFF",
+	"NO_MODEL",
+	"UNOFFERED_CAPABILITIES",
+	"UNCAPTURABLE_READS",
 	"DELIVERY_PAUSED",
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
@@ -6122,28 +6135,6 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zReviewHealthEvidence = z.union([
-	zQueueStallEvidence,
-	zQueueBudgetEvidence,
-	zDeliveryEvidence,
-	zFeedbackModeEvidence,
-	zScopeEvidence,
-]);
-
-export const zReviewHealthProblem = z.object({
-	code: zReviewHealthCode,
-	drillDown: z.string(),
-	evidence: zReviewHealthEvidence,
-	severity: zReviewHealthSeverity,
-});
-
-/**
- * Current problems with review operation or workspace configuration
- */
-export const zReviewHealth = z.object({
-	problems: z.array(zReviewHealthProblem),
-});
-
 export const zScriptKind = z.enum(["BUILTIN", "CUSTOM"]);
 
 export const zScriptNoResultCause = z.enum(["EVIDENCE_NOT_READ", "SESSION_ENDED"]);
@@ -6490,6 +6481,34 @@ export const zStopRestoreChecksRequest = z.object({
 	heldSince: z.string(),
 });
 
+export const zStoppedPracticesEvidence = z.object({
+	practicesStopped: z.int(),
+	slugs: z.array(z.string()),
+});
+
+export const zReviewHealthEvidence = z.union([
+	zQueueStallEvidence,
+	zQueueBudgetEvidence,
+	zStoppedPracticesEvidence,
+	zDeliveryEvidence,
+	zFeedbackModeEvidence,
+	zScopeEvidence,
+]);
+
+export const zReviewHealthProblem = z.object({
+	code: zReviewHealthCode,
+	drillDown: z.string(),
+	evidence: zReviewHealthEvidence,
+	severity: zReviewHealthSeverity,
+});
+
+/**
+ * Current problems with review operation or workspace configuration
+ */
+export const zReviewHealth = z.object({
+	problems: z.array(zReviewHealthProblem),
+});
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */
@@ -6581,113 +6600,6 @@ export const zSupportResourcesSource = z.enum(["WORKSPACE", "INSTANCE"]);
 export const zSupportResources = z.object({
 	source: zSupportResourcesSource.optional(),
 	text: z.string().optional(),
-});
-
-export const zSupportShareMessageAuthor = z.enum(["QUESTION", "ANSWER"]);
-
-/**
- * One message of a shared turn, exactly as the person saw it when they shared it.
- */
-export const zSupportShareMessage = z.object({
-	author: zSupportShareMessageAuthor,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	entryId: z.uuid(),
-	text: z.string(),
-});
-
-export const zSupportSharePreviewRequest = z.object({
-	includeText: z.boolean(),
-});
-
-/**
- * An instance admin who can receive a support share.
- */
-export const zSupportShareRecipient = z.object({
-	accountId: z.string(),
-	displayName: z.string(),
-});
-
-export const zSupportShareRequest = z.object({
-	includeText: z.boolean(),
-	recipientAccountId: z.string().regex(/[1-9][0-9]{0,18}/),
-	textDigest: z.string().length(64).optional(),
-});
-
-export const zSupportShareState = z.enum(["ACTIVE", "EXPIRED", "REVOKED"]);
-
-/**
- * A share as the person who made it sees it: to whom, until when, and how often it was read.
- */
-export const zSupportShare = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	readCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	recipient: zSupportShareRecipient,
-	revokedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	state: zSupportShareState,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * The diagnostics of one conversation turn. It holds no text.
- */
-export const zSupportShareTurn = z.object({
-	attempt: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	failedCall: z.string().optional(),
-	failedCallStatus: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	failureReason: zConversationTurnFailureReason.optional(),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	queuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	runId: z.uuid(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	status: zConversationTurnStatus,
-	surface: zConversationTurnSurface,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * Exactly what the recipient will read, before the person shares it.
- */
-export const zSupportSharePreview = z.object({
-	messages: z.array(zSupportShareMessage),
-	recipients: z.array(zSupportShareRecipient),
-	textDigest: z.string().optional(),
-	turn: zSupportShareTurn,
-	validForDays: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
- * else about them.
- */
-export const zSupportShareReceived = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	messages: z.array(zSupportShareMessage),
-	sharedBy: z.string(),
-	textWithheld: z.boolean(),
-	turn: zSupportShareTurn.optional(),
-	workspaceSlug: z.string(),
 });
 
 export const zSyncFreshness = z.enum(["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"]);
@@ -6985,7 +6897,7 @@ export const zTeamProjectDisclosure = z.enum([
 ]);
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8058,6 +7970,10 @@ export const zUpdateProductFeedbackSharing = z.object({
 	mention: z.boolean(),
 });
 
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean(),
+});
+
 export const zUpdatePublicUsagePolicy = z.object({
 	allowed: z.boolean(),
 });
@@ -8823,6 +8739,7 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
+	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),

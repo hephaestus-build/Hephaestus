@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetE
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewItemCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPracticeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewQueueDTO;
@@ -41,6 +42,7 @@ import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
+import java.util.Collections;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -104,9 +106,11 @@ class McpListToolSizeTest {
     }
 
     @Test
-    void shouldFitAllFiveHealthProblemsInTheBudget() {
+    void shouldFitEveryHealthProblemThatCanHoldTogetherInTheBudget() {
         long count = Long.MAX_VALUE;
         var dispatch = new DispatchHoldEvidenceDTO(count, count, count, count, count);
+        // A practice slug is at most 64 characters, and a problem names at most 20 practices.
+        var stopped = new StoppedPracticesEvidenceDTO(count, Collections.nCopies(20, "s".repeat(64)));
         var result = new GetReviewHealthTool.Result(List.of(
                 new Problem(
                         Code.QUEUE_STALLED,
@@ -118,6 +122,10 @@ class McpListToolSizeTest {
                         Severity.WARNING,
                         new QueueBudgetEvidenceDTO(count),
                         "get_review_queue"),
+                new Problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, stopped, "list_practices"),
+                new Problem(Code.NO_MODEL, Severity.CRITICAL, stopped, "list_practices"),
+                new Problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, stopped, "list_practices"),
+                new Problem(Code.UNCAPTURABLE_READS, Severity.WARNING, stopped, "list_practices"),
                 new Problem(
                         Code.DELIVERY_PAUSED,
                         Severity.WARNING,

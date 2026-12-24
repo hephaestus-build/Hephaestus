@@ -841,7 +841,7 @@ void test("a citation that admission cannot anchor on one element is corrected o
 		ended.said,
 		/`citation_element_unresolved`: The cited lines context\/snapshot\/main\.txt:7-7/u,
 	);
-	assert.match(ended.said, /Cite within one element/u);
+	assert.match(ended.said, /Cite within one element, in every citation that the refusal names/u);
 	assert.equal(ended.checks.length, 1);
 	assert.deepEqual(ended.corrections, { "test-practice": ["citation_element_unresolved"] });
 	assert.partialDeepStrictEqual(ended.results, [

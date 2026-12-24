@@ -45,7 +45,6 @@ import type {
 } from "@/api/types.gen";
 import { adminUsageReport, usageReport } from "@/areas/ai-models/admin/usage/fixtures";
 import { mockAvailableModels, servedAlone } from "@/areas/ai-models/admin/workspace-llm/fixtures";
-import { receivedShares } from "@/areas/mentor/support-share/fixtures";
 import { myReports } from "@/areas/operations/product-feedback/fixtures";
 import {
 	catalogGroup,
@@ -232,7 +231,9 @@ const installation = {
 /** Instance administration: every page under `/admin`. */
 export const instanceHandlers = [
 	http.get("*/admin/settings", () => HttpResponse.json({ silentModeEngaged: false, etag: '"1"' })),
-	http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+	http.get("*/admin/settings/public-activity", () =>
+		HttpResponse.json({ allowed: true, etag: '"1"' }),
+	),
 	http.get("*/admin/settings/public-usage", () =>
 		HttpResponse.json({ allowed: true, withdrawals: [] }),
 	),
@@ -301,7 +302,6 @@ export const instanceHandlers = [
 		),
 	),
 	http.get("*/admin/person-data/providers", () => HttpResponse.json([])),
-	http.get("*/admin/support-shares", () => HttpResponse.json(receivedShares)),
 ];
 
 /**

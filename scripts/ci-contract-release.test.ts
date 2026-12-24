@@ -1413,23 +1413,54 @@ void test("Semgrep scans PRs and main without a privileged trigger or mutable ru
 	);
 });
 
-void test("the visual review never decides a gate, and a fork or bot branch gets no credentialed upload", async () => {
-	const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-	const condition = asString(
-		orchestrator.getIn(["jobs", "Visual-review", "if"]),
-		"Visual-review if",
-	);
-	// A fork's pull request has no secrets, and a bot's branch gets no credentialed upload.
-	for (const clause of [
-		"github.event_name == 'pull_request'",
-		"github.event.pull_request.head.repo.full_name == github.repository",
-		"!startsWith(github.head_ref, 'dependabot/')",
-		"!startsWith(github.head_ref, 'renovate/')",
-	]) {
-		assert.ok(condition.includes(clause), clause);
-	}
+void test("only a request starts the visual review, no gate waits for it, and a fork or bot branch gets no credentialed upload", async () => {
 	const review = parseDocument(await readFile(".github/workflows/ci-visual-review.yml", "utf8"));
 	const jobPath = ["jobs", "visual-review"];
+	assert.deepEqual(asRecord(review.toJS(), "visual review").on, {
+		pull_request: { types: ["labeled"] },
+	});
+	// The build can hold a credential that somebody committed, so the scan of this commit passes first.
+	// The job has no condition of its own, so a skipped or failed scan skips it.
+	assert.equal(
+		review.getIn(["jobs", "Security", "uses"]),
+		"./.github/workflows/ci-security-scan.yml",
+	);
+	assert.deepEqual(needsOf(review, "visual-review"), ["Security"]);
+	assert.equal(review.hasIn([...jobPath, "if"]), false);
+	const condition = asString(review.getIn(["jobs", "Security", "if"]), "visual review condition");
+	for (const [label, repository, branch, expected] of [
+		["visual-review", "owner/repository", "feature", "true"],
+		["ci:full", "owner/repository", "feature", "false"],
+		["visual-review", "contributor/repository", "feature", "false"],
+		["visual-review", "owner/repository", "dependabot/npm", "false"],
+		["visual-review", "owner/repository", "renovate/vite", "false"],
+	] as const) {
+		assert.equal(
+			expandExpressions(`\${{ ${condition} }}`, {
+				github: {
+					event: {
+						label: { name: label },
+						pull_request: { head: { repo: { full_name: repository } } },
+					},
+					head_ref: branch,
+					repository: "owner/repository",
+				},
+			}),
+			expected,
+			`${label}, ${repository}, ${branch}`,
+		);
+	}
+	// A later request ends an earlier one from its scan on, and a run for another label ends no review.
+	const lane = (label: string, run: number) =>
+		expandExpressions(asString(review.getIn(["concurrency", "group"]), "review lane"), {
+			github: { event: { label: { name: label }, pull_request: { number: 7 } }, run_id: run },
+		});
+	assert.equal(review.getIn(["concurrency", "cancel-in-progress"]), true);
+	assert.equal(lane("visual-review", 1), lane("visual-review", 2));
+	assert.notEqual(lane("ci:full", 3), lane("visual-review", 1));
+	assert.notEqual(lane("ci:full", 3), lane("ci:full", 4));
+	const orchestrator = await readFile(".github/workflows/cicd.yml", "utf8");
+	assert.ok(!orchestrator.includes("ci-visual-review"));
 	// Each failure reaches the status as its cause, never as a failed job.
 	for (const name of [
 		"Check out the base",

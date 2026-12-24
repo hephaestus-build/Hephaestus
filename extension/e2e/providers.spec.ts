@@ -128,38 +128,6 @@ function appendNextProviderAction(): void {
 	activity.append(next);
 }
 
-/** The scheme a page element is drawn with, as its computed `color-scheme` says. */
-function usedColorScheme(element: Element): string {
-	return getComputedStyle(element).colorScheme;
-}
-
-/**
- * Makes the fixture page follow the system scheme, as GitHub does when set to sync with it, declaring
- * `declared` as its own `color-scheme` — or nothing, the default.
- */
-function followSystemScheme(declared: string): void {
-	document.documentElement.dataset.colorMode = "auto";
-	document.documentElement.dataset.lightTheme = "light";
-	document.documentElement.dataset.darkTheme = "dark";
-	document.documentElement.style.colorScheme = declared;
-	const dark = window.matchMedia("(prefers-color-scheme: dark)").matches;
-	for (const row of document.querySelectorAll("li")) {
-		row.style.background = dark ? "#151b23" : "#f6f8fa";
-	}
-}
-
-/** Notes, inside the preview's own document, that a click arrived there. */
-function listenForClicks(): void {
-	Reflect.set(window, "fixtureClicked", false);
-	document.addEventListener("click", () => {
-		Reflect.set(window, "fixtureClicked", true);
-	});
-}
-
-function wasClicked(): boolean {
-	return Reflect.get(window, "fixtureClicked") === true;
-}
-
 /** Collects the page's console messages about `postMessage`, which a lost frame would log. */
 function collectPostMessageFailures(failures: string[]) {
 	return (message: ConsoleMessage) => {
@@ -177,9 +145,6 @@ function collectPostMessageFailures(failures: string[]) {
 
 /** The collapsed report: the 48px line plus the host's 1px border above and below. */
 const COLLAPSED = 50;
-
-/** A list row's preview: one line of the row, with no border of its own. */
-const STRIP = 32;
 
 /** The report host's place among the provider's own elements, by their own names. */
 async function neighbours(page: Page) {
@@ -711,132 +676,4 @@ test("reinjection replaces the old report and access removal tears down the curr
 	await expect(reportHost(page)).toHaveCount(0);
 	await inject();
 	await expect(reportHost(page)).toHaveCount(1);
-});
-
-test.describe("a list row's preview in the row", () => {
-	for (const [scheme, declared] of [
-		["light", ""],
-		["light", "light dark"],
-		["dark", "light dark"],
-	] as const) {
-		test(`shows the row's own background through it, not an opaque ${scheme} box, on a page declaring "${declared}"`, async ({
-			context,
-		}) => {
-			const page = await providerPage(context);
-			await page.emulateMedia({ colorScheme: scheme });
-			await page.goto(`${GITHUB_ORIGIN}/hephaestus-build/demo/pulls`);
-			await page.evaluate(followSystemScheme, declared);
-			await page.locator("hephaestus-inspect").first().getByRole("button").click();
-			const frame = await reportFrame(page);
-			await expect(frame.getByRole("status")).toContainText("Connect the extension");
-			// An empty stretch of the preview looks exactly like an empty stretch of the same row.
-			const strip = required(await reportHost(page).boundingBox(), "preview bounds");
-			const row = required(await page.locator("li").first().boundingBox(), "row bounds");
-			const size = { width: 6, height: 6 };
-			await expect
-				.poll(async () => {
-					const insidePreview = await page.screenshot({
-						clip: { x: strip.x + strip.width - 12, y: strip.y + 4, ...size },
-					});
-					const insideRow = await page.screenshot({
-						clip: { x: row.x + 2, y: strip.y + 4, ...size },
-					});
-					return insidePreview.equals(insideRow);
-				})
-				.toBe(true);
-			// Because the embedding iframe and its document use one explicit scheme, the browser keeps
-			// the frame's canvas transparent instead of painting an opaque one.
-			const iframe = reportHost(page).locator("iframe");
-			await expect.poll(async () => iframe.evaluate(usedColorScheme)).toBe(scheme);
-			await expect
-				.poll(async () =>
-					frame.evaluate(() => getComputedStyle(document.documentElement).colorScheme),
-				)
-				.toBe(scheme);
-		});
-	}
-});
-
-test.describe("a repository's list", () => {
-	for (const list of [
-		{ url: `${GITHUB_ORIGIN}/hephaestus-build/demo/pulls`, number: 7 },
-		{ url: `${GITHUB_ORIGIN}/hephaestus-build/demo/issues`, number: 7 },
-		{ url: `${GITLAB_ORIGIN}/ext/demo/-/merge_requests`, number: 4 },
-		{ url: `${GITLAB_ORIGIN}/ext/demo/-/work_items`, number: 4 },
-	]) {
-		test(`previews one work at a time in ${list.url}`, async ({ context }) => {
-			const page = await providerPage(context);
-			await page.goto(list.url);
-			const inspect = page.locator("hephaestus-inspect");
-			await expect(inspect).toHaveCount(2);
-			await expect(page.locator("h3 hephaestus-inspect")).toHaveCount(0);
-			await expect(reportHost(page)).toHaveCount(0);
-			await inspect.first().getByRole("button").click();
-			await expect(reportHost(page)).toHaveCount(1);
-			const firstFrame = await reportFrame(page);
-			expect(new URL(firstFrame.url()).searchParams.get("work")).toMatch(
-				new RegExp(`/${list.number}$`, "u"),
-			);
-			// One line inside the row, filled at once: no card, nothing to open, one height.
-			await expect(firstFrame.getByRole("status")).toContainText(
-				"Connect the extension to Hephaestus",
-			);
-			await expect(firstFrame.locator("[aria-expanded]")).toHaveCount(0);
-			await expect.poll(async () => reportHeight(page)).toBe(STRIP);
-			expect(
-				await reportHost(page).evaluate(
-					(host) => host.closest('li, [data-testid="issuable-container"]') !== null,
-				),
-			).toBe(true);
-			// Lined up with the row's title, not with the row's edge or its checkbox.
-			const title = required(
-				await page
-					.locator('[data-testid$="title-link"]')
-					.filter({ hasText: `Work ${list.number}` })
-					.first()
-					.boundingBox(),
-				"title bounds",
-			);
-			const strip = required(await reportHost(page).boundingBox(), "preview bounds");
-			expect(Math.abs(strip.x - title.x)).toBeLessThanOrEqual(2);
-			// A real pointer lands in the preview itself: GitLab's full-row link does not take it, and
-			// the page does not navigate.
-			await firstFrame.evaluate(listenForClicks);
-			await firstFrame.getByRole("status").click({ timeout: 5000 });
-			await expect.poll(async () => firstFrame.evaluate(wasClicked)).toBe(true);
-			await expect(page).toHaveURL(list.url);
-			await expect.poll(async () => reportHeight(page)).toBe(STRIP);
-			// The page scrolls natively over the preview.
-			await page.evaluate(() => {
-				document.body.style.minHeight = "4000px";
-			});
-			const bounds = required(await reportHost(page).boundingBox(), "preview bounds");
-			await page.mouse.move(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
-			await page.mouse.wheel(0, 300);
-			await expect.poll(async () => page.evaluate(() => window.scrollY)).toBeGreaterThan(100);
-			await page.evaluate(() => window.scrollTo(0, 0));
-
-			await inspect.last().getByRole("button").click();
-			await expect(reportHost(page)).toHaveCount(1);
-			await expect
-				.poll(async () => {
-					const current = await reportFrame(page);
-					return new URL(current.url()).searchParams.get("work");
-				})
-				.toMatch(new RegExp(`/${list.number + 1}$`, "u"));
-			await expect(inspect.first().getByRole("button")).toHaveAttribute("aria-expanded", "false");
-			await expect(inspect.last().getByRole("button")).toHaveAttribute("aria-expanded", "true");
-			await inspect.last().getByRole("button").click();
-			await expect(reportHost(page)).toHaveCount(0);
-			const first = inspect.first().getByRole("button");
-			await first.focus();
-			await page.keyboard.press("Enter");
-			await expect(reportHost(page)).toHaveCount(1);
-			await expect(page).toHaveURL(list.url);
-			await page.evaluate(() => {
-				history.pushState({}, "", `${location.pathname}?page=2`);
-			});
-			await expect(reportHost(page)).toHaveCount(0);
-		});
-	}
 });

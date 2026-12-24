@@ -1,4 +1,4 @@
-import { type ListPage, listTarget, type WorkPage, type WorkPageProvider } from "~/shared/work-url";
+import type { WorkPageProvider } from "~/shared/work-url";
 
 /**
  * Where the practice review report goes in a provider's page: between the work's description and its
@@ -19,8 +19,6 @@ export interface ReportSlot {
 	before: Element | null;
 	/** Which provider layout, for spacing that matches its neighbours. */
 	layout: ReportLayout;
-	/** A list row's title, which the row's preview lines up with. */
-	alignWith?: Element;
 }
 
 export type ReportLayout =
@@ -29,14 +27,10 @@ export type ReportLayout =
 	| "github-issue"
 	| "gitlab-merge-request"
 	| "gitlab-diff"
-	| "gitlab-work-item"
-	| "list-preview";
+	| "gitlab-work-item";
 
 /** The report's host element, which the next reconciliation must see past to the provider's own. */
 export const REPORT_HOST_TAG = "hephaestus-report";
-
-/** The inspect button beside each recognised row of a list. */
-export const INSPECT_TAG = "hephaestus-inspect";
 
 function providerSibling(element: Element | null): Element | null {
 	let sibling = element;
@@ -150,11 +144,7 @@ function gitlabWorkItem(root: ParentNode): ReportSlot | undefined {
 
 /** Whether the reader can see the slot: none of its ancestors is hidden, as a closed tab pane is. */
 function isDisplayed(slot: ReportSlot): boolean {
-	return isElementDisplayed(slot.parent);
-}
-
-function isElementDisplayed(element: Element): boolean {
-	for (let node: Element | null = element; node !== null; node = node.parentElement) {
+	for (let node: Element | null = slot.parent; node !== null; node = node.parentElement) {
 		if (node.hasAttribute("hidden")) {
 			return false;
 		}
@@ -197,91 +187,4 @@ export function findReportSlot(
 export function gitLabPageAllowed(body: Pick<HTMLElement, "dataset"> | null): boolean {
 	const page = body?.dataset.page;
 	return page === undefined || page.startsWith("projects:");
-}
-
-/**
- * How a provider's repository list marks a row's title link, as its own test ids name it — never by
- * position or by any link, since a row can carry other links (GitLab's work items put a full-row overlay
- * link first) and the page can hold other lists. An unknown list shape matches nothing and gets nothing.
- *
- * - GitHub's list view: `ul[data-listview-component="items-list"] li`, whose title container holds
- *   `h3 > a`, named `listitem-title-link` on the pull request list and `issue-pr-title-link` on the
- *   issue list. The preview goes into the title container's own parent — the column the title and
- *   its meta line share — so it lines up with them; where that parent is the row, across the row.
- * - GitLab's issuable list (merge requests, issues, work items):
- *   `li[data-testid="issuable-container"] > .issuable-main-info`, whose title holds
- *   `a[data-testid="issuable-title-link"]`. The preview goes last into `.issuable-main-info`.
- */
-const LIST_TITLE: Record<
-	WorkPageProvider,
-	{ title: string; row: string; preview: (title: Element) => Element | null | undefined }
-> = {
-	GITHUB: {
-		title: [
-			'[data-listview-component="items-list"] li [data-listview-item-title-container] a[data-testid="listitem-title-link"]',
-			'[data-listview-component="items-list"] li [data-listview-item-title-container] a[data-testid="issue-pr-title-link"]',
-		].join(", "),
-		row: "li",
-		preview: (title) => title.closest("[data-listview-item-title-container]")?.parentElement,
-	},
-	GITLAB: {
-		title: 'li[data-testid="issuable-container"] a[data-testid="issuable-title-link"]',
-		row: 'li[data-testid="issuable-container"]',
-		preview: (title) => title.closest(".issuable-main-info"),
-	},
-};
-
-/** A page of a list shows a few dozen rows; anything beyond this is not handled. */
-export const MAX_LIST_ROWS = 100;
-
-export interface ListRow {
-	row: Element;
-	/**
-	 * What the inspect control goes right after: the title's heading when it has one, so the heading's
-	 * accessible name stays the provider's, else the title link itself.
-	 */
-	after: Element;
-	/** Where the row's preview goes, inside the row and across its whole width. */
-	preview: ReportSlot;
-	work: WorkPage;
-}
-
-export function findListRows(root: ParentNode, list: ListPage): ListRow[] {
-	const shape = LIST_TITLE[list.provider];
-	const rows: ListRow[] = [];
-	const seen = new Set<number>();
-	for (const title of root.querySelectorAll<HTMLAnchorElement>(shape.title)) {
-		if (rows.length >= MAX_LIST_ROWS) {
-			break;
-		}
-		let url: URL;
-		try {
-			url = new URL(title.href);
-		} catch {
-			continue;
-		}
-		const work = listTarget(list, `${url.origin}${url.pathname}`);
-		const row = title.closest(shape.row);
-		const container = shape.preview(title);
-		if (
-			work === undefined ||
-			seen.has(work.number) ||
-			row === null ||
-			container === null ||
-			container === undefined ||
-			!row.contains(container) ||
-			!isElementDisplayed(row)
-		) {
-			continue;
-		}
-		const heading = title.closest("h1, h2, h3, h4, h5, h6");
-		seen.add(work.number);
-		rows.push({
-			row,
-			after: heading !== null && row.contains(heading) ? heading : title,
-			preview: { parent: container, before: null, layout: "list-preview", alignWith: title },
-			work,
-		});
-	}
-	return rows;
 }

@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore.PageAnswerWindow;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
@@ -48,7 +48,7 @@ public class FeedbackPreparationService {
     private final FeedbackBasisRepository basis;
     private final ItemDescriptorRegistry catalog;
     private final Clock clock;
-    private final PracticeVersionRepository versions;
+    private final PracticeVersions practices;
     private final RepeatedSummaryCheck repeated;
     private final FeedbackSupersession replacements;
     private final PracticePageSupportReader pageSupport;
@@ -193,16 +193,19 @@ public class FeedbackPreparationService {
                 && reviews.requestedByComment(
                         draft.workspaceId(), draft.reviewId(), snapshot.item().itemId());
         if (draft.destination() == FeedbackDestination.ON_WORK) {
-            if (support.stream()
-                    .anyMatch(row -> row.getPracticeVersionId() == null
-                            || row.isMigratedHistory()
-                            || versions.findByIdAndWorkspaceId(row.getPracticeVersionId(), draft.workspaceId())
-                                    .filter(version -> AboutRole.AUTHOR
-                                            .name()
-                                            .equals(version.getDefinition()
-                                                    .path("about")
-                                                    .asString()))
-                                    .isEmpty())) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
+            var checked = practices.versions(
+                    draft.workspaceId(),
+                    support.stream()
+                            .map(Result::getPracticeVersionId)
+                            .filter(Objects::nonNull)
+                            .collect(Collectors.toSet()));
+            if (support.stream().anyMatch(row -> {
+                Long versionId = row.getPracticeVersionId();
+                var version = versionId == null ? null : checked.get(versionId);
+                return version == null
+                        || row.isMigratedHistory()
+                        || !AboutRole.AUTHOR.name().equals(version.about());
+            })) reason = FeedbackStopReason.PUBLIC_SUBJECT_INELIGIBLE;
             if (!repair
                     && body != null
                     && !notesReply

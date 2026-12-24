@@ -248,7 +248,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService is a Spring be
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSituation is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackMessages is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies is a Spring bean
-de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSupportQuery is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTimeline is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnContextStore is a Spring bean
 de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress is a Spring bean
@@ -442,7 +441,6 @@ de.tum.cit.aet.hephaestus.practices.CanonicalDigest is a class
 de.tum.cit.aet.hephaestus.practices.PracticeDefinitionMerge is a class
 de.tum.cit.aet.hephaestus.practices.PracticeGuidanceRules is a class
 de.tum.cit.aet.hephaestus.practices.model.EvidenceSources is a class
-de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange is a class
 de.tum.cit.aet.hephaestus.reviews.events.ReviewCommand is a class
 de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion is a class
 de.tum.cit.aet.hephaestus.reviews.result.ResultRoute is a class

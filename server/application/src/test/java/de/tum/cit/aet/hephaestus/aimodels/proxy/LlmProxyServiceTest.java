@@ -1912,6 +1912,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .code(502)
                     .addHeader("Content-Type", "application/json")
                     .addHeader(LlmProxyService.REFUSAL_HEADER, ProxyRefusal.BUDGET.name())
+                    .addHeader(LlmProxyService.UNANSWERED_HEADER, "true")
                     .body("{}")
                     .build());
             fenceOfEachSend(Runnable::run);

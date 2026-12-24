@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.gitlab.workspace;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
@@ -65,10 +66,10 @@ public class GitLabCommentReplySink implements ScmCommentReplySink {
             """;
 
     @Override
-    public Target read(long workspaceId, String address, String command, String marker) {
+    public Target read(long workspaceId, ConnectionPurpose purpose, String address, String command, String marker) {
         var parts = ADDRESS.matcher(address);
         if (!parts.matches()) throw new IllegalArgumentException("Invalid merge request discussion");
-        var client = gitlab.ofWorkspace(workspaceId).graphQl(READ_TIMEOUT);
+        var client = gitlab.ofWorkspace(workspaceId, purpose).graphQl(READ_TIMEOUT);
         String subject = parts.group(1);
         String thread = parts.group(2);
         long commandId = Long.parseLong(command);

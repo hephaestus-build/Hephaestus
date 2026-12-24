@@ -112,10 +112,6 @@ export const INSTANCE_ROUTES = {
 			"Personal admin protection",
 		],
 	},
-	"/_authenticated/admin/support-shares": {
-		url: "/admin/support-shares",
-		heading: "Support shares",
-	},
 	"/_authenticated/admin/usage": { url: "/admin/usage", heading: "AI usage" },
 	"/_authenticated/admin/users": { url: "/admin/users", heading: "Users" },
 	"/_authenticated/admin/workspaces": { url: "/admin/workspaces", heading: "Workspaces" },

@@ -60,10 +60,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /user/support-shares/{shareId}",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}",
 		"access": "internal"
 	},
@@ -436,14 +432,6 @@
 		]
 	},
 	{
-		"operation": "GET /admin/support-shares",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/support-shares/{shareId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /admin/users",
 		"access": "internal"
 	},
@@ -629,10 +617,6 @@
 	},
 	{
 		"operation": "GET /user/slack/preferences",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/support-shares",
 		"access": "internal"
 	},
 	{
@@ -1901,14 +1885,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
@@ -2111,6 +2087,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/dismissal",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
 		"access": "internal"
 	},
 	{

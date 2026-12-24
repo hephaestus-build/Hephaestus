@@ -274,6 +274,8 @@ public class PiResultParser {
      *     runner's own counts, not the calls that the proxy billed.
      * @param error the first line of the program's error, at most {@link #PRACTICE_SCRIPT_ERROR_MAX_LENGTH}
      *     characters; {@code null} unless it failed and the runner named the error
+     * @param startedAgoMs how long before the report the program started; {@code null} when it did not start or was cut
+     *     off before it ended, or the runner did not say
      * @param durationMs how long the program ran; {@code null} when it did not start or did not finish, or the runner
      *     did not say
      */
@@ -287,6 +289,7 @@ public class PiResultParser {
             @Nullable Map<String, Integer> coverageReached,
             @Nullable Map<String, Integer> reviewSessions,
             @Nullable String error,
+            @Nullable Integer startedAgoMs,
             @Nullable Integer durationMs) {
         public PracticeScriptRunReport {
             calls = calls == null ? null : Map.copyOf(calls);
@@ -297,7 +300,17 @@ public class PiResultParser {
         /** An admitted practice for which no valid entry says how its program ended. */
         static PracticeScriptRunReport notFinished(String practiceSlug, ScriptKind programKind) {
             return new PracticeScriptRunReport(
-                    practiceSlug, ScriptRunStatus.NOT_FINISHED, programKind, null, null, null, null, null, null, null);
+                    practiceSlug,
+                    ScriptRunStatus.NOT_FINISHED,
+                    programKind,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null,
+                    null);
         }
     }
 
@@ -347,6 +360,7 @@ public class PiResultParser {
             "calls",
             "coverageReached",
             "reviewSessions",
+            "startedAgoMs",
             "durationMs");
 
     /**
@@ -469,10 +483,11 @@ public class PiResultParser {
             return null;
         }
         String error = status == ScriptRunStatus.FAILED ? errorLine(entry.path("error")) : null;
-        // A duration only explains the run, so a missing or malformed one leaves the run without it.
+        // A time only explains the run, so a missing or malformed one leaves the run without it.
+        Integer startedAgoMs = started ? count(entry.path("startedAgoMs")) : null;
         Integer durationMs = started ? count(entry.path("durationMs")) : null;
         return new PracticeScriptRunReport(
-                slug, status, kind, digest, stopReason, calls, coverage, sessions, error, durationMs);
+                slug, status, kind, digest, stopReason, calls, coverage, sessions, error, startedAgoMs, durationMs);
     }
 
     private static @Nullable Map<String, Integer> counts(JsonNode node, List<String> names) {

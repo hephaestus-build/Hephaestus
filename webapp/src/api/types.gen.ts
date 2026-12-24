@@ -3153,6 +3153,10 @@ export type GeneratedPathReview = {
 	withheld: boolean;
 };
 
+export type GetStartedRequest = {
+	hidden: boolean;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 /**
@@ -6820,8 +6824,12 @@ export type PublicActivityPersonWeek = {
 	start: Date;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	etag: string;
 };
 
 export type PublicActivityRepository = {
@@ -8020,6 +8028,11 @@ export type ReviewHealth = {
 export type ReviewHealthCode =
 	| "QUEUE_STALLED"
 	| "QUEUE_HELD_FOR_BUDGET"
+	| "REVIEWS_OFF"
+	| "AUTOMATIC_REVIEWS_OFF"
+	| "NO_MODEL"
+	| "UNOFFERED_CAPABILITIES"
+	| "UNCAPTURABLE_READS"
 	| "DELIVERY_PAUSED"
 	| "FEEDBACK_OFF"
 	| "NOTHING_IN_SCOPE";
@@ -8027,6 +8040,7 @@ export type ReviewHealthCode =
 export type ReviewHealthEvidence =
 	| QueueStallEvidence
 	| QueueBudgetEvidence
+	| StoppedPracticesEvidence
 	| DeliveryEvidence
 	| FeedbackModeEvidence
 	| ScopeEvidence;
@@ -9213,6 +9227,17 @@ export type StopRestoreChecksRequest = {
 	heldSince: string;
 };
 
+export type StoppedPracticesEvidence = {
+	/**
+	 * How many practices the problem stops, of those that Hephaestus reviews
+	 */
+	practicesStopped: number;
+	/**
+	 * The slugs of the first 20 of them
+	 */
+	slugs: Array<string>;
+};
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */
@@ -9237,151 +9262,6 @@ export type SupportResources = {
 };
 
 export type SupportResourcesSource = "WORKSPACE" | "INSTANCE";
-
-/**
- * A share as the person who made it sees it: to whom, until when, and how often it was read.
- */
-export type SupportShare = {
-	createdAt: Date;
-	expiresAt: Date;
-	id: string;
-	includesText: boolean;
-	lastReadAt?: Date;
-	readCount: number;
-	recipient: SupportShareRecipient;
-	revokedAt?: Date;
-	state: SupportShareState;
-	turnId: string;
-	/**
-	 * The slug of the workspace of the shared turn
-	 */
-	workspaceSlug: string;
-};
-
-/**
- * One message of a shared turn, exactly as the person saw it when they shared it.
- */
-export type SupportShareMessage = {
-	/**
-	 * QUESTION: the person wrote it. ANSWER: Hephaestus wrote it.
-	 */
-	author: SupportShareMessageAuthor;
-	createdAt: Date;
-	entryId: string;
-	text: string;
-};
-
-export type SupportShareMessageAuthor = "QUESTION" | "ANSWER";
-
-/**
- * Exactly what the recipient will read, before the person shares it.
- */
-export type SupportSharePreview = {
-	/**
-	 * The messages that the share shows. Empty when the person shares only diagnostics.
-	 */
-	messages: Array<SupportShareMessage>;
-	/**
-	 * The instance admins who can receive the share
-	 */
-	recipients: Array<SupportShareRecipient>;
-	/**
-	 * Confirms these exact messages when the person shares. Absent without messages.
-	 */
-	textDigest?: string;
-	turn: SupportShareTurn;
-	/**
-	 * How many days the recipient can read the share
-	 */
-	validForDays: number;
-};
-
-export type SupportSharePreviewRequest = {
-	/**
-	 * Whether the share shows the turn's messages, or only its diagnostics
-	 */
-	includeText: boolean;
-};
-
-/**
- * A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
- * else about them.
- */
-export type SupportShareReceived = {
-	createdAt: Date;
-	expiresAt: Date;
-	id: string;
-	includesText: boolean;
-	/**
-	 * The shared messages. Empty in the list, without text, or when the text is withheld.
-	 */
-	messages: Array<SupportShareMessage>;
-	/**
-	 * The person who shared the turn
-	 */
-	sharedBy: string;
-	/**
-	 * True when the person shared text that was deleted or changed since. The share then shows no text.
-	 */
-	textWithheld: boolean;
-	/**
-	 * The turn's diagnostics. Absent in the list, and when the turn no longer exists.
-	 */
-	turn?: SupportShareTurn;
-	workspaceSlug: string;
-};
-
-/**
- * An instance admin who can receive a support share.
- */
-export type SupportShareRecipient = {
-	accountId: string;
-	displayName: string;
-};
-
-export type SupportShareRequest = {
-	includeText: boolean;
-	/**
-	 * The instance admin who can read the share
-	 */
-	recipientAccountId: string;
-	/**
-	 * The preview's text digest; required when the share includes text
-	 */
-	textDigest?: string;
-};
-
-export type SupportShareState = "ACTIVE" | "EXPIRED" | "REVOKED";
-
-/**
- * The diagnostics of one conversation turn. It holds no text.
- */
-export type SupportShareTurn = {
-	attempt: number;
-	/**
-	 * The kind of the last model call that failed, as the LLM proxy names it
-	 */
-	failedCall?: string;
-	/**
-	 * The status that the provider answered the failed call with
-	 */
-	failedCallStatus?: number;
-	/**
-	 * Why the turn failed, as a closed kind. Absent unless the turn failed.
-	 */
-	failureReason?: ConversationTurnFailureReason;
-	finishedAt?: Date;
-	queuedAt: Date;
-	/**
-	 * The run that executed the turn: the key of its server logs
-	 */
-	runId: string;
-	startedAt?: Date;
-	status: ConversationTurnStatus;
-	surface: ConversationTurnSurface;
-	turnId: string;
-	workspaceSlug: string;
-};
 
 export type SyncFreshness = "NEVER" | "UNKNOWN" | "FRESH" | "STALE" | "VERY_STALE";
 
@@ -9874,7 +9754,7 @@ export type TeamProjectJoin = {
 };
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export type TeamProjectJoinLink = {
 	createdAt: Date;
@@ -10644,6 +10524,10 @@ export type UpdateProductFeedbackDestinations = {
 export type UpdateProductFeedbackSharing = {
 	allowPublic: boolean;
 	mention: boolean;
+};
+
+export type UpdatePublicActivityPolicy = {
+	allowed: boolean;
 };
 
 export type UpdatePublicUsagePolicy = {
@@ -11740,6 +11624,10 @@ export type WorkspaceOnboarding = {
 	 */
 	conversationRefusal?: AiRefusalReason;
 	enabled: boolean;
+	/**
+	 * Whether this member hid Get started in this workspace
+	 */
+	getStartedHidden: boolean;
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
@@ -15321,13 +15209,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15343,7 +15245,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };
@@ -15606,68 +15508,6 @@ export type AdminUpdateSilentModeResponses = {
 
 export type AdminUpdateSilentModeResponse =
 	AdminUpdateSilentModeResponses[keyof AdminUpdateSilentModeResponses];
-
-export type ListReceivedSupportSharesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/support-shares";
-};
-
-export type ListReceivedSupportSharesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReceivedSupportSharesError =
-	ListReceivedSupportSharesErrors[keyof ListReceivedSupportSharesErrors];
-
-export type ListReceivedSupportSharesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<SupportShareReceived>;
-};
-
-export type ListReceivedSupportSharesResponse =
-	ListReceivedSupportSharesResponses[keyof ListReceivedSupportSharesResponses];
-
-export type ReadSupportShareData = {
-	body?: never;
-	path: {
-		shareId: string;
-	};
-	query?: never;
-	url: "/admin/support-shares/{shareId}";
-};
-
-export type ReadSupportShareErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReadSupportShareError = ReadSupportShareErrors[keyof ReadSupportShareErrors];
-
-export type ReadSupportShareResponses = {
-	/**
-	 * OK
-	 */
-	200: SupportShareReceived;
-};
-
-export type ReadSupportShareResponse = ReadSupportShareResponses[keyof ReadSupportShareResponses];
 
 export type AdminListUsersData = {
 	body?: never;
@@ -18985,69 +18825,6 @@ export type GetSlackUserPreferencesResponses = {
 export type GetSlackUserPreferencesResponse =
 	GetSlackUserPreferencesResponses[keyof GetSlackUserPreferencesResponses];
 
-export type ListOwnSupportSharesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/support-shares";
-};
-
-export type ListOwnSupportSharesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnSupportSharesError =
-	ListOwnSupportSharesErrors[keyof ListOwnSupportSharesErrors];
-
-export type ListOwnSupportSharesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<SupportShare>;
-};
-
-export type ListOwnSupportSharesResponse =
-	ListOwnSupportSharesResponses[keyof ListOwnSupportSharesResponses];
-
-export type RevokeSupportShareData = {
-	body?: never;
-	path: {
-		shareId: string;
-	};
-	query?: never;
-	url: "/user/support-shares/{shareId}";
-};
-
-export type RevokeSupportShareErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RevokeSupportShareError = RevokeSupportShareErrors[keyof RevokeSupportShareErrors];
-
-export type RevokeSupportShareResponses = {
-	/**
-	 * OK
-	 */
-	200: SupportShare;
-};
-
-export type RevokeSupportShareResponse =
-	RevokeSupportShareResponses[keyof RevokeSupportShareResponses];
-
 export type ResolveWorkAcrossWorkspacesData = {
 	body?: never;
 	path?: never;
@@ -20101,10 +19878,6 @@ export type ListTeamProjectsData = {
 
 export type ListTeamProjectsErrors = {
 	/**
-	 * Team mentoring is off in the workspace
-	 */
-	404: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20183,7 +19956,7 @@ export type RemoveTeamProjectData = {
 
 export type RemoveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20231,7 +20004,7 @@ export type RevokeTeamProjectJoinLinkData = {
 
 export type RevokeTeamProjectJoinLinkErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20276,7 +20049,7 @@ export type GetTeamProjectJoinLinkData = {
 
 export type GetTeamProjectJoinLinkErrors = {
 	/**
-	 * The team project has no working join link or does not exist, or team mentoring is off
+	 * The team project has no join link, its link expired, or it does not exist
 	 */
 	404: ProblemDetail;
 	/**
@@ -20367,7 +20140,7 @@ export type RemoveTeamProjectMemberData = {
 
 export type RemoveTeamProjectMemberErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -23643,6 +23416,40 @@ export type DismissMemberOnboardingResponses = {
 
 export type DismissMemberOnboardingResponse =
 	DismissMemberOnboardingResponses[keyof DismissMemberOnboardingResponses];
+
+export type UpdateGetStartedData = {
+	body: GetStartedRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/onboarding/me/get-started";
+};
+
+export type UpdateGetStartedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGetStartedError = UpdateGetStartedErrors[keyof UpdateGetStartedErrors];
+
+export type UpdateGetStartedResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOnboarding;
+};
+
+export type UpdateGetStartedResponse = UpdateGetStartedResponses[keyof UpdateGetStartedResponses];
 
 export type GetMemberOnboardingSettingsData = {
 	body?: never;
@@ -29821,86 +29628,6 @@ export type UpdateWorkspaceSupportResourcesResponses = {
 export type UpdateWorkspaceSupportResourcesResponse =
 	UpdateWorkspaceSupportResourcesResponses[keyof UpdateWorkspaceSupportResourcesResponses];
 
-export type CreateSupportShareData = {
-	body: SupportShareRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		turnId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}";
-};
-
-export type CreateSupportShareErrors = {
-	/**
-	 * The messages changed after the preview
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateSupportShareError = CreateSupportShareErrors[keyof CreateSupportShareErrors];
-
-export type CreateSupportShareResponses = {
-	/**
-	 * The share
-	 */
-	201: SupportShare;
-};
-
-export type CreateSupportShareResponse =
-	CreateSupportShareResponses[keyof CreateSupportShareResponses];
-
-export type PreviewSupportShareData = {
-	body: SupportSharePreviewRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		turnId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview";
-};
-
-export type PreviewSupportShareErrors = {
-	/**
-	 * The turn is not one of yours
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewSupportShareError = PreviewSupportShareErrors[keyof PreviewSupportShareErrors];
-
-export type PreviewSupportShareResponses = {
-	/**
-	 * The preview
-	 */
-	200: SupportSharePreview;
-};
-
-export type PreviewSupportShareResponse =
-	PreviewSupportShareResponses[keyof PreviewSupportShareResponses];
-
 export type GetWorkspaceSyncProgressData = {
 	body?: never;
 	path: {
@@ -30030,7 +29757,7 @@ export type LeaveTeamProjectData = {
 
 export type LeaveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**

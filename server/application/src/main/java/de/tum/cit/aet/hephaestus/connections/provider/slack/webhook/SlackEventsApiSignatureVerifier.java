@@ -80,7 +80,8 @@ public class SlackEventsApiSignatureVerifier implements WebhookSignatureVerifier
     /** Slack sends a click as a form with the JSON in the field {@code payload}, and wants 200. */
     private VerificationResult.Verified verifiedClick(byte[] form) {
         byte[] click = payload(new String(form, StandardCharsets.UTF_8)).getBytes(StandardCharsets.UTF_8);
-        return new VerificationResult.Verified(() -> deriver.deriveClickKey(click), deriver::readClick, click, true);
+        return new VerificationResult.Verified(
+                () -> deriver.deriveClickKey(click), deriver::readClick, () -> click, true);
     }
 
     private static String payload(String form) {

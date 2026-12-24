@@ -29,8 +29,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -52,6 +52,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
@@ -99,6 +101,9 @@ import reactor.core.publisher.Mono;
 
 class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     @Autowired
+    private SharedEventRecorder events;
+
+    @Autowired
     private GitHubDataSyncTrigger githubTrigger;
 
     @Autowired
@@ -126,9 +131,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private StubInstallationRepositoryListing repositoryEnumerator;
-
-    @Autowired
-    private GitHubAppTokenService gitHubAppTokenService;
 
     @Autowired
     private IdentityProviderRepository gitProviderRepository;
@@ -189,9 +191,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        // Clear any suspended installation state from previous tests
-        // This prevents test pollution when async syncs mark installations as suspended
-        gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
         // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
         when(gitHubClients.forConnection(anyLong(), any(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
@@ -540,7 +539,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
                 ConnectionFixtures.connect(connectionLifecycle, disconnected);
-                gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
                 Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
                 assertThat(reconnected.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -569,7 +567,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 snapshot(2L, "HephaestusTest/payload-fixture-repo-renamed", "payload-fixture-repo-renamed", false)));
 
         // Use deferSync=true to prevent async syncs from running during test
-        // Async syncs can mark installations as suspended on 403 errors, affecting subsequent calls
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         List<RepositoryToMonitor> monitors = repositoryToMonitorRepository.findByWorkspaceId(workspace.getId());
@@ -583,6 +580,26 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(repositoryRepository.findByNameWithOwner("HephaestusTest/Orphaned"))
                 .isEmpty();
+        assertThat(monitoringChanges(workspace)).isNotEmpty();
+        events.clear();
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertThat(monitoringChanges(workspace))
+                .as("A comparison that finds the same repositories must not end the running answers of the workspace")
+                .isEmpty();
+        assertThat(events.of(
+                        MonitoredRepositoriesConfirmedEvent.class,
+                        MonitoredRepositoriesConfirmedEvent::workspaceId,
+                        workspace.getId()))
+                .hasSize(2);
+    }
+
+    private List<RepositoryMonitoringChangedEvent> monitoringChanges(Workspace workspace) {
+        return events.of(
+                RepositoryMonitoringChangedEvent.class,
+                RepositoryMonitoringChangedEvent::workspaceId,
+                workspace.getId());
     }
 
     @Test

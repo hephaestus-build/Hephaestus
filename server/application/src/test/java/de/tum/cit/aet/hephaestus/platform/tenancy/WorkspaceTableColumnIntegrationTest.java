@@ -31,6 +31,8 @@ class WorkspaceTableColumnIntegrationTest extends BaseIntegrationTest {
             "shedlock",
             // The instance's one restore barrier row: a restore holds the sends of every workspace.
             "restore_barrier",
+            // A person's earlier support share: it belongs to the person and its one recipient (ADR 0197).
+            "support_share",
             // The Spring Modulith event registry: the library owns its shape, and completed events are deleted.
             "event_publication");
 

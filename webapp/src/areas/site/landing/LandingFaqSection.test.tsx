@@ -41,9 +41,6 @@ describe("LandingFaqSection", () => {
 			"Instance admins cannot open your pages, your Practice profile or your conversation.",
 		);
 		expect(answer.textContent).toContain(
-			"They see a question of your conversation only when you share it with support.",
-		);
-		expect(answer.textContent).toContain(
 			"They can export the security log of sign-ins and, if you allowed research use, a research dataset under a code instead of your name.",
 		);
 		expect(answer.textContent).not.toContain("cannot download your data");

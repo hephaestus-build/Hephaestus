@@ -22,23 +22,28 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
 
     private final boolean settles;
 
+    private final transient Runnable checks;
+
     public PersonDataCopyUnresolved(String reason, List<PersonDataContributor.ExternalDelivery> copies) {
-        this(reason, copies, List.of(), true);
+        this(reason, copies, List.of(), true, () -> {});
     }
 
     /**
      * @param withoutAnswer the {@code copies} that {@link #withoutAnswer()} gives
      * @param settles what {@link #settles()} gives
+     * @param checks what {@link #startChecks()} runs
      */
     public PersonDataCopyUnresolved(
             String reason,
             List<PersonDataContributor.ExternalDelivery> copies,
             List<PersonDataContributor.ExternalDelivery> withoutAnswer,
-            boolean settles) {
+            boolean settles,
+            Runnable checks) {
         super(HttpStatus.CONFLICT, reason);
         this.copies = List.copyOf(copies);
         this.withoutAnswer = List.copyOf(withoutAnswer);
         this.settles = settles;
+        this.checks = checks;
     }
 
     public List<PersonDataContributor.ExternalDelivery> copies() {
@@ -56,5 +61,13 @@ public final class PersonDataCopyUnresolved extends ResponseStatusException {
     /** Whether an unresolved copy can still settle: one of {@link #copies()} that is not {@link #withoutAnswer()}. */
     public boolean settles() {
         return settles;
+    }
+
+    /**
+     * Lets the store that refused check its copies at their provider, once the caller's transaction has ended. An
+     * erasure that now waits calls it. A page that only lists the copies does not.
+     */
+    public void startChecks() {
+        checks.run();
     }
 }

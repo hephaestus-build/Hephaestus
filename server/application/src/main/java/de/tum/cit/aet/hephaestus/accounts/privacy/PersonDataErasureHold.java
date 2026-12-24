@@ -31,7 +31,9 @@ class PersonDataErasureHold {
                 copies.holdForErasureInRequest();
             } catch (CannotAcquireLockException timeout) {
                 throw new ResponseStatusException(
-                        HttpStatus.CONFLICT, "A copy is being processed. Try the erasure request again.", timeout);
+                        HttpStatus.CONFLICT,
+                        "Another erasure or a copy is still being processed. Try the erasure request again.",
+                        timeout);
             }
         } else {
             copies.holdForErasure();

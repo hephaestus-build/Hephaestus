@@ -3,10 +3,12 @@ package de.tum.cit.aet.hephaestus.accounts.mcp;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.AfterEach;
@@ -68,6 +70,7 @@ class McpToolInvocationTest {
         var result = invoke();
 
         assertThat(result.isError()).isTrue();
+        assertThat(problem(result)).containsEntry("type", "about:blank").containsEntry("status", 403);
         assertThat(calls).hasValue(0);
         assertThat(uses).as("a refused call is not a use").hasValue(0);
     }
@@ -103,6 +106,14 @@ class McpToolInvocationTest {
 
         assertThat(result.isError()).isTrue();
         assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).isEqualTo("Someone changed it first.");
+        assertThat(problem(result))
+                .containsEntry("type", ProblemType.CHANGED_SINCE_SHOWN.uri().toString())
+                .containsEntry("status", 409)
+                .containsEntry("title", "Changed")
+                .containsEntry("detail", "Someone changed it first.")
+                .containsEntry("currentVersionId", "v2");
+        // A client that checks structured content against the output schema would throw the refusal away.
+        assertThat(result.structuredContent()).isNull();
         assertThat(uses).as("a call that its handler refuses is not a use").hasValue(0);
     }
 
@@ -124,6 +135,7 @@ class McpToolInvocationTest {
         var result = invokeThrowing(new AccessDeniedException("not an admin"));
 
         assertThat(result.isError()).isTrue();
+        assertThat(problem(result)).containsEntry("type", "about:blank").containsEntry("status", 403);
         assertThat(uses).hasValue(0);
     }
 
@@ -131,10 +143,46 @@ class McpToolInvocationTest {
     void shouldRecordNoUseWhenTheToolFails() {
         onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
 
-        var result = invokeThrowing(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR));
+        var result = invokeThrowing(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR, "table practice"));
 
         assertThat(result.isError()).isTrue();
+        assertThat(problem(result))
+                .as("a server error names nothing internal")
+                .isEqualTo(Map.of(
+                        "type",
+                        "about:blank",
+                        "status",
+                        500,
+                        "title",
+                        "Internal Server Error",
+                        "detail",
+                        "The tool failed. Try again later."));
         assertThat(uses).hasValue(0);
+    }
+
+    @Test
+    void shouldKeepTheTypeOfAConflictThatAServiceThrows() {
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+
+        var result = invokeThrowing(ProblemType.PRACTICE_NOT_A_DRAFT.conflict("In use.", null));
+
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).isEqualTo("In use.");
+        assertThat(problem(result))
+                .containsEntry("type", ProblemType.PRACTICE_NOT_A_DRAFT.uri().toString())
+                .containsEntry("status", 409)
+                .containsEntry("detail", "In use.");
+    }
+
+    @Test
+    void shouldAnswerABadRequestWithoutRunningTheToolWhenTheInputSchemaRefusesTheArguments() {
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+
+        var result = invoke(Map.of("unknown", "value"));
+
+        assertThat(result.isError()).isTrue();
+        assertThat(((McpSchema.TextContent) result.content().getFirst()).text()).contains("unknown");
+        assertThat(problem(result)).containsEntry("type", "about:blank").containsEntry("status", 400);
+        assertThat(calls).hasValue(0);
     }
 
     /** The tool's change is committed, so a failure to record the use must not report the call as refused. */
@@ -193,7 +241,10 @@ class McpToolInvocationTest {
     static final class ConflictAdvice {
         @ExceptionHandler(ConflictingChange.class)
         ProblemDetail conflict(ConflictingChange exception) {
-            return ProblemDetail.forStatusAndDetail(HttpStatus.CONFLICT, "Someone changed it first.");
+            var problem = ProblemType.CHANGED_SINCE_SHOWN.problem(
+                    HttpStatus.CONFLICT, "Changed", "Someone changed it first.");
+            problem.setProperty("currentVersionId", "v2");
+            return problem;
         }
     }
 
@@ -213,12 +264,21 @@ class McpToolInvocationTest {
         }
     }
 
+    @SuppressWarnings("unchecked")
+    private static Map<String, Object> problem(McpSchema.CallToolResult refusal) {
+        return (Map<String, Object>) Objects.requireNonNull(refusal.meta().get(McpServerConfiguration.PROBLEM_META));
+    }
+
     private McpSchema.CallToolResult invoke() {
+        return invoke(Map.of());
+    }
+
+    private McpSchema.CallToolResult invoke(Map<String, Object> arguments) {
         var context = new StaticApplicationContext();
         context.refresh();
         return McpServerConfiguration.invoke(
                 write,
-                new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
+                new McpSchema.CallToolRequest("change_something", arguments, Map.of()),
                 new McpRefusals(context),
                 new McpToolMetrics(new SimpleMeterRegistry(), List.of(write)),
                 uses::incrementAndGet);

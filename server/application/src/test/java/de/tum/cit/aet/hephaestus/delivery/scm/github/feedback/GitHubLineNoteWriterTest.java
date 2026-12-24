@@ -3,12 +3,17 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -106,6 +111,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         writer = new GitHubLineNoteWriter(
                 gitHub, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
+        lenient().when(gitHub.ofWorkspace(eq(1L), any(ConnectionPurpose.class))).thenReturn(access);
         lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
         lenient().when(access.graphQl(any())).thenReturn(client);
         lenient().when(access.graphQl(any(), any())).thenReturn(client);
@@ -351,7 +357,11 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         loseSubmit = true;
         var first = writer.postPackage(TARGET, publication(), (ids, done) -> true);
         assertThat(first.receipts()).noneMatch(CopyReceipt::acknowledged);
+        clearInvocations(gitHub);
         assertThat(writer.findPosted(TARGET, publication())).hasSize(3).allMatch(CopyReceipt::acknowledged);
+        // A suspended workspace has no access for its work, only for the read of a started write.
+        verify(gitHub, never()).ofWorkspace(1L, ConnectionPurpose.WORK);
+        verify(gitHub, never()).ofWorkspace(1L);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
                         .receipts())
                 .hasSize(3)

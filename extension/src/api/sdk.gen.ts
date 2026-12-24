@@ -348,9 +348,6 @@ import type {
 	CreateReviewScheduleData,
 	CreateReviewScheduleErrors,
 	CreateReviewScheduleResponses,
-	CreateSupportShareData,
-	CreateSupportShareErrors,
-	CreateSupportShareResponses,
 	CreateTeamProjectData,
 	CreateTeamProjectErrors,
 	CreateTeamProjectJoinLinkData,
@@ -890,9 +887,6 @@ import type {
 	ListOwnReviewsData,
 	ListOwnReviewsErrors,
 	ListOwnReviewsResponses,
-	ListOwnSupportSharesData,
-	ListOwnSupportSharesErrors,
-	ListOwnSupportSharesResponses,
 	ListPersonDataDeliveriesData,
 	ListPersonDataDeliveriesErrors,
 	ListPersonDataDeliveriesResponses,
@@ -917,9 +911,6 @@ import type {
 	ListProductFeedbackNeedsActionData,
 	ListProductFeedbackNeedsActionErrors,
 	ListProductFeedbackNeedsActionResponses,
-	ListReceivedSupportSharesData,
-	ListReceivedSupportSharesErrors,
-	ListReceivedSupportSharesResponses,
 	ListResearchReservedDaysData,
 	ListResearchReservedDaysErrors,
 	ListResearchReservedDaysResponses,
@@ -1032,9 +1023,6 @@ import type {
 	PreviewReviewScopeData,
 	PreviewReviewScopeErrors,
 	PreviewReviewScopeResponses,
-	PreviewSupportShareData,
-	PreviewSupportShareErrors,
-	PreviewSupportShareResponses,
 	PreviewTeamProjectJoinData,
 	PreviewTeamProjectJoinErrors,
 	PreviewTeamProjectJoinResponses,
@@ -1044,9 +1032,6 @@ import type {
 	ReadData,
 	ReadErrors,
 	ReadResponses,
-	ReadSupportShareData,
-	ReadSupportShareErrors,
-	ReadSupportShareResponses,
 	RecheckFeedbackDeliveryData,
 	RecheckFeedbackDeliveryErrors,
 	RecheckFeedbackDeliveryResponses,
@@ -1203,9 +1188,6 @@ import type {
 	RevokeSlackPersonalContextData,
 	RevokeSlackPersonalContextErrors,
 	RevokeSlackPersonalContextResponses,
-	RevokeSupportShareData,
-	RevokeSupportShareErrors,
-	RevokeSupportShareResponses,
 	RevokeTeamProjectJoinLinkData,
 	RevokeTeamProjectJoinLinkErrors,
 	RevokeTeamProjectJoinLinkResponses,
@@ -1308,6 +1290,9 @@ import type {
 	UpdateFeaturesData,
 	UpdateFeaturesErrors,
 	UpdateFeaturesResponses,
+	UpdateGetStartedData,
+	UpdateGetStartedErrors,
+	UpdateGetStartedResponses,
 	UpdateGitLabRepositorySelectionData,
 	UpdateGitLabRepositorySelectionErrors,
 	UpdateGitLabRepositorySelectionResponses,
@@ -4008,52 +3993,6 @@ export const adminUpdateSilentMode = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List the support shares you can read now
- */
-export const listReceivedSupportShares = <ThrowOnError extends boolean = false>(
-	options?: Options<ListReceivedSupportSharesData, ThrowOnError>,
-): RequestResult<
-	ListReceivedSupportSharesResponses,
-	ListReceivedSupportSharesErrors,
-	ThrowOnError
-> =>
-	(options?.client ?? client).get<
-		ListReceivedSupportSharesResponses,
-		ListReceivedSupportSharesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/support-shares",
-		...options,
-	});
-
-/**
- * Read a support share addressed to you
- *
- * Each read counts, and the person sees the count and the time of the last read.
- */
-export const readSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<ReadSupportShareData, ThrowOnError>,
-): RequestResult<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).get<ReadSupportShareResponses, ReadSupportShareErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/support-shares/{shareId}",
-		...options,
-	});
-
-/**
  * List accounts (paged)
  */
 export const adminListUsers = <ThrowOnError extends boolean = false>(
@@ -6222,52 +6161,6 @@ export const getSlackUserPreferences = <ThrowOnError extends boolean = false>(
 			},
 		],
 		url: "/user/slack/preferences",
-		...options,
-	});
-
-/**
- * List your support shares, also the ended ones
- */
-export const listOwnSupportShares = <ThrowOnError extends boolean = false>(
-	options?: Options<ListOwnSupportSharesData, ThrowOnError>,
-): RequestResult<ListOwnSupportSharesResponses, ListOwnSupportSharesErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListOwnSupportSharesResponses,
-		ListOwnSupportSharesErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/support-shares",
-		...options,
-	});
-
-/**
- * Revoke a support share now
- *
- * The recipient can no longer read it. It stays in your list as revoked.
- */
-export const revokeSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<RevokeSupportShareData, ThrowOnError>,
-): RequestResult<RevokeSupportShareResponses, RevokeSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		RevokeSupportShareResponses,
-		RevokeSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/user/support-shares/{shareId}",
 		...options,
 	});
 
@@ -8641,6 +8534,28 @@ export const dismissMemberOnboarding = <ThrowOnError extends boolean = false>(
 		],
 		url: "/workspaces/{workspaceSlug}/onboarding/me/dismissal",
 		...options,
+	});
+
+/**
+ * Hide or show Get started in this workspace, on each of your devices
+ */
+export const updateGetStarted = <ThrowOnError extends boolean = false>(
+	options: Options<UpdateGetStartedData, ThrowOnError>,
+): RequestResult<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError> =>
+	(options.client ?? client).put<UpdateGetStartedResponses, UpdateGetStartedErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/onboarding/me/get-started",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -12110,58 +12025,6 @@ export const updateWorkspaceSupportResources = <ThrowOnError extends boolean = f
 	});
 
 /**
- * Share this turn with one instance admin for 7 days
- */
-export const createSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<CreateSupportShareData, ThrowOnError>,
-): RequestResult<CreateSupportShareResponses, CreateSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		CreateSupportShareResponses,
-		CreateSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Show exactly what an instance admin would read if you share this turn
- */
-export const previewSupportShare = <ThrowOnError extends boolean = false>(
-	options: Options<PreviewSupportShareData, ThrowOnError>,
-): RequestResult<PreviewSupportShareResponses, PreviewSupportShareErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		PreviewSupportShareResponses,
-		PreviewSupportShareErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
  * Whether a sync is running in this workspace
  */
 export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
@@ -12186,7 +12049,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List your team projects
  *
- * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
+ * The team projects that you are a current member of, by name. A workspace admin also gets only their own. While the team mentor is off, you can leave a team but not open it.
  */
 export const listMyTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListMyTeamProjectsData, ThrowOnError>,

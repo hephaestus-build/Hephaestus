@@ -430,8 +430,9 @@ const CORRECTION_ASKS: Readonly<Record<string, string>> = {
 	met_on_incomplete_capture:
 		"The capture left part of the work out or is partial, so no result can speak for all of it or say that something is absent from it. Either keep the outcome, remove the words that speak for the whole (every, each, all, only, no, none), also from any statement of what the review did not examine, and claim only what the cited elements show; or submit COULD_NOT_DETERMINE, with an open question that names the left-out kinds as a limit of this review, never as a fact about the work.",
 	citation_element_unresolved:
-		"Cite within one element: the refusal names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
-	quote_unverified: "Quote the cited lines exactly as they read.",
+		"Cite within one element, in every citation that the refusal names: it also names the elements that the cited lines cross. Cite one line per citation, and a claim that rests on several lines cites each line in its own citation.",
+	quote_unverified:
+		"Quote the cited lines exactly as they read, in every citation that the refusal names.",
 	duty_quote_unverified:
 		"Quote exact words of the practice's criteria where the refusal names them, as the criteria above read.",
 	basis_citation_out_of_range: "Point the basis at one of the problem's own citations.",
@@ -568,7 +569,7 @@ function validateDutyQuotes(
 	const [first] = inexact;
 	if (first !== undefined) {
 		throw new Error(
-			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation, from one line. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
+			`duty_quote_unverified: ${inexact.map(({ field }) => field).join(", ")}: the practice's criteria do not hold this text. Copy exact words of the criteria, in their order and with their punctuation. Corrected field example: ${JSON.stringify({ basis: { ...first.basis, criterionQuote: "<the criteria's exact words>" } })}. If no words of the criteria ask for what the work lacks, remove the problem.`,
 		);
 	}
 }
