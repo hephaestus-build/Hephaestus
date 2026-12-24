@@ -6,7 +6,12 @@ import {
 	listPracticeProposalsOptions,
 	listPracticesOptions,
 } from "@/api/@tanstack/react-query.gen";
-import { activatePracticeDraft, dismissPracticeProposal, updatePractice } from "@/api/sdk.gen";
+import {
+	activatePracticeDraft,
+	deletePracticeDraft,
+	dismissPracticeProposal,
+	updatePractice,
+} from "@/api/sdk.gen";
 import type { PracticeProposal } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { WorkspacePracticeProposals } from "@/areas/practices/admin/practices/WorkspacePracticeProposals";
@@ -20,7 +25,13 @@ import { problemDetailOf, stepUpChallengeOf } from "@/lib/problem-detail";
 import { toast } from "@/lib/toast";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
-export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: string }) {
+export default function PracticeProposals({
+	workspaceSlug,
+	deletedFocusId,
+}: {
+	workspaceSlug: string;
+	deletedFocusId: string;
+}) {
 	const options = listPracticeProposalsOptions({ path: { workspaceSlug } });
 	const proposals = useQuery({ ...options, staleTime: 0 });
 	useQueryReadRefusal(options.queryKey, proposals.isError, proposals.error);
@@ -91,6 +102,19 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 			await proposals.refetch();
 		},
 	});
+	const remove = useMutation({
+		mutationFn: async ({ slug }: PracticeProposal) =>
+			deletePracticeDraft({ path: { workspaceSlug, practiceSlug: slug }, throwOnError: true }),
+		onSuccess: async () => {
+			select(undefined);
+			await proposals.refetch();
+			toast.success("Draft deleted");
+		},
+		onError: async (problem) => {
+			toast.error("We could not delete the draft", { description: problemDetailOf(problem) });
+			await proposals.refetch();
+		},
+	});
 	return (
 		<>
 			<WorkspacePracticeProposals
@@ -103,6 +127,9 @@ export default function PracticeProposals({ workspaceSlug }: { workspaceSlug: st
 				onPublish={publish.mutate}
 				dismissing={dismiss.isPending}
 				onDismiss={dismiss.mutate}
+				deleting={remove.isPending}
+				onDelete={remove.mutate}
+				deletedFocusId={deletedFocusId}
 			/>
 			<ConfirmAccessDialog {...recent.confirmation} />
 		</>

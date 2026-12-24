@@ -4,7 +4,7 @@
 **Date:** 2026-11-15
 **Authors:** Hephaestus maintainers
 
-**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (proposed: plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review)
+**Amended by:** [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output, and practices that a repository writes; its [amendment of 2026-12-09](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case): the full output of a case trial, and its [amendment of 2026-12-15](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) on practice creation and proposed edits), [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (plan scopes, and a guard that checks each tool's own scope), [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) (workspace aggregates, and a consented explanation of one review)
 
 **Builds on:** [ADR 0048](0048-installed-clients-sign-in-with-a-pkce-handoff.md) (client sessions, and its revisit trigger: a third-party client), [ADR 0081](0081-one-server-role-and-sandboxes-that-reach-only-the-server.md) (one server role), [ADR 0084](0084-every-statement-on-workspace-data-binds-its-workspace.md) (tenancy), [ADR 0072](0072-few-dependencies-owned-slivers-kept-foundations.md) (dependencies), [ADR 0103](0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md) (contract growth)
 
@@ -518,7 +518,7 @@ The review setup routes of a team project have no GET handler, so a client could
 
 **The tool.** `list_team_projects` stands for `TeamProjectController.list` and calls its service (decision 15).
 It uses `practices:read` and is admin-only.
-While the team mentor is off, the handler answers 404, and the tool refuses with the switch that turns the team mentor on.
+While the team mentor is off, the admin page still lists the team projects. The tool refuses with the switch that turns the team mentor on.
 
 | Field | Class | Contents |
 |---|---|---|
@@ -641,6 +641,22 @@ A budget is now an annotation on the operation, `@RateLimited`. The rest of deci
 
 **Confirmation.** `AuthRateLimitFilterTest` fails when one of these operations spends another budget.
 `AuthRateLimitStoreIntegrationTest` fails when two servers do not share one budget.
+
+## Update — 2026-12-22: a refusal carries the problem that HTTP answers
+
+**What happened.** A refusal was only text. A program had to read English to tell a stale `expectedVersionId` from a slug that is in use.
+
+**The change.** A refusal keeps `isError: true` and its reason as text. Its `_meta` also has the key `build.hephaestus/problem`, with the `type`, `status`, `title` and `detail` of the problem that the HTTP handler answers (decision 15), and the members that the handler adds.
+
+- **One registry.** The `type` comes from `ProblemType`, and MCP adds no code of its own. [API error handling](../contributor/api-error-handling.mdx) lists the types. A problem without a distinct kind has the type `about:blank`.
+- **Practice conflicts have types.** They are `practice-version-changed`, `practice-slug-conflict`, `practice-has-review-history` and `practice-not-a-draft`. The web API sends them too.
+- **Arguments.** The server checks the arguments against the input schema before the tool runs, as the SDK did, and answers a mismatch with status 400.
+- **Server errors.** The problem of a server error has status 500 and the same fixed text for every failure, so it names nothing internal.
+- **The scope challenge stays.** A write under a grant without `practices:write` still gets HTTP 403 before the tool runs (decision 14).
+
+**Rejected: the problem as `structuredContent`.** Each tool has an output schema. After a client lists the tools, version 1 of the TypeScript SDK checks `structuredContent` against that schema, also on an error, and throws a schema error. The client then loses the reason. `_meta` is not checked.
+
+**Confirmation.** `McpToolInvocationTest` fails when a refusal lacks its type or status, when a member of the handler's problem does not reach the client, when a refusal has structured content, or when a server error names its cause. `McpWriteToolsIntegrationTest` fails when a stale version, a slug in use or a practice in use lacks its type. `RemovePracticeToolTest` fails when the refusal that names `update_practice` loses its type.
 
 ## Update — 2026-12-23: a trial shows its full result to the admin who runs it
 

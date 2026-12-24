@@ -22,6 +22,7 @@ import { isFormattedJava, NOT_CHECKED } from "./check-java-format.ts";
 import { matchesAny } from "./find-unnamed-paths.ts";
 import { CHANGELOG_DIRECTORY, NEXT_CHANGELOG_DIRECTORY } from "./lib/changelog.ts";
 import { environmentWithoutGitRepository } from "./lib/git-environment.ts";
+import { findModelAttribution } from "./lib/model-attribution.ts";
 import { CAPTURE_LIMIT_BYTES, repositoryCli } from "./lib/process.ts";
 import { formatGlobs, oxlintTargets, PUSH_CHECK_ENV, pushChecks } from "./lib/push-gates.ts";
 import { localReleaseNoteProblems } from "./release-note-rules.ts";
@@ -278,6 +279,23 @@ export function changelogProblems(
 	return violations(read(base), read("HEAD"));
 }
 
+/** The commits since the base whose message `Validate PR` would refuse, each with the reason. It reads each commit of the pull request, so this does too. */
+export function commitMessageProblems(base: string, cwd = process.cwd()): string[] {
+	return execFileSync("git", ["log", "-z", "--format=%h %B", `${base}..HEAD`], {
+		cwd,
+		encoding: "utf8",
+		env: environmentWithoutGitRepository(),
+		maxBuffer: CAPTURE_LIMIT_BYTES,
+	})
+		.split("\0")
+		.flatMap((commit) => {
+			const [sha = ""] = commit.split(" ", 1);
+			return findModelAttribution(commit.slice(sha.length + 1)).map(
+				(reason) => `The message of commit ${sha} has ${reason}. Reword it.`,
+			);
+		});
+}
+
 /** The base revision, and whether the run only prints what it would select. */
 export function parsePushArguments(args: readonly string[]): { base: string; plan: boolean } {
 	try {
@@ -357,7 +375,7 @@ export function formatPlan(plan: PushPlan): string {
 		`Checks: ${listed([...new Set(plan.checks.map(({ name }) => name))])}`,
 		`Migration order: ${plan.migrations ? "checked at push, against the live merge queue" : "not applicable"}`,
 		`Changelog immutability: ${plan.changelog ? "checked at push, against the merge base" : "not applicable"}`,
-		"Release-note rules: checked at push",
+		"Release-note rules and commit messages: checked at push",
 	].join("\n");
 }
 
@@ -431,6 +449,9 @@ async function main(): Promise<void> {
 				`These compare against the merge base with ${base}; if it is stale, fetch it. A manual \`vp run check:push --base <branch>\` checks against the branch that you merge into.`,
 			);
 		}
+	}
+	if (shared !== undefined) {
+		refusals.push(...commitMessageProblems(shared));
 	}
 	// Also milliseconds, and otherwise CI's: a change to shipped code needs a changeset even when the
 	// push changes no .changeset file, which is when verify-changesets.ts does not run.

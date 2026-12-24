@@ -128,6 +128,8 @@ de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.settleAbandoned
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageEventRepository.unknownCostCallsThisMonth()
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRepricingSweeper
 de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRetentionSweeper
+# The instance owns the default budget. Each workspace copies it only at creation.
+de.tum.cit.aet.hephaestus.aimodels.usage.NewWorkspaceBudgetService
 de.tum.cit.aet.hephaestus.aimodels.usage.UnknownCostSampler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateFetchScheduler
 de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository
@@ -168,7 +170,6 @@ de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findIsolation(
 de.tum.cit.aet.hephaestus.mentor.conversation.TeamPlaceRepository.findLockBound()
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRepository
 de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareRetentionSweeper
-de.tum.cit.aet.hephaestus.mentor.conversation.support.SupportShareService
 de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler
 de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.absorbAccount(long, long)
@@ -177,7 +178,7 @@ de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.beginWrite(java.
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.blockedWorkLanes()
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.claim(int, long, java.util.Collection, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.claimById(java.util.UUID, long, java.lang.String)
-de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.defer(java.util.UUID, long, long)
+de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.defer(java.util.UUID, long, long, boolean)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.deleteEndedBefore(int, java.util.Collection)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.end(java.util.UUID, long, java.lang.String, java.lang.String, java.lang.String)
 de.tum.cit.aet.hephaestus.delivery.action.AgentActionRepository.endExpired(java.util.UUID, java.lang.String)
@@ -461,6 +462,8 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.findHolding(long
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.lockByRepositoryIdAndNumber(long, int)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.moveToRepository(long, long, java.lang.String, int, long, java.lang.String)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.registeredAsItem(java.lang.String, long)
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.showIssues(java.lang.Long, java.lang.Long, java.util.Collection, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.showPullRequests(java.lang.Long, java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.tombstoneConfidentialIssue(long, int, long, long, java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.tombstoneIssuesByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
 de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(java.lang.Long, java.util.Collection, java.time.Instant)
@@ -596,7 +599,6 @@ de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository
 de.tum.cit.aet.hephaestus.practices.PracticeRepository
 de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository
 de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForIssue(long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
-de.tum.cit.aet.hephaestus.mentor.adapter.DeliveredCommentLookupService.findForRepository(long, long, de.tum.cit.aet.hephaestus.work.spi.ItemKind)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.page(java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionResultSweeper
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.endOverlappingClaims(long, long, java.time.Instant)
@@ -616,7 +618,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findReceived(
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackExportRepository.findResponses(long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.issueReceipts(long, java.lang.String, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.orderedPackageDigest(java.lang.String)
-de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository.repositoryReceipts(long, long, java.lang.String, java.lang.String, java.util.List)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.countAwaitingMarkRestoration(java.lang.String)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
@@ -624,7 +625,6 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.oldestWaitingOnWork
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
-de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()
@@ -692,6 +692,7 @@ de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findReadersPr
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsWithPublicProof(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)

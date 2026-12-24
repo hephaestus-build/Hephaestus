@@ -137,10 +137,13 @@ A client that you allowed only to read still finds the tools that change practic
 When it tries one, Hephaestus refuses the call and names the missing scope, so the client can ask you again.
 The consent page then opens once more, with the scopes that the client asks for.
 Each change that a client makes is recorded under your account, as a change in the web app is, and its audit record keeps which client made it.
+When a tool refuses a call, the client gets the reason as text.
+A script or a client of your own can read the same refusal as a problem in the result's `_meta`, under `build.hephaestus/problem`.
+Its `type` tells practice conflicts apart, such as a changed version or a slug that is already in use. [Problem types](/contributor/api-error-handling#problem-types) lists each one.
 
 | Review tool | What the client reads |
 | --- | --- |
-| `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. |
+| `get_review_health` | Current problems with review operation or workspace configuration. Start here to see what needs attention. Each problem names a tool for more detail. If a problem stops the reviews of practices, such as a missing review model, the report counts the practices and names up to 20 of them. |
 | `get_review_queue` | What runs, waits, or is held for budget now. The tool shows the first five jobs and how many reviews finished in the last hour and day. |
 | `get_review_timing` | How long each review stage took over the last 7, 30, or 90 UTC days. The default is 7 days. Figures based on 1 to 4 reviews are withheld. A timing group can also be withheld when a part is withheld in the same response. |
 | `list_reviews` | Reviews that match a status, queue state, item, practice, or time range. |

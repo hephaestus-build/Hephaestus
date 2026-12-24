@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackChannelConsentEventRepository;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel.ConsentState;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannelRepository;
@@ -92,6 +93,12 @@ class SlackJoinAdapter implements ActionAdapter {
         return ActionVariants.one(SlackChannelJoin.class);
     }
 
+    /** A join that ends has no way back, so it waits for the resume. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.WAITS;
+    }
+
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         var join = mapper.treeToValue(payload, SlackChannelJoin.class);
@@ -109,7 +116,6 @@ class SlackJoinAdapter implements ActionAdapter {
             return attempt.writeStarted()
                     ? new ActionResult.Uncertain(ActionStopReason.WRITE_UNCONFIRMED)
                     : new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
-        if (!active(workspace)) return new ActionResult.Defer(UNTIL_RESUME);
         var lookup = client.lookupConversationDetailed(workspace, join.channelId());
         if (lookup instanceof SlackMessageService.ConversationLookup.Unavailable)
             return attempt.writeStarted() ? new ActionResult.Reread(REREAD) : new ActionResult.Retry(REREAD);
@@ -171,10 +177,6 @@ class SlackJoinAdapter implements ActionAdapter {
         };
     }
 
-    /**
-     * A join that ends has no way back, so it waits for a resume without spending an attempt. A join is safe to repeat,
-     * so a started one waits too.
-     */
     private boolean active(long workspace) {
         return workspaces.findState(workspace).filter(WorkspaceState::active).isPresent();
     }

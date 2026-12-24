@@ -1830,7 +1830,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -1901,66 +1901,68 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
             try {
                 int holderPid = holder.get(20, SECONDS);
                 var syncing = threads.submit(() -> {
-                    if (writer == ProviderWriter.SELECTED) {
-                        assertThat(projection.project(workspaceId))
-                                .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
-                    } else if (writer == ProviderWriter.SELECTION) {
-                        selectionService.updateGitLabRepositorySelection(
-                                WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
-                                RepositorySelection.SELECTED);
-                    } else if (writer == ProviderWriter.WEBHOOK) {
-                        var route = new GitLabEventInterceptor.AdmittedRoute(
-                                connectionId,
-                                workspaceId,
-                                Objects.requireNonNull(gitLab.getId()),
-                                COURSE_ID,
-                                COURSE,
-                                new Proof(UUID.randomUUID(), generation));
-                        var profile = new GitLabUserLookup(
-                                "gid://gitlab/User/" + STUDENT,
-                                "student",
-                                "student",
-                                null,
-                                GITLAB_URL + "/student",
-                                null,
-                                null);
-                        var reported = new GitLabEventInterceptor.ReportedMembership(
-                                COURSE_ID,
-                                List.of(new GitLabGroupMemberResponse(
-                                        new GitLabGroupMemberResponse.GitLabMemberUser(
-                                                "gid://gitlab/User/" + STUDENT,
-                                                "student",
-                                                "student",
-                                                null,
-                                                GITLAB_URL + "/student",
-                                                null),
-                                        new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
-                        GitLabRouteTestFixtures.handleMembership(
-                                route,
-                                projectAdmission
-                                        .captureConnection(workspaceId, route.providerId())
-                                        .orElseThrow(),
-                                Map.of(STUDENT, profile),
-                                reported,
-                                () -> transactionTemplate.executeWithoutResult(status -> handle(
-                                        memberHandler,
-                                        new GitLabMemberEventDTO(
-                                                GitLabMemberEventDTO.EVENT_USER_UPDATE,
-                                                "intro",
-                                                COURSE,
-                                                COURSE_ID,
-                                                "student",
-                                                "student",
-                                                null,
-                                                STUDENT,
-                                                "MAINTAINER",
-                                                null,
-                                                null,
-                                                null,
-                                                null))));
-                    } else {
-                        organizationMembershipListener.onOrganizationMembershipsSynced(
-                                new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                    switch (writer) {
+                        case SELECTED ->
+                            assertThat(projection.project(workspaceId))
+                                    .isEqualTo(GitLabSelectedMembershipProjection.Outcome.APPLIED);
+                        case SELECTION ->
+                            selectionService.updateGitLabRepositorySelection(
+                                    WorkspaceContext.fromWorkspace(workspace, Set.of(WorkspaceRole.ADMIN), null),
+                                    RepositorySelection.SELECTED);
+                        case WEBHOOK -> {
+                            var route = new GitLabEventInterceptor.AdmittedRoute(
+                                    connectionId,
+                                    workspaceId,
+                                    Objects.requireNonNull(gitLab.getId()),
+                                    COURSE_ID,
+                                    COURSE,
+                                    new Proof(UUID.randomUUID(), generation));
+                            var profile = new GitLabUserLookup(
+                                    "gid://gitlab/User/" + STUDENT,
+                                    "student",
+                                    "student",
+                                    null,
+                                    GITLAB_URL + "/student",
+                                    null,
+                                    null);
+                            var reported = new GitLabEventInterceptor.ReportedMembership(
+                                    COURSE_ID,
+                                    List.of(new GitLabGroupMemberResponse(
+                                            new GitLabGroupMemberResponse.GitLabMemberUser(
+                                                    "gid://gitlab/User/" + STUDENT,
+                                                    "student",
+                                                    "student",
+                                                    null,
+                                                    GITLAB_URL + "/student",
+                                                    null),
+                                            new GitLabGroupMemberResponse.GitLabAccessLevel("MAINTAINER", 40))));
+                            GitLabRouteTestFixtures.handleMembership(
+                                    route,
+                                    projectAdmission
+                                            .captureConnection(workspaceId, route.providerId())
+                                            .orElseThrow(),
+                                    Map.of(STUDENT, profile),
+                                    reported,
+                                    () -> transactionTemplate.executeWithoutResult(status -> handle(
+                                            memberHandler,
+                                            new GitLabMemberEventDTO(
+                                                    GitLabMemberEventDTO.EVENT_USER_UPDATE,
+                                                    "intro",
+                                                    COURSE,
+                                                    COURSE_ID,
+                                                    "student",
+                                                    "student",
+                                                    null,
+                                                    STUDENT,
+                                                    "MAINTAINER",
+                                                    null,
+                                                    null,
+                                                    null,
+                                                    null))));
+                        }
+                        case ROSTER ->
+                            organizationMembershipListener.onOrganizationMembershipsSynced(
+                                    OrganizationSyncedEvent.complete(course.getId(), COURSE));
                     }
                 });
                 var blockedProvider = await().atMost(Duration.ofSeconds(20))
@@ -2020,7 +2022,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(student)).isEmpty();
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(course.getId(), COURSE, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(course.getId(), COURSE);
 
         // The active connection now reads another GitLab group; a roster of the linked one is an old source.
         connectToGroup(COURSE_ID + 100);
@@ -2111,7 +2113,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -2146,7 +2148,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         roster.upsertMembership(replacementId, student.getId(), OrganizationMemberRole.MEMBER);
         organizationMembershipListener.onOrganizationMembershipsSynced(
-                new OrganizationSyncedEvent(replacementId, COURSE, true));
+                OrganizationSyncedEvent.complete(replacementId, COURSE));
 
         assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
     }

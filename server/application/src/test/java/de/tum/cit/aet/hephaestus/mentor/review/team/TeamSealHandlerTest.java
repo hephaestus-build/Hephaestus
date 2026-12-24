@@ -876,6 +876,9 @@ class TeamSealHandlerTest {
         verify(calls, times(TeamSealHandler.CALLS)).ask(any());
         verify(attempts).commit(eq(lease), argThat(TeamSealHandlerTest::writtenPost));
         assertRefused("passing");
+        assertThat(meters.counter(MentorMetrics.PROVIDER_UNAVAILABLE, "owner", "team")
+                        .count())
+                .isEqualTo(reason.startsWith("STATUS_") ? 1 : 0);
         assertThat(meters.counter(MentorMetrics.REVISIT_REFUSED, "reason", "MISSING")
                         .count())
                 .isEqualTo(1);

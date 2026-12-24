@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.calibration.review.PracticeTrialService;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialDTO;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.GroupAttributes;
 import de.tum.cit.aet.hephaestus.practices.PracticeDraftService;
@@ -38,6 +39,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
+import java.net.URI;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -761,6 +763,25 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .hasSize(2)
                 .last()
                 .isEqualTo("UPDATED");
+
+        JsonNode kept = call(writeToken, "remove_practice", Map.of("slug", "mcp-listed"));
+        assertThat(text(kept)).contains("update_practice", "set_practice_feedback_mode");
+        assertProblem(kept, 409, ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
+        assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
+    }
+
+    @Test
+    void shouldNameEachProblemOfAnInvalidFolderAsTheWebApiDoes() {
+        JsonNode invalid = call(
+                writeToken,
+                "save_practice_draft",
+                Map.of("slug", "mcp-invalid", "files", Map.of("practice.md", "no front matter")));
+
+        assertProblem(invalid, 422, URI.create("about:blank"));
+        JsonNode first = problem(invalid).path("problems").path(0);
+        assertThat(first.path("file").asString()).isEqualTo("practice.md");
+        assertThat(first.path("code").asString()).isNotBlank();
+        assertThat(text(invalid)).contains(first.path("message").asString());
     }
 
     @Test
@@ -956,6 +977,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         JsonNode inUse = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-in-use"));
         assertThat(inUse.path("isError").asBoolean()).isTrue();
         assertThat(text(inUse)).contains("This practice is in use, not a draft.");
+        assertProblem(inUse, 409, ProblemType.PRACTICE_NOT_A_DRAFT.uri());
         JsonNode unknown = call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-no-such-draft"));
         assertThat(unknown.path("isError").asBoolean()).isTrue();
         assertThat(text(unknown)).doesNotContain("The tool failed");
@@ -1032,6 +1054,12 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                         "definition", Map.of("criteria", "Second change from an old read.")));
         assertThat(stale.path("isError").asBoolean()).isTrue();
         assertThat(text(stale)).contains("The practice version changed");
+        assertProblem(stale, 409, ProblemType.PRACTICE_VERSION_CHANGED.uri());
+        assertThat(problem(stale).path("currentVersionId").asString())
+                .isEqualTo(structured(call(writeToken, "get_practice", Map.of("slug", "mcp-stale")))
+                        .path("expectedVersionId")
+                        .asString());
+        assertProblem(call(writeToken, "create_practice", created), 409, ProblemType.PRACTICE_SLUG_CONFLICT.uri());
 
         JsonNode unknown = call(writeToken, "get_practice", Map.of("slug", "mcp-no-such-practice"));
         assertThat(unknown.path("isError").asBoolean()).isTrue();
@@ -1373,6 +1401,16 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .as("tool error: %s", text(result))
                 .isFalse();
         return result.path("structuredContent");
+    }
+
+    private static void assertProblem(JsonNode refusal, int status, URI type) {
+        assertThat(problem(refusal).path("status").asInt()).isEqualTo(status);
+        assertThat(problem(refusal).path("type").asString()).isEqualTo(type.toString());
+        assertThat(problem(refusal).path("detail").asString()).isEqualTo(text(refusal));
+    }
+
+    private static JsonNode problem(JsonNode refusal) {
+        return refusal.path("_meta").path("build.hephaestus/problem");
     }
 
     private static String text(JsonNode result) {

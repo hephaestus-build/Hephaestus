@@ -1,3 +1,0 @@
-# debt: shrink-only
-# Classes that use the folder of a provider in Connections and are not in a package of that provider.
-# Remove a line when it no longer holds.

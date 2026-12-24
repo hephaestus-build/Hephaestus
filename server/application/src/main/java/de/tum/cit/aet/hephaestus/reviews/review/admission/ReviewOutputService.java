@@ -159,7 +159,8 @@ public class ReviewOutputService {
         var retainedManifest = resolvedManifest;
         return (workspaceId, jobId) -> {
             for (var refusal : refusals) {
-                assignmentStore.withhold(workspaceId, refusal.assignment().id(), refusal.reason(), refusal.message());
+                assignmentStore.withhold(
+                        workspaceId, refusal.assignment().id(), refusal.reason(), detail(refusal.message()));
             }
             for (var nonResult : nonResults) {
                 var assignment = Objects.requireNonNull(pinned.get(nonResult.practiceSlug()));
@@ -217,6 +218,18 @@ public class ReviewOutputService {
         return assess(files, assignment, reviewKind.get(), candidate, manifest, searchedAsCaptured).refusals().stream()
                 .filter(refused -> CORRECTABLE.contains(refused.reason()))
                 .toList();
+    }
+
+    /**
+     * The stored detail of a withheld result. A refusal can name many citations, so its message can be longer than
+     * the store keeps. The check returns the whole message, so the correction sees all of it.
+     */
+    static String detail(String message) {
+        int max = ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL;
+        if (message.length() <= max) return message;
+        int end = max - 1;
+        if (Character.isHighSurrogate(message.charAt(end - 1))) end--;
+        return message.substring(0, end) + "…";
     }
 
     /** One reason that admission refuses a result, with what a reader or a correction needs to know. */
@@ -304,7 +317,7 @@ public class ReviewOutputService {
                                 .evidence(),
                         reads);
         } catch (CandidateEvidenceVerifier.Unverified refusal) {
-            refusals.add(new Refused(refusal.refusal(), Objects.requireNonNull(refusal.getMessage())));
+            refusals.addAll(refusal.refusals());
             gap = refusal.gap();
         }
         var incomplete = incompleteCapture(candidate, captured);

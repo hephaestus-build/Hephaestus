@@ -1,0 +1,230 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
+
+import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
+import de.tum.cit.aet.hephaestus.practices.PracticeReads;
+import de.tum.cit.aet.hephaestus.practices.ReviewOn;
+import de.tum.cit.aet.hephaestus.practices.ReviewedBy;
+import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries.PracticeFacts;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewedByKind;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Code;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Problem;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
+import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.PullRequestItemDescriptor;
+import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import java.time.Clock;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.stream.LongStream;
+import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import tools.jackson.databind.json.JsonMapper;
+
+/** The report uses the real gate, so what it names agrees with what the gate refuses. */
+class StoppedPracticesTest extends BaseUnitTest {
+    private static final long WORKSPACE = 1L;
+    private static final PracticeDefinition REVIEWED = DefinitionTestFixtures.definition();
+
+    private final WorkspaceRepository workspaces = mock(WorkspaceRepository.class);
+    private final ReviewModelBindings models = mock(ReviewModelBindings.class);
+    private final PracticeItemOptions items =
+            new PracticeItemOptions(new ItemDescriptorRegistry(List.of(new PullRequestItemDescriptor())));
+    private final StoppedPractices stopped = new StoppedPractices(
+            WorkspacePortFixtures.queries(workspaces),
+            new ReviewGate(
+                    mock(ReviewPracticeQueries.class),
+                    items,
+                    new JsonMapper(),
+                    new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC())),
+            items,
+            models);
+    private final Workspace workspace = new Workspace();
+
+    @BeforeEach
+    void startWithoutProblems() {
+        workspace.setId(WORKSPACE);
+        workspace.resume();
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspace.getFeatures().setPracticeReviewEventEnabled(true);
+        workspace.getFeatures().setPracticeReviewRequestEnabled(true);
+        lenient().when(workspaces.findById(WORKSPACE)).thenReturn(Optional.of(workspace));
+        model(new FrozenModel("1", "openai", "review-model", null, Map.of()));
+    }
+
+    @Test
+    void shouldReportNothingWhenEachPracticeCanRun() {
+        assertThat(stopped.problems(WORKSPACE, List.of(practice(1, "runs", REVIEWED))))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldNameThePracticesThatAMissingModelStops() {
+        model(null);
+
+        assertThat(stopped.problems(
+                        WORKSPACE, List.of(practice(1, "first", REVIEWED), practice(2, "second", REVIEWED))))
+                .containsExactly(problem(Code.NO_MODEL, Severity.CRITICAL, "first", "second"));
+    }
+
+    @Test
+    void shouldTellReviewsThatAreOffFromReviewsThatOnlyStartOnRequest() {
+        var practices = List.of(practice(1, "runs", REVIEWED));
+
+        workspace.getFeatures().setPracticeReviewEventEnabled(false);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, "runs"));
+
+        workspace.getFeatures().setPracticeReviewRequestEnabled(false);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.REVIEWS_OFF, Severity.WARNING, "runs"));
+
+        workspace.getFeatures().setPracticeReviewEventEnabled(true);
+        workspace.getFeatures().setPracticeReviewRequestEnabled(true);
+        workspace.getFeatures().setPracticesEnabled(false);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.REVIEWS_OFF, Severity.WARNING, "runs"));
+    }
+
+    @Test
+    void shouldNameThePracticeWithoutAnEventOnlyWhenRequestedReviewsAreOff() {
+        var practices = List.of(practice(1, "with-event", REVIEWED), practice(2, "without-event", withoutEvent()));
+
+        workspace.getFeatures().setPracticeReviewRequestEnabled(false);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.REVIEWS_OFF, Severity.WARNING, "without-event"));
+        assertThat(stopped.problems(WORKSPACE, List.of(practices.getFirst()))).isEmpty();
+
+        workspace.getFeatures().setPracticeReviewEventEnabled(false);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.REVIEWS_OFF, Severity.WARNING, "with-event", "without-event"));
+
+        workspace.getFeatures().setPracticeReviewRequestEnabled(true);
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .containsExactly(problem(Code.AUTOMATIC_REVIEWS_OFF, Severity.WARNING, "with-event"));
+        assertThat(stopped.problems(WORKSPACE, List.of(practices.getLast()))).isEmpty();
+    }
+
+    @Test
+    void shouldNameOnlyThePracticeWhoseDefinitionNoReviewCanUse() {
+        var otherKind =
+                ReviewTestData.practice(WORKSPACE, 4, "kind-is-gone", REVIEWED, new ItemKind("retired.document"));
+
+        assertThat(stopped.problems(
+                        WORKSPACE,
+                        List.of(
+                                practice(1, "runs", REVIEWED),
+                                practice(2, "unknown-event", unofferedEvent()),
+                                practice(3, "unknown-source", uncapturableRead()),
+                                otherKind)))
+                .containsExactly(
+                        problem(Code.UNOFFERED_CAPABILITIES, Severity.WARNING, "unknown-event", "kind-is-gone"),
+                        problem(Code.UNCAPTURABLE_READS, Severity.WARNING, "unknown-source"));
+    }
+
+    @Test
+    void shouldLeaveOutAPracticeThatHephaestusDoesNotReview() {
+        model(null);
+
+        assertThat(stopped.problems(WORKSPACE, List.of(practice(1, "stopped-by-admin", reviewedByNobody()))))
+                .isEmpty();
+    }
+
+    @Test
+    void shouldCountEachStoppedPracticeAndNameTheFirstTwenty() {
+        model(null);
+        var practices = LongStream.rangeClosed(1, 21)
+                .mapToObj(id -> practice(id, "practice-" + id, REVIEWED))
+                .toList();
+
+        assertThat(stopped.problems(WORKSPACE, practices))
+                .singleElement()
+                .satisfies(problem -> assertThat(problem.evidence())
+                        .isEqualTo(new StoppedPracticesEvidenceDTO(
+                                21,
+                                practices.stream()
+                                        .limit(20)
+                                        .map(PracticeFacts::slug)
+                                        .toList())));
+    }
+
+    private void model(@Nullable FrozenModel model) {
+        lenient()
+                .when(models.models(WORKSPACE, Collections.singletonList(null)))
+                .thenReturn(List.of(new BoundModelSlot("review", ModelKind.CHAT, model)));
+    }
+
+    private static Problem problem(Code code, Severity severity, String... slugs) {
+        return new Problem(
+                code, severity, new StoppedPracticesEvidenceDTO(slugs.length, List.of(slugs)), "list_practices");
+    }
+
+    private static PracticeFacts practice(long id, String slug, PracticeDefinition definition) {
+        return ReviewTestData.practice(WORKSPACE, id, slug, definition);
+    }
+
+    private static PracticeDefinition withoutEvent() {
+        return definition(new ReviewOn(List.of(), Map.of()), REVIEWED.reads(), REVIEWED.reviewedBy());
+    }
+
+    private static PracticeDefinition unofferedEvent() {
+        return definition(
+                new ReviewOn(List.of(new ItemEventName("scm.pull_request.retired")), Map.of()),
+                REVIEWED.reads(),
+                REVIEWED.reviewedBy());
+    }
+
+    private static PracticeDefinition uncapturableRead() {
+        var sources = Stream.concat(
+                        REVIEWED.reads().sources().stream(),
+                        Stream.of(new PracticeReadSource(new SourceKind("outline.documents"), ReadNeed.OPTIONAL)))
+                .toList();
+        return definition(
+                REVIEWED.reviewOn(), new PracticeReads(REVIEWED.reads().contract(), sources), REVIEWED.reviewedBy());
+    }
+
+    private static PracticeDefinition reviewedByNobody() {
+        return definition(
+                REVIEWED.reviewOn(), REVIEWED.reads(), new ReviewedBy(ReviewedByKind.NOBODY, null, List.of()));
+    }
+
+    private static PracticeDefinition definition(ReviewOn reviewOn, PracticeReads reads, ReviewedBy reviewedBy) {
+        return new PracticeDefinition(
+                REVIEWED.name(),
+                reviewOn,
+                REVIEWED.appliesWhen(),
+                REVIEWED.about(),
+                reads,
+                reviewedBy,
+                REVIEWED.criteria(),
+                REVIEWED.script(),
+                REVIEWED.scan(),
+                REVIEWED.lineNotes(),
+                REVIEWED.guidance(),
+                null);
+    }
+}

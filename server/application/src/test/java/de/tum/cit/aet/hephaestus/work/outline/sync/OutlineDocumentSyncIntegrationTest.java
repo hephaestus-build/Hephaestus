@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
@@ -41,12 +42,15 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineContentClient;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineClientModels;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineNavigationNode;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineUser;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConnectionResolver;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWebhookTestFixtures;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -148,6 +152,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private OutlineMirrorWriter mirrorWriter;
+
+    @Autowired
+    private OutlineMirrorRetentionService retention;
 
     @Autowired
     private OutlineDocumentEventRecorder eventRecorder;
@@ -267,7 +274,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
         return new OutlineWebhookEventHandler(
-                admitting, scheduler, JsonMapper.builder().build());
+                admitting, admitting, scheduler, retention, JsonMapper.builder().build());
     }
 
     private void retireConnection() {
@@ -329,7 +336,7 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
         scheduler.refreshDocumentNow(queued, "documents.delete", DOC_ONE, EventAttempt.none());
-        scheduler.refreshCollectionCatalogNow(queued, "collections.delete", COLLECTION_ID, EventAttempt.none());
+        scheduler.refreshCollectionCatalogNow(queued, EventAttempt.none());
         scheduler.syncCollectionNow(queued, COLLECTION_ID);
         scheduler.syncWorkspaceNow(queued, EventAttempt.none());
 
@@ -363,8 +370,9 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
                 .isEmpty();
 
-        // The current grant can still apply the dated deletion.
-        scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
+        // A deletion with a time needs no answer of Outline.
+        retention.applyDeletion(
+                grant().ref(), new OutlineDeletion(OutlineEventType.DOCUMENT, DOC_ONE, T2), EventAttempt.none());
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
     }
 
@@ -433,6 +441,111 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
         assertThat(bodyOf(connectionId)).isNull();
         verify(outlineApiClient, never()).getDocumentInfo(any(), any());
+    }
+
+    /** The edit arrived before the suspension and waits for the resume with the words of the document in it. */
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.delete", "collections.delete"})
+    void shouldApplyADeletionWhileTheWorkspaceIsSuspended(String event) {
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/route"));
+        var row = saveBody(connectionId, COLLECTION_ID, "delete this body");
+        long edit = received("documents.update", DOC_ONE, COLLECTION_ID, T1);
+        long other = received("documents.update", DOC_TWO, "col-2", T1);
+        String otherBefore = stateAndSize(other);
+        eventJdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        String id = event.startsWith("documents") ? DOC_ONE : COLLECTION_ID;
+        long delivery = received(event, id, COLLECTION_ID, T2);
+
+        handle(delivery);
+
+        assertThat(documentById(DOC_ONE).isDeleted()).isTrue();
+        assertThat(bodyOf(connectionId)).isNull();
+        assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
+                .containsExactly(new OutlineDocumentsErasedEvent(workspaceId, List.of(row.getId()), false));
+        assertThat(stateAndSize(edit)).isEqualTo("DONE 0");
+        assertThat(stateAndSize(other)).isEqualTo(otherBefore).startsWith("QUEUED");
+        assertThat(onlyCollection().getLastSyncError())
+                .isEqualTo(event.startsWith("documents") ? null : "Collection was deleted in Outline");
+        verifyNoInteractions(outlineApiClient);
+    }
+
+    /** Somebody restored and edited the document, and deleted it again, before the first deletion was handled. */
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.delete", "collections.delete"})
+    void shouldStillApplyTheNewerDeletionAfterAnOlderOne(String event) {
+        ConnectionWebhookFixtures.store(
+                transactions,
+                connectionRepository,
+                connectionWebhooks,
+                workspaceId,
+                connectionId,
+                ConnectionWebhookFixtures.subscription("sub", "key/route"));
+        var row = saveBody(connectionId, COLLECTION_ID, "restored words");
+        row.setOutlineUpdatedAt(T2);
+        documentRepository.saveAndFlush(row);
+        long older = received(event, event.startsWith("documents") ? DOC_ONE : COLLECTION_ID, COLLECTION_ID, T1);
+        long newer = received("documents.delete", DOC_ONE, COLLECTION_ID, T3);
+
+        handle(older);
+        assertThat(bodyOf(connectionId)).isEqualTo("restored words");
+
+        handle(newer);
+        assertThat(bodyOf(connectionId)).isNull();
+    }
+
+    /** Stores a delivery as the receiver does, and returns the event. Each document has private words. */
+    private long received(String event, String id, String collectionId, Instant at) {
+        var json = JsonMapper.builder().build();
+        var deriver = new OutlineSubjectKeyDeriver(json);
+        byte[] body = """
+                {"webhookSubscriptionId":"sub","event":"%s","createdAt":"%s","payload":{"id":"%s","model":
+                {"id":"%s","collectionId":"%s","updatedAt":"%s","text":"private words"}}}
+                """.formatted(event, at, id, id, collectionId, at).getBytes(StandardCharsets.UTF_8);
+        byte[] content = deriver.contentToStore(body);
+        var verified = deriver.read(json.readTree(content), "key/route");
+        String key = UUID.randomUUID().toString();
+        eventStore.store(List.of(new InboxArrivals.Arrival(
+                workspaceId,
+                IntegrationKind.OUTLINE,
+                verified.subject(),
+                key,
+                verified.onlyRemoves(),
+                verified.headers(),
+                content)));
+        return Objects.requireNonNull(
+                eventJdbc.queryForObject("SELECT id FROM provider_event WHERE delivery_key = ?", Long.class, key));
+    }
+
+    /** Claims the event, handles it and ends it, if it still waits. */
+    private void handle(long event) {
+        int claimed = eventJdbc.update(
+                "UPDATE provider_event SET state = 'LEASED', lease_epoch = 1,"
+                        + " leased_until = clock_timestamp() + interval '5 minutes' WHERE id = ? AND state = 'QUEUED'",
+                event);
+        if (claimed == 0) return;
+        var stored = eventJdbc.queryForObject(
+                "SELECT subject, payload FROM provider_event WHERE id = ?",
+                (row, line) -> new ProviderEvent(
+                        row.getString("subject"),
+                        Map.of(ProviderEvent.ROUTE, "key/route"),
+                        row.getBytes("payload"),
+                        RECEIVED_AT),
+                event);
+        StoredEventHandling.dispatch(inbox, event, 1, Objects.requireNonNull(stored), webhookHandler());
+        eventJdbc.update(
+                "UPDATE provider_event SET state = 'DONE', leased_until = NULL, ended_at = clock_timestamp() WHERE id = ?",
+                event);
+    }
+
+    private String stateAndSize(long event) {
+        return Objects.requireNonNull(eventJdbc.queryForObject(
+                "SELECT state || ' ' || octet_length(payload) FROM provider_event WHERE id = ?", String.class, event));
     }
 
     @ParameterizedTest

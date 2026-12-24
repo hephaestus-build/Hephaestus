@@ -87,8 +87,8 @@ author must agree with any remaining account binding for that DM.
   data source is a separate per-workspace `Connection` + group token/PAT. ADR 0017 records why the
   two are separate.
 - **Nobody reads as another account.** No staff route returns a person's private content, and View as
-  user is removed (ADR 0164). A person shares one conversation turn with one instance admin — see
-  [support shares](./contributor/instance-admin.mdx#support-shares).
+  user is removed (ADR 0197). A conversation cannot be shared with an admin — see
+  [private content](./contributor/instance-admin.mdx#private-content).
 - **GDPR.** `auth_event` is an append-only, monthly RANGE-partitioned (self-managed in-app by
   `pg_partman`, 12-month retention; see ADR 0018)
   audit log. Account deletion purges the account as soon as the deletion commits: the purge keeps an

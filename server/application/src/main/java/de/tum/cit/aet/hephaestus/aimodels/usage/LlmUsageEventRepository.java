@@ -283,6 +283,14 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             @Param("kind") String kind,
             @Param("status") @Nullable Integer status);
 
+    /** Records the end of a settled call that reported no usage, so the call stays settled. */
+    @Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query(value = """
+        UPDATE llm_usage_event SET ended_at = clock_timestamp()
+        WHERE id = :id AND workspace_id IS NOT DISTINCT FROM :workspaceId AND ended_at IS NULL
+        """, nativeQuery = true)
+    int recordEnd(@Param("id") UUID id, @Param("workspaceId") @Nullable Long workspaceId);
+
     /** The newest failure of this claim, rather than the call that opened last. */
     @NativeQuery(value = """
         SELECT e.call_failure FROM llm_usage_event e
@@ -305,7 +313,7 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(value = """
-        UPDATE llm_usage_event SET call_state = 'ENDED', input_tokens = :#{#measurement.usage().inputTokens()},
+        UPDATE llm_usage_event SET call_state = 'ENDED', ended_at = COALESCE(ended_at, clock_timestamp()), input_tokens = :#{#measurement.usage().inputTokens()},
             output_tokens = :#{#measurement.usage().outputTokens()}, cache_read_tokens = :#{#measurement.usage().cacheReadTokens()},
             cache_write_tokens = :#{#measurement.usage().cacheWriteTokens()}, reasoning_tokens = :#{#measurement.usage().reasoningTokens()},
             search_units = :#{#measurement.usage().searchUnits()}, usage_provenance = 'PROXY',
@@ -749,6 +757,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
             value = "SELECT w.id AS workspaceId, w.slug AS workspaceSlug, w.display_name AS"
                     + " displayName, w.monthly_llm_budget_usd AS monthlyBudgetUsd,"
                     + " w.monthly_byo_llm_budget_usd AS byoMonthlyBudgetUsd,"
+                    + " w.monthly_llm_budget_unlimited_origin AS instanceUnlimitedOrigin,"
+                    + " w.monthly_byo_llm_budget_unlimited_origin AS ownProviderUnlimitedOrigin,"
                     + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
                     + " e.funding_source = 'INSTANCE'), 0) AS pricedTotalCostUsd,"
                     + " COALESCE(SUM(e.cost_usd) FILTER (WHERE e.pricing_state = 'PRICED' AND"
@@ -773,7 +783,8 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
                     + " AS events FROM workspace w LEFT JOIN llm_usage_event e ON"
                     + " e.workspace_id = w.id AND e.occurred_at >= :from AND e.occurred_at"
                     + " < :to WHERE w.kind = 'TEAM' GROUP BY w.id, w.slug, w.display_name,"
-                    + " w.monthly_llm_budget_usd, w.monthly_byo_llm_budget_usd ORDER BY"
+                    + " w.monthly_llm_budget_usd, w.monthly_byo_llm_budget_usd,"
+                    + " w.monthly_llm_budget_unlimited_origin, w.monthly_byo_llm_budget_unlimited_origin ORDER BY"
                     + " pricedTotalCostUsd DESC",
             nativeQuery = true)
     List<WorkspaceAggregate> aggregateByWorkspace(@Param("from") Instant from, @Param("to") Instant to);
@@ -824,6 +835,14 @@ public interface LlmUsageEventRepository extends JpaRepository<LlmUsageEvent, UU
 
         @Nullable
         BigDecimal getByoMonthlyBudgetUsd();
+
+        /** {@code ADMIN} or {@code UPGRADE} when the shared-model budget has no limit; null otherwise. */
+        @Nullable
+        String getInstanceUnlimitedOrigin();
+
+        /** The same for the budget of the workspace's own provider. */
+        @Nullable
+        String getOwnProviderUnlimitedOrigin();
 
         BigDecimal getPricedTotalCostUsd();
 

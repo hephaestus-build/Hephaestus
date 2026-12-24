@@ -1,31 +1,25 @@
 import type { BrowserContext } from "@playwright/test";
 
-import { getStartedRecordKey } from "@/areas/workspaces/onboarding/get-started-record";
+import { isRecord } from "@/lib/is-record";
 
 /**
- * The start of every account's Get started record. The account that signs in is the server's, so a
- * test cannot name its record before the page loads.
+ * Get started as the member onboarding read answers it, whichever account signs in. A reader on their
+ * first visit has it; a returning reader hid it, so no sidebar button or line shows.
  */
-const RECORD = getStartedRecordKey("", "").slice(0, -1);
-
-/** A returning reader: whoever signs in, they hid Get started, so no corner button or entry shows. */
-export async function asReturningReader(context: BrowserContext): Promise<void> {
-	await context.addInitScript((record) => {
-		// oxlint-disable-next-line typescript/unbound-method -- the original is called below with the storage it was asked on.
-		const read = Storage.prototype.getItem;
-		Storage.prototype.getItem = function getItem(key) {
-			return key.startsWith(record) ? "hidden" : read.call(this, key);
-		};
-	}, RECORD);
-}
-
-/** A reader on their first visit: this browser holds no Get started record for any account. */
-export async function asFirstVisit(context: BrowserContext): Promise<void> {
-	await context.addInitScript((record) => {
-		for (const key of Object.keys(localStorage)) {
-			if (key.startsWith(record)) {
-				localStorage.removeItem(key);
-			}
+export async function answerGetStarted(
+	context: BrowserContext,
+	{ hidden }: { hidden: boolean },
+): Promise<void> {
+	await context.route(/\/workspaces\/[^/]+\/onboarding\/me$/u, async (route) => {
+		if (route.request().method() !== "GET") {
+			return route.fallback();
 		}
-	}, RECORD);
+		const response = await route.fetch();
+		const onboarding: unknown = response.ok() ? await response.json() : undefined;
+		return route.fulfill(
+			isRecord(onboarding)
+				? { response, json: { ...onboarding, getStartedHidden: hidden } }
+				: { response },
+		);
+	});
 }

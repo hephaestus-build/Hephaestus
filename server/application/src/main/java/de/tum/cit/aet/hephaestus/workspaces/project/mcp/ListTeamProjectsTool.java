@@ -46,9 +46,10 @@ class ListTeamProjectsTool implements McpTool {
     static final int PAGE_SIZE = 5;
     static final int ITEMS_PER_TEAM = 20;
 
-    static final String MENTOR_OFF = "The team mentor is off in this workspace, so it has no team projects. A workspace"
-            + " admin turns it on with the Team mentor switch on the Team projects page of the workspace's admin"
-            + " settings in the web app.";
+    static final String MENTOR_OFF =
+            "The team mentor is off in this workspace, so this tool lists no team projects. A workspace"
+                    + " admin turns it on with the Team mentor switch on the Team projects page of the workspace's admin"
+                    + " settings in the web app.";
 
     private static final String INPUT_SCHEMA = """
             {"type": "object", "additionalProperties": false,
@@ -121,6 +122,7 @@ class ListTeamProjectsTool implements McpTool {
         int page = Math.max(0, McpTools.optionalInt(arguments, "page", 0));
         OffsetPageDTO<TeamProjectDTO> found;
         try {
+            teamProjects.requireTeamMentoring(workspaceId);
             found = teamProjects.list(workspaceId, page, PAGE_SIZE);
         } catch (EntityNotFoundException mentorOff) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND, MENTOR_OFF, mentorOff);

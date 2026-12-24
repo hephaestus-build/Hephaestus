@@ -130,3 +130,11 @@ The update of 2026-10-12 said that the report shows no place in the work.
 Main shows the location, and the [browser extension privacy page](../user/browser-extension-privacy.mdx) says that the records carry their locations.
 The location is the reader's own work on the page that the reader has open, so it shows nothing new to the reader.
 This update records main as decided.
+
+## Update — 2026-12-23: the list preview is removed
+
+The extension no longer adds anything to a repository's list of pull requests, merge requests, or issues.
+The inspect control, the one-line preview, and the list-row selector in the worker's messages are removed.
+This replaces each statement above about lists and list rows.
+The report on the work's own page does not change.
+The worker now takes the work of every read from the address of the sender's tab alone.

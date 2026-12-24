@@ -401,10 +401,6 @@ The account service owns the `account` update and the token revocation. It write
 
 `startErasureOnce` skips a deleting or deleted account. It keeps an existing deletion time and revokes tokens only when the update changes the row.
 
-For a support share, `ConversationSupportQuery` reads the turn and its messages in the caller's transaction.
-It checks the workspace and account before it returns any content.
-The support service checks who can share the turn and when the share expires.
-
 For a report about Hephaestus, the AI Models module defines `ProductFeedbackDrafts` and `ProductFeedbackDraftCalls`.
 The report service owns the draft and decides whether to file it.
 The Delivery module uses `ProductFeedbackNotificationQuery` to check the report again before an email retry.
@@ -508,7 +504,7 @@ It then issues its own session JWT in a cookie.
 Slack and Outline are link-only identity providers.
 [ADR 0187](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0187-a-person-signs-in-to-one-account-across-workspaces.md) records the sign-in rules, including the decision to permit Figma sign-in.
 [Auth architecture](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/auth-architecture.md) shows the request flow.
-[Instance administration](./instance-admin) describes the recent-sign-in gate and support shares.
+[Instance administration](./instance-admin) describes the recent-sign-in gate.
 
 ## Practice reviews
 

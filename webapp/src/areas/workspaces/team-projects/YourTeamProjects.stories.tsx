@@ -1,6 +1,7 @@
-import { expect, fn } from "storybook/test";
+import { expect, fn, screen, within } from "storybook/test";
 import preview from "#.storybook/preview";
 
+import { LeaveTeamProject } from "./LeaveTeamProject";
 import { YourTeamProjects } from "./YourTeamProjects";
 
 const retry = fn();
@@ -27,6 +28,28 @@ export const Default = meta.story({
 		await expect(canvas.getByRole("heading", { name: "Your team projects" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Team Wayfinding" })).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Team Canteen" })).toBeVisible();
+	},
+});
+
+const leave = fn<(teamName: string) => void>();
+
+/** While the team mentor is off no team page opens, but the reader can still leave each team. */
+export const MentorOff = meta.story({
+	args: {
+		leaveWhileOff: (team) => (
+			<LeaveTeamProject
+				teamName={team.name}
+				label={`Leave Team ${team.name}`}
+				onLeave={() => leave(team.name)}
+			/>
+		),
+	},
+	play: async ({ canvas, userEvent }) => {
+		await expect(canvas.queryByRole("link")).toBeNull();
+		await userEvent.click(canvas.getByRole("button", { name: "Leave Team Canteen" }));
+		const dialog = await screen.findByRole("alertdialog", { name: "Leave Team Canteen?" });
+		await userEvent.click(within(dialog).getByRole("button", { name: "Leave team" }));
+		await expect(leave).toHaveBeenCalledWith("Canteen");
 	},
 });
 

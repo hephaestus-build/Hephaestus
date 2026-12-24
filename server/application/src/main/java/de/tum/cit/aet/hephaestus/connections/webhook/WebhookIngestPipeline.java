@@ -24,7 +24,6 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.slf4j.Logger;
@@ -207,7 +206,8 @@ public class WebhookIngestPipeline {
 
     private ResponseEntity<?> publishHeld(
             IntegrationKind kind, WebhookRequest request, VerificationResult.Verified verified) {
-        byte[] content = Objects.requireNonNullElse(verified.content(), request.body());
+        var read = verified.content();
+        byte[] content = read == null ? request.body() : read.get();
         JsonNode payload;
         try {
             // Erasure reads the stored bytes as PostgreSQL UTF-8 text. Jackson's byte parser also accepts UTF-16/32.

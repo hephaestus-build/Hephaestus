@@ -33,6 +33,8 @@ const pausedOnSharedBudget: AdminWorkspaceLlmUsage = {
 	instanceTotalCostUsd: 25.0142,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+	instanceBudgetChoice: "LIMIT",
+	ownProviderBudgetChoice: "LIMIT",
 	instanceBudgetVerdict: "EXHAUSTED",
 	instancePaused: true,
 	ownProviderMonthlyBudgetUsd: 40,
@@ -50,6 +52,8 @@ const nearingItsOwnProviderCap: AdminWorkspaceLlmUsage = {
 	instanceTotalCostUsd: 13.4821,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+	instanceBudgetChoice: "LIMIT",
+	ownProviderBudgetChoice: "LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	instancePaused: false,
 	ownProviderMonthlyBudgetUsd: 25,
@@ -67,6 +71,8 @@ const sharedBudgetOnlyUnverifiable: AdminWorkspaceLlmUsage = {
 	instanceTotalCostUsd: 38.2,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+	instanceBudgetChoice: "LIMIT",
+	ownProviderBudgetChoice: "NO_LIMIT",
 	instanceBudgetVerdict: "UNVERIFIABLE",
 	instancePaused: true,
 	ownProviderTotalCostUsd: 0,
@@ -82,6 +88,8 @@ const uncapped: AdminWorkspaceLlmUsage = {
 	instanceTotalCostUsd: 0.42,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+	instanceBudgetChoice: "NO_LIMIT",
+	ownProviderBudgetChoice: "NO_LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	ownProviderTotalCostUsd: 0,
 	ownProviderInUse: false,
@@ -100,12 +108,35 @@ const uncappedUnpriced: AdminWorkspaceLlmUsage = {
 	events: 6,
 };
 
+/** Made after the upgrade: nobody has chosen its shared-model budget yet. */
+const budgetNotChosen: AdminWorkspaceLlmUsage = {
+	...uncapped,
+	workspaceSlug: "fresh-start",
+	displayName: "Fresh Start",
+	instanceTotalCostUsd: 0,
+	instanceBudgetChoice: "NOT_CHOSEN",
+	events: 0,
+};
+
+/** The upgrade kept its shared-model budget without a limit; its own provider came later, unchosen. */
+const keptByTheUpgrade: AdminWorkspaceLlmUsage = {
+	...uncapped,
+	workspaceSlug: "legacy-lab",
+	displayName: "Legacy Lab",
+	instanceBudgetChoice: "NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+	ownProviderInUse: true,
+	ownProviderBudgetChoice: "NOT_CHOSEN",
+	ownProviderTotalCostUsd: 1.2,
+};
+
 const pausedOnItsOwnProviderCap: AdminWorkspaceLlmUsage = {
 	workspaceSlug: "atelier",
 	displayName: "Atelier",
 	instanceTotalCostUsd: 0,
 	instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 	ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+	instanceBudgetChoice: "NO_LIMIT",
+	ownProviderBudgetChoice: "LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	ownProviderMonthlyBudgetUsd: 12,
 	ownProviderTotalCostUsd: 12.4,
@@ -206,13 +237,21 @@ const meta = preview.meta({
 	},
 });
 
-function sharedBudgetCellOf(canvas: StoryContext["canvas"], displayName: string): HTMLElement {
+function capCellOf(
+	canvas: StoryContext["canvas"],
+	displayName: string,
+	purse: "SHARED" | "OWN_PROVIDER",
+): HTMLElement {
 	const row = canvas.getByRole("row", { name: new RegExp(`^${displayName}`, "u") });
-	const cell = within(row).getAllByRole("cell")[2];
+	const cell = within(row).getAllByRole("cell")[purse === "SHARED" ? 2 : 4];
 	if (cell == null) {
-		throw new Error(`The row of ${displayName} has no shared-model budget cell.`);
+		throw new Error(`The row of ${displayName} has no ${purse} cap cell.`);
 	}
 	return cell;
+}
+
+function sharedBudgetCellOf(canvas: StoryContext["canvas"], displayName: string): HTMLElement {
+	return capCellOf(canvas, displayName, "SHARED");
 }
 
 export const AllCapCombinationsInUsd = meta.story({
@@ -230,7 +269,7 @@ export const AllCapCombinationsInUsd = meta.story({
 		await expect(launchpad.getByText("Paused")).toBeVisible();
 		await expect(launchpad.getByText("Unavailable cost")).toBeVisible();
 		const workbench = sharedBudgetCellOf(canvas, "Workbench");
-		await expect(workbench.textContent).toBe("—Unavailable cost");
+		await expect(workbench.textContent).toBe("No limitUnavailable cost");
 		await expect(within(workbench).getByText("Unavailable cost")).toBeVisible();
 		await expect(canvas.queryByRole("columnheader", { name: "Status" })).toBeNull();
 	},
@@ -264,13 +303,39 @@ export const SharedModelBudgetActions = meta.story({
 		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
 		for (const [workspace, action] of [
 			["Launchpad", "Change budget"],
-			["Sandbox", "Set budget"],
+			["Sandbox", "Change budget"],
 		] as const) {
 			const button = canvas.getByRole("button", {
 				name: `${action} for ${workspace} (shared models)`,
 			});
 			await expect(button).toHaveTextContent(new RegExp(`^${action}$`, "u"));
 		}
+	},
+});
+
+/**
+ * Each budget that no person chose names its state in the cap cell, and its row offers Choose. A person's
+ * No limit reads as words, and a provider that is not in use as a dash.
+ */
+export const BudgetsNobodyChose = meta.story({
+	args: { usage: { status: "ready", rows: [budgetNotChosen, keptByTheUpgrade, uncapped] } },
+	play: async ({ canvas }) => {
+		await canvas.findByRole("table", { name: /^Per-workspace AI spend/u });
+		for (const [workspace, shared, own, action] of [
+			["Fresh Start", "Not chosen", "—", "Choose budget"],
+			["Legacy Lab", "No limit (not chosen by a person)", "Not chosen", "Choose budget"],
+			["Sandbox", "No limit", "—", "Change budget"],
+		] as const) {
+			await expect(capCellOf(canvas, workspace, "SHARED").textContent).toBe(shared);
+			await expect(capCellOf(canvas, workspace, "OWN_PROVIDER").textContent).toBe(own);
+			await expect(
+				canvas.getByRole("button", { name: `${action} for ${workspace} (shared models)` }),
+			).toBeVisible();
+		}
+		const badge = within(capCellOf(canvas, "Legacy Lab", "SHARED")).getByText(
+			"No limit (not chosen by a person)",
+		);
+		await expect(badge.scrollWidth).toBeLessThanOrEqual(badge.clientWidth);
 	},
 });
 
@@ -375,6 +440,40 @@ export const Expanded = meta.story({
 		await expect(
 			panel.getAllByRole("heading", { level: 3 }).map((heading) => heading.textContent),
 		).toStrictEqual(["By use", "By day"]);
+	},
+});
+
+/** The panel asks the instance admin to choose the budget that is theirs to choose. */
+export const ExpandedBudgetNotChosen = meta.story({
+	args: {
+		usage: { status: "ready", rows: [budgetNotChosen] },
+		expandedWorkspaceSlug: budgetNotChosen.workspaceSlug,
+		detail: { status: "ready", report: detailReportFor(budgetNotChosen) },
+	},
+	play: async ({ canvas }) => {
+		const panel = within(await expandedPanelFor(canvas, budgetNotChosen.displayName));
+		const alert = panel.getByRole("status");
+		await expect(alert).toHaveTextContent("Fresh Start has no shared-model budget yet");
+		await expect(alert).toHaveTextContent(
+			"Its paid shared models wait. Choose a monthly amount or No limit.",
+		);
+	},
+});
+
+/** A provider cap is the workspace's to choose, so the panel names its admins and asks nothing of an upgrade's No limit. */
+export const ExpandedProviderCapNotChosen = meta.story({
+	args: {
+		usage: { status: "ready", rows: [keptByTheUpgrade] },
+		expandedWorkspaceSlug: keptByTheUpgrade.workspaceSlug,
+		detail: { status: "ready", report: detailReportFor(keptByTheUpgrade) },
+	},
+	play: async ({ canvas }) => {
+		const panel = within(await expandedPanelFor(canvas, keptByTheUpgrade.displayName));
+		const alert = panel.getByRole("status");
+		await expect(alert).toHaveTextContent("Legacy Lab has no provider cap yet");
+		await expect(alert).toHaveTextContent(
+			"Paid models on its own provider wait until Legacy Lab’s admins choose a monthly amount or No limit.",
+		);
 	},
 });
 
@@ -495,6 +594,8 @@ export const NearCap = meta.story({
 					instanceTotalCostUsd: 41,
 					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetChoice: "LIMIT",
+					ownProviderBudgetChoice: "LIMIT",
 					instanceBudgetVerdict: "WITHIN",
 					instancePaused: false,
 					ownProviderMonthlyBudgetUsd: 30,
@@ -542,6 +643,8 @@ export const PausedByBothCaps = meta.story({
 					instanceTotalCostUsd: 20.5,
 					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetChoice: "LIMIT",
+					ownProviderBudgetChoice: "LIMIT",
 					instanceBudgetVerdict: "EXHAUSTED",
 					instancePaused: true,
 					ownProviderMonthlyBudgetUsd: 15,
@@ -572,6 +675,8 @@ export const ZeroInstanceCap = meta.story({
 					instanceTotalCostUsd: 0,
 					instanceUnmeasured: { calls: 0, upperBoundUsd: 0 },
 					ownProviderUnmeasured: { calls: 0, upperBoundUsd: 0 },
+					instanceBudgetChoice: "LIMIT",
+					ownProviderBudgetChoice: "NO_LIMIT",
 					instanceBudgetVerdict: "EXHAUSTED",
 					instancePaused: true,
 					ownProviderTotalCostUsd: 0,

@@ -18,7 +18,6 @@ import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/p
 
 import { expect, test } from "./fixtures.ts";
 import { tabTo } from "./keyboard.ts";
-import { asReturningReader } from "./screenshots/first-visit.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
 import { handlers as workspaceHandlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
@@ -77,7 +76,6 @@ function reviewServer() {
 
 /** The built app over the fixture API, as an admin of the synthetic workspace. */
 async function serve(context: BrowserContext, unanswered: Set<string>) {
-	await asReturningReader(context);
 	await context.route(
 		(url) => url.origin !== APP,
 		async (route) => route.abort(),

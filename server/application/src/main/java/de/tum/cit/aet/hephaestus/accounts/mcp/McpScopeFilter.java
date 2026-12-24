@@ -1,6 +1,11 @@
 package de.tum.cit.aet.hephaestus.accounts.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
+import jakarta.servlet.ReadListener;
+import jakarta.servlet.ServletInputStream;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletRequestWrapper;
+import java.io.ByteArrayInputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
@@ -49,8 +54,9 @@ final class McpScopeFilter implements HandlerFilterFunction<ServerResponse, Serv
         if (missing.isPresent()) {
             return grantGuard.insufficientScope(request.pathVariable("workspaceSlug"), missing.get());
         }
-        // The body is read once; the MCP server reads this copy of it.
-        return next.handle(ServerRequest.from(request).body(body).build());
+        // The servlet stream is read once, and the MCP transport reads that stream and not the request's body() copy.
+        return next.handle(
+                ServerRequest.create(new ReplayedBody(request.servletRequest(), body), request.messageConverters()));
     }
 
     /**
@@ -73,5 +79,44 @@ final class McpScopeFilter implements HandlerFilterFunction<ServerResponse, Serv
                 .flatMap(Optional::stream)
                 .filter(needed -> !held.contains(needed))
                 .findFirst();
+    }
+
+    private static final class ReplayedBody extends HttpServletRequestWrapper {
+        private final ByteArrayInputStream body;
+
+        private ReplayedBody(HttpServletRequest request, byte[] body) {
+            super(request);
+            this.body = new ByteArrayInputStream(body);
+        }
+
+        @Override
+        public ServletInputStream getInputStream() {
+            return new ServletInputStream() {
+                @Override
+                public int read() {
+                    return body.read();
+                }
+
+                @Override
+                public int read(byte[] buffer, int offset, int length) {
+                    return body.read(buffer, offset, length);
+                }
+
+                @Override
+                public boolean isFinished() {
+                    return body.available() == 0;
+                }
+
+                @Override
+                public boolean isReady() {
+                    return true;
+                }
+
+                @Override
+                public void setReadListener(ReadListener listener) {
+                    throw new IllegalStateException("The body of this request is read synchronously");
+                }
+            };
+        }
     }
 }

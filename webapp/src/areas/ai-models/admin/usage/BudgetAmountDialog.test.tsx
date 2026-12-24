@@ -20,7 +20,7 @@ function renderDialog(overrides: Partial<BudgetAmountDialogProps> = {}) {
 			description="At the cap, that work pauses until the month resets."
 			fieldLabel="Monthly cap (USD)"
 			submitLabel="Save cap"
-			removeLabel="Remove cap"
+			currentChoice="LIMIT"
 			currentValueUsd={50}
 			pending={false}
 			fx={eur}
@@ -35,7 +35,7 @@ function renderDialog(overrides: Partial<BudgetAmountDialogProps> = {}) {
 describe("the cap editor's currency hint", () => {
 	it("describes the amount error after an invalid submit", async () => {
 		const onSubmit = vi.fn();
-		renderDialog({ currentValueUsd: null, onSubmit });
+		renderDialog({ currentValueUsd: null, currentChoice: "NO_LIMIT", onSubmit });
 
 		fireEvent.click(screen.getByRole("button", { name: "Save cap" }));
 
@@ -63,7 +63,7 @@ describe("the cap editor's currency hint", () => {
 				description="At the cap, that work pauses until the month resets."
 				fieldLabel="Monthly cap (USD)"
 				submitLabel="Save cap"
-				removeLabel="Remove cap"
+				currentChoice="LIMIT"
 				currentValueUsd={50}
 				pending={false}
 				fx={eur}

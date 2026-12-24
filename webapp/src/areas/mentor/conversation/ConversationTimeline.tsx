@@ -76,8 +76,6 @@ export type ThreadFocus = "composer" | "heading";
 export interface TimelineActions {
 	onVote: (entry: ConversationEntry, vote: MessageVote | null) => void;
 	onDelete: (entry: ConversationEntry) => void;
-	/** Opens the share of one question with support (ADR 0164). Absent where nothing can be shared. */
-	onShareWithSupport?: (turnId: string) => void;
 	onStop: (turnId: string) => void;
 	/** Removes a message that the server did not store from this device. */
 	onDiscardSend: (requestId: string) => void;
@@ -131,11 +129,6 @@ export interface ConversationTimelineProps {
 	livePaused?: boolean;
 	/** A message to bring into view, from a link. */
 	jumpTo?: string;
-	/**
-	 * The questions that carried the page they were asked on (ADR 0170 decision 6), by request id,
-	 * with the page's name. Each such question says so.
-	 */
-	carriedPages?: ReadonlyMap<string, string>;
 }
 
 /** The most messages a link reads back through before it says its message is not there. */

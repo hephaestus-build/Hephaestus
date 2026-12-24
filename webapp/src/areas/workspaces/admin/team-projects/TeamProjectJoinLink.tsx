@@ -28,6 +28,8 @@ export interface TeamProjectJoinLinkProps {
 	onCopy: (url: string) => void;
 	/** Asks before the link stops working; see `RevokeTeamProjectJoinLinkDialog`. */
 	onRevoke: () => void;
+	/** The team mentor is off, so nobody can join: an admin can revoke the link, but not create or copy one. */
+	mentorOff?: boolean;
 	/** A new link or a revoke is in flight. */
 	pending?: boolean;
 }
@@ -58,6 +60,7 @@ function JoinLinkBody({
 	onCreate,
 	onCopy,
 	onRevoke,
+	mentorOff = false,
 	pending = false,
 }: TeamProjectJoinLinkProps & { headingId: string }) {
 	const keepFocusOnHeading = useFocusOnLeave(headingId);
@@ -77,6 +80,9 @@ function JoinLinkBody({
 			);
 		}
 		case "none": {
+			if (mentorOff) {
+				return <p className="text-sm text-muted-foreground">No join link.</p>;
+			}
 			return (
 				<>
 					<p className="text-sm text-muted-foreground">
@@ -97,6 +103,30 @@ function JoinLinkBody({
 			);
 		}
 		case "ready": {
+			const revokeButton = (
+				<Button
+					ref={keepFocusOnHeading}
+					variant="ghost"
+					size="sm"
+					className="w-fit"
+					pending={pending}
+					aria-label={`Revoke link of Team ${teamName}`}
+					onClick={onRevoke}
+				>
+					Revoke link
+				</Button>
+			);
+			if (mentorOff) {
+				return (
+					<>
+						<p className="text-sm text-muted-foreground">
+							Nobody can join with this link while the team mentor is off. If you turn it on again
+							before {formatDate(state.expiresAt)}, the link works again.
+						</p>
+						{revokeButton}
+					</>
+				);
+			}
 			return (
 				<>
 					<Field>
@@ -125,16 +155,7 @@ function JoinLinkBody({
 							<CopyIcon data-icon="inline-start" />
 							Copy link
 						</Button>
-						<Button
-							ref={keepFocusOnHeading}
-							variant="ghost"
-							size="sm"
-							pending={pending}
-							aria-label={`Revoke link of Team ${teamName}`}
-							onClick={onRevoke}
-						>
-							Revoke link
-						</Button>
+						{revokeButton}
 					</div>
 				</>
 			);

@@ -113,10 +113,12 @@ class SavePracticeDraftTool implements McpTool {
             var saved = drafts.save(WorkspaceContextHolder.getContext(), slug, request.files());
             return McpTools.result(jsonMapper.convertValue(SavedDraft.of(saved), Map.class));
         } catch (PracticeFolderInvalidException invalid) {
-            throw new ResponseStatusException(
+            var refused = new ResponseStatusException(
                     HttpStatus.UNPROCESSABLE_CONTENT,
                     "The practice folder is not valid. Nothing was saved. " + problems(invalid),
                     invalid);
+            refused.getBody().setProperties(invalid.getBody().getProperties());
+            throw refused;
         }
     }
 

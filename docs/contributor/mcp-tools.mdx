@@ -67,15 +67,25 @@ The tool runs on the request thread, so the workspace context and the authentica
 10. **Add a row to the data contract** in ADR 0110 for any field of a new class, and the reverse tool for any write.
 11. **Test the tool over real HTTP** in an integration test that connects a client with `McpAuthorizationFlow`, as `McpPracticeToolsIntegrationTest` and `McpWriteToolsIntegrationTest` do.
     Assert on what the tool returns, on the rows that a write tool created, and on what its reverse tool restores.
+    Assert on the `type` and `status` of a refusal's problem, not only on its text.
 
 ## What a refusal looks like
 
 A tool does what its name says, or it refuses and says why.
-A refused role check or a `ResponseStatusException` from the service becomes a tool result with `isError: true` and the reason as its text.
+A refused role check, an argument that the input schema refuses, or a `ResponseStatusException` from the service becomes a tool result with `isError: true` and the reason as its text.
 A reason says what the client can do next, such as which argument to change or whom to ask.
 Any other exception goes to the `@RestControllerAdvice` handler that the HTTP request would reach. If that handler answers a client error, its detail is the reason.
 A server error gives the client only "The tool failed. Try again later." and counts as `failed` in `mcp_tool_calls_total`.
 Never map a request to a different effect.
+
+Each refusal and each server error also carries its [problem](./api-error-handling.mdx) in the `_meta` of the result, under the key `build.hephaestus/problem`.
+The problem has `type`, `status`, `title` and `detail`, and the members that the HTTP handler adds, such as `currentVersionId`.
+A program branches on `type`, and on `status` when the type is `about:blank`. It never reads the text for that.
+To let a client tell a refusal apart, give the refusal a `ProblemType` where the service or the advice makes it. Then the web API and the tool both send it.
+A tool that replaces the text of a refusal keeps its type, as `RemovePracticeTool` does, and its members, as `SavePracticeDraftTool` does.
+
+Do not send the problem as `structuredContent`.
+Version 1 of the TypeScript SDK checks the structured content of an error against the tool's output schema too. The client then gets a schema error in place of the refusal.
 
 ## Check that it worked
 

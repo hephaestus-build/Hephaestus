@@ -98,8 +98,10 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
         ObjectNode coverage = entry.putObject("coverageReached");
         Stream.of("reads", "truncatedReads", "failedReads").forEach(count -> coverage.put(count, 0));
         if ("not-reached".equals(status)) {
+            entry.putNull("startedAgoMs");
             entry.putNull("durationMs");
         } else {
+            entry.put("startedAgoMs", 20);
             entry.put("durationMs", 10);
         }
         return entry;
@@ -185,6 +187,7 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
                 .isEqualTo("b71c3e9a5d2f8046c1e7a9b3d5f2e8c6a4b1d7f3e9c2a5b8d0f6e1c4a7b3d9e2");
         assertThat(custom.calls()).isEqualTo(Map.of("review", 1));
         assertThat(custom.coverageReached()).isEqualTo(Map.of("reads", 9, "truncatedReads", 1, "failedReads", 0));
+        assertThat(custom.startedAgoMs()).isEqualTo(98000);
         assertThat(custom.durationMs()).isEqualTo(61234);
         assertThat(run(runs, "leaves-the-code-clean-with-intent-revealing-comments")
                         .programDigest())
@@ -275,6 +278,30 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldKeepHowLongAgoAProgramStartedWhenTheRunnerSaysAndLeaveItOutOtherwise() {
+        ObjectNode silent = entry("error-handling", "ok", null);
+        silent.remove("startedAgoMs");
+        assertThat(parse(report(
+                        entry("comment-quality", "ok", null)
+                                .put("startedAgoMs", 9000)
+                                .toString(),
+                        silent.toString())))
+                .extracting(PracticeScriptRunReport::status, PracticeScriptRunReport::startedAgoMs)
+                .containsExactly(tuple(ScriptRunStatus.OK, 9000), tuple(ScriptRunStatus.OK, null));
+
+        assertThat(parse(report(
+                        entry("comment-quality", "not-reached", "deadline")
+                                .put("startedAgoMs", 40)
+                                .toString(),
+                        entry("error-handling", "ok", null)
+                                .put("startedAgoMs", -1)
+                                .toString())))
+                .extracting(PracticeScriptRunReport::startedAgoMs)
+                .containsOnlyNulls();
+        assertThat(failures()).isZero();
+    }
+
+    @Test
     void shouldKeepHowLongAProgramRanWhenTheRunnerSaysAndLeaveItOutOtherwise() {
         List<PracticeScriptRunReport> runs = parse(report(
                 entry("comment-quality", "ok", null).put("durationMs", 4200).toString(),
@@ -361,6 +388,7 @@ class PiResultParserPracticeScriptReportTest extends BaseUnitTest {
                         "error-handling",
                         ScriptRunStatus.NOT_FINISHED,
                         ScriptKind.CUSTOM,
+                        null,
                         null,
                         null,
                         null,

@@ -95,7 +95,7 @@ export function InstancePersonDataEraseDialog({
 			value: "unconfirmed",
 			title: "I could not confirm that every copy is gone",
 			description:
-				"For example, you did not find a Slack reply. The erasure finishes, and Hephaestus records that a copy may still exist. Keep what you found for each copy in your incident record.",
+				"For example, you did not find a Slack reply, or you cannot open the work that Hephaestus could not check. The erasure finishes, and Hephaestus records that a copy may still exist. Keep what you found for each copy in your incident record.",
 		},
 	] as const;
 

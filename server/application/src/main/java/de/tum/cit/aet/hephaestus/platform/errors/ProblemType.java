@@ -5,8 +5,10 @@ import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import java.net.URI;
 import java.util.Locale;
 import org.jspecify.annotations.Nullable;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.HttpStatusCode;
 import org.springframework.http.ProblemDetail;
+import org.springframework.web.server.ResponseStatusException;
 
 /**
  * Every RFC 9457 problem {@code type} that a client can branch on. The slug is the machine-readable
@@ -17,6 +19,7 @@ public enum ProblemType {
     ACCOUNT_CHANGED,
     ACCOUNT_NOT_ACTIVE,
     ATTEMPT_LIMIT,
+    BUDGET_CHOICE_REQUIRED,
     MODEL_ASSIGNMENT_SLOT_MISMATCH,
     AGENT_JOB_STATE_CONFLICT,
     CONCURRENT_MODIFICATION,
@@ -47,6 +50,10 @@ public enum ProblemType {
     PAIRING_UNAVAILABLE,
     PASSKEY_REQUIRED,
     PERSONAL_MODEL_UNUSABLE,
+    PRACTICE_HAS_REVIEW_HISTORY,
+    PRACTICE_NOT_A_DRAFT,
+    PRACTICE_SLUG_CONFLICT,
+    PRACTICE_VERSION_CHANGED,
     PUBLIC_ADDRESS_NOT_CONFIRMED,
     REQUEST_KEY_REUSED,
     RESEARCH_TOO_FEW_PARTICIPANTS,
@@ -85,6 +92,13 @@ public enum ProblemType {
 
     public URI uri() {
         return uri;
+    }
+
+    /** A 409 refusal of this type, for a service that has no exception of its own for it. */
+    public ResponseStatusException conflict(String reason, @Nullable Throwable cause) {
+        var refused = new ResponseStatusException(HttpStatus.CONFLICT, reason, cause);
+        refused.getBody().setType(uri);
+        return refused;
     }
 
     /** A problem with an open reason code and a fallback for clients that only read detail. */

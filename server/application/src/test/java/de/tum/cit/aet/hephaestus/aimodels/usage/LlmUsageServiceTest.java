@@ -45,7 +45,7 @@ class LlmUsageServiceTest extends BaseUnitTest {
     void shouldReportConfirmedSpendFromTheReadThatGaveTheBoundsWhenACallEndsBetweenReads() {
         Workspace workspace = new Workspace();
         workspace.setId(WORKSPACE_ID);
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.40"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.40"));
         when(workspaceRepository.findById(WORKSPACE_ID)).thenReturn(Optional.of(workspace));
         var spend = mock(LlmUsageEventRepository.MonthSpend.class);
         when(spend.getInstanceConfirmedUsd()).thenReturn(new BigDecimal("1.00"));

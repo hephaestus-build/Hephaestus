@@ -6,7 +6,7 @@ import type { Page } from "@playwright/test";
 import { expect, test as base } from "./fixtures";
 import { tabTo, walkTabOrder } from "./keyboard.ts";
 import { startPairing } from "./pairing.ts";
-import { asFirstVisit, asReturningReader } from "./screenshots/first-visit.ts";
+import { answerGetStarted } from "./screenshots/first-visit.ts";
 import { settled } from "./screenshots/settled.ts";
 
 /**
@@ -124,17 +124,19 @@ const signedInTest = base.extend({
 	storageState: async ({ adminSession }, use) => use(adminSession),
 	// A returning reader, who hid Get started, so a scan or a Tab walk meets the page itself.
 	context: async ({ context }, use) => {
-		await asReturningReader(context);
+		await answerGetStarted(context, { hidden: true });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
-/** A reader on their first visit, with no Get started record in this browser. */
+/** A reader on their first visit, who did not hide Get started. */
 const firstVisitTest = base.extend({
 	colorScheme: "light",
 	storageState: async ({ adminSession }, use) => use(adminSession),
 	context: async ({ context }, use) => {
-		await asFirstVisit(context);
+		await answerGetStarted(context, { hidden: false });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
 

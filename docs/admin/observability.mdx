@@ -24,7 +24,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Is a count on connections, provider events or removals at a provider old? | `integration_gauge_read_timestamp_seconds`, by `gauge` | `HephaestusConnectionGaugesUnsampled` |
 | Which producer took each sealed review, and why? | `agent_job_feedback_producer_total`, by `producer` and `reason` | None. Read it in [Find stalled or failed mentor review work](./production-operations-runbook#find-stalled-or-failed-mentor-review-work) |
 | Does a review by a person's own mentor wait or end with no decision? | `mentor_review_waiting_seconds`, by `stage`, and `mentor_review_request_ended_total`, by `state`, `end_reason` and `work` | `HephaestusMentorReviewStalled` |
-| Did the AI provider keep the mentor from answering a request? | `mentor_request_provider_unavailable_total`, by `owner` | `HephaestusMentorProviderUnavailable` |
+| Does the AI provider fail the calls of the mentor? | `mentor_request_provider_unavailable_total`, by `owner` | `HephaestusMentorProviderUnavailable` |
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | How many results does a partial capture cost, and which gap causes it? | `practice_result_source_gaps_total`, by `item`, `source`, `gap` and `declared` | None. The [runbook](./production-operations-runbook#practice-reviews-and-sandboxes) gives the action |

@@ -111,8 +111,6 @@ tags:
   name: Slack channel activation
 - description: The scopes of the workspace's Slack connection
   name: Slack connection
-- description: A person shares one of their turns with one instance admin
-  name: Support share
 - description: Integration sync observability and manual controls
   name: Sync
 - description: What a team project decided about the problems of its work
@@ -203,8 +201,9 @@ tags:
 - name: review-request
 - name: review-schedule
 - description: |-
-    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. Every route
-     answers 404 while team mentoring is off in the workspace.
+    A workspace admin's team projects (ADR 0165). It shows each team and its members, never the team's work. While
+     team mentoring is off in the workspace, an admin can still read the teams, remove people and teams, and read and
+     revoke a join link. Nobody can join through the link then, and every other route answers 404.
   name: team-project
 - description: |-
     A signed-in person sees where a team project's join link leads and joins through it.
@@ -217,13 +216,14 @@ tags:
      ({@link TeamProjectLeaveController TeamProjectLeaveController}).
   name: team-project-join
 - description: |-
-    A workspace member leaves a team project by their own act. The route answers 404 while team mentoring is off in the
+    A workspace member leaves a team project by their own act, also while team mentoring is off in the
      workspace. Joining is {@link TeamProjectJoinController TeamProjectJoinController}'s.
   name: team-project-leave
 - description: |-
-    A team project as its readers see it, and the reader's own team projects. The content audience guard decides, as
-     on the team's reviews: only a current member of the team (ADR 0167). Instance-admin elevation gives no access.
-     Every route answers 404 while team mentoring is off in the workspace.
+    A team project as its readers see it, and the reader's own team projects. Only a current member of the team reads
+     it (ADR 0167). Instance-admin elevation gives no access. For one team project the content audience guard decides, as on
+     the team's reviews, so it answers 404 while team mentoring is off in the workspace. The reader's own list stays then,
+     so that they can leave a team.
   name: team-project-read
 - description: |-
     A workspace admin's end of one team project's work, inside the workspace's default project end, which stays the ceiling (ADR
@@ -232,12 +232,11 @@ tags:
   name: team-project-work-end
 - description: |-
     A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
-     team mentoring is off in the workspace, as the other team project routes do.
+     team mentoring is off in the workspace.
   name: team-review-setup
 - description: |-
     A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
-     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project
-     routes do.
+     (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace.
   name: team-work-retention
 - name: workspace
 - name: workspace-onboarding
@@ -1733,6 +1732,97 @@ paths:
       summary: Share a model with all or selected workspaces
       tags:
       - Admin LLM
+  /admin/llm/new-workspace-budget:
+    delete:
+      description: A workspace created afterwards has no choice for that budget until
+        an instance admin makes one. Existing workspaces keep their own budget.
+      operationId: adminClearNewWorkspaceLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: The default after the change
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Clear the shared-model budget that a new workspace starts with
+      tags:
+      - Admin
+    get:
+      operationId: adminGetNewWorkspaceLlmBudget
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Get the shared-model budget that a new workspace starts with
+      tags:
+      - Admin
+    put:
+      description: Applies only to workspaces created afterwards. The body is the
+        one of a workspace's budget.
+      operationId: adminUpdateNewWorkspaceLlmBudget
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateLlmBudgetRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/NewWorkspaceBudget"
+          description: The default after the change
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The body has neither an amount nor unlimited: true, or both\
+            \ (budget-choice-required)"
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Choose the shared-model budget that a new workspace starts with: an\
+        \ amount, or no limit"
+      tags:
+      - Admin
   /admin/llm/personal:
     get:
       operationId: adminGetPersonalAiSettings
@@ -3878,11 +3968,18 @@ paths:
       - public-activity-settings
     put:
       operationId: updatePublicActivityPolicy
+      parameters:
+      - description: The ETag of the policy that the change starts from
+        in: header
+        name: If-Match
+        required: false
+        schema:
+          type: string
       requestBody:
         content:
           application/json:
             schema:
-              $ref: "#/components/schemas/PublicActivityPolicy"
+              $ref: "#/components/schemas/UpdatePublicActivityPolicy"
         required: true
       responses:
         "200":
@@ -3890,7 +3987,19 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/PublicActivityPolicy"
-          description: OK
+          description: Policy saved
+        "412":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The instance settings changed after the policy was loaded
+        "428":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: If-Match is required
         "4XX":
           content:
             application/problem+json:
@@ -4166,67 +4275,6 @@ paths:
       summary: Engage or release the instance-wide silent mode
       tags:
       - Instance Settings
-  /admin/support-shares:
-    get:
-      operationId: listReceivedSupportShares
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SupportShareReceived"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: List the support shares you can read now
-      tags:
-      - Support share
-  /admin/support-shares/{shareId}:
-    get:
-      description: "Each read counts, and the person sees the count and the time of\
-        \ the last read."
-      operationId: readSupportShare
-      parameters:
-      - in: path
-        name: shareId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SupportShareReceived"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Read a support share addressed to you
-      tags:
-      - Support share
   /admin/users:
     get:
       operationId: adminListUsers
@@ -4420,7 +4468,14 @@ paths:
         required: true
       responses:
         "204":
-          description: Cap updated
+          description: Budget chosen
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The body has neither an amount nor unlimited: true, or both\
+            \ (budget-choice-required)"
         "4XX":
           content:
             application/problem+json:
@@ -4433,7 +4488,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Set or clear a workspace's monthly cap on host-funded LLM spend
+      summary: "Choose a workspace's monthly budget on host-funded LLM spend: an amount,\
+        \ or no limit"
       tags:
       - Admin
   /auth/client/configuration:
@@ -7819,66 +7875,6 @@ paths:
       summary: Get current user's Slack preferences
       tags:
       - Slack User Preferences
-  /user/support-shares:
-    get:
-      operationId: listOwnSupportShares
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                type: array
-                items:
-                  $ref: "#/components/schemas/SupportShare"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: "List your support shares, also the ended ones"
-      tags:
-      - Support share
-  /user/support-shares/{shareId}:
-    delete:
-      description: The recipient can no longer read it. It stays in your list as revoked.
-      operationId: revokeSupportShare
-      parameters:
-      - in: path
-        name: shareId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SupportShare"
-          description: OK
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Revoke a support share now
-      tags:
-      - Support share
   /user/work:
     get:
       description: "Reads the address only: nothing is fetched from it. The answer\
@@ -9357,12 +9353,6 @@ paths:
               schema:
                 $ref: "#/components/schemas/OffsetPageDTOTeamProject"
           description: One page of team projects
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: Team mentoring is off in the workspace
         "4XX":
           content:
             application/problem+json:
@@ -9461,8 +9451,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9519,8 +9508,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -9572,8 +9560,8 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The team project has no working join link or does not exist,\
-            \ or team mentoring is off"
+          description: "The team project has no join link, its link expired, or it\
+            \ does not exist"
         "4XX":
           content:
             application/problem+json:
@@ -9688,8 +9676,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -12595,7 +12582,14 @@ paths:
         required: true
       responses:
         "204":
-          description: Cap updated
+          description: Budget chosen
+        "422":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: "The body has neither an amount nor unlimited: true, or both\
+            \ (budget-choice-required)"
         "4XX":
           content:
             application/problem+json:
@@ -12608,7 +12602,8 @@ paths:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
-      summary: Set or clear this workspace's monthly cap on its own-provider LLM spend
+      summary: "Choose this workspace's monthly budget on its own-provider LLM spend:\
+        \ an amount, or no limit"
       tags:
       - LLM Usage
   /workspaces/{workspaceSlug}/llm/connections:
@@ -13514,7 +13509,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       responses:
         "204":
@@ -13560,7 +13555,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       requestBody:
         content:
@@ -13611,7 +13606,7 @@ paths:
         required: true
         schema:
           type: string
-          maximum: 9223372036854776000
+          maximum: 9223372036854775807
           pattern: "^[1-9][0-9]*$"
       responses:
         "200":
@@ -13893,6 +13888,47 @@ paths:
                 $ref: "#/components/schemas/ProblemDetail"
           description: A problem. Its type names the kind.
       summary: Skip first-visit setup for now without treating that as an AI choice
+      tags:
+      - workspace-onboarding
+  /workspaces/{workspaceSlug}/onboarding/me/get-started:
+    put:
+      operationId: updateGetStarted
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/GetStartedRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkspaceOnboarding"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: "Hide or show Get started in this workspace, on each of your devices"
       tags:
       - workspace-onboarding
   /workspaces/{workspaceSlug}/onboarding/settings:
@@ -21829,112 +21865,6 @@ paths:
       summary: Set or clear the workspace's own support resources
       tags:
       - workspace-support-resources-admin
-  /workspaces/{workspaceSlug}/support-shares/turns/{turnId}:
-    post:
-      operationId: createSupportShare
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: turnId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SupportShareRequest"
-        required: true
-      responses:
-        "201":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SupportShare"
-          description: The share
-        "409":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The messages changed after the preview
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Share this turn with one instance admin for 7 days
-      tags:
-      - Support share
-  /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview:
-    post:
-      operationId: previewSupportShare
-      parameters:
-      - description: Workspace slug
-        in: path
-        name: workspaceSlug
-        required: true
-        schema:
-          type: string
-          maxLength: 51
-          minLength: 3
-          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
-      - in: path
-        name: turnId
-        required: true
-        schema:
-          type: string
-          format: uuid
-      requestBody:
-        content:
-          application/json:
-            schema:
-              $ref: "#/components/schemas/SupportSharePreviewRequest"
-        required: true
-      responses:
-        "200":
-          content:
-            application/json:
-              schema:
-                $ref: "#/components/schemas/SupportSharePreview"
-          description: The preview
-        "404":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: The turn is not one of yours
-        "4XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-        "5XX":
-          content:
-            application/problem+json:
-              schema:
-                $ref: "#/components/schemas/ProblemDetail"
-          description: A problem. Its type names the kind.
-      summary: Show exactly what an instance admin would read if you share this turn
-      tags:
-      - Support share
   /workspaces/{workspaceSlug}/sync/progress:
     get:
       operationId: getWorkspaceSyncProgress
@@ -21979,7 +21909,8 @@ paths:
   /workspaces/{workspaceSlug}/team-projects/mine:
     get:
       description: "The team projects that you are a current member of, by name. A\
-        \ workspace admin also gets only their own."
+        \ workspace admin also gets only their own. While the team mentor is off,\
+        \ you can leave a team but not open it."
       operationId: listMyTeamProjects
       parameters:
       - description: Workspace slug
@@ -22094,8 +22025,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: "The workspace has no such team project, or team mentoring\
-            \ is off"
+          description: The workspace has no such team project
         "409":
           content:
             application/problem+json:
@@ -23414,6 +23344,10 @@ components:
           format: int64
           description: "Runs this month, either purse: job attempts and conversation\
             \ turn attempts. A practice script call counts toward the run of its review."
+        instanceBudgetChoice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "What the shared-model budget is: a limit, no limit, or no\
+            \ choice yet."
         instanceBudgetVerdict:
           $ref: "#/components/schemas/LlmBudgetVerdict"
           description: "Whether shared-model spend is within the instance cap, has\
@@ -23422,8 +23356,9 @@ components:
         instanceMonthlyBudgetUsd:
           type: number
           format: decimal
-          description: Monthly cap in USD on this workspace's spend on shared (instance)
-            models — the money this instance pays for; null = uncapped. Yours to set.
+          description: "Monthly cap in USD on this workspace's spend on shared (instance)\
+            \ models — the money this instance pays for; null when the budget has\
+            \ no amount, as instanceBudgetChoice says. Yours to set."
         instancePaused:
           type: boolean
           description: "Whether work on SHARED models is paused for this workspace\
@@ -23437,6 +23372,10 @@ components:
           $ref: "#/components/schemas/LlmUnmeasuredUsage"
           description: "Shared-model calls whose usage was not measured, and the most\
             \ they can cost."
+        ownProviderBudgetChoice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "What the budget of the workspace's own provider is: a limit,\
+            \ no limit, or no choice yet."
         ownProviderBudgetVerdict:
           $ref: "#/components/schemas/LlmBudgetVerdict"
           description: The same verdict for the workspace's own-provider spend against
@@ -23449,8 +23388,9 @@ components:
           type: number
           format: decimal
           description: "The workspace's own cap in USD on its own-provider spend;\
-            \ null = uncapped. Read-only here — it governs the workspace's money,\
-            \ so only its own admins may change it."
+            \ null when the budget has no amount, as ownProviderBudgetChoice says.\
+            \ Read-only here — it governs the workspace's money, so only its own admins\
+            \ may change it."
         ownProviderPaused:
           type: boolean
           description: Whether work on the workspace's OWN provider is paused right
@@ -23472,10 +23412,12 @@ components:
       required:
       - displayName
       - events
+      - instanceBudgetChoice
       - instanceBudgetVerdict
       - instancePaused
       - instanceTotalCostUsd
       - instanceUnmeasured
+      - ownProviderBudgetChoice
       - ownProviderBudgetVerdict
       - ownProviderInUse
       - ownProviderPaused
@@ -28144,6 +28086,13 @@ components:
       - patterns
       - reason
       - withheld
+    GetStartedRequest:
+      type: object
+      properties:
+        hidden:
+          type: boolean
+      required:
+      - hidden
     GitHubAccountType:
       type: string
       enum:
@@ -29478,45 +29427,44 @@ components:
       - practices
       - reviews
     JudgedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          currentness:
-            $ref: "#/components/schemas/Currentness"
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          outcome:
-            $ref: "#/components/schemas/ResultOutcome"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          problemCount:
-            type: integer
-            format: int32
-          recordedAt:
-            type: string
-            format: date-time
-          resultId:
-            type: string
-            format: uuid
-          severity:
-            anyOf:
-            - $ref: "#/components/schemas/Severity"
-            - type: "null"
-          sourceReviewId:
-            type: string
-            format: uuid
-          status:
-            type: string
-            enum:
-            - JUDGED
-          summary:
-            type:
-            - string
-            - "null"
+      type: object
+      properties:
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problemCount:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        sourceReviewId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - JUDGED
+        summary:
+          type:
+          - string
+          - "null"
       required:
       - currentness
       - item
@@ -29675,29 +29623,28 @@ components:
         type:
           type: string
     ListedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          lastResult:
-            anyOf:
-            - $ref: "#/components/schemas/ResultList"
-            - type: "null"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type:
-            - string
-            - "null"
-          status:
-            type: string
-            enum:
-            - LISTED
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        lastResult:
+          anyOf:
+          - $ref: "#/components/schemas/ResultList"
+          - type: "null"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type:
+          - string
+          - "null"
+        status:
+          type: string
+          enum:
+          - LISTED
       required:
       - item
       - itemVersion
@@ -29717,6 +29664,17 @@ components:
       enum:
       - BEARER
       - API_KEY
+    LlmBudgetChoice:
+      type: string
+      description: "What a monthly budget is. LIMIT: the monthly amount is the limit,\
+        \ and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON:\
+        \ the upgrade kept the no limit that an empty budget meant before, and an\
+        \ admin should choose. NOT_CHOSEN: nobody chose yet."
+      enum:
+      - NOT_CHOSEN
+      - LIMIT
+      - NO_LIMIT
+      - NO_LIMIT_NOT_CHOSEN_BY_PERSON
     LlmBudgetVerdict:
       type: string
       enum:
@@ -30733,6 +30691,24 @@ components:
       - keep
       - reserved
       - workspaceId
+    NewWorkspaceBudget:
+      type: object
+      description: The shared-model budget that a new workspace starts with. It applies
+        only to workspaces created after it is set; each existing workspace keeps
+        its own budget.
+      properties:
+        choice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "LIMIT: a new workspace starts with this amount. NO_LIMIT:\
+            \ it starts with no limit, as a person's choice. NOT_CHOSEN: no default\
+            \ is set, so nobody has chosen the budget of a new workspace yet. Never\
+            \ NO_LIMIT_NOT_CHOSEN_BY_PERSON."
+        monthlyBudgetUsd:
+          type: number
+          format: decimal
+          description: The monthly amount in USD; null when choice is not LIMIT
+      required:
+      - choice
     NoCopyCard:
       type: object
       description: The review put no copy on the work.
@@ -30758,29 +30734,28 @@ components:
       - item
       - revision
     NotReviewedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          lastResult:
-            anyOf:
-            - $ref: "#/components/schemas/ResultList"
-            - type: "null"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type:
-            - string
-            - "null"
-          status:
-            type: string
-            enum:
-            - NOT_REVIEWED
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        lastResult:
+          anyOf:
+          - $ref: "#/components/schemas/ResultList"
+          - type: "null"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type:
+          - string
+          - "null"
+        status:
+          type: string
+          enum:
+          - NOT_REVIEWED
       required:
       - item
       - itemVersion
@@ -33711,6 +33686,7 @@ components:
           - no_access
           - not_owner
           - not_confirmed
+          - other_account
           - installation_unusable
         connectionId:
           type: integer
@@ -33824,6 +33800,7 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#account-changed
       - https://docs.hephaestus.build/contributor/api-error-handling#account-not-active
       - https://docs.hephaestus.build/contributor/api-error-handling#attempt-limit
+      - https://docs.hephaestus.build/contributor/api-error-handling#budget-choice-required
       - https://docs.hephaestus.build/contributor/api-error-handling#model-assignment-slot-mismatch
       - https://docs.hephaestus.build/contributor/api-error-handling#agent-job-state-conflict
       - https://docs.hephaestus.build/contributor/api-error-handling#concurrent-modification
@@ -33854,6 +33831,10 @@ components:
       - https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable
       - https://docs.hephaestus.build/contributor/api-error-handling#passkey-required
       - https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict
+      - https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed
       - https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed
       - https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused
       - https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants
@@ -34528,11 +34509,15 @@ components:
       - start
     PublicActivityPolicy:
       type: object
+      description: The policy with the revision that a change must name in <code>If-Match</code>.
       properties:
         allowed:
           type: boolean
+        etag:
+          type: string
       required:
       - allowed
+      - etag
     PublicActivityRepository:
       type: object
       properties:
@@ -35300,19 +35285,18 @@ components:
       required:
       - token
     RepositoryCommitVersion:
-      allOf:
-      - type: object
-        properties:
-          commit:
-            type: string
-          kind:
-            type: string
-            enum:
-            - REPOSITORY_COMMIT
-          ref:
-            type: string
+      type: object
       description: A repository at the commit that the review pinned on its monitored
         default branch.
+      properties:
+        commit:
+          type: string
+        kind:
+          type: string
+          enum:
+          - REPOSITORY_COMMIT
+        ref:
+          type: string
       required:
       - commit
       - kind
@@ -35971,45 +35955,44 @@ components:
       - OLDEST
       - ACTIONABILITY
     ReusedScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          currentness:
-            $ref: "#/components/schemas/Currentness"
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          outcome:
-            $ref: "#/components/schemas/ResultOutcome"
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          problemCount:
-            type: integer
-            format: int32
-          recordedAt:
-            type: string
-            format: date-time
-          resultId:
-            type: string
-            format: uuid
-          severity:
-            anyOf:
-            - $ref: "#/components/schemas/Severity"
-            - type: "null"
-          sourceReviewId:
-            type: string
-            format: uuid
-          status:
-            type: string
-            enum:
-            - REUSED
-          summary:
-            type:
-            - string
-            - "null"
+      type: object
+      properties:
+        currentness:
+          $ref: "#/components/schemas/Currentness"
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        outcome:
+          $ref: "#/components/schemas/ResultOutcome"
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        problemCount:
+          type: integer
+          format: int32
+        recordedAt:
+          type: string
+          format: date-time
+        resultId:
+          type: string
+          format: uuid
+        severity:
+          anyOf:
+          - $ref: "#/components/schemas/Severity"
+          - type: "null"
+        sourceReviewId:
+          type: string
+          format: uuid
+        status:
+          type: string
+          enum:
+          - REUSED
+        summary:
+          type:
+          - string
+          - "null"
       required:
       - currentness
       - item
@@ -37070,6 +37053,11 @@ components:
       enum:
       - QUEUE_STALLED
       - QUEUE_HELD_FOR_BUDGET
+      - REVIEWS_OFF
+      - AUTOMATIC_REVIEWS_OFF
+      - NO_MODEL
+      - UNOFFERED_CAPABILITIES
+      - UNCAPTURABLE_READS
       - DELIVERY_PAUSED
       - FEEDBACK_OFF
       - NOTHING_IN_SCOPE
@@ -37077,6 +37065,7 @@ components:
       oneOf:
       - $ref: "#/components/schemas/QueueStallEvidence"
       - $ref: "#/components/schemas/QueueBudgetEvidence"
+      - $ref: "#/components/schemas/StoppedPracticesEvidence"
       - $ref: "#/components/schemas/DeliveryEvidence"
       - $ref: "#/components/schemas/FeedbackModeEvidence"
       - $ref: "#/components/schemas/ScopeEvidence"
@@ -39900,22 +39889,37 @@ components:
             \ as read"
       required:
       - heldSince
+    StoppedPracticesEvidence:
+      type: object
+      properties:
+        practicesStopped:
+          type: integer
+          format: int64
+          description: "How many practices the problem stops, of those that Hephaestus\
+            \ reviews"
+        slugs:
+          type: array
+          description: The slugs of the first 20 of them
+          items:
+            type: string
+      required:
+      - practicesStopped
+      - slugs
     SubmittedVersion:
-      allOf:
-      - type: object
-        properties:
-          kind:
-            type: string
-            enum:
-            - SUBMITTED_VERSION
-          number:
-            type: integer
-            format: int32
-          versionId:
-            type: string
-            format: uuid
+      type: object
       description: "The immutable version of a team item that the review pinned (ADR\
         \ 0165), with its number in that item."
+      properties:
+        kind:
+          type: string
+          enum:
+          - SUBMITTED_VERSION
+        number:
+          type: integer
+          format: int32
+        versionId:
+          type: string
+          format: uuid
       required:
       - kind
       - number
@@ -39937,245 +39941,6 @@ components:
       enum:
       - WORKSPACE
       - INSTANCE
-    SupportShare:
-      type: object
-      description: "A share as the person who made it sees it: to whom, until when,\
-        \ and how often it was read."
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        includesText:
-          type: boolean
-        lastReadAt:
-          type: string
-          format: date-time
-        readCount:
-          type: integer
-          format: int32
-        recipient:
-          $ref: "#/components/schemas/SupportShareRecipient"
-        revokedAt:
-          type: string
-          format: date-time
-        state:
-          $ref: "#/components/schemas/SupportShareState"
-        turnId:
-          type: string
-          format: uuid
-        workspaceSlug:
-          type: string
-          description: The slug of the workspace of the shared turn
-      required:
-      - createdAt
-      - expiresAt
-      - id
-      - includesText
-      - readCount
-      - recipient
-      - state
-      - turnId
-      - workspaceSlug
-    SupportShareMessage:
-      type: object
-      description: "One message of a shared turn, exactly as the person saw it when\
-        \ they shared it."
-      properties:
-        author:
-          $ref: "#/components/schemas/SupportShareMessageAuthor"
-          description: "QUESTION: the person wrote it. ANSWER: Hephaestus wrote it."
-        createdAt:
-          type: string
-          format: date-time
-        entryId:
-          type: string
-          format: uuid
-        text:
-          type: string
-      required:
-      - author
-      - createdAt
-      - entryId
-      - text
-    SupportShareMessageAuthor:
-      type: string
-      enum:
-      - QUESTION
-      - ANSWER
-    SupportSharePreview:
-      type: object
-      description: "Exactly what the recipient will read, before the person shares\
-        \ it."
-      properties:
-        messages:
-          type: array
-          description: The messages that the share shows. Empty when the person shares
-            only diagnostics.
-          items:
-            $ref: "#/components/schemas/SupportShareMessage"
-        recipients:
-          type: array
-          description: The instance admins who can receive the share
-          items:
-            $ref: "#/components/schemas/SupportShareRecipient"
-        textDigest:
-          type: string
-          description: Confirms these exact messages when the person shares. Absent
-            without messages.
-        turn:
-          $ref: "#/components/schemas/SupportShareTurn"
-        validForDays:
-          type: integer
-          format: int32
-          description: How many days the recipient can read the share
-      required:
-      - messages
-      - recipients
-      - turn
-      - validForDays
-    SupportSharePreviewRequest:
-      type: object
-      properties:
-        includeText:
-          type: boolean
-          description: "Whether the share shows the turn's messages, or only its diagnostics"
-      required:
-      - includeText
-    SupportShareReceived:
-      type: object
-      description: |-
-        A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
-         else about them.
-      properties:
-        createdAt:
-          type: string
-          format: date-time
-        expiresAt:
-          type: string
-          format: date-time
-        id:
-          type: string
-          format: uuid
-        includesText:
-          type: boolean
-        messages:
-          type: array
-          description: "The shared messages. Empty in the list, without text, or when\
-            \ the text is withheld."
-          items:
-            $ref: "#/components/schemas/SupportShareMessage"
-        sharedBy:
-          type: string
-          description: The person who shared the turn
-        textWithheld:
-          type: boolean
-          description: True when the person shared text that was deleted or changed
-            since. The share then shows no text.
-        turn:
-          $ref: "#/components/schemas/SupportShareTurn"
-          description: "The turn's diagnostics. Absent in the list, and when the turn\
-            \ no longer exists."
-        workspaceSlug:
-          type: string
-      required:
-      - createdAt
-      - expiresAt
-      - id
-      - includesText
-      - messages
-      - sharedBy
-      - textWithheld
-      - workspaceSlug
-    SupportShareRecipient:
-      type: object
-      description: An instance admin who can receive a support share.
-      properties:
-        accountId:
-          type: string
-        displayName:
-          type: string
-      required:
-      - accountId
-      - displayName
-    SupportShareRequest:
-      type: object
-      properties:
-        includeText:
-          type: boolean
-        recipientAccountId:
-          type: string
-          description: The instance admin who can read the share
-          pattern: "[1-9][0-9]{0,18}"
-        textDigest:
-          type: string
-          description: The preview's text digest; required when the share includes
-            text
-          maxLength: 64
-          minLength: 64
-      required:
-      - includeText
-      - recipientAccountId
-    SupportShareState:
-      type: string
-      enum:
-      - ACTIVE
-      - EXPIRED
-      - REVOKED
-    SupportShareTurn:
-      type: object
-      description: The diagnostics of one conversation turn. It holds no text.
-      properties:
-        attempt:
-          type: integer
-          format: int32
-        failedCall:
-          type: string
-          description: "The kind of the last model call that failed, as the LLM proxy\
-            \ names it"
-        failedCallStatus:
-          type: integer
-          format: int32
-          description: The status that the provider answered the failed call with
-        failureReason:
-          $ref: "#/components/schemas/ConversationTurnFailureReason"
-          description: "Why the turn failed, as a closed kind. Absent unless the turn\
-            \ failed."
-        finishedAt:
-          type: string
-          format: date-time
-        queuedAt:
-          type: string
-          format: date-time
-        runId:
-          type: string
-          format: uuid
-          description: "The run that executed the turn: the key of its server logs"
-        startedAt:
-          type: string
-          format: date-time
-        status:
-          $ref: "#/components/schemas/ConversationTurnStatus"
-        surface:
-          $ref: "#/components/schemas/ConversationTurnSurface"
-        turnId:
-          type: string
-          format: uuid
-        workspaceSlug:
-          type: string
-      required:
-      - attempt
-      - queuedAt
-      - runId
-      - status
-      - surface
-      - turnId
-      - workspaceSlug
     SyncFreshness:
       type: string
       enum:
@@ -40851,8 +40616,9 @@ components:
       - workspace
     TeamProjectJoinLink:
       type: object
-      description: A team project's join link. A signed-in person who has it can join
-        the team
+      description: "A team project's join link. A signed-in person who has it can\
+        \ join the team while team mentoring is on. While it is off, the link stays,\
+        \ and nobody can join through it"
       properties:
         createdAt:
           type: string
@@ -41633,17 +41399,25 @@ components:
             it
     UpdateLlmBudgetRequest:
       type: object
-      description: Set or clear a monthly LLM budget cap
+      description: "Choose a monthly LLM budget: send exactly one of a monthly amount,\
+        \ or unlimited: true for no limit. Both together, or neither, answers 422\
+        \ budget-choice-required and changes nothing."
       properties:
         monthlyBudgetUsd:
           type: number
           format: decimal
-          description: "Cap in USD; 0 pauses the affected work immediately, null removes\
-            \ the cap. The purse it governs is the one the path names, and only that\
-            \ one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared\
-            \ (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's\
-            \ spend on its own connected provider. The two are never added together."
+          description: "Limit in USD; 0 pauses the affected work immediately. Leave\
+            \ it out when unlimited is true. The purse it governs is the one the path\
+            \ names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget\
+            \ limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget\
+            \ limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget\
+            \ sets the shared-model budget that each new workspace starts with. The\
+            \ two purses are never added together."
           minimum: 0.00
+        unlimited:
+          type: boolean
+          description: "true chooses no limit, and then monthlyBudgetUsd must be absent.\
+            \ false or absent needs an amount."
     UpdateLlmConnectionRequest:
       type: object
       description: Update an instance LLM provider connection (all fields optional)
@@ -42029,6 +41803,13 @@ components:
       required:
       - allowPublic
       - mention
+    UpdatePublicActivityPolicy:
+      type: object
+      properties:
+        allowed:
+          type: boolean
+      required:
+      - allowed
     UpdatePublicUsagePolicy:
       type: object
       properties:
@@ -42681,23 +42462,22 @@ components:
       - reason
       - revision
     WithheldScanReportItem:
-      allOf:
-      - type: object
-        properties:
-          item:
-            $ref: "#/components/schemas/ItemRef"
-          itemVersion:
-            type: string
-          practiceName:
-            type: string
-          practiceSlug:
-            type: string
-          reason:
-            type: string
-          status:
-            type: string
-            enum:
-            - WITHHELD
+      type: object
+      properties:
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        itemVersion:
+          type: string
+        practiceName:
+          type: string
+        practiceSlug:
+          type: string
+        reason:
+          type: string
+        status:
+          type: string
+          enum:
+          - WITHHELD
       required:
       - item
       - itemVersion
@@ -43317,6 +43097,10 @@ components:
           $ref: "#/components/schemas/FxRateInfo"
           description: Display-only conversion when the instance has a display currency.
             Absent = show USD only.
+        instanceBudgetChoice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "What the shared-model budget is: a limit, no limit, or no\
+            \ choice yet."
         instanceBudgetVerdict:
           $ref: "#/components/schemas/LlmBudgetVerdict"
           description: "Whether host-funded (shared-model) spend is within its cap,\
@@ -43325,9 +43109,10 @@ components:
         instanceMonthlyBudgetUsd:
           type: number
           format: decimal
-          description: Monthly cap in USD on spend the host pays for (shared models);
-            null = uncapped. Set by instance admins only — a workspace admin can see
-            it but not change it.
+          description: "Monthly cap in USD on spend the host pays for (shared models);\
+            \ null when the budget has no amount, as instanceBudgetChoice says. Set\
+            \ by instance admins only — a workspace admin can see it but not change\
+            \ it."
         instancePaused:
           type: boolean
           description: "Whether work on SHARED models is currently paused for this\
@@ -43348,6 +43133,10 @@ components:
           type: string
           description: "Calendar month (UTC), ISO yyyy-MM"
           example: 2026-07
+        ownProviderBudgetChoice:
+          $ref: "#/components/schemas/LlmBudgetChoice"
+          description: "What the budget of the workspace's own provider is: a limit,\
+            \ no limit, or no choice yet."
         ownProviderBudgetVerdict:
           $ref: "#/components/schemas/LlmBudgetVerdict"
           description: "The same verdict for spend on this workspace's own provider,\
@@ -43363,9 +43152,9 @@ components:
         ownProviderMonthlyBudgetUsd:
           type: number
           format: decimal
-          description: Monthly cap in USD on spend this workspace pays for through
-            its own connected provider; null = uncapped. Set by this workspace's own
-            admins.
+          description: "Monthly cap in USD on spend this workspace pays for through\
+            \ its own connected provider; null when the budget has no amount, as ownProviderBudgetChoice\
+            \ says. Set by this workspace's own admins."
         ownProviderPaused:
           type: boolean
           description: Whether work on this workspace's OWN provider is currently
@@ -43394,11 +43183,13 @@ components:
       required:
       - byDay
       - byJobType
+      - instanceBudgetChoice
       - instanceBudgetVerdict
       - instancePaused
       - instanceTotalCostUsd
       - instanceUnmeasured
       - month
+      - ownProviderBudgetChoice
       - ownProviderBudgetVerdict
       - ownProviderInUse
       - ownProviderPaused
@@ -43476,6 +43267,9 @@ components:
             \ admits each question; null when Hephaestus can answer"
         enabled:
           type: boolean
+        getStartedHidden:
+          type: boolean
+          description: Whether this member hid Get started in this workspace
         links:
           type: array
           items:
@@ -43492,6 +43286,7 @@ components:
       required:
       - aiOptions
       - enabled
+      - getStartedHidden
       - links
       - needsSetup
       - workspaceName

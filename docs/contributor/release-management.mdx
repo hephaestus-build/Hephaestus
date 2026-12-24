@@ -279,6 +279,14 @@ It attests the package with the release, signs it, verifies the signature, and u
 The source SBOMs cover the extension's dependencies through the pnpm lockfile.
 Submission to the Chrome Web Store is a manual step: [Releasing to the Chrome Web Store](./browser-extension#releasing-to-the-chrome-web-store).
 
+### First release of another client
+
+Before `v1.0.0`, the [API compatibility check](./ci-cd.mdx#api-compatibility) protects only the operations of the Chrome extension.
+No release has the iOS app, the Android app or the Figma plugin.
+Before you give one of them to people for the first time, add the operations that it calls to that check.
+Read them from its code, as `scripts/check-api-compatibility.ts` does for the extension.
+From `v1.0.0`, the check covers every operation, so this step is not necessary.
+
 ### Platform pins
 
 After a k3s, cert-manager, Traefik or agent-sandbox pin change, run `node scripts/scan-platform-images.ts --policy`.
@@ -594,6 +602,9 @@ A host adopts new tooling only after it applies a release, so an older verifier 
 The job stops before publication if one refuses.
 
 The Version PR's release evidence preflight runs the same verifiers and accepted breaks first, with `check-previous-verifier.ts --preflight`.
+Between two releases, the current version is already published.
+The preflight of a merge group then stands for the release after it, so the current version is one of its verifiers.
+
 No signed draft exists yet, so each verifier gets the joint lock that the release would sign.
 Its chart has the repository and version that the release pushes, and a zero digest.
 `scripts/previous-verifier-probe.ts` calls the lock, evidence and chart-value checks of that verifier's own tree, which its `prepare-release-chart.ts` calls too.
