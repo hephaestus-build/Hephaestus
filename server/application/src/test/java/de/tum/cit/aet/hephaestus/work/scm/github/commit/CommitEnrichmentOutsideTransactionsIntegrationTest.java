@@ -229,7 +229,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         answer.put("authors", Map.of("nodes", List.of(person)));
         answer.put("committer", person);
         answer.put("parents", Map.of("totalCount", 0, "nodes", List.of()));
-        answer(0, answer);
+        answer(sha, answer);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
         assertThat(askedInTransaction).as("the first question").hasSize(1);
