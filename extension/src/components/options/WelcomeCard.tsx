@@ -1,7 +1,7 @@
 import { ShieldCheckIcon } from "lucide-react";
 import { useId } from "react";
 
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { Spinner } from "@/components/ui/spinner";
 import { Button } from "~/components/common/Button";
 import { Disclosure } from "~/components/common/Disclosure";
@@ -54,7 +54,7 @@ export function WelcomeCard({
 			className="flex flex-col gap-6 rounded-2xl border border-border bg-card p-6 text-card-foreground shadow-xs sm:p-8"
 		>
 			<div className="flex flex-col gap-3">
-				<HephaestusLogoMark className="size-12" />
+				<HephaestusMark size={48} />
 				<h2 id={titleId} className="text-2xl font-semibold tracking-display">
 					Practice reviews, in context
 				</h2>

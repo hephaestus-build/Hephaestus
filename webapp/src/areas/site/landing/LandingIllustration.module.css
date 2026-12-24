@@ -185,13 +185,3 @@
 }
 
 /* ---- Closing band: the page's one blue field. ---- */
-
-.bandMark {
-	width: 4.5rem;
-}
-
-.bandMark svg {
-	display: block;
-	width: 100%;
-	height: auto;
-}

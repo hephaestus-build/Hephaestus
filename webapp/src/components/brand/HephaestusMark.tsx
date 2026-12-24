@@ -1,65 +1,39 @@
 import { cn } from "cn";
-import styles from "./HephaestusMark.module.css";
 
-import { hasText } from "@/lib/text";
+import markUrl from "@/brand/hephaestus-mark.webp";
+import styles from "./HephaestusMark.module.css";
 
 /** Hephaestus's name as the mark carries it, where the mark stands for Hephaestus rather than beside the word. */
 export const ASK_HEPHAESTUS_LABEL = "Ask Hephaestus";
 
 interface HephaestusMarkProps {
+	/** `working` moves twice and rests again. `quiet` waits for its turn. */
 	state?: "rest" | "working" | "quiet";
+	/** Width and height in pixels. A size class wins over it. */
 	size?: number;
-	strokeWidth?: number;
-	pad?: number;
-	className?: string;
+	/** The accessible name. Leave it out where the text beside the mark names Hephaestus. */
 	label?: string;
+	className?: string;
 }
 
+/**
+ * Hephaestus, small: the one mark of the product, still, in the header, beside an answer and in a menu.
+ * Do not use it in an admin table. `HephaestusFlame` is the large figure.
+ */
 export function HephaestusMark({
 	state = "rest",
 	size = 16,
-	strokeWidth = 2,
-	pad = 2,
+	label = "",
 	className,
-	label,
 }: HephaestusMarkProps) {
 	return (
-		<svg
-			className={cn(styles.icon, className)}
+		<img
+			className={cn("shrink-0", styles.mark, className)}
 			data-state={state}
-			style={{ "--mark-size": `${size}px` }}
-			viewBox={`-${pad} -${pad} ${24 + pad * 2} ${24 + pad * 2}`}
-			fill="none"
-			stroke="currentColor"
-			strokeWidth={strokeWidth}
-			strokeLinecap="round"
-			strokeLinejoin="round"
-			role={hasText(label) ? "img" : undefined}
-			aria-label={label}
-			aria-hidden={hasText(label) ? undefined : true}
-		>
-			<ellipse
-				className="opacity-8 dark:opacity-15"
-				cx="12"
-				cy="23.6"
-				rx="5"
-				ry="1.2"
-				fill="currentColor"
-			/>
-			<line x1="12" y1="7.2" x2="12" y2="3.6" />
-			<circle
-				className={styles.antenna}
-				cx="12"
-				cy="2.8"
-				r={state === "working" ? 1.6 : 1}
-				fill="currentColor"
-			/>
-			<rect x="4" y="8" width="16" height="12" rx="3" />
-			<path d="M2 14h2" />
-			<path d="M20 14h2" />
-			<path d="M8.6 13.5h0.8" />
-			<path d="M14.6 13.5h0.8" />
-			<path d="M9.7 16.8h4.6" />
-		</svg>
+			src={markUrl}
+			width={size}
+			height={size}
+			alt={label}
+		/>
 	);
 }
