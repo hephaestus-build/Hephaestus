@@ -24,7 +24,7 @@ public enum ServingUse {
 
     public AiModelScope scope(WorkspaceKind kind) {
         return switch (this) {
-            case REVIEW, STARTED_REVIEW -> kind == WorkspaceKind.TEAM ? AiModelScope.WORKSPACE : AiModelScope.PERSON;
+            case REVIEW, STARTED_REVIEW -> kind == WorkspaceKind.TEAM ? AiModelScope.TEAM_REVIEW : AiModelScope.PERSON;
             case PERSONAL_QUESTION, TEAM_QUESTION -> AiModelScope.PERSON;
             case WROTE_IN -> AiModelScope.WORKSPACE;
         };

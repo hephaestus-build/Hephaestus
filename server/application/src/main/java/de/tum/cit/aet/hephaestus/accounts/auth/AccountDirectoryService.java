@@ -170,6 +170,9 @@ public class AccountDirectoryService
         var before = account.getAiChoice();
         // PostgreSQL keeps microseconds: the journal names the moment that the account stores.
         Instant now = clock.instant().truncatedTo(ChronoUnit.MICROS);
+        var previousAt = account.getAiChoiceAt();
+        // A recovery compares the times of the answers, and the clock can step back between two of them.
+        if (previousAt != null && !now.isAfter(previousAt)) now = previousAt.plus(1, ChronoUnit.MICROS);
         account.setAiChoice(choice);
         account.setAiChoiceAt(choice == null ? null : now);
         account.setAiChoiceWording(choice == null ? null : wording);

@@ -17,11 +17,15 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { Stateful } from "@/stories/stateful";
 import { daysBefore } from "@/stories/story-clock";
 
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { WorkspaceActivityPage } from "./WorkspaceActivityPage";
 
-const onCopy = fn(async () => {
-	/* the copy is the route's */
-});
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
 
 const meta = preview.meta({
 	component: WorkspaceActivityPage,
@@ -50,7 +54,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy,
+			copy,
 		},
 	},
 	render: (args) => (
@@ -267,7 +271,7 @@ export const SwitchViews = meta.story({
 			await expect(table).not.toBeVisible();
 		});
 		await expect(canvas.getByRole("combobox", { name: "Repository" })).toBeVisible();
-		await expect(canvas.getByRole("button", { name: /Copy as Markdown/u })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: /Copy as text/u })).toBeVisible();
 		await userEvent.click(canvas.getByRole("tab", { name: "People" }));
 		await expect(canvas.getByRole("tab", { name: "People" })).toHaveAttribute(
 			"aria-selected",
@@ -295,7 +299,7 @@ export const TimelineFiltersFailed = meta.story({
 		await expect(canvas.getByRole("alert")).toHaveTextContent("We could not load activity filters");
 		await expect(canvas.getByRole("button", { name: /^Retry$/u })).toBeEnabled();
 		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent("payments");
-		await expect(canvas.getByRole("button", { name: "Copy as Markdown" })).toBeVisible();
+		await expect(canvas.getByRole("button", { name: "Copy as text" })).toBeVisible();
 	},
 });
 
@@ -313,7 +317,7 @@ export const TimelineEmpty = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy,
+			copy,
 		},
 	},
 });

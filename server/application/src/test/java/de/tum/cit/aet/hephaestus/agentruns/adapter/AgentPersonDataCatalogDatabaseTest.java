@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -109,7 +110,8 @@ class AgentPersonDataCatalogDatabaseTest {
                 mock(ScanReferenceErasure.class),
                 lateFeedback,
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                mock(ConversationContextLocks.class));
+                mock(ConversationContextLocks.class),
+                mock(OwnerScope.class));
         var stores = new ArrayList<PersonDataContributor>(runtime.contributors());
         stores.addAll(products.contributors());
         var frozen = stores.stream()

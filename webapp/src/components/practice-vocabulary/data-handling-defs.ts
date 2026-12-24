@@ -127,7 +127,7 @@ export interface MemberAiChoiceDef extends StatusDef {
  * version shows what the person saw. Change any of those words, and this becomes the date of the
  * change.
  */
-export const AI_CHOICE_WORDING_VERSION = "2026-12-23";
+export const AI_CHOICE_WORDING_VERSION = "2026-12-24";
 
 export const MEMBER_AI_CHOICE_DEFS: Record<MemberAiChoice, MemberAiChoiceDef> = {
 	IN_HOUSE_ONLY: {

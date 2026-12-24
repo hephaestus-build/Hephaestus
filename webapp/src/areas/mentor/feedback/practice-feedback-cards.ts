@@ -76,6 +76,15 @@ function closureOf(feedback: PracticePageFeedback):
 				condition: [text(`Closed on ${day} · the practice’s review rules changed`)],
 			};
 		}
+		case "DISAGREED": {
+			return {
+				at,
+				state: "closed",
+				condition: [
+					text(`Closed on ${day} · you disagreed. Select Disagree again to take it back.`),
+				],
+			};
+		}
 	}
 }
 

@@ -535,13 +535,13 @@ export const OptionUncovered = meta.story({
 	play: async ({ canvas, userEvent, args }) => {
 		const inHouse = canvas.getByRole("radio", { name: IN_HOUSE });
 		await expect(inHouse).toHaveAccessibleName(/Not set up in Engineering yet/u);
-		await expect(canvas.queryByText(/has no review model/u)).toBeNull();
+		await expect(canvas.queryByText(/^Practice reviews do not run in Engineering/u)).toBeNull();
 		await expect(inHouse).not.toHaveAttribute("aria-disabled");
 		await userEvent.click(inHouse);
 		await expect(inHouse).toBeChecked();
 		await expect(
 			canvas.getByText(
-				"Engineering has no review model, and no model can answer your questions with this choice yet. Your choice still counts.",
+				"Practice reviews do not run in Engineering with this choice yet, and no model can answer your questions. Your choice still counts.",
 			),
 		).toBeVisible();
 		await expect(
@@ -588,7 +588,7 @@ export const ConversationNotCovered = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: CLOUD }));
 		await expect(
 			canvas.getByText(
-				"Ask Hephaestus works in Engineering with this choice. Practice reviews are not set up here yet.",
+				"Ask Hephaestus works in Engineering with this choice. Practice reviews do not run with it here yet.",
 			),
 		).toBeVisible();
 	},

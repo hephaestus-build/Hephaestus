@@ -252,7 +252,7 @@ The servers count each change into a settled state, when the change commits.
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
 | `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. A private cause does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
@@ -1123,7 +1123,7 @@ Each server replica counts its own failed reads.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. |
+| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. `feedback`: the trace of a review was read, and its feedback could not be read. |
 
 `HephaestusWorkLookupFailing` reads this counter.
 

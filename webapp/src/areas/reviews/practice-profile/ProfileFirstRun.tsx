@@ -11,6 +11,7 @@ import {
 	OWN_REVIEW_STATUS_DEFS,
 	reviewProgressWords,
 } from "@/components/practice-vocabulary/review-status-defs";
+import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import {
 	Empty,
 	EmptyContent,
@@ -95,6 +96,14 @@ const BLOCKERS: Record<Exclude<Blocker, "PERSON_ERASED">, BlockerCopy> = {
 		title: "Hephaestus does not review your work here",
 		description: () =>
 			"You chose No AI, so no practice review runs on your work. Feedback you already have stays here.",
+		aiChoice: "Change your AI choice",
+	},
+	NO_IN_HOUSE_MODEL: {
+		title: "No in-house model reviews your work here yet",
+		description: (name) =>
+			`You chose In-house. ${name} has no In-house model ready for practice reviews, so none runs on your work.`,
+		adminFix: { page: "setupSummary", label: "setup summary" },
+		askAdmin: "Ask a workspace admin for one, or change your AI choice.",
 		aiChoice: "Change your AI choice",
 	},
 	NO_MODEL: {
@@ -299,6 +308,30 @@ export function ProfileFirstRun(props: ProfileFirstRunProps) {
 		<FirstRunEmpty icon={icon} title={title} description={description} action={action}>
 			{notes}
 		</FirstRunEmpty>
+	);
+}
+
+/**
+ * Beside feedback the reader already has: their AI choice keeps new reviews from their work. Nothing
+ * for any other reason, and nothing while a first review runs.
+ */
+export function AiChoiceStopsReviews(props: ProfileFirstRunProps) {
+	const content = firstRunContent(props, useWorkProvider());
+	if (content?.blocker !== "NO_AI" && content?.blocker !== "NO_IN_HOUSE_MODEL") {
+		return null;
+	}
+	return (
+		<Alert>
+			{content.icon}
+			<AlertTitle>{content.title}</AlertTitle>
+			<AlertDescription>
+				<div className="flex flex-col items-start gap-2">
+					<p>{content.description}</p>
+					{content.notes}
+					{content.action}
+				</div>
+			</AlertDescription>
+		</Alert>
 	);
 }
 

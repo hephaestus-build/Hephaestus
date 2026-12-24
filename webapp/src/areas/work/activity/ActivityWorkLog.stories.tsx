@@ -13,11 +13,15 @@ import { expectListPlaceholders } from "@/stories/loading-more";
 import { expectNoPageOverflow } from "@/stories/reflow";
 
 import { ActivityWorkLog } from "./ActivityWorkLog";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 
 const onLoadMore = fn();
-const onCopy = fn(async () => {
-	/* the copy is the route's */
-});
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
 
 /**
  * One row per pull request or issue, not per event: forty comments on one pull request are one row
@@ -35,7 +39,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 		providerType: "GITHUB",
 		subject: { people: "one", login: ada.login },
@@ -72,7 +76,7 @@ export const Workspace = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 		subject: { people: "several" },
 	},
@@ -91,7 +95,7 @@ export const LongTitles = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -108,7 +112,7 @@ export const MoreToLoad = meta.story({
 			hasMore: true,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -128,7 +132,7 @@ export const Stale = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -147,7 +151,7 @@ export const LoadingMore = meta.story({
 			hasMore: true,
 			isLoadingMore: true,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas, canvasElement }) => {
@@ -178,7 +182,7 @@ export const LoadMoreFailed = meta.story({
 			isLoadingMore: false,
 			loadMoreError: new Error("Network down"),
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -200,7 +204,7 @@ export const RefreshFailed = meta.story({
 			isLoadingMore: false,
 			refreshFailure: { error: { status: 503 }, pending: false, onRetry: fn() },
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -221,7 +225,7 @@ export const RefreshRetrying = meta.story({
 			isLoadingMore: false,
 			refreshFailure: { error: { status: 503 }, pending: true, onRetry: fn() },
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -241,7 +245,7 @@ export const Empty = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -259,7 +263,7 @@ export const EmptyWhileSyncing = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 			syncing: true,
 		},
 	},
@@ -280,7 +284,7 @@ export const GitLab = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	play: async ({ canvas }) => {
@@ -300,7 +304,7 @@ export const Reflow = meta.story({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore,
-			onCopy,
+			copy,
 		},
 	},
 	parameters: { chromatic: { viewports: [320] } },

@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultHistoryEntry;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -40,11 +41,13 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 
 class FeedbackDraftBuilderTest extends BaseUnitTest {
+    private static final String NO_NUMBER = "The handlers drop the cause.";
+
     @Test
     void shouldAllocateAStableSummaryCopyFromAnAdmittedBasis() {
         var job = RuntimeReviewTestData.job();
         UUID resultId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(5L);
         var piece = new ComposedFeedback(
                 FeedbackDestination.ON_WORK,
@@ -111,7 +114,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     void shouldRejectDeveloperlessResultsAsFeedback() {
         var job = RuntimeReviewTestData.job();
         UUID id = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(null);
         var piece = new ComposedFeedback(
                 FeedbackDestination.CONVERSATION,
@@ -139,7 +142,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     void shouldRetainTheSelectedSecondCitationAndMixedQuietDecisionWithItsWitness() {
         var job = RuntimeReviewTestData.job();
         UUID resultId = UUID.randomUUID(), problemId = UUID.randomUUID(), quietId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(5L);
         var trace = new FeedbackCompositionTrace(
                 List.of(new FeedbackCompositionTrace.CopySupport(
@@ -171,7 +174,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 new AdmittedResultSnapshot(
                                         resultId,
                                         candidate,
-                                        List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class)))),
+                                        List.of(new AdmittedProblemSnapshot(problemId, problem(null)))),
                                 new AdmittedResultSnapshot(quietId, candidate, List.of())),
                         Set.of(),
                         List.of(),
@@ -193,7 +196,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     void shouldPassStructuredPracticePageFieldsToPreparation() {
         var job = RuntimeReviewTestData.job();
         UUID resultId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(5L);
         var trace = new FeedbackCompositionTrace(
                 List.of(new FeedbackCompositionTrace.CopySupport(
@@ -234,12 +237,13 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
         var job = RuntimeReviewTestData.job();
         UUID current = UUID.randomUUID(), prior = UUID.randomUUID();
         // The accepted case reads no quote, and the refused one stops before the support checks.
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         lenient().when(candidate.developerId()).thenReturn(5L);
         when(candidate.itemId()).thenReturn(7L);
         lenient().when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var earlier = mock(ResultHistoryEntry.class);
         lenient().when(earlier.resultId()).thenReturn(prior);
+        when(earlier.practiceId()).thenReturn(31L);
         when(earlier.developerAccountId()).thenReturn(5L);
         when(earlier.itemId()).thenReturn(6L);
         var trace = new FeedbackCompositionTrace(
@@ -280,7 +284,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
     void shouldBindOnlyPublicDraftsToTheRequestsContextRatherThanTheComposedTrace(FeedbackDestination destination) {
         var job = RuntimeReviewTestData.job();
         UUID resultId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(5L);
         var trace = new FeedbackCompositionTrace(
                         List.of(new FeedbackCompositionTrace.CopySupport(
@@ -327,11 +331,11 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
             FeedbackDestination destination, String field, String expectedField) {
         var job = RuntimeReviewTestData.job();
         UUID resultId = UUID.randomUUID(), problemId = UUID.randomUUID();
-        var candidate = mock(ResultCandidate.class);
+        var candidate = candidate(NO_NUMBER);
         when(candidate.developerId()).thenReturn(5L);
         when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var admitted = List.of(new AdmittedResultSnapshot(
-                resultId, candidate, List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class)))));
+                resultId, candidate, List.of(new AdmittedProblemSnapshot(problemId, problem(null)))));
         var anchors = Map.of(
                 new ComposedFeedback.Anchor(problemId, 0), new FeedbackAnchor("Export.java", 4, 4, CitationSide.NEW));
         Function<String, FeedbackPackage> request = words -> {
@@ -430,12 +434,12 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
             FeedbackDestination destination, boolean quotedInPublic, boolean accepted) {
         var job = RuntimeReviewTestData.job();
         UUID spoken = UUID.randomUUID(), quoting = UUID.randomUUID();
-        var silent = mock(ResultCandidate.class);
+        var silent = candidate(NO_NUMBER);
         lenient().when(silent.developerId()).thenReturn(5L);
         lenient().when(silent.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var citation = mock(EvidenceCitation.class);
         lenient().when(citation.quote()).thenReturn("See https://internal.example/run/7");
-        var linking = mock(ResultCandidate.class);
+        var linking = candidate(NO_NUMBER);
         lenient().when(linking.evidence()).thenReturn(new ResultEvidence(List.of(citation), null, null, List.of()));
         boolean onWork = destination == FeedbackDestination.ON_WORK;
         var piece = new ComposedFeedback(
@@ -469,5 +473,225 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                     .isInstanceOfSatisfying(
                             FeedbackTextRefusedException.class,
                             refused -> assertThat(refused.rule()).isEqualTo("LINK"));
+    }
+
+    private static final UUID RENAMED = UUID.fromString("30000000-0000-4000-8000-000000000001");
+    private static final UUID SLOW = UUID.fromString("30000000-0000-4000-8000-000000000002");
+    private static final UUID SECRET = UUID.fromString("30000000-0000-4000-8000-000000000003");
+    private static final UUID OF_ANOTHER = UUID.fromString("30000000-0000-4000-8000-000000000004");
+    private static final UUID SLOW_PROBLEM = UUID.fromString("40000000-0000-4000-8000-000000000002");
+
+    /**
+     * A review with four observations of practice 31, and an earlier one. The summary or the page rests on the
+     * renamed files, and the note on the slow query.
+     */
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            ON_WORK       | summary  | The new name is in 31 files.              |
+            CONVERSATION  | summary  | The new name is in 31 files.              |
+            PRACTICE_PAGE | body     | The new name is in 31 files.              |
+            PRACTICE_PAGE | nextStep | Change the new name in all 31 files.      |
+            ON_WORK       | summary  | The new name is in thirty-one files.      |
+            # The number of the summary of the observation
+            ON_WORK       | summary  | The rename left out 6 folders.            |
+            ON_WORK       | note     | The page sends 12 queries.                |
+            ON_WORK       | note     | The page sends twelve queries.            |
+            # The number of a problem of the observation, in its summary and in its explanation
+            ON_WORK       | note     | The slowest query reads 64 rows.          |
+            ON_WORK       | note     | The slowest query runs for 9 seconds.     |
+            # The number of another observation of the same review
+            ON_WORK       | summary  | The page sends 12 queries.                | COUNT
+            ON_WORK       | note     | The new name is in 31 files.              | COUNT
+            # The number of a private observation, and of an observation about somebody else
+            ON_WORK       | summary  | The new name is in 43 notes.              | COUNT
+            ON_WORK       | summary  | The new name is in 77 tests.              | COUNT
+            CONVERSATION  | summary  | The new name is in 77 tests.              | COUNT
+            PRACTICE_PAGE | body     | The new name is in 77 tests.              | COUNT
+            # A number that Hephaestus worked out
+            ON_WORK       | summary  | 3 of 31 files keep the old name.          | COUNT
+            PRACTICE_PAGE | body     | 3 of 5 changes keep the old name.         | COUNT
+            # An observation supplies numbers only, never a link
+            ON_WORK       | summary  | See https://names.example/ for the rule.  | LINK
+            # The number of an earlier observation of the same practice and person
+            PRACTICE_PAGE | body     | An earlier change left 58 old names.      | COUNT
+            PRACTICE_PAGE | nextStep | Look at the 58 old names.                 | COUNT
+            # The number of a next step that a problem suggests: advice, not an observed fact
+            PRACTICE_PAGE | nextStep | Answer an old name with 404.              | COUNT
+            PRACTICE_PAGE | body     | The server answers an old name with 404.  | COUNT
+            ON_WORK       | summary  | Answer an old name with 404.              | COUNT
+            """)
+    void shouldTakeANumberOnlyFromTheObservationsThatTheTextRestsOn(
+            FeedbackDestination destination, String field, String words, @Nullable String refused) {
+        boolean onWork = destination == FeedbackDestination.ON_WORK,
+                page = destination == FeedbackDestination.PRACTICE_PAGE;
+        var admitted = List.of(
+                new AdmittedResultSnapshot(
+                        RENAMED,
+                        renamed(),
+                        List.of(new AdmittedProblemSnapshot(
+                                UUID.randomUUID(), problem("Answer an old name with 404.")))),
+                new AdmittedResultSnapshot(
+                        SLOW,
+                        candidate("The page sends 12 queries."),
+                        List.of(new AdmittedProblemSnapshot(SLOW_PROBLEM, slowProblem()))),
+                new AdmittedResultSnapshot(SECRET, candidate("The new name is in 43 notes."), List.of()),
+                new AdmittedResultSnapshot(OF_ANOTHER, candidate(6L, "The new name is in 77 tests."), List.of()));
+        var earlier = mock(ResultHistoryEntry.class);
+        lenient().when(earlier.resultId()).thenReturn(UUID.randomUUID());
+        lenient().when(earlier.practiceId()).thenReturn(31L);
+        lenient().when(earlier.developerAccountId()).thenReturn(5L);
+        lenient().when(earlier.explanation()).thenReturn("The change left 58 old names.");
+        var copies = new ArrayList<FeedbackCompositionTrace.CopySupport>();
+        copies.add(new FeedbackCompositionTrace.CopySupport(
+                destination == FeedbackDestination.CONVERSATION ? FeedbackCopyKind.CHAT_TURN : FeedbackCopyKind.SUMMARY,
+                0,
+                List.of(new FeedbackCompositionTrace.Support(RENAMED, null))));
+        if (onWork)
+            copies.add(new FeedbackCompositionTrace.CopySupport(
+                    FeedbackCopyKind.LINE_NOTE, 1, List.of(new FeedbackCompositionTrace.Support(SLOW, SLOW_PROBLEM))));
+        var basis = onWork ? List.of(RENAMED, SLOW) : List.of(RENAMED);
+        var piece = new ComposedFeedback(
+                destination,
+                basis,
+                page ? null : field.equals("summary") ? words : NO_NUMBER,
+                onWork
+                        ? List.of(new ComposedFeedback.Note(SLOW_PROBLEM, 0, field.equals("note") ? words : NO_NUMBER))
+                        : List.of(),
+                null,
+                new FeedbackCompositionTrace(copies, List.of(), null, RENAMED),
+                page
+                        ? new ComposedFeedback.Page(
+                                "Keep one name",
+                                field.equals("body") ? words : NO_NUMBER,
+                                field.equals("nextStep") ? words : "Change every use of the old name.")
+                        : null);
+        ThrowingCallable build = () -> FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(),
+                new FeedbackPackage(basis, List.of(piece), onWork, null),
+                admitted,
+                Set.of(RENAMED, SLOW, OF_ANOTHER),
+                List.of(earlier),
+                Map.of(
+                        new ComposedFeedback.Anchor(SLOW_PROBLEM, 0),
+                        new FeedbackAnchor("Page.java", 4, 4, CitationSide.NEW)));
+
+        if (refused == null) assertThatCode(build).doesNotThrowAnyException();
+        else
+            assertThatThrownBy(build)
+                    .isInstanceOfSatisfying(
+                            FeedbackTextRefusedException.class,
+                            refusal -> assertThat(refusal.rule()).isEqualTo(refused));
+    }
+
+    /** A text can rest on a public and a private observation. On the work, the private one still supplies nothing. */
+    @ParameterizedTest
+    @CsvSource({"ON_WORK, false", "CONVERSATION, true"})
+    void shouldTakeNoNumberFromAPrivateObservationThatATextOnTheWorkRestsOn(
+            FeedbackDestination destination, boolean accepted) {
+        boolean onWork = destination == FeedbackDestination.ON_WORK;
+        var basis = List.of(RENAMED, SECRET);
+        var piece = new ComposedFeedback(
+                destination,
+                basis,
+                "The new name is in 43 notes.",
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                onWork ? FeedbackCopyKind.SUMMARY : FeedbackCopyKind.CHAT_TURN,
+                                0,
+                                List.of(
+                                        new FeedbackCompositionTrace.Support(RENAMED, null),
+                                        new FeedbackCompositionTrace.Support(SECRET, null)))),
+                        List.of(),
+                        null,
+                        RENAMED),
+                null);
+        ThrowingCallable build = () -> FeedbackDraftBuilder.build(
+                RuntimeReviewTestData.job(),
+                new FeedbackPackage(basis, List.of(piece), onWork, null),
+                List.of(
+                        new AdmittedResultSnapshot(RENAMED, candidate("The new name is in 31 files."), List.of()),
+                        new AdmittedResultSnapshot(SECRET, candidate("The new name is in 43 notes."), List.of())),
+                Set.of(RENAMED),
+                List.of(),
+                Map.of());
+
+        if (accepted) assertThatCode(build).doesNotThrowAnyException();
+        else
+            assertThatThrownBy(build)
+                    .isInstanceOfSatisfying(
+                            FeedbackTextRefusedException.class,
+                            refusal -> assertThat(refusal.rule()).isEqualTo("COUNT"));
+    }
+
+    /** The server refuses the package before a number of one developer could stand beside another's. */
+    @Test
+    void shouldRefuseOneTextAboutTwoDevelopers() {
+        var piece = new ComposedFeedback(
+                FeedbackDestination.CONVERSATION,
+                List.of(RENAMED, OF_ANOTHER),
+                "One change has 31 files and the other has 77 tests.",
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                FeedbackCopyKind.CHAT_TURN,
+                                0,
+                                List.of(
+                                        new FeedbackCompositionTrace.Support(RENAMED, null),
+                                        new FeedbackCompositionTrace.Support(OF_ANOTHER, null)))),
+                        List.of(),
+                        null,
+                        RENAMED),
+                null);
+
+        assertThatThrownBy(() -> FeedbackDraftBuilder.build(
+                        RuntimeReviewTestData.job(),
+                        new FeedbackPackage(piece.resultIds(), List.of(piece), false, null),
+                        List.of(
+                                new AdmittedResultSnapshot(
+                                        RENAMED, candidate("The new name is in 31 files."), List.of()),
+                                new AdmittedResultSnapshot(
+                                        OF_ANOTHER, candidate(6L, "The new name is in 77 tests."), List.of())),
+                        Set.of(),
+                        List.of(),
+                        Map.of()))
+                .isInstanceOf(AdmissionConflictException.class);
+    }
+
+    private static ResultCandidate candidate(String explanation) {
+        return candidate(5L, explanation);
+    }
+
+    private static ResultCandidate candidate(long developer, String explanation) {
+        var candidate = mock(ResultCandidate.class);
+        lenient().when(candidate.developerId()).thenReturn(developer);
+        lenient().when(candidate.practiceId()).thenReturn(31L);
+        lenient().when(candidate.summary()).thenReturn("The change is not finished");
+        lenient().when(candidate.explanation()).thenReturn(explanation);
+        lenient().when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
+        return candidate;
+    }
+
+    private static ResultCandidate renamed() {
+        var candidate = candidate("The new name is in 31 files, see https://names.example/ for the rule.");
+        lenient().when(candidate.summary()).thenReturn("The rename left out 6 folders");
+        return candidate;
+    }
+
+    private static ProblemCandidate slowProblem() {
+        var problem = problem(null);
+        lenient().when(problem.summary()).thenReturn("The slowest query reads 64 rows");
+        lenient().when(problem.explanation()).thenReturn("The slowest query runs for 9 seconds.");
+        return problem;
+    }
+
+    private static ProblemCandidate problem(@Nullable String nextStep) {
+        var problem = mock(ProblemCandidate.class);
+        lenient().when(problem.summary()).thenReturn("The change is not finished");
+        lenient().when(problem.explanation()).thenReturn(NO_NUMBER);
+        lenient().when(problem.nextStep()).thenReturn(nextStep);
+        return problem;
     }
 }
