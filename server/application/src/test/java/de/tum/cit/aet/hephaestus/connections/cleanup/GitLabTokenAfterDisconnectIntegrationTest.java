@@ -62,6 +62,7 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.NullSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -121,6 +122,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     private final Set<Long> connected = new HashSet<>();
     private Runnable answerToRevoke = () -> {};
     private Runnable duringWebhookRemoval = () -> {};
+    private Runnable duringTokenCheck = () -> {};
     private boolean silent;
     private boolean addressConfirmed = true;
 
@@ -147,6 +149,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
                 });
         var tokenClient = mock(GitLabTokenRotationClient.class);
         when(tokenClient.probe(any())).thenAnswer(call -> {
+            duringTokenCheck.run();
             requireAccepted(call.getArgument(0, Credentials.class).token());
             return new TokenInfo(1L, 2L, null);
         });
@@ -401,6 +404,27 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
 
         assertThat(changes).containsExactly("webhook", token);
         assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
+    }
+
+    /** Else the page would announce a request that Hephaestus never sends again. */
+    @ParameterizedTest
+    @CsvSource({"403, NEEDS_AUTHORIZATION", "502, AWAITING_CONFIRMATION"})
+    void shouldKeepTheOutcomeOfTheRequestWhenALaterCheckFails(int status, String outcome) {
+        answerToRevoke = () -> {
+            throw answer(status);
+        };
+        Connection owner = connect(true);
+        disconnect(owner);
+        dispatchAll(owner);
+        assertThat(states(owner)).containsExactly(outcome);
+        duringTokenCheck = () -> {
+            throw new IllegalStateException("The answer cannot be read");
+        };
+
+        dispatchAll(owner);
+
+        assertThat(changes).containsExactly("webhook", token);
+        assertThat(states(owner)).containsExactly(outcome);
     }
 
     @Test

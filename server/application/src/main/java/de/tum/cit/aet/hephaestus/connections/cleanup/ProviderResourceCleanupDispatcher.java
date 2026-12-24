@@ -187,11 +187,16 @@ public class ProviderResourceCleanupDispatcher {
             // open since its creation, whatever fails here.
             boolean unknownOutcome = operation.getState() == ProviderResourceOperationState.DISPATCHING
                     || attempt.resource().type() == ResourceType.REGISTRATION;
-            operation.transition(
-                    unknownOutcome
-                            ? ProviderResourceOperationState.AWAITING_CONFIRMATION
-                            : ProviderResourceOperationState.PENDING,
-                    clock.instant());
+            // A token gets one request. After it, an attempt only asks, so its fault does not undo the earlier outcome.
+            boolean onlyAsked = coordination.isPastedToken(attempt.resource()) && operation.getRemovalAttempts() > 0;
+            ProviderResourceOperationState next = unknownOutcome
+                    ? ProviderResourceOperationState.AWAITING_CONFIRMATION
+                    : onlyAsked && attempt.before() == ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                            ? ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                            : onlyAsked
+                                    ? ProviderResourceOperationState.AWAITING_CONFIRMATION
+                                    : ProviderResourceOperationState.PENDING;
+            operation.transition(next, clock.instant());
         });
     }
 

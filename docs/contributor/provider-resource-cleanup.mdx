@@ -146,7 +146,7 @@ GitLab makes a bot user of the GraphQL type `PROJECT_BOT` for each group and eac
 `GitLabTokenRotationClient#belongsToProjectBot` reads that type at the first look at a token, and `TokenMetadata#issuedToBot` stores the answer.
 A service account has another type.
 GitLab names the type [since version 17.7](https://docs.gitlab.com/api/graphql/reference/enums/#usertype). An earlier version answers with an error, so the kind stays unknown and the token stays for a person.
-The comparison reads each stored GitLab token, because two connections can name one GitLab server differently.
+The comparison reads the GitLab token of each connection that still needs its token, because two connections can name one GitLab server differently.
 A token that the server cannot read counts as shared, also if a digest is stored beside it, unless its connection names another server.
 
 The removal has the type `BOT_TOKEN`, and its ID is a fingerprint of the token.
