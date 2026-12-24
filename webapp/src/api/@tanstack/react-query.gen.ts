@@ -294,7 +294,6 @@ export { createPracticeGroupMutation } from "./react-query/createPracticeGroup.g
 export { createResultMarkMutation } from "./react-query/createResultMark.gen.js";
 export { createReviewBatchMutation } from "./react-query/createReviewBatch.gen.js";
 export { createReviewScheduleMutation } from "./react-query/createReviewSchedule.gen.js";
-export { createSupportShareMutation } from "./react-query/createSupportShare.gen.js";
 export { createTeamProjectMutation } from "./react-query/createTeamProject.gen.js";
 export { createTeamProjectJoinLinkMutation } from "./react-query/createTeamProjectJoinLink.gen.js";
 export { createWorkspaceMutation } from "./react-query/createWorkspace.gen.js";
@@ -870,10 +869,6 @@ export {
 	listOwnReviewsQueryKey,
 } from "./react-query/listOwnReviews.gen.js";
 export {
-	listOwnSupportSharesOptions,
-	listOwnSupportSharesQueryKey,
-} from "./react-query/listOwnSupportShares.gen.js";
-export {
 	listPersonDataDeliveriesOptions,
 	listPersonDataDeliveriesQueryKey,
 } from "./react-query/listPersonDataDeliveries.gen.js";
@@ -902,10 +897,6 @@ export {
 	listProductFeedbackNeedsActionOptions,
 	listProductFeedbackNeedsActionQueryKey,
 } from "./react-query/listProductFeedbackNeedsAction.gen.js";
-export {
-	listReceivedSupportSharesOptions,
-	listReceivedSupportSharesQueryKey,
-} from "./react-query/listReceivedSupportShares.gen.js";
 export {
 	listResearchReservedDaysOptions,
 	listResearchReservedDaysQueryKey,
@@ -1041,14 +1032,9 @@ export {
 	previewPracticeAdoptionQueryKey,
 } from "./react-query/previewPracticeAdoption.gen.js";
 export { previewReviewScopeMutation } from "./react-query/previewReviewScope.gen.js";
-export { previewSupportShareMutation } from "./react-query/previewSupportShare.gen.js";
 export { previewTeamProjectJoinMutation } from "./react-query/previewTeamProjectJoin.gen.js";
 export { purgeWorkspaceMutation } from "./react-query/purgeWorkspace.gen.js";
 export { readOptions, readQueryKey } from "./react-query/read.gen.js";
-export {
-	readSupportShareOptions,
-	readSupportShareQueryKey,
-} from "./react-query/readSupportShare.gen.js";
 export { recheckFeedbackDeliveryMutation } from "./react-query/recheckFeedbackDelivery.gen.js";
 export { recordResearchRemovalsMutation } from "./react-query/recordResearchRemovals.gen.js";
 export { recordTeamDecisionMutation } from "./react-query/recordTeamDecision.gen.js";
@@ -1107,7 +1093,6 @@ export { revokeMcpClientGrantMutation } from "./react-query/revokeMcpClientGrant
 export { revokeOtherSessionsMutation } from "./react-query/revokeOtherSessions.gen.js";
 export { revokeSessionMutation } from "./react-query/revokeSession.gen.js";
 export { revokeSlackPersonalContextMutation } from "./react-query/revokeSlackPersonalContext.gen.js";
-export { revokeSupportShareMutation } from "./react-query/revokeSupportShare.gen.js";
 export { revokeTeamProjectJoinLinkMutation } from "./react-query/revokeTeamProjectJoinLink.gen.js";
 export { savePersonalGoalMutation } from "./react-query/savePersonalGoal.gen.js";
 export { savePracticeDraftMutation } from "./react-query/savePracticeDraft.gen.js";

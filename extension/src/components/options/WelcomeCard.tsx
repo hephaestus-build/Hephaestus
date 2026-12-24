@@ -93,8 +93,7 @@ export function WelcomeCard({
 				<p>
 					On the sites you allow, the extension sends the address of each pull request, merge
 					request or issue to your Hephaestus. It does this when you open the page, to find its
-					practice review. It sends the address of a list row only when you select its Hephaestus
-					button. It never sends the page’s content.{" "}
+					practice review. It never sends the page’s content.{" "}
 					<ExternalLink href={privacyUrl} allowedOrigin={docsOrigin}>
 						How the extension handles data
 					</ExternalLink>

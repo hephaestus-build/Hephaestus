@@ -6,18 +6,6 @@
 		"removeWhen": "HephaestusSays moves to the shared base."
 	},
 	{
-		"id": "accounts>mentor:SupportSharesSection.stories>fixtures",
-		"owner": "accounts",
-		"reason": "A story, test or fixture of accounts uses fixtures from mentor.",
-		"removeWhen": "SupportSharesSection.stories no longer renders or reads fixtures."
-	},
-	{
-		"id": "accounts>mentor:SupportSharesSection>support-share-words",
-		"owner": "accounts",
-		"reason": "A product module of accounts uses support-share-words from mentor.",
-		"removeWhen": "support-share-words moves to the shared base."
-	},
-	{
 		"id": "accounts>operations:account-labels.test>research-labels",
 		"owner": "accounts",
 		"reason": "A story, test or fixture of accounts uses research-labels from operations.",

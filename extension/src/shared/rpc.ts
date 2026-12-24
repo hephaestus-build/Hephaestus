@@ -18,20 +18,6 @@ import type { ResultPage, ReviewContext, WorkFeedback } from "~/shared/review-co
 // Mirrors WorkspaceSlugValidator.LABEL_PATTERN on the server; reserved names are checked there.
 const slug = z.string().regex(/^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$/u);
 
-/**
- * Which work a read is about: the tab's own page, or one row of the list the tab shows. The row's
- * address is an untrusted selector; the worker accepts it only against the tab's actual list.
- */
-const subject = z
-	.discriminatedUnion("kind", [
-		z.strictObject({ kind: z.literal("page") }),
-		z.strictObject({
-			kind: z.literal("list-row"),
-			url: z.url({ protocol: /^https?$/u }).max(2048),
-		}),
-	])
-	.optional();
-
 export const requestSchema = z.discriminatedUnion("type", [
 	z.object({ type: z.literal("get-state") }),
 	z.object({
@@ -53,13 +39,8 @@ export const requestSchema = z.discriminatedUnion("type", [
 	}),
 	z.object({ type: z.literal("sign-out") }),
 	z.object({ type: z.literal("list-site-access") }),
-	z.strictObject({
-		type: z.literal("get-context"),
-		workspaceSlug: slug.optional(),
-		subject,
-	}),
-	z.strictObject({ type: z.literal("get-work-feedback"), workspaceSlug: slug, subject }),
-	// The reader's own results are the work page's: a list row's preview cannot name them.
+	z.strictObject({ type: z.literal("get-context"), workspaceSlug: slug.optional() }),
+	z.strictObject({ type: z.literal("get-work-feedback"), workspaceSlug: slug }),
 	z.strictObject({ type: z.literal("list-results"), workspaceSlug: slug }),
 	z.strictObject({ type: z.literal("get-report-view") }),
 	z.strictObject({

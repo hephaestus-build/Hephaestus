@@ -142,20 +142,6 @@ describe("report summary", () => {
 		expect(summarizeReport({ state, activity: undefined }).text).toBe(
 			"Could not ask \u2068Course\u2069 · choose a workspace",
 		);
-		expect(summarizeReport({ state, activity: undefined, readOnly: true }).text).toBe(
-			"Could not ask \u2068Course\u2069 · open it to choose a workspace",
-		);
-	});
-
-	it("offers no request from a list row's preview", () => {
-		expect(
-			summarizeReport({
-				state: ready,
-				activity: undefined,
-				feedback: { status: "ready", data: feedback(0) },
-				readOnly: true,
-			}).action,
-		).toBeUndefined();
 	});
 
 	// A partial review may have run to the end with a practice failed or withheld, so the line names

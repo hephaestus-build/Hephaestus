@@ -7,13 +7,6 @@ export const MAX_FRAME_HEIGHT = 4000;
 export const REPORT_ROW_HEIGHT = 48;
 
 /**
- * A list row's preview: one line that never wraps, filled as soon as the reader presses the row's
- * button, at least this tall and in every state the same height. The page can frame a preview itself
- * and measure it, so nothing the preview says may change its size; only the reader's font size does.
- */
-export const LIST_STRIP_HEIGHT = 32;
-
-/**
  * The only things the inline frame and the page's content script say to each other, over
  * `postMessage`. None of it is private: the page can already see the frame's size, and a theme is a
  * colour scheme. The page side checks
@@ -77,10 +70,5 @@ export type FrameProvider = z.infer<typeof frameProviderSchema>;
  * frame does not flash another theme. Nothing here is private, and none of it grants anything.
  */
 export const OPEN_PARAMETER = "open";
-/**
- * For a list row's preview: the row's canonical work address. Only a selector — the worker accepts it
- * solely against the tab's actual list — so it decides nothing the frame may show.
- */
-export const WORK_PARAMETER = "work";
 export const THEME_PARAMETER = "theme";
 export const PROVIDER_PARAMETER = "provider";

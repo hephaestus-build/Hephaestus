@@ -187,7 +187,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     "/admin/practice-catalog/practices/{slug}/release",
                     "The instance's practice catalog; no review content."),
-            Map.entry("/admin/support-shares/{shareId}", "Instance admin only: no reader of this sweep reaches it."),
             Map.entry("/mcp/oauth/requests/{requestId}", "An OAuth consent request; no review content."),
             Map.entry("/oauth/callback/{kind}", "An OAuth callback; no review content."),
             Map.entry("/public/usage/{period}", "Instance-wide counts that never name a review (ADR 0125)."),
@@ -306,9 +305,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry("/user/sessions", "SessionViewDTO: the account's sessions."),
             Map.entry("/user/settings", "UserSettingsDTO: a delivery flag and a time zone."),
             Map.entry("/user/slack/preferences", "SlackUserPreferencesDTO: Slack workspace names and flags."),
-            Map.entry(
-                    "/user/support-shares",
-                    "SupportShareDTO: a share's recipient, state and times, with no message text."),
             Map.entry("/workspaces", "WorkspaceListItemDTO: workspace metadata."),
             Map.entry("/workspaces/providers", "WorkspaceProvidersDTO: provider URLs and the creation policy."),
             Map.entry(W, "WorkspaceDTO: workspace metadata and feature flags."),

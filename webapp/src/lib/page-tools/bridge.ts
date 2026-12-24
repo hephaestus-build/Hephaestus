@@ -8,12 +8,12 @@ interface PageBridge {
 	agent: ReturnType<typeof createAgent>;
 	/**
 	 * The page's one history of values and open states (ADR 0170 decision 8). It records from the
-	 * bridge's start, so **Revert** covers what Hephaestus staged and what a browser assistant set alike.
+	 * bridge's start, so an undo can put back what a browser assistant set.
 	 */
 	history: ReturnType<typeof createHistory>;
 }
 
-/** The state keys that a page tool can change and **Revert** puts back. */
+/** The state keys that a page tool can change and an undo can put back. */
 export const PAGE_TOOL_KEYS = ["value", "checked", "pressed", "open"] as const;
 
 let bridge: Promise<PageBridge> | undefined;

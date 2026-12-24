@@ -10,7 +10,6 @@ import { useAccountDangerZone } from "@/areas/accounts/hooks/use-account-danger-
 import { useBrowserAssistantSetting } from "@/areas/accounts/hooks/use-browser-assistant-setting";
 import { useLeaveWorkspace } from "@/areas/accounts/hooks/use-leave-workspace";
 import { useOperatorStatement } from "@/areas/accounts/hooks/use-operator-statement";
-import { useOwnSupportShares } from "@/areas/accounts/hooks/use-own-support-shares";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import { usePersonalAiScope } from "@/areas/accounts/hooks/use-personal-ai-scope";
 import { combineReadFailures, readRetry } from "@/components/common/panel-state";
@@ -154,7 +153,6 @@ export const Route = createFileRoute("/_authenticated/settings")({
 function RouteComponent() {
 	const passkeys = usePasskeySettings();
 	const dangerZoneProps = useAccountDangerZone({ onAccountDeleted: openSignInAfterDeletion });
-	const supportSharesProps = useOwnSupportShares();
 	const operatorStatementProps = useOperatorStatement();
 	const leaveWorkspaceProps = useLeaveWorkspace();
 	const queryClient = useQueryClient();
@@ -767,7 +765,6 @@ function RouteComponent() {
 				slackPreferencesProps={slackPreferencesProps}
 				sessionsProps={{ state: sessionsState }}
 				leaveWorkspaceProps={leaveWorkspaceProps}
-				supportSharesProps={supportSharesProps}
 				operatorStatementProps={operatorStatementProps}
 				dangerZoneProps={dangerZoneProps}
 			/>

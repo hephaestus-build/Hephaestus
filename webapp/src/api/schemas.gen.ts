@@ -7696,64 +7696,60 @@ export const ItemTraceSchema = {
 } as const;
 
 export const JudgedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["JUDGED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["JUDGED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -7937,42 +7933,38 @@ export const LinkedProviderSchema = {
 } as const;
 
 export const ListedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["LISTED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["LISTED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -9223,42 +9215,38 @@ export const NoCopyCardSchema = {
 } as const;
 
 export const NotReviewedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				lastResult: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/ResultList",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: ["string", "null"],
-				},
-				status: {
-					type: "string",
-					enum: ["NOT_REVIEWED"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		lastResult: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/ResultList",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: ["string", "null"],
+		},
+		status: {
+			type: "string",
+			enum: ["NOT_REVIEWED"],
+		},
+	},
 	required: [
 		"item",
 		"itemVersion",
@@ -14750,24 +14738,20 @@ export const ReplaceConnectionTokenRequestSchema = {
 } as const;
 
 export const RepositoryCommitVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				commit: {
-					type: "string",
-				},
-				kind: {
-					type: "string",
-					enum: ["REPOSITORY_COMMIT"],
-				},
-				ref: {
-					type: "string",
-				},
-			},
-		},
-	],
+	type: "object",
 	description: "A repository at the commit that the review pinned on its monitored default branch.",
+	properties: {
+		commit: {
+			type: "string",
+		},
+		kind: {
+			type: "string",
+			enum: ["REPOSITORY_COMMIT"],
+		},
+		ref: {
+			type: "string",
+		},
+	},
 	required: ["commit", "kind", "ref"],
 } as const;
 
@@ -15578,64 +15562,60 @@ export const ResultSortSchema = {
 } as const;
 
 export const ReusedScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				currentness: {
-					$ref: "#/components/schemas/Currentness",
-				},
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				outcome: {
-					$ref: "#/components/schemas/ResultOutcome",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				problemCount: {
-					type: "integer",
-					format: "int32",
-				},
-				recordedAt: {
-					type: "string",
-					format: "date-time",
-				},
-				resultId: {
-					type: "string",
-					format: "uuid",
-				},
-				severity: {
-					anyOf: [
-						{
-							$ref: "#/components/schemas/Severity",
-						},
-						{
-							type: "null",
-						},
-					],
-				},
-				sourceReviewId: {
-					type: "string",
-					format: "uuid",
-				},
-				status: {
-					type: "string",
-					enum: ["REUSED"],
-				},
-				summary: {
-					type: ["string", "null"],
-				},
-			},
+	type: "object",
+	properties: {
+		currentness: {
+			$ref: "#/components/schemas/Currentness",
 		},
-	],
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		itemVersion: {
+			type: "string",
+		},
+		outcome: {
+			$ref: "#/components/schemas/ResultOutcome",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		problemCount: {
+			type: "integer",
+			format: "int32",
+		},
+		recordedAt: {
+			type: "string",
+			format: "date-time",
+		},
+		resultId: {
+			type: "string",
+			format: "uuid",
+		},
+		severity: {
+			anyOf: [
+				{
+					$ref: "#/components/schemas/Severity",
+				},
+				{
+					type: "null",
+				},
+			],
+		},
+		sourceReviewId: {
+			type: "string",
+			format: "uuid",
+		},
+		status: {
+			type: "string",
+			enum: ["REUSED"],
+		},
+		summary: {
+			type: ["string", "null"],
+		},
+	},
 	required: [
 		"currentness",
 		"item",
@@ -20439,27 +20419,23 @@ export const StoppedPracticesEvidenceSchema = {
 } as const;
 
 export const SubmittedVersionSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				kind: {
-					type: "string",
-					enum: ["SUBMITTED_VERSION"],
-				},
-				number: {
-					type: "integer",
-					format: "int32",
-				},
-				versionId: {
-					type: "string",
-					format: "uuid",
-				},
-			},
-		},
-	],
+	type: "object",
 	description:
 		"The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.",
+	properties: {
+		kind: {
+			type: "string",
+			enum: ["SUBMITTED_VERSION"],
+		},
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		versionId: {
+			type: "string",
+			format: "uuid",
+		},
+	},
 	required: ["kind", "number", "versionId"],
 } as const;
 
@@ -20483,293 +20459,6 @@ export const SupportResourcesSchema = {
 export const SupportResourcesSourceSchema = {
 	type: "string",
 	enum: ["WORKSPACE", "INSTANCE"],
-} as const;
-
-export const SupportShareSchema = {
-	type: "object",
-	description:
-		"A share as the person who made it sees it: to whom, until when, and how often it was read.",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		includesText: {
-			type: "boolean",
-		},
-		lastReadAt: {
-			type: "string",
-			format: "date-time",
-		},
-		readCount: {
-			type: "integer",
-			format: "int32",
-		},
-		recipient: {
-			$ref: "#/components/schemas/SupportShareRecipient",
-		},
-		revokedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			$ref: "#/components/schemas/SupportShareState",
-		},
-		turnId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "The slug of the workspace of the shared turn",
-		},
-	},
-	required: [
-		"createdAt",
-		"expiresAt",
-		"id",
-		"includesText",
-		"readCount",
-		"recipient",
-		"state",
-		"turnId",
-		"workspaceSlug",
-	],
-} as const;
-
-export const SupportShareMessageSchema = {
-	type: "object",
-	description: "One message of a shared turn, exactly as the person saw it when they shared it.",
-	properties: {
-		author: {
-			$ref: "#/components/schemas/SupportShareMessageAuthor",
-			description: "QUESTION: the person wrote it. ANSWER: Hephaestus wrote it.",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		entryId: {
-			type: "string",
-			format: "uuid",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["author", "createdAt", "entryId", "text"],
-} as const;
-
-export const SupportShareMessageAuthorSchema = {
-	type: "string",
-	enum: ["QUESTION", "ANSWER"],
-} as const;
-
-export const SupportSharePreviewSchema = {
-	type: "object",
-	description: "Exactly what the recipient will read, before the person shares it.",
-	properties: {
-		messages: {
-			type: "array",
-			description:
-				"The messages that the share shows. Empty when the person shares only diagnostics.",
-			items: {
-				$ref: "#/components/schemas/SupportShareMessage",
-			},
-		},
-		recipients: {
-			type: "array",
-			description: "The instance admins who can receive the share",
-			items: {
-				$ref: "#/components/schemas/SupportShareRecipient",
-			},
-		},
-		textDigest: {
-			type: "string",
-			description: "Confirms these exact messages when the person shares. Absent without messages.",
-		},
-		turn: {
-			$ref: "#/components/schemas/SupportShareTurn",
-		},
-		validForDays: {
-			type: "integer",
-			format: "int32",
-			description: "How many days the recipient can read the share",
-		},
-	},
-	required: ["messages", "recipients", "turn", "validForDays"],
-} as const;
-
-export const SupportSharePreviewRequestSchema = {
-	type: "object",
-	properties: {
-		includeText: {
-			type: "boolean",
-			description: "Whether the share shows the turn's messages, or only its diagnostics",
-		},
-	},
-	required: ["includeText"],
-} as const;
-
-export const SupportShareReceivedSchema = {
-	type: "object",
-	description:
-		"A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing\n else about them.",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		includesText: {
-			type: "boolean",
-		},
-		messages: {
-			type: "array",
-			description:
-				"The shared messages. Empty in the list, without text, or when the text is withheld.",
-			items: {
-				$ref: "#/components/schemas/SupportShareMessage",
-			},
-		},
-		sharedBy: {
-			type: "string",
-			description: "The person who shared the turn",
-		},
-		textWithheld: {
-			type: "boolean",
-			description:
-				"True when the person shared text that was deleted or changed since. The share then shows no text.",
-		},
-		turn: {
-			$ref: "#/components/schemas/SupportShareTurn",
-			description:
-				"The turn's diagnostics. Absent in the list, and when the turn no longer exists.",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: [
-		"createdAt",
-		"expiresAt",
-		"id",
-		"includesText",
-		"messages",
-		"sharedBy",
-		"textWithheld",
-		"workspaceSlug",
-	],
-} as const;
-
-export const SupportShareRecipientSchema = {
-	type: "object",
-	description: "An instance admin who can receive a support share.",
-	properties: {
-		accountId: {
-			type: "string",
-		},
-		displayName: {
-			type: "string",
-		},
-	},
-	required: ["accountId", "displayName"],
-} as const;
-
-export const SupportShareRequestSchema = {
-	type: "object",
-	properties: {
-		includeText: {
-			type: "boolean",
-		},
-		recipientAccountId: {
-			type: "string",
-			description: "The instance admin who can read the share",
-			pattern: "[1-9][0-9]{0,18}",
-		},
-		textDigest: {
-			type: "string",
-			description: "The preview's text digest; required when the share includes text",
-			maxLength: 64,
-			minLength: 64,
-		},
-	},
-	required: ["includeText", "recipientAccountId"],
-} as const;
-
-export const SupportShareStateSchema = {
-	type: "string",
-	enum: ["ACTIVE", "EXPIRED", "REVOKED"],
-} as const;
-
-export const SupportShareTurnSchema = {
-	type: "object",
-	description: "The diagnostics of one conversation turn. It holds no text.",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		failedCall: {
-			type: "string",
-			description: "The kind of the last model call that failed, as the LLM proxy names it",
-		},
-		failedCallStatus: {
-			type: "integer",
-			format: "int32",
-			description: "The status that the provider answered the failed call with",
-		},
-		failureReason: {
-			$ref: "#/components/schemas/ConversationTurnFailureReason",
-			description: "Why the turn failed, as a closed kind. Absent unless the turn failed.",
-		},
-		finishedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		queuedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		runId: {
-			type: "string",
-			format: "uuid",
-			description: "The run that executed the turn: the key of its server logs",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/ConversationTurnStatus",
-		},
-		surface: {
-			$ref: "#/components/schemas/ConversationTurnSurface",
-		},
-		turnId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["attempt", "queuedAt", "runId", "status", "surface", "turnId", "workspaceSlug"],
 } as const;
 
 export const SyncFreshnessSchema = {
@@ -23665,32 +23354,28 @@ export const WithheldCardSchema = {
 } as const;
 
 export const WithheldScanReportItemSchema = {
-	allOf: [
-		{
-			type: "object",
-			properties: {
-				item: {
-					$ref: "#/components/schemas/ItemRef",
-				},
-				itemVersion: {
-					type: "string",
-				},
-				practiceName: {
-					type: "string",
-				},
-				practiceSlug: {
-					type: "string",
-				},
-				reason: {
-					type: "string",
-				},
-				status: {
-					type: "string",
-					enum: ["WITHHELD"],
-				},
-			},
+	type: "object",
+	properties: {
+		item: {
+			$ref: "#/components/schemas/ItemRef",
 		},
-	],
+		itemVersion: {
+			type: "string",
+		},
+		practiceName: {
+			type: "string",
+		},
+		practiceSlug: {
+			type: "string",
+		},
+		reason: {
+			type: "string",
+		},
+		status: {
+			type: "string",
+			enum: ["WITHHELD"],
+		},
+	},
 	required: ["item", "itemVersion", "practiceName", "practiceSlug", "reason", "status"],
 } as const;
 

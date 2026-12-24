@@ -13,14 +13,11 @@ import { ModelLinkHostsContext } from "@/components/common/model-links";
 import { RemovableToken } from "@/components/common/RemovableToken";
 import { HeaderButtonSlot } from "@/components/layout/Header";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
-import { useConversationAnswers } from "@/hooks/use-conversation-in-navigation";
 import { conversationNotice } from "@/lib/conversation-availability";
 import { isRecord } from "@/lib/is-record";
 import { withoutAppName } from "@/lib/page-title";
-import { isAttachablePage } from "@/lib/page-tools/attachable-pages";
 import { hasText } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
-import { useFeatureFlags } from "@/runtime/feature-flags/hooks";
 
 import {
 	dismissConversationUnavailable,
@@ -117,19 +114,6 @@ function usePageName(): string | undefined {
 				.reverse()
 				.find(hasText),
 	});
-}
-
-/**
- * The open page, when a question can carry it (ADR 0170 decision 6): `PAGE_TOOLS` is on, the command
- * list declares the page attachable, and the person's AI choice lets Hephaestus answer.
- */
-function useAttachablePage(pageName: string | undefined): { name: string } | undefined {
-	const { flags } = useFeatureFlags();
-	const answers = useConversationAnswers();
-	const routeId = useMatches({ select: (matches) => matches.at(-1)?.routeId });
-	return flags?.PAGE_TOOLS === true && answers && isAttachablePage(routeId) && hasText(pageName)
-		? { name: pageName }
-		: undefined;
 }
 
 /** The thread pushed over the conversation, and where opening it put focus until the next open. */
@@ -251,7 +235,6 @@ function ConversationPanelBody({
 }) {
 	const panelId = useId();
 	const pageName = usePageName();
-	const attachablePage = useAttachablePage(pageName);
 	const pageContext =
 		hasText(pageName) && onRemovePageContext !== undefined
 			? {
@@ -283,7 +266,6 @@ function ConversationPanelBody({
 					focusRequest={focusRequest}
 					threads={{ panelId, onOpen: onOpenThread }}
 					pageContext={pageContext}
-					attachablePage={attachablePage}
 				/>
 			</div>
 			{thread && (
