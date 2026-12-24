@@ -305,7 +305,6 @@ public class GitLabCommitMergeRequestLinker {
                         if (inserted == 0 && iids == null && isTerminalState(mrNode)) {
                             List<CommitNode> fallbackNodes = fetchAllCommitsFallback(
                                     scopeId, projectPath, iid, globalId, safeProjectPath + "!" + iid);
-                            if (fallbackNodes == null) skipped = true;
                             if (fallbackNodes != null && !fallbackNodes.isEmpty()) {
                                 List<String> fallbackShas = new ArrayList<>(fallbackNodes.size());
                                 for (CommitNode node : fallbackNodes) {

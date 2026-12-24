@@ -755,13 +755,14 @@ public class GitLabRepositorySync {
                 }
                 try {
                     SyncResult result = commitMrLinker.linkCommits(session.scopeId(), repo, repoUpdatedAfter, read);
+                    if (result.status() != SyncResult.Status.COMPLETED) unlinked.add(repo.getId());
+                    // The next run selects a merge request that this read skips again, without the watermark.
                     if (repoUpdatedAfter != null && result.isCompleted())
                         result = SyncResult.merge(
                                 result,
                                 commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, repoUpdatedAfter, read));
                     if (!admission.current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {
-                        unlinked.add(repo.getId());
                         GitLabSyncReports.warn(
                                 handle,
                                 result.status(),
