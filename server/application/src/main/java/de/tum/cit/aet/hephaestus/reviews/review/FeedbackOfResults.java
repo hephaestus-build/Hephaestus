@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -41,7 +40,7 @@ public interface FeedbackOfResults {
     record OnWork(
             UUID feedbackId,
             List<UUID> resultIds,
-            FeedbackState state,
+            State state,
             @Nullable Instant deliveredAt,
             @Nullable String text,
             boolean textHidden,
@@ -74,6 +73,20 @@ public interface FeedbackOfResults {
             CopyState state,
             @Nullable Instant postedAt,
             @Nullable String url) {}
+
+    @NamedInterface(name = "review", propagate = false)
+    enum State {
+        /** History only, as {@link #REJECTED}: an admin approved feedback first. */
+        AWAITING_APPROVAL,
+        READY,
+        DELIVERED,
+        /** Sent, and nothing proves whether it arrived. */
+        UNCONFIRMED,
+        WITHHELD,
+        REJECTED,
+        REPLACED,
+        FAILED
+    }
 
     @NamedInterface(name = "review", propagate = false)
     enum Kind {

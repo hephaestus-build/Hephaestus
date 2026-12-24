@@ -18,9 +18,9 @@ import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.Kind;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.OnPracticePage;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.OnWork;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.Piece;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults.State;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -79,7 +79,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
                 .containsExactly(new OnWork(
                         id,
                         List.of(result.getId()),
-                        FeedbackState.DELIVERED,
+                        State.DELIVERED,
                         AT,
                         "Say why the change is needed.",
                         false,
@@ -170,8 +170,7 @@ class FeedbackOfResultsAdapterIntegrationTest extends BaseIntegrationTest {
         copy(id, result, 0, FeedbackCopyState.WITHHELD, FeedbackStopReason.REACTED_DISAGREE, null);
 
         assertThat(read(Set.of(result), result))
-                .containsExactly(
-                        new OnWork(id, List.of(result.getId()), FeedbackState.WITHHELD, null, null, false, List.of()));
+                .containsExactly(new OnWork(id, List.of(result.getId()), State.WITHHELD, null, null, false, List.of()));
     }
 
     /** Only a comment that is on the work now has a link, and a write without proof is never called absent. */

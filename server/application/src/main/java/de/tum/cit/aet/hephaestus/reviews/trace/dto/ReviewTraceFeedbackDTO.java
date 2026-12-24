@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.reviews.trace.dto;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
-import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.List;
@@ -39,7 +38,7 @@ public record ReviewTraceFeedbackDTO(
             List<UUID> resultIds,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED)
-            FeedbackState state,
+            FeedbackOfResults.State state,
 
             @Schema(requiredMode = Schema.RequiredMode.REQUIRED) @Nullable
             Instant deliveredAt,

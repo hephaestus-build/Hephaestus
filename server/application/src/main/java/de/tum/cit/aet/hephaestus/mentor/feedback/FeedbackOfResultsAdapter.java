@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackOfResults;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -75,7 +76,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
         return new OnWork(
                 row.getId(),
                 resultIds,
-                row.getState(),
+                state(row.getState()),
                 row.getDeliveredAt(),
                 readable && !folded ? row.getBody() : null,
                 !readable && !folded && words,
@@ -94,6 +95,19 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 state,
                 copy.getPostedAt(),
                 state == CopyState.POSTED ? copy.getExternalUrl() : null);
+    }
+
+    private static State state(FeedbackState state) {
+        return switch (state) {
+            case AWAITING_APPROVAL -> State.AWAITING_APPROVAL;
+            case READY -> State.READY;
+            case DELIVERED -> State.DELIVERED;
+            case UNCONFIRMED -> State.UNCONFIRMED;
+            case WITHHELD -> State.WITHHELD;
+            case REJECTED -> State.REJECTED;
+            case REPLACED -> State.REPLACED;
+            case FAILED -> State.FAILED;
+        };
     }
 
     private static CopyState state(FeedbackCopy copy) {
