@@ -12,7 +12,6 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.MentorModelProxy;
-import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
@@ -28,7 +27,6 @@ import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
-import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -115,9 +113,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ApplicationContext context;
-
-    @Autowired
-    private MeterRegistry meters;
 
     /** The table owner, which row-level security does not limit. */
     private final JdbcTemplate owner = PostgreSQLTestContainer.ownerJdbc();
@@ -223,7 +218,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
             var review = request(team, "now() + interval '1 hour'");
             UUID attempt = attempt(review, WorkClass.BACKGROUND, "now() + interval '1 hour'");
             lease(attempt, "now() + interval '1 minute'", MentorAttempt.MAX_CLAIMS);
-            double before = providerEndings();
 
             var answer = ask(upstream, review, attempt);
             assertThat(upstream.getRequestCount()).isOne();
@@ -239,7 +233,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
             assertThat(row("mentor_attempt", attempt)).containsEntry("end_reason", reason);
             assertThat(feedback(review)).containsExactly("WITHHELD:" + reason);
             assertThat(lines(review)).hasSize(1);
-            assertThat(providerEndings() - before).isEqualTo(reason.equals("PROVIDER_UNAVAILABLE") ? 1 : 0);
         }
     }
 
@@ -264,14 +257,6 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                         new SealedReviewRef(workspace, review.review(), UUID.randomUUID(), "digest"),
                         new TeamReviewPrompt("You review work.", "The work.", "post", "Post.", "{\"type\":\"object\"}"),
                         false));
-    }
-
-    /** The server's own counter, which other tests of this context can move too. */
-    private double providerEndings() {
-        return meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
-                .tag("owner", "team")
-                .counter()
-                .count();
     }
 
     /**

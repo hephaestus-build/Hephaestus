@@ -33,7 +33,7 @@ class HiddenContributorMigrationTest {
             ORDER BY workspace_id, account_id""";
 
     /**
-     * The conversion seed runs on each release an upgrade can start from: the 1.0 baseline (v1.0.0-rc.1), a later release
+     * The conversion seed runs on each release an upgrade can start from: the starting schema (v1.0.0-rc.31), a later release
      * before this change set, and a release that already has it.
      */
     @ParameterizedTest

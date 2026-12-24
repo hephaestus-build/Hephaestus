@@ -9,8 +9,8 @@ export interface GetStartedPageSectionProps {
 	state: GetStartedState;
 	/** The reader hid the offer on their pages. */
 	hidden: boolean;
-	/** Shows the offer on the reader's pages again; absent without an account. */
-	onShow?: () => void;
+	/** Shows the offer on the reader's pages again. */
+	onShow: () => void;
 	/** The address named this section (`#get-started`), as the account menu's link does. */
 	asked?: boolean;
 }
@@ -45,7 +45,7 @@ export function GetStartedPageSection({
 					Get started
 				</h2>
 				<GetStartedList state={state} />
-				{hidden && onShow !== undefined && (
+				{hidden && (
 					<div className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
 						<span>You hid Get started on your pages.</span>
 						<Button variant="outline" size="sm" onClick={onShow}>

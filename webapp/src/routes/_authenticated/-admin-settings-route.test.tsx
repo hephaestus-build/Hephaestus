@@ -8,7 +8,12 @@ import {
 	adminGetInstanceSettingsQueryKey,
 	getPublicActivityPolicyQueryKey,
 } from "@/api/@tanstack/react-query.gen";
-import type { PublicAddress, RestoreHoldRaised } from "@/api/types.gen";
+import type {
+	PublicActivityPolicy,
+	PublicAddress,
+	PublicUsagePolicy,
+	RestoreHoldRaised,
+} from "@/api/types.gen";
 import { setPublicUsagePublished } from "@/areas/operations/hooks/use-public-usage-published";
 import type { Wire } from "@/lib/dates";
 import { problemType } from "@/lib/problem-detail";
@@ -35,7 +40,20 @@ const settings = (revision: number) => ({
 	silentModeChangedByAccountId: 42,
 });
 
-type PolicyAnswer = { status: 200; body: { allowed: boolean } } | { status: 403 | 503 };
+function activityPolicy(allowed: boolean, etag = '"1"'): PublicActivityPolicy {
+	return { allowed, etag };
+}
+
+/** The public usage policy without a withdrawal. */
+function usagePolicy(allowed: boolean): PublicUsagePolicy {
+	return {
+		allowed,
+		withdrawals: [],
+		withdrawalsUnreadable: false,
+	};
+}
+
+type PolicyAnswer = { status: 200; body: PublicActivityPolicy } | { status: 403 | 503 };
 
 /** Answers the instance policy GET with the answer the test last chose, counting each read. */
 function servePolicy(initial: PolicyAnswer) {
@@ -66,7 +84,7 @@ testReadRetry({
 	prepare: () => {
 		servePolicy({ status: 403 });
 	},
-	success: () => HttpResponse.json({ allowed: true }),
+	success: () => HttpResponse.json(activityPolicy(true)),
 });
 
 /** Reads the instance policy again through its generated key, as a returning admin does. */
@@ -583,7 +601,7 @@ describe("instance settings route", () => {
 		const puts: unknown[] = [];
 		server.use(
 			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
-			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
+			http.get("*/admin/settings/public-activity", () => HttpResponse.json(activityPolicy(false))),
 			http.put("*/admin/settings/public-activity", async ({ request }) => {
 				puts.push(await request.json());
 				return HttpResponse.json(
@@ -609,11 +627,13 @@ describe("instance settings route", () => {
 		let allowed = false;
 		const putIfMatch: (string | null)[] = [];
 		server.use(
-			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed })),
+			http.get("*/admin/settings/public-activity", () =>
+				HttpResponse.json(activityPolicy(allowed)),
+			),
 			http.put("*/admin/settings/public-activity", () => {
 				allowed = true;
 				version += 1;
-				return HttpResponse.json({ allowed });
+				return HttpResponse.json(activityPolicy(allowed));
 			}),
 			http.get("*/admin/settings/operator", () =>
 				HttpResponse.json({ notEmployer: false, etag: `"${version}"` }),
@@ -646,15 +666,47 @@ describe("instance settings route", () => {
 		expect(putIfMatch).toStrictEqual(['"1"']);
 	});
 
+	it("changes public activity pages with the current revision, and reads again after a refusal", async () => {
+		const user = userEvent.setup();
+		let etag = '"4"';
+		const puts: unknown[] = [];
+		server.use(
+			http.get("*/admin/settings/public-activity", () =>
+				HttpResponse.json(activityPolicy(true, etag)),
+			),
+			http.put("*/admin/settings/public-activity", async ({ request }) => {
+				puts.push([request.headers.get("If-Match"), await request.json()]);
+				etag = '"5"';
+				return HttpResponse.json(
+					{ status: 412, title: "Precondition failed", detail: "Someone changed these settings." },
+					{ status: 412 },
+				);
+			}),
+		);
+		renderRouteAt("/admin/settings");
+
+		const name = "Allow public activity pages";
+		await user.click(await screen.findByRole("switch", { name }, ROUTE_RENDER_WAIT));
+		await screen.findByText("Someone changed these settings.");
+		await waitFor(async () => {
+			await user.click(screen.getByRole("switch", { name }));
+			expect(puts).toContainEqual(['"5"', { allowed: false }]);
+		});
+
+		expect(puts[0]).toStrictEqual(['"4"', { allowed: false }]);
+	});
+
 	it("shows the instance's choice after it is allowed", async () => {
 		const user = userEvent.setup();
 		let allowed = false;
 		server.use(
 			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
-			http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed })),
+			http.get("*/admin/settings/public-activity", () =>
+				HttpResponse.json(activityPolicy(allowed)),
+			),
 			http.put("*/admin/settings/public-activity", () => {
 				allowed = true;
-				return HttpResponse.json({ allowed });
+				return HttpResponse.json(activityPolicy(allowed));
 			}),
 		);
 		renderRouteAt("/admin/settings");
@@ -673,14 +725,14 @@ describe("instance settings route", () => {
 	});
 
 	it("withdraws a refused public activity setting, also when an earlier change is accepted, and shows only a fresh read", async () => {
-		const policy = servePolicy({ status: 200, body: { allowed: false } });
+		const policy = servePolicy({ status: 200, body: activityPolicy(false) });
 		const accepted = deferred();
 		const puts: unknown[] = [];
 		server.use(
 			http.put("*/admin/settings/public-activity", async ({ request }) => {
 				puts.push(await request.json());
 				await accepted.promise;
-				return HttpResponse.json({ allowed: true });
+				return HttpResponse.json(activityPolicy(true));
 			}),
 		);
 		const user = userEvent.setup();
@@ -715,7 +767,7 @@ describe("instance settings route", () => {
 			expect(screen.queryByText("This setting may be out of date")).toBeNull();
 
 			const readsBeforeRetry = policy.count;
-			policy.answer = { status: 200, body: { allowed: true } };
+			policy.answer = { status: 200, body: activityPolicy(true) };
 			await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 			const fresh = await screen.findByRole("switch", { name: "Allow public activity pages" });
 			expect(fresh.getAttribute("aria-checked")).toBe("true");
@@ -738,11 +790,7 @@ describe("instance settings route", () => {
 				"*/admin/settings/public-usage",
 				() => {
 					reads += 1;
-					return HttpResponse.json({
-						allowed: false,
-						withdrawals: [],
-						withdrawalsUnreadable: false,
-					});
+					return HttpResponse.json(usagePolicy(false));
 				},
 				{ once: true },
 			),
@@ -752,7 +800,7 @@ describe("instance settings route", () => {
 			}),
 			http.put("*/admin/settings/public-usage", async ({ request }) => {
 				puts.push(await request.json());
-				return HttpResponse.json({ allowed: true, withdrawals: [], withdrawalsUnreadable: false });
+				return HttpResponse.json(usagePolicy(true));
 			}),
 		);
 		renderRouteAt("/admin/settings");
@@ -779,17 +827,11 @@ describe("instance settings route", () => {
 		const figureReads: string[] = [];
 		server.use(
 			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
-			http.get(
-				"*/admin/settings/public-usage",
-				() => HttpResponse.json({ allowed: false, withdrawals: [], withdrawalsUnreadable: false }),
-				{ once: true },
-			),
-			http.get("*/admin/settings/public-usage", () =>
-				HttpResponse.json({ allowed: true, withdrawals: [], withdrawalsUnreadable: false }),
-			),
-			http.put("*/admin/settings/public-usage", () =>
-				HttpResponse.json({ allowed: true, withdrawals: [], withdrawalsUnreadable: false }),
-			),
+			http.get("*/admin/settings/public-usage", () => HttpResponse.json(usagePolicy(false)), {
+				once: true,
+			}),
+			http.get("*/admin/settings/public-usage", () => HttpResponse.json(usagePolicy(true))),
+			http.put("*/admin/settings/public-usage", () => HttpResponse.json(usagePolicy(true))),
 			http.get("*/public/usage", ({ request }) => {
 				figureReads.push(request.url);
 				return HttpResponse.json({ periods: [] });
@@ -823,32 +865,26 @@ describe("instance settings route", () => {
 		const refreshStarted = deferred();
 		server.use(
 			http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
-			http.get(
-				"*/admin/settings/public-usage",
-				() => HttpResponse.json({ allowed: false, withdrawals: [], withdrawalsUnreadable: false }),
-				{ once: true },
-			),
+			http.get("*/admin/settings/public-usage", () => HttpResponse.json(usagePolicy(false)), {
+				once: true,
+			}),
 			// The read after the change answers only when the test lets it.
 			http.get("*/admin/settings/public-usage", async () => {
 				refreshStarted.resolve();
 				await refresh.promise;
-				return HttpResponse.json({ allowed: false, withdrawals: [], withdrawalsUnreadable: false });
+				return HttpResponse.json(usagePolicy(false));
 			}),
 			http.put(
 				"*/admin/settings/public-usage",
 				async ({ request }) => {
 					puts.push(await request.json());
-					return HttpResponse.json({
-						allowed: true,
-						withdrawals: [],
-						withdrawalsUnreadable: false,
-					});
+					return HttpResponse.json(usagePolicy(true));
 				},
 				{ once: true },
 			),
 			http.put("*/admin/settings/public-usage", async ({ request }) => {
 				puts.push(await request.json());
-				return HttpResponse.json({ allowed: false, withdrawals: [], withdrawalsUnreadable: false });
+				return HttpResponse.json(usagePolicy(false));
 			}),
 		);
 		renderRouteAt("/admin/settings");
@@ -876,12 +912,12 @@ describe("instance settings route", () => {
 	});
 
 	it("keeps the last public activity setting beside a failed refresh, and shows the next read", async () => {
-		const policy = servePolicy({ status: 200, body: { allowed: true } });
+		const policy = servePolicy({ status: 200, body: activityPolicy(true) });
 		const puts: unknown[] = [];
 		server.use(
 			http.put("*/admin/settings/public-activity", async ({ request }) => {
 				puts.push(await request.json());
-				return HttpResponse.json({ allowed: false });
+				return HttpResponse.json(activityPolicy(false));
 			}),
 		);
 		const user = userEvent.setup();
@@ -904,7 +940,7 @@ describe("instance settings route", () => {
 		).toBe("true");
 		screen.getByText("On. Workspaces can publish their page.");
 
-		policy.answer = { status: 200, body: { allowed: false } };
+		policy.answer = { status: 200, body: activityPolicy(false) };
 		await user.click(screen.getByRole("button", { name: "Retry (public activity setting)" }));
 		await screen.findByText("Off. No workspace can publish a page.");
 		expect(screen.queryByText("This setting may be out of date")).toBeNull();
@@ -959,7 +995,7 @@ function serveSettings(initial: SettingsAnswer) {
 						{ status: answer.status },
 					);
 		}),
-		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
+		http.get("*/admin/settings/public-activity", () => HttpResponse.json(activityPolicy(false))),
 	);
 	return read;
 }
@@ -1163,7 +1199,7 @@ function serveBarrier(
 	const reads: URL[] = [];
 	server.use(
 		http.get("*/admin/settings", () => HttpResponse.json(settings(1))),
-		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: false })),
+		http.get("*/admin/settings/public-activity", () => HttpResponse.json(activityPolicy(false))),
 		http.get("*/admin/restore-barrier", ({ request }) => {
 			const url = new URL(request.url);
 			reads.push(url);

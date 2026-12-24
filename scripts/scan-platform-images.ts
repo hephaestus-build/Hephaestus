@@ -18,6 +18,7 @@ import {
 } from "./lib/image-scan.ts";
 import { asArray, asRecord, asString, isRecord, parseJson } from "./lib/json.ts";
 import { output, run } from "./lib/process.ts";
+import { readImageIndex, retryRegistryRead } from "./lib/registry.ts";
 import { PLATFORMS } from "./scan-upstream-images.ts";
 
 export function platformPins(source: string) {
@@ -314,6 +315,20 @@ export function renderedSubjects(source: string): string[] {
 	return [...references];
 }
 
+/** The index that a tag names now and its digest. A registry that keeps refusing a read fails the check. */
+export async function readTaggedIndex(
+	tagged: string,
+	readRaw?: (reference: string) => Promise<string>,
+	readDigest: (reference: string) => Promise<string> = async (reference) =>
+		manifestDigest(reference, AbortSignal.timeout(120_000)),
+	wait?: (milliseconds: number) => Promise<unknown>,
+): Promise<{ index: unknown; digest: string }> {
+	return {
+		index: await readImageIndex(tagged, readRaw, wait),
+		digest: await retryRegistryRead(tagged, async () => readDigest(tagged), wait),
+	};
+}
+
 /** Network proof used only for platform-pin pull requests and scheduled rescans. */
 export async function checkPlatformPins(
 	source: string,
@@ -328,14 +343,8 @@ export async function checkPlatformPins(
 	);
 	const { version, subject: controller } = agentSandboxPin(agentSandbox);
 	const tagged = `${controller.repository}:${version}`;
-	const signal = AbortSignal.timeout(120_000);
-	verifyIndexDigest(
-		parseJson(
-			await output("docker", ["buildx", "imagetools", "inspect", tagged, "--raw"], { signal }),
-		),
-		await manifestDigest(tagged, signal),
-		controller.reference.split("@")[1] ?? "",
-	);
+	const { index, digest } = await readTaggedIndex(tagged);
+	verifyIndexDigest(index, digest, controller.reference.split("@")[1] ?? "");
 	verifyAgentSandbox(
 		Buffer.from(
 			await releaseText(

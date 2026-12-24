@@ -21,6 +21,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -50,7 +51,7 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
               "calls":{"review":1},"coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
             """.getBytes(StandardCharsets.UTF_8);
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
-                .record(job, report, Instant.EPOCH);
+                .record(job, report, Instant.EPOCH, Instant.EPOCH);
         assertThat(recorded).hasSize(1);
         var run = recorded.getFirst();
         assertThat(run.getId().getPracticeId()).isEqualTo(31);
@@ -58,6 +59,50 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         assertThat(run.getWorkspaceId()).isEqualTo(1);
         assertThat(run.getId().getAttempt()).isZero();
         assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.OK);
+    }
+
+    @ParameterizedTest
+    @CsvSource(
+            nullValues = "none",
+            value = {
+                "2026-12-24T10:00:00Z, 90000, 2026-12-24T10:03:30Z",
+                "2026-12-24T10:00:00Z, 300000, 2026-12-24T10:00:00Z",
+                // A start before its attempt cannot be true.
+                "2026-12-24T10:00:00Z, 300001, none",
+                "2026-12-24T10:00:00Z, null, none",
+                "none, 90000, none"
+            })
+    void shouldCountTheStartOfAPracticeBackFromTheReport(
+            @Nullable Instant attemptStart, String agoMs, @Nullable Instant startedAt) {
+        var runs = mock(ScriptRunRepository.class);
+        var assignments = mock(ReviewJobAssignments.class);
+        var job = RuntimeReviewTestData.job();
+        job.setExecutionStartedAt(attemptStart);
+        when(assignments.admissible(job)).thenReturn(List.of(RuntimeReviewTestData.assignment(5L, null)));
+        var recorded = new ArrayList<ScriptRun>();
+        doAnswer(invocation -> {
+                    Iterable<ScriptRun> rows = invocation.getArgument(0);
+                    rows.forEach(recorded::add);
+                    return rows;
+                })
+                .when(runs)
+                .saveAll(any());
+        var mapper = new JsonMapper();
+        var meters = new SimpleMeterRegistry();
+        byte[] report = """
+            {"schemaVersion":3,"truncated":false,"practices":[
+             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"ok","stopReason":null,
+              "calls":{"review":1},"coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},
+              "startedAgoMs":%s,"durationMs":1}]}
+            """.formatted(agoMs).getBytes(StandardCharsets.UTF_8);
+
+        new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
+                .record(job, report, Instant.parse("2026-12-24T10:05:00Z"), Instant.parse("2026-12-24T10:06:00Z"));
+
+        assertThat(recorded).singleElement().satisfies(run -> {
+            assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.OK);
+            assertThat(run.getStartedAt()).isEqualTo(startedAt);
+        });
     }
 
     @ParameterizedTest
@@ -85,7 +130,7 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
               "coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
             """.formatted(stopReason).getBytes(StandardCharsets.UTF_8);
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
-                .record(job, report, Instant.EPOCH);
+                .record(job, report, Instant.EPOCH, Instant.EPOCH);
 
         assertThat(recorded).hasSize(1);
         assertThat(meters.get(AgentMetrics.AGENT_REVIEW_PRACTICE_SCRIPTS)
@@ -138,7 +183,7 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var mapper = new JsonMapper();
         var meters = new SimpleMeterRegistry();
         new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments)
-                .record(job, null, Instant.EPOCH);
+                .record(job, null, Instant.EPOCH, Instant.EPOCH);
 
         assertThat(recorded).singleElement().satisfies(run -> {
             assertThat(run.getId().getPracticeId()).isEqualTo(31);
@@ -167,7 +212,8 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         var recorder =
                 new PracticeScriptRunRecorder(new PiResultParser(mapper, meters), runs, meters, mapper, assignments);
 
-        assertThatCode(() -> recorder.record(job, null, Instant.EPOCH)).doesNotThrowAnyException();
+        assertThatCode(() -> recorder.record(job, null, Instant.EPOCH, Instant.EPOCH))
+                .doesNotThrowAnyException();
         verifyNoInteractions(runs);
     }
 }

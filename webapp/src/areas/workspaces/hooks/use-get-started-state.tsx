@@ -8,14 +8,12 @@ import {
 import { firstRunLinks } from "@/areas/reviews/practice-profile/first-run-links";
 import { firstRunContent } from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { reviewFromOverview } from "@/areas/workspaces/onboarding/get-started-open";
-import { useExampleFollowed } from "@/areas/workspaces/onboarding/get-started-record";
 import { getStartedState } from "@/areas/workspaces/onboarding/get-started-rows";
 import type { GetStartedState } from "@/areas/workspaces/onboarding/GetStarted";
 import { queryLoadState } from "@/components/common/panel-state";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
 import { useWorkProvider } from "@/lib/work-provider-context";
-import { useAuth } from "@/runtime/auth/AuthContext";
 
 /**
  * Get started for the reader in one workspace, from the member onboarding read and, where practices
@@ -39,7 +37,6 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		...getOwnPracticeProfileOverviewOptions({ path: { workspaceSlug } }),
 		enabled: practicesEnabled,
 	});
-	const exampleFollowed = useExampleFollowed(useAuth().getUserId());
 	const readiness = overview.data?.reviewReadiness ?? null;
 	const facts = overview.data === undefined ? undefined : reviewFromOverview(overview.data);
 	// The overview leaves out of `activeReview` a review that already recorded a result about the
@@ -49,7 +46,6 @@ export function useGetStartedState(workspaceSlug: string, here: string): GetStar
 		(facts?.latest === "running" ? (overview.data?.latestReview ?? undefined) : undefined);
 	return getStartedState({
 		workspaceName,
-		exampleFollowed,
 		isAdmin,
 		workspaceProvider: workspace?.providerType,
 		onboarding: { state: queryLoadState(onboarding), data: onboarding.data },

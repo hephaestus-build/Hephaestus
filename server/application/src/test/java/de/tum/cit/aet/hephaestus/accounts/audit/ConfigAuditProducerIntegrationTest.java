@@ -118,6 +118,53 @@ class ConfigAuditProducerIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Test
     @Transactional
+    void anIncompleteMemberListAddsAndRestoresWithARecordAndLeavesOutWhoLeftThemselves() {
+        Workspace workspace = workspace("audit-producer-partial");
+        User added = persistUser("audit-producer-partial-new");
+        User returned = persistUser("audit-producer-partial-returned");
+        User removed = persistUser("audit-producer-partial-removed");
+        User omitted = persistUser("audit-producer-partial-omitted");
+        User left = persistUser("audit-producer-partial-left");
+        membershipService.createMembership(workspace, accountId(returned), Membership.WorkspaceRole.ADMIN);
+        membershipService.createMembership(workspace, accountId(removed), Membership.WorkspaceRole.MEMBER);
+        membershipService.createMembership(workspace, accountId(omitted), Membership.WorkspaceRole.MEMBER);
+        membershipService.createMembership(workspace, accountId(left), Membership.WorkspaceRole.MEMBER);
+        ProviderSyncs.grant(
+                transactionTemplate, providerSyncLocks, membershipService, workspace, returned.getId(), null);
+        // The next sync adds back whom an admin removed and the provider still lists.
+        membershipService.removeMembership(workspace.getId(), accountId(removed));
+        // The stored roster still names this one, whom the provider lists no more.
+        membershipService.removeMembership(workspace.getId(), accountId(omitted));
+        membershipService.leave(workspace.getId(), accountId(left));
+        entityManager.flush();
+        int before = rowsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE).size();
+
+        int members = ProviderSyncs.ensure(
+                transactionTemplate,
+                providerSyncLocks,
+                membershipService,
+                workspace,
+                Set.of(added.getId(), returned.getId(), removed.getId(), omitted.getId(), left.getId()),
+                Set.of(added.getId(), returned.getId(), removed.getId(), left.getId()));
+
+        assertThat(members).isEqualTo(3);
+        assertThat(entityManager
+                        .createQuery(
+                                "SELECT m.id.accountId FROM Membership m WHERE m.workspace = :workspace AND m.leftAt IS NULL",
+                                Long.class)
+                        .setParameter("workspace", workspace)
+                        .getResultList())
+                .contains(accountId(added), accountId(returned), accountId(removed))
+                .doesNotContain(accountId(omitted), accountId(left));
+        var recorded = rowsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE);
+        assertThat(recorded).hasSize(before + 3);
+        assertThat(actionsFor(workspace, ConfigAuditEntityType.WORKSPACE_ROLE).stream()
+                        .filter(ConfigAuditAction.CREATED::equals))
+                .hasSize(3);
+    }
+
+    @Test
+    @Transactional
     void togglingPublicVisibilityIsRecorded() {
         Workspace workspace = workspace("audit-producer-visibility");
 

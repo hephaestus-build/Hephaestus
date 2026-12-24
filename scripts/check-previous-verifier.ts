@@ -39,11 +39,15 @@ interface Published {
  * floor before a stable one exists. A host on a stable release never ran the candidates after it, and
  * one verifier accepting says nothing of another. A host below the upgrade floor must upgrade to the
  * floor first, so its tooling never verifies a later release.
+ *
+ * `beforeRelease` is for a run that has no draft yet. Between two releases the current version is already
+ * published there. The run then stands for the release after it, so the current version is a verifier too.
  */
 export function verifiersOf(
 	releases: readonly Published[],
 	release: string,
 	floor = upgradeFloor().release,
+	beforeRelease = false,
 ): string[] {
 	const target = versionOf(release);
 	const oldest = versionOf(floor);
@@ -53,17 +57,21 @@ export function verifiersOf(
 	if (oldest === undefined) {
 		throw new Error(`The upgrade floor ${floor} is not a release tag`);
 	}
-	const below = releases
+	const usable = releases
 		.filter((candidate) => !candidate.isDraft && candidate.isImmutable === true)
 		.flatMap((candidate) => {
 			const version = versionOf(candidate.tag);
 			return version === undefined ? [] : [{ ...candidate, version }];
-		})
-		.filter(({ version }) => compareVersions(version, target) < 0)
+		});
+	const standsForNext =
+		beforeRelease && usable.some(({ version }) => compareVersions(version, target) === 0);
+	const below = usable
+		.filter(({ version }) => compareVersions(version, target) < (standsForNext ? 1 : 0))
 		// A release up to the floor still has its own older verifiers.
 		.filter(
 			({ version }) =>
-				compareVersions(target, oldest) <= 0 || compareVersions(version, oldest) >= 0,
+				(!standsForNext && compareVersions(target, oldest) <= 0) ||
+				compareVersions(version, oldest) >= 0,
 		)
 		.toSorted((a, b) => compareVersions(b.version, a.version));
 	const nearest = below[0]?.tag;
@@ -166,12 +174,11 @@ const readAcceptedBreaks: AcceptedBreaks = async () =>
 
 async function checkWith(
 	release: string,
+	verifiers: string[],
 	command: VerifierCommand,
-	list: ListReleases,
 	run: Run,
 	accepted: AcceptedBreaks,
 ): Promise<Outcome> {
-	const verifiers = verifiersOf(await list(), release);
 	if (verifiers.length === 0) {
 		throw new Error(
 			`no published release comes before ${release}, so nothing proves a host accepts it`,
@@ -208,6 +215,7 @@ export async function checkPreviousVerifiers(
 ): Promise<Outcome> {
 	return checkWith(
 		release,
+		verifiersOf(await list(), release),
 		async (verifier, tree) => {
 			const chart = path.join(destination, verifier);
 			await mkdir(chart, { recursive: true });
@@ -220,7 +228,6 @@ export async function checkPreviousVerifiers(
 				inventory,
 			];
 		},
-		list,
 		run,
 		accepted,
 	);
@@ -243,6 +250,7 @@ export async function checkPreviousVerifiersBeforeRelease(
 	const probe = fileURLToPath(new URL("previous-verifier-probe.ts", import.meta.url));
 	return checkWith(
 		release,
+		verifiersOf(await list(), release, undefined, true),
 		async (_verifier, tree) => [
 			probe,
 			tree,
@@ -251,7 +259,6 @@ export async function checkPreviousVerifiersBeforeRelease(
 			path.resolve(manifest),
 			path.resolve(inventory),
 		],
-		list,
 		run,
 		accepted,
 	);

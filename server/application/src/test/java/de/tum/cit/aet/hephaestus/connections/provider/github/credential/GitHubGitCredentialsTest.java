@@ -124,7 +124,7 @@ class GitHubGitCredentialsTest extends BaseUnitTest {
 
     static Stream<RuntimeException> refusals() {
         return Stream.of(
-                new InstallationSuspendedException(77L),
+                new InstallationSuspendedException(77L, new IllegalStateException("fixture")),
                 new InstallationNotFoundException(77L, new IOException("404")),
                 new UncheckedIOException(new IOException(
                         WebClientResponseException.create(401, "Unauthorized", new HttpHeaders(), new byte[0], null))));

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEvents;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -17,7 +20,9 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
 import java.util.List;
+import java.util.Objects;
 import java.util.function.Consumer;
+import java.util.function.Predicate;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -52,6 +57,7 @@ public class OutlineMirrorTransactions {
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
     private final ApplicationEventPublisher events;
+    private final StoredEvents inbox;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -62,13 +68,15 @@ public class OutlineMirrorTransactions {
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineRosterIdentityResolver people,
-            ApplicationEventPublisher events) {
+            ApplicationEventPublisher events,
+            StoredEvents inbox) {
         this.access = access;
         this.locks = locks;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
         this.events = events;
+        this.inbox = inbox;
     }
 
     /**
@@ -147,12 +155,80 @@ public class OutlineMirrorTransactions {
             Consumer<OutlineDocument> mutator,
             EventAttempt attempt) {
         if (!shares(grant)) return null;
-        long workspaceId = grant.workspaceId();
-        long connectionId = grant.connectionId();
+        return change(
+                grant.workspaceId(),
+                grant.connectionId(),
+                documentId,
+                doc -> sourceUpdatedAt == null
+                        || !ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt()),
+                mutator,
+                attempt);
+    }
+
+    /**
+     * Ends the events of a deleted document or collection that still wait, such as for the resume of the workspace, and
+     * empties them. The caller looks for the stored documents only after this: a step that stores one commits either
+     * before it or not at all.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void endEvents(WorkspaceConnectionRef source, String header, String id, EventAttempt attempt) {
+        if (sharesStored(source) && attempt.claim("outline.deletion.end-events"))
+            inbox.endByHeader(source.workspaceId(), IntegrationKind.OUTLINE, header, id);
+    }
+
+    /**
+     * Clears our copy of a deleted document. It needs no grant, because it stores nothing new: the workspace can be
+     * suspended, and Outline can refuse the key.
+     *
+     * @param deletedAt when it was deleted: only an older copy is cleared. {@code null} clears every copy.
+     * @param collectionId the collection that was deleted with the document in it, or {@code null} when the document
+     *     itself was deleted. A document that is in another collection by now stays, and one that is cleared keeps its
+     *     version, because {@code deletedAt} is not a change of the document.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void clearDocument(
+            WorkspaceConnectionRef source,
+            String documentId,
+            @Nullable Instant deletedAt,
+            @Nullable String collectionId,
+            EventAttempt attempt) {
+        if (!sharesStored(source)) return;
+        change(
+                source.workspaceId(),
+                source.connectionId(),
+                documentId,
+                doc -> !doc.isDeleted()
+                        && (deletedAt == null
+                                || !ProviderStateVersion.cannotReplace(deletedAt, doc.getOutlineUpdatedAt()))
+                        && (collectionId == null || collectionId.equals(doc.getCollectionId())),
+                doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), collectionId == null ? deletedAt : null),
+                attempt);
+    }
+
+    /** Records on the registered collection that Outline deleted it. Like {@link #clearDocument}, it needs no grant. */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public void recordCollectionDeleted(WorkspaceConnectionRef source, String collectionId, EventAttempt attempt) {
+        if (!sharesStored(source)
+                || !attempt.claim("outline.collection.error." + source.connectionId() + "." + collectionId)) return;
+        collectionRepository
+                .findByWorkspaceIdAndConnectionIdAndCollectionId(
+                        source.workspaceId(), source.connectionId(), collectionId)
+                .ifPresent(row -> {
+                    row.setLastSyncError("Collection was deleted in Outline");
+                    collectionRepository.saveAndFlush(row);
+                });
+    }
+
+    private @Nullable OutlineDocumentSnapshot change(
+            long workspaceId,
+            long connectionId,
+            String documentId,
+            Predicate<OutlineDocument> applies,
+            Consumer<OutlineDocument> mutator,
+            EventAttempt attempt) {
         return documentRepository
                 .findByWorkspaceIdAndConnectionIdAndDocumentId(workspaceId, connectionId, documentId)
-                .filter(doc -> sourceUpdatedAt == null
-                        || !ProviderStateVersion.cannotReplace(sourceUpdatedAt, doc.getOutlineUpdatedAt()))
+                .filter(applies)
                 .map(doc -> {
                     if (!attempt.claim("outline.document.update." + connectionId + "." + documentId)) {
                         return OutlineDocumentSnapshot.of(doc);
@@ -220,6 +296,11 @@ public class OutlineMirrorTransactions {
         long workspaceId = grant.workspaceId();
         if (!attempt.claim("outline.tombstones.prune." + workspaceId)) return 0;
         return documentRepository.deleteByWorkspaceIdAndDeletedAtBefore(workspaceId, cutoff);
+    }
+
+    private boolean sharesStored(WorkspaceConnectionRef source) {
+        return locks.shareStored(
+                source.workspaceId(), IntegrationKind.OUTLINE, Objects.requireNonNull(source.providerAccountId()));
     }
 
     private boolean shares(Grant grant) {

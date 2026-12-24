@@ -98,7 +98,10 @@ public class OutlineWebhookSignatureVerifier implements WebhookSignatureVerifier
         }
         String route = address.group(1) + "/" + address.group(2);
         return new VerificationResult.Verified(
-                () -> deriver.deriveDedupKey(request.body()), payload -> deriver.read(payload, route));
+                () -> deriver.deriveDedupKey(request.body()),
+                payload -> deriver.read(payload, route),
+                () -> deriver.contentToStore(request.body()),
+                false);
     }
 
     private static byte[] computeHmac(byte[] secret, String timestamp, byte[] body) {

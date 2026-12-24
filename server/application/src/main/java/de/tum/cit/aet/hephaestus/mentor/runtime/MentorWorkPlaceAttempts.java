@@ -159,9 +159,17 @@ public class MentorWorkPlaceAttempts {
                     due.getVersion(),
                     leased.get().getEpoch(),
                     token,
-                    leased.get().getLeasedUntil()));
+                    leased.get().getLeasedUntil(),
+                    leased.get().getClaims() >= MentorAttempt.MAX_CLAIMS));
         }
         return Optional.empty();
+    }
+
+    /** {@link MentorAttempts#returnClaim} for a work place's lease. */
+    @Transactional
+    public void returnClaim(WorkPlaceAttemptLease lease) {
+        if (!held(lease.place())) return;
+        var _ = rows.returnClaim(lease, clock.instant());
     }
 
     /**
@@ -201,7 +209,6 @@ public class MentorWorkPlaceAttempts {
             int ended = rows.settle(workspace, item, request, state.name(), reason.name(), null, now);
             settled += ended;
             if (ended != 1) continue;
-            exhausted.ended(place, reason);
             rules.settled(
                     rows.requestOf(workspace, item, OwnerKind.WORK_PLACE, request)
                             .orElseThrow(),

@@ -78,18 +78,18 @@ public class GitLabClient implements GitLabCalls {
 
     @Override
     public Access ofWorkspace(long workspaceId) {
+        return ofWorkspace(workspaceId, ConnectionPurpose.WORK);
+    }
+
+    @Override
+    public Access ofWorkspace(long workspaceId, ConnectionPurpose purpose) {
         var began = connections
-                .find(workspaceId, IntegrationKind.GITLAB, ConnectionPurpose.WORK)
+                .find(workspaceId, IntegrationKind.GITLAB, purpose)
                 .orElseThrow(
                         () -> new IllegalStateException("Scope " + workspaceId + " has no active GitLab connection."));
         // Before the first call, so that a loop over many items does not find it out for each one.
         var credential = stored(workspaceId, began, workspaceId);
-        return follow(
-                workspaceId,
-                began.connection().fencingToken(),
-                credential.serverUrl(),
-                ConnectionPurpose.WORK,
-                workspaceId);
+        return follow(workspaceId, began.connection().fencingToken(), credential.serverUrl(), purpose, workspaceId);
     }
 
     @Override

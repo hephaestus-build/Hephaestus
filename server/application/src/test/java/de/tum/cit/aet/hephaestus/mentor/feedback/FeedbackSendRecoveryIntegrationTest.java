@@ -1,12 +1,25 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.tuple;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionBacklogSampler;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
@@ -37,9 +50,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackUsefulness;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.sql.Timestamp;
@@ -49,6 +66,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -69,6 +87,15 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
 
     @Autowired
     private ConnectionResultErasure resultErasure;
+
+    @Autowired
+    private FeedbackCopyCleanupCustody custody;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Test
     void shouldSettleTheUncertainWriteBeforeItsOwnWithdrawalRuns() {
@@ -959,6 +986,97 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
     }
 
     @Test
+    void shouldAskTheProviderNothingAndWithholdTheFeedbackWhileTheWorkspaceIsSuspended() {
+        prepare(true);
+        workspaceStatus("SUSPENDED");
+        sender.send(workspace.getId(), feedbackId);
+
+        verify(gate, never()).syncSources(anyLong(), any());
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+
+        workspaceStatus("ACTIVE");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).as("a resume does not send it").isZero();
+    }
+
+    @Test
+    void shouldWriteNothingWhenTheWorkspaceIsSuspendedAfterTheFirstRead() {
+        prepare(true);
+        doAnswer(call -> {
+                    workspaceStatus("SUSPENDED");
+                    return null;
+                })
+                .when(gate)
+                .syncSources(anyLong(), any());
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates + provider.noteCreates).isZero();
+        assertThat(children()).noneMatch(copy -> copy.getWriteStartedAt() != null);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+    }
+
+    @Test
+    void shouldRemoveAWithdrawnCopyOnlyAfterTheWorkspaceResumes() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        withdraw();
+        workspaceStatus("SUSPENDED");
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.updates).isZero();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+
+        workspaceStatus("ACTIVE");
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldStillReadBackAStartedWriteWhileTheWorkspaceIsSuspended() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        workspaceStatus("SUSPENDED");
+        doThrow(new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "SCM credentials are unavailable"))
+                .when(gate)
+                .syncSources(anyLong(), any());
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+    }
+
+    /** The readback can prove absence only an hour after the write. The workspace is suspended during that hour. */
+    @Test
+    void shouldProveAWriteAbsentWhenTheWorkspaceIsSuspendedWhileItCanStillArrive() {
+        prepare(false);
+        provider.summaryFailure = Failure.BEFORE_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState())
+                .as("the write can still arrive")
+                .isEqualTo(FeedbackCopyState.WRITE_STARTED);
+        workspaceStatus("SUSPENDED");
+
+        settledWrites();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.ABSENT);
+        assertThat(provider.summaryCreates)
+                .as("only the request of the active workspace")
+                .isEqualTo(1);
+    }
+
+    private void workspaceStatus(String status) {
+        jdbc.update("UPDATE workspace SET status = ? WHERE id = ?", status, workspace.getId());
+    }
+
+    @Test
     void shouldReadBackACrashAfterTheFenceBeforeAnyProviderCall() {
         prepare(false);
         var owner = claimSend(feedbackId);
@@ -1397,6 +1515,101 @@ class FeedbackSendRecoveryIntegrationTest extends AbstractFeedbackDeliveryIntegr
         var readback = sends.findById(feedbackId).orElseThrow();
         assertThat(readback.getAction()).isEqualTo(FeedbackSendAction.POST);
         assertThat(readback.getState()).isEqualTo(FeedbackSendState.PENDING);
+    }
+
+    /**
+     * Nobody can ask for a readback in a suspended workspace, so the erasure that stops for a copy asks for it itself,
+     * and only once. When it ends without an answer, a person's erasure can go on; a purge and retention still wait.
+     */
+    @Test
+    void shouldReadBackACopyThatStopsAnErasureOnceAndThenLetOnlyAPersonsErasurePass() {
+        prepare(false);
+        long workspaceId = workspace.getId();
+        var only = List.of(feedbackId);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspaceId, feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        useUpAttempts();
+        assertThat(custody.unansweredWork(workspaceId, only))
+                .as("the first send of the copy is no check of the erasure")
+                .isEmpty();
+        long before = sendsOfFeedback();
+
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspaceId, only))
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+
+        assertThat(sendsOfFeedback()).isEqualTo(before + 1);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.PENDING);
+        assertThatThrownBy(() -> custody.requireAcknowledged(workspaceId, only))
+                .as("the erasure waits while the readback runs")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(sendsOfFeedback())
+                .as("a waiting readback is not queued twice")
+                .isEqualTo(before + 1);
+
+        useUpAttempts();
+        assertThat(provider.summaryCreates).as("a readback writes nothing").isEqualTo(1);
+        assertThat(custody.unansweredWork(workspaceId, only)).containsOnlyKeys(feedbackId);
+        assertThatCode(() -> custody.requireAcknowledged(workspaceId, only)).doesNotThrowAnyException();
+        assertThatThrownBy(() -> new TransactionTemplate(transactionManager)
+                        .executeWithoutResult(status -> custody.release(workspaceId, only)))
+                .as("nobody decides about the copy in a purge")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(sendsOfFeedback())
+                .as("a readback that got no answer is not repeated by itself")
+                .isEqualTo(before + 1);
+
+        assertThat(recheckAudits())
+                .as("the audit trail names nobody who did not ask for the check")
+                .isZero();
+        store.recheck(workspaceId, feedbackId, developerId);
+        assertThat(recheckAudits()).isOne();
+        assertThat(custody.unansweredWork(workspaceId, only))
+                .as("a new check decides again")
+                .isEmpty();
+    }
+
+    /** The check needs the connection, so a purge that stops for a copy has ended none. */
+    @Test
+    void shouldRefuseAPurgeForAnUnresolvedCopyBeforeItsConnectionEnds() {
+        prepare(false);
+        long workspaceId = workspace.getId();
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspaceId, feedbackId);
+        provider.readback = LookupPresence.UNKNOWN;
+        useUpAttempts();
+        var connection = new Connection(workspaceId, IntegrationKind.GITHUB, new GitHubAppConfig(workspaceId, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        long connectionId =
+                Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+        long before = sendsOfFeedback();
+
+        assertThatThrownBy(() -> lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+
+        assertThat(connections.findById(connectionId).orElseThrow().getState()).isEqualTo(ConnectionState.ACTIVE);
+        assertThat(sendsOfFeedback()).as("the purge asked for the check").isEqualTo(before + 1);
+    }
+
+    private long recheckAudits() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM config_audit_event WHERE workspace_id=? AND entity_type='FEEDBACK_DELIVERY_RECHECK'",
+                Long.class,
+                workspace.getId()));
+    }
+
+    private void useUpAttempts() {
+        for (int attempt = 0; attempt < FeedbackSendQueue.MAX_ATTEMPTS; attempt++) {
+            due();
+            newSender().send(workspace.getId(), feedbackId);
+        }
+    }
+
+    private long sendsOfFeedback() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM agent_action WHERE starts_with(idempotency_key, ?)",
+                Long.class,
+                "feedback:" + feedbackId + ":"));
     }
 
     private long decisionCount() {

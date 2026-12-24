@@ -138,7 +138,10 @@ class SlackGrantsTest extends BaseUnitTest {
     }
 
     @ParameterizedTest
-    @EnumSource(value = ConnectionPurpose.class, names = "WORK", mode = EnumSource.Mode.EXCLUDE)
+    @EnumSource(
+            value = ConnectionPurpose.class,
+            names = {"WORK", "STARTED_WRITE"},
+            mode = EnumSource.Mode.EXCLUDE)
     void shouldReachSlackForWhatAPersonIsOwedWhileTheWorkspaceIsNotActive(ConnectionPurpose purpose) {
         connected("U1");
         workspaces.suspend(17L);
