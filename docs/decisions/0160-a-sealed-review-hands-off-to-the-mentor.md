@@ -301,7 +301,6 @@ Decision 4 sends a fix on the work for a `WORK_PLACE` review without a mentor de
 
 **Confirmation of this amendment:**
 
-- `WeeklyDigestRetirementMigrationTest`: the migration deletes the digest subscriptions and ends the queued digest work. Finished digests and their messages stay.
 - `SlackInteractivityHandlerTest`: a press on an old digest note's turn-off button gets the answer that the digest has ended.
 
 ## Update — 2026-12-10: comments on the work do not decide the mentor
@@ -462,3 +461,8 @@ It also replaces these statements:
 - Erasure cleans each advice store and each mentor store. A store that the test does not map fails it.
 - After step 5, no seal and no intake can store `LEGACY`, and the database refuses the value. The migration rewrites each stored `LEGACY` pin. It changes nothing while a `REVIEW_COMPOSE` run is open.
 - After step 5, no production code starts `REVIEW_COMPOSE`. An architecture test refuses a reference to the legacy composition.
+
+## Update — 2026-12-23: a migration test goes with the upgrade floor
+
+`WeeklyDigestRetirementMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
+It covered only the one-time conversion that deleted the digest subscriptions and ended the queued digest work. No other decision or confirmation changes.
