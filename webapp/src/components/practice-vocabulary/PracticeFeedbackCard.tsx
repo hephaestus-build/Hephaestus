@@ -402,7 +402,7 @@ const ZONE_HEADING = "text-sm font-semibold text-foreground";
  * The card's edge and its inner rules: the outer edge is the one strong line, with a faint shadow,
  * and the rules inside are half as strong, so no inner rule reads as the card's end.
  */
-const CARD_EDGE = "rounded-xl border bg-background shadow-paper";
+const CARD_EDGE = "rounded-xl border bg-background shadow-sm";
 const INNER_RULE = "border-border/50";
 
 function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {

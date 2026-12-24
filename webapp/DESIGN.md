@@ -108,7 +108,7 @@ Ember is rare, and it means one of three things: Hephaestus speaks, this is what
 - **The main button is ink:** black, and near-white in dark mode. An ember button beside a status or a figure asks for attention twice.
 - **Focus is ink.** Thus, it stays visible on a marked surface and does not look like an error.
 - **Ember is never a status.** The status tones differ from it in hue and in lightness, so a color-blind person can tell them apart.
-- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-paper`. A menu, a dialog and a toast take `shadow-raised`.
+- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-sm`. A menu, a dialog and a toast take `shadow-lg`.
 
 Check: `gate:components` measures the contrast of each pair in both color modes.
 

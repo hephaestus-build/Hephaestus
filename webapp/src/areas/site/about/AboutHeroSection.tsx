@@ -1,7 +1,7 @@
 export function AboutHeroSection() {
 	return (
 		<section aria-labelledby="about-hero-heading" className="space-y-4">
-			<h1 id="about-hero-heading" className="tracking-display text-4xl font-bold sm:text-5xl">
+			<h1 id="about-hero-heading" className="type-display text-4xl sm:text-5xl">
 				About Hephaestus
 			</h1>
 			<p className="text-xl font-semibold text-pretty">Your personal AI mentor.</p>

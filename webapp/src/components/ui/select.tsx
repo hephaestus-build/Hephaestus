@@ -189,7 +189,7 @@ function SelectContent({
 			alignOffset={alignOffset}
 			alignItemWithTrigger={alignItemWithTrigger}
 			className={cn(
-				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-raised ring-1 ring-foreground/10 outline-none has-data-[slot=select-list]:flex has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
+				"relative isolate z-50 max-h-(--available-height) w-(--anchor-width) min-w-36 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none has-data-[slot=select-list]:flex has-data-[slot=select-list]:flex-col has-data-[slot=select-list]:overflow-hidden",
 				className,
 			)}
 			{...props}

@@ -85,10 +85,8 @@ export function LevelHeader({
 						// Out of the Tab order: only code moves focus here, after Edit in Hephaestus opens the editor.
 						tabIndex={titleRef === undefined ? undefined : -1}
 						title={!loading && typeof title === "string" ? title : undefined}
-						className={cn(
-							"line-clamp-3 min-w-0 type-display text-2xl break-words",
-							loading && "sr-only",
-						)}
+						size="lg"
+						className={cn("line-clamp-3 min-w-0", loading && "sr-only")}
 					>
 						{loading ? `Loading ${current.toLowerCase()}` : title}
 					</DrawerTitle>

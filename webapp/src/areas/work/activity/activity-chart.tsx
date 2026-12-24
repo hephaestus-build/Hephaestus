@@ -55,7 +55,7 @@ export function BarTooltip({
 		return null;
 	}
 	return (
-		<div className="grid gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-raised">
+		<div className="grid gap-0.5 rounded-lg border bg-background px-2.5 py-1.5 text-xs shadow-lg">
 			<span className="text-sm font-semibold text-foreground tabular-nums">{value}</span>
 			<span className="text-muted-foreground">
 				{name} · {bucketLabel(new Date(label))}

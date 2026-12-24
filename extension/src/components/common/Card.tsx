@@ -19,7 +19,7 @@ export function Card({ title, description, action, children, className }: CardPr
 		<section
 			aria-labelledby={title === undefined ? undefined : titleId}
 			className={cn(
-				"flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-paper",
+				"flex flex-col gap-4 rounded-xl border border-border bg-card p-5 text-card-foreground shadow-sm",
 				className,
 			)}
 		>

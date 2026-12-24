@@ -71,7 +71,7 @@ function DropdownMenuContent({
 			side={side}
 			sideOffset={sideOffset}
 			className={cn(
-				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-raised ring-1 ring-foreground/10 outline-none",
+				"z-50 max-h-(--available-height) max-w-(--available-width) min-w-32 origin-(--transform-origin) overflow-x-hidden overflow-y-auto rounded-lg bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
 				POPUP_MOTION,
 				className,
 			)}
@@ -172,7 +172,7 @@ function DropdownMenuSubContent({
 	return (
 		<MenuSubContent
 			className={cn(
-				"z-50 max-h-(--available-height) w-auto min-w-[96px] overflow-y-auto rounded-md bg-popover p-1 text-popover-foreground shadow-raised ring-1 ring-foreground/10 outline-none",
+				"z-50 max-h-(--available-height) w-auto min-w-[96px] overflow-y-auto rounded-md bg-popover p-1 text-popover-foreground shadow-lg ring-1 ring-foreground/10 outline-none",
 				className,
 			)}
 			align={align}

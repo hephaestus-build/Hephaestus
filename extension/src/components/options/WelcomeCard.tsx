@@ -51,7 +51,7 @@ export function WelcomeCard({
 	return (
 		<section
 			aria-labelledby={titleId}
-			className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-paper sm:p-8"
+			className="flex flex-col gap-6 rounded-xl border border-border bg-card p-6 text-card-foreground shadow-sm sm:p-8"
 		>
 			<div className="flex flex-col gap-3">
 				<HephaestusMark size={48} />
