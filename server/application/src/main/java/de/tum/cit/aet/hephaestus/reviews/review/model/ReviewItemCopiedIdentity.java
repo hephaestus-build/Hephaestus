@@ -16,8 +16,9 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A person whose words a review item's capture copied, or whom it only names: an exact provider instance and native subject. A member keeps
- * these here, not in its bounded {@code detail}, so a capture that copied many people still records each of them.
+ * A person whose words a review item's capture copied, or whom it only names: an exact provider instance and native
+ * subject. A member keeps these here, not in its bounded {@code detail}, so a capture that copied many people still
+ * records each of them.
  * {@link de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody} writes and reads them.
  */
 @Entity

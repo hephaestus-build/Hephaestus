@@ -7,9 +7,9 @@ import org.jspecify.annotations.Nullable;
 /**
  * Verified identity closure, never inferred from names, logins, email or cached actor ids.
  *
- * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no person: they
- *     only tell whether a text still names this one. A request keeps them, because the restriction of an erased person
- *     removes their profile before the erasure reads the last texts.
+ * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no
+ *     person: they only tell whether a text still names this one. A request keeps them, because the restriction of an
+ *     erased person removes their profile before the erasure reads the last texts.
  */
 public record PersonScope(
         @Nullable Long accountId,

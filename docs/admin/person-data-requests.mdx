@@ -133,10 +133,13 @@ It also names people who wrote nothing there, for example the merger, an assigne
 
 A result whose record only marks the person stays, unless its text holds one of the person's names.
 The same rule applies to the person's mark in the record of feedback.
+
 Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
 It uses the names that it stores when the request is prepared.
 It does not find an earlier login or display name, a nickname, or a first name alone.
 It also does not find another name that the person used only on commits without a link.
+A name that is also a common word, such as "Main", can match a text about something else.
+That result then goes too.
 
 Git does not tell whether a committer also changed the commit of another author.
 So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
