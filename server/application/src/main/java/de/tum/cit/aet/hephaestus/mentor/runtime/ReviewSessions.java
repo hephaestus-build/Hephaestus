@@ -57,8 +57,9 @@ class ReviewSessions {
     /**
      * The model call of a session, then the check of its answer. An answer that the check refused for what it says, or
      * one without the tool call, is asked for again with the reasons, at most {@link #CORRECTIONS} times. An answer that
-     * the check accepted with advice is asked for once more. It stands if the next one is no better. When the gateway
-     * refuses such a further call, the {@link Refused} call keeps what the answer before it came to.
+     * the check accepted with advice is asked for once more. It stands if the next one is no better, but not when the
+     * public history changed meanwhile. When the gateway refuses a call for a correction, the {@link Refused} call keeps
+     * what the answer before it came to.
      *
      * @param quiet whether the checked drafts say nothing
      */
@@ -84,9 +85,16 @@ class ReviewSessions {
             answer = calls.ask(call);
             checked = checked(answer, check);
             asked = asked(call, answer, checked, stands, quiet);
-            if (accepted) return checked instanceof WorkPlaceCompositions.Check.Checked ? asked : stands;
+            if (accepted)
+                return checked instanceof WorkPlaceCompositions.Check.Checked || outdated(checked) ? asked : stands;
         }
         return asked;
+    }
+
+    /** Whether another review commented on the work since the prompt was read, so no answer to that prompt can be sent. */
+    private static boolean outdated(WorkPlaceCompositions.@Nullable Check checked) {
+        return checked instanceof WorkPlaceCompositions.Check.Refused refused
+                && refused.reason() == WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED;
     }
 
     private static Asked asked(

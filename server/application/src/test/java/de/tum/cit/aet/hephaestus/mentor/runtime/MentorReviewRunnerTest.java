@@ -818,6 +818,26 @@ class MentorReviewRunnerTest {
         assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(accepted.id());
     }
 
+    /**
+     * Another review commented on the work during the call for advice. The accepted answer has not read that comment, so
+     * its send would be withheld: the session starts once more instead.
+     */
+    @Test
+    void shouldStartAgainWhenThePublicHistoryChangedDuringTheCallForAdvice() {
+        var fresh = draft(null);
+        when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Called("{}", "m"));
+        when(workPlaces.call(any(), any(), any(), any(), any()))
+                .thenReturn(advised(draft(null)))
+                .thenReturn(refused(WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED))
+                .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of(fresh)));
+
+        runner.run(ACCOUNT);
+
+        verify(workPlaces, times(2)).prompt(any());
+        assertThat(asked(3).getLast().prompt()).isEqualTo(PROMPT);
+        assertThat(kept().work()).singleElement().extracting(FeedbackDraft::id).isEqualTo(fresh.id());
+    }
+
     /** The better answer replaces the accepted one, and advice on it asks for nothing more. */
     @Test
     void shouldSubmitTheAnswerToTheAdvice() {

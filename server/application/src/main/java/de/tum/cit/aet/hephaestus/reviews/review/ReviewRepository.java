@@ -116,8 +116,9 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
     boolean existsNewerReviewTakingOverPractice(long workspaceId, UUID reviewId, long practiceId);
 
     /**
-     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged or reused every
-     * practice that this review judged or reused (RV3 V6). A practice that no newer review measured keeps this review.
+     * Whether newer reviews of the same item, not trials, have sealed complete or partial and judged every practice
+     * that this review judged (RV3 V6). A practice that no newer review measured keeps this review. A newer review that
+     * reused the result writes no feedback about it, so it takes nothing over.
      */
     @Query(value = """
         WITH newer AS (
@@ -126,10 +127,10 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             AND r.ordered_at>o.ordered_at AND r.sealed_at IS NOT NULL AND r.status IN ('COMPLETE','PARTIAL'))
         SELECT EXISTS(SELECT 1 FROM newer) AND NOT EXISTS(
           SELECT 1 FROM review_item m WHERE m.workspace_id=:workspaceId AND m.review_id=:reviewId
-            AND m.state IN ('JUDGED','REUSED') AND NOT EXISTS(
+            AND m.state='JUDGED' AND NOT EXISTS(
               SELECT 1 FROM review_item n JOIN newer ON newer.id=n.review_id
               WHERE n.workspace_id=:workspaceId AND n.item_id=m.item_id AND n.practice_id=m.practice_id
-                AND n.state IN ('JUDGED','REUSED')))
+                AND n.state='JUDGED'))
         """, nativeQuery = true)
     boolean existNewerSealedReviewsOfEveryPractice(long workspaceId, UUID reviewId);
 

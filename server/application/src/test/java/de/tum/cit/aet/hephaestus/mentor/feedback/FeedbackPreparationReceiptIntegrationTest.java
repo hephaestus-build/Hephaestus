@@ -1404,7 +1404,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     /**
      * RV3 V6 and follow-up 21: once a newer review of the same work has sealed with the same practice, the older
      * review's package is refused as superseded and nothing is stored. A newer review that is still running, one that was
-     * cancelled, or one of other practices supersedes nothing.
+     * cancelled, one of other practices, or one that only reused the result supersedes nothing.
      */
     @Test
     void shouldRefuseTheMentorsPackageOnceANewerReviewOfTheWorkHasSealed() {
@@ -1462,10 +1462,34 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                     newer,
                     reviewId);
         });
+        assertThat(rolledBack(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
+                .as("a newer review that reused this review's result and writes nothing about it")
+                .isNotNull();
+
+        judgeAgain(newer);
 
         assertThat(refusal(() -> onWork.submit(workspace.getId(), reviewId, List.of(draft(false)))))
                 .isEqualTo(OnWorkFeedback.Reason.SUPERSEDED);
         assertThat(feedback.findById(feedbackId)).isEmpty();
+    }
+
+    /** The review measures the practice itself: its own result, now met, replaces the one that it reused. */
+    private void judgeAgain(UUID review) {
+        UUID judged = UUID.randomUUID();
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE result SET ended_at = recorded_at, end_reason = 'REPLACED' WHERE id = ?",
+                    supportingResult.getId());
+            jdbc.update("""
+                    INSERT INTO result SELECT (jsonb_populate_record(NULL::result, to_jsonb(r) || jsonb_build_object(
+                      'id', ?::uuid, 'review_id', ?::uuid, 'item_version', 'v2', 'outcome', 'MET', 'severity', NULL,
+                      'ended_at', NULL, 'end_reason', NULL))).* FROM result r WHERE r.id = ?
+                    """, judged, review, supportingResult.getId());
+            jdbc.update(
+                    "UPDATE review_item SET state = 'JUDGED', result_id = ? WHERE review_id = ? AND state = 'REUSED'",
+                    judged,
+                    review);
+        });
     }
 
     /** Follow-up 20: a recipient whose processing is suppressed refuses the mentor's package by that reason. */
