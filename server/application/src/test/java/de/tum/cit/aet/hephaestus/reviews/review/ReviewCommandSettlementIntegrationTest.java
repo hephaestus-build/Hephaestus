@@ -302,11 +302,16 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     private void assertNothingToPost(ReplyTarget target) {
         String work = target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
+        // Each answer links to the page of the work, whether that page holds feedback or not.
+        String link = "[Open the feedback in Hephaestus](http://localhost:4200/w/"
+                + target.scenario().workspace().getWorkspaceSlug() + "/feedback/"
+                + target.event().itemId() + ")";
         assertThat(answers(target))
                 .singleElement()
                 .satisfies(reply -> assertThat(
                                 reply.body().lines().filter(line -> !line.isBlank() && !line.startsWith("<!--")))
-                        .containsExactly("Hephaestus reviewed this " + work + " and has no comment to post here."));
+                        .containsExactly(
+                                "Hephaestus reviewed this " + work + " and has no comment to post here.", link));
     }
 
     private static List<ScriptedCommentThreads.Comment> answers(ReplyTarget target) {
