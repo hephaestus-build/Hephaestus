@@ -1,8 +1,8 @@
 /**
  * What each input of a workspace's operations can name. A new operation needs no entry here. A new input whose name
- * says nothing yet fails the test until this file says what it names, or why it names nothing.
+ * says nothing yet fails `vp run gate:promise-inputs` until this file says what it names, or why it names nothing.
  */
-import type { Input, Operation } from "./api-description.ts";
+import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-description.ts";
 
 /** The kind of thing that an input of this name holds, unless `AT` says another. The kinds are those of `everyRecord`. */
 const KIND: Readonly<Record<string, string>> = {
@@ -202,11 +202,11 @@ export const NO_CONTROL: Readonly<Record<string, RegExp>> = {
 
 const HERE = "/workspaces/{workspaceSlug}";
 
-/** The kind of thing that `input` names, or undefined with the reason why no request asks for one. */
-export function named(
+/** The kind of thing that `input` names, or the reason why no request asks for one. Neither, if this file says nothing. */
+function named(
 	{ method, route }: Operation,
 	input: Input,
-): { kind: string } | { kind: undefined; reason: string } {
+): { kind: string | undefined; reason: string | undefined } {
 	const path = route.replace(HERE, "");
 	const steps = input.name.replaceAll("{}", "").split(".");
 	const last = steps.at(-1) ?? "";
@@ -221,13 +221,37 @@ export function named(
 			inputs.includes(name ?? ""),
 		),
 	);
-	if (kind !== undefined && !says) {
-		return { kind };
-	}
-	if (reason === undefined) {
-		throw new Error(
-			`what does ${input.name} of ${method} ${route} name? Say it in workspace-inputs.ts`,
-		);
-	}
-	return { kind: undefined, reason };
+	return says ? { kind: undefined, reason } : { kind, reason };
+}
+
+/** The operations of one workspace. An instance admin acts on every workspace, so those below `/admin` are not here. */
+export const inAWorkspace = OPERATIONS.filter(
+	({ route }) =>
+		!route.startsWith("/admin/") && /\{workspaceSlug\}|\/workspaces\/\{slug\}/u.test(route),
+);
+export const keyOf = (operation: Operation, input: Input) =>
+	`${operation.name} ${input.in} ${input.name}`;
+
+/** Each input that names a thing, with the kind of thing. */
+export const inputs = new Map(
+	inAWorkspace.flatMap((operation) =>
+		inputsOf(operation).flatMap((input) => {
+			const { kind } = named(operation, input);
+			return kind === undefined
+				? []
+				: [[keyOf(operation, input), { operation, input, kind }] as const];
+		}),
+	),
+);
+
+/** The inputs of `operations` about which this file says nothing. */
+export function unnamedInputs(operations: readonly Operation[]): string[] {
+	return operations.flatMap((operation) =>
+		inputsOf(operation)
+			.filter((input) => {
+				const { kind, reason } = named(operation, input);
+				return kind === undefined && reason === undefined;
+			})
+			.map((input) => keyOf(operation, input)),
+	);
 }
