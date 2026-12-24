@@ -1147,6 +1147,8 @@ It selects them for `operations/release/kubernetes` too, because the release his
 The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
 That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
 
+The filter leaves out the content of the dashboards and the alert rules, because no cluster installs them. The tooling tests render the chart with both.
+
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
 It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
 

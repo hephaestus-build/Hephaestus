@@ -297,10 +297,17 @@ export function clusterGlobs(workflow: string): string[] {
 /**
  * Whether a changed path is one that the CI cluster jobs exercise. Git paths use `/` on every
  * system, so the POSIX matcher reads them. `matchesGlob` skips
- * dotfiles, which CI's filter matches, so a change to only a dotfile gets no reminder.
+ * dotfiles, which CI's filter matches, so a change to only a dotfile gets no reminder. As in CI's
+ * filter, a glob that starts with `!` leaves its files out.
  */
 export function touchesCluster(paths: string[], globs: string[]): boolean {
-	return paths.some((file) => globs.some((glob) => path.posix.matchesGlob(file, glob)));
+	const included = globs.filter((glob) => !glob.startsWith("!"));
+	const excluded = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
+	return paths.some(
+		(file) =>
+			included.some((glob) => path.posix.matchesGlob(file, glob)) &&
+			!excluded.some((glob) => path.posix.matchesGlob(file, glob)),
+	);
 }
 
 /** Whether to remind of the cluster. A hint: a workflow that it cannot read skips it and fails no check. */

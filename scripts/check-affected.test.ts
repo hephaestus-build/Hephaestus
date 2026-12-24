@@ -564,6 +564,9 @@ await test("a change that the CI cluster jobs exercise gets the cluster reminder
 		assert.equal(touchesCluster([file], globs), true, file);
 	}
 	assert.equal(touchesCluster(["webapp/src/main.tsx", "docs/contributor/ci-cd.mdx"], globs), false);
+	const alerts = "deploy/chart/hephaestus/files/hephaestus-alerts.yml";
+	assert.equal(touchesCluster([alerts], globs), false);
+	assert.equal(touchesCluster([alerts, "scripts/kubernetes-cluster.ts"], globs), true);
 	assert.throws(
 		() =>
 			clusterGlobs(

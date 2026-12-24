@@ -1009,6 +1009,10 @@ jobs:
               - '.github/workflows/ci-build.yml'
               - '.github/workflows/ci-browser-tests.yml'
               - 'deploy/chart/**'
+              # No cluster of this stage installs the dashboards or the alert rules. test:tooling renders the
+              # chart with both. The templates that load these files still start the clusters.
+              - '!deploy/chart/hephaestus/files/dashboards/**'
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
               - 'deploy/platform/**'
               - 'scripts/kubernetes-cluster.ts'
               - 'scripts/kubernetes-memory-drill.ts'

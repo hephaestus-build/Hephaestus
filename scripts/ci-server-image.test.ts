@@ -16,6 +16,17 @@ const record = (value: unknown, what: string): Record<string, unknown> => {
 	return value;
 };
 
+const filters = pathFilters(source);
+const matches = (name: string, file: string) => {
+	const globs = filters[name] ?? [];
+	return (
+		globs.some((glob) => !glob.startsWith("!") && minimatch(file, glob, { dot: true })) &&
+		!globs.some((glob) => glob.startsWith("!") && minimatch(file, glob.slice(1), { dot: true }))
+	);
+};
+const listed = await output("git", ["ls-files"]);
+const tracked = listed.split("\n");
+
 void test("a merge group that changes the server image starts that image and its own PostgreSQL image", () => {
 	const jobs = record(record(parse(source), "cicd.yml").jobs, "jobs");
 	const outputs = record(record(jobs["detect-changes"], "detect-changes").outputs, "outputs");
@@ -97,7 +108,7 @@ void test("a merge group that changes the server image starts that image and its
 	);
 });
 
-void test("the arm64 image starts for a change that can break one platform alone, and when the selection is unknown", async () => {
+void test("the arm64 image starts for a change that can break one platform alone, and when the selection is unknown", () => {
 	const jobs = record(record(parse(source), "cicd.yml").jobs, "jobs");
 	const outputs = record(record(jobs["detect-changes"], "detect-changes").outputs, "outputs");
 	const platforms = (run: TierRun) =>
@@ -110,16 +121,6 @@ void test("the arm64 image starts for a change that can break one platform alone
 	assert.equal(platforms({ filter: unselected, unnamedPath: "true" }), both);
 	assert.equal(platforms({ filter: unselected, releaseCandidate: "true" }), both);
 
-	const filters = pathFilters(source);
-	const matches = (name: string, file: string) => {
-		const globs = filters[name] ?? [];
-		return (
-			globs.some((glob) => !glob.startsWith("!") && minimatch(file, glob, { dot: true })) &&
-			!globs.some((glob) => glob.startsWith("!") && minimatch(file, glob.slice(1), { dot: true }))
-		);
-	};
-	const listed = await output("git", ["ls-files"]);
-	const tracked = listed.split("\n");
 	for (const file of [
 		".github/actions/setup-helm/action.yml",
 		".github/ci-tools/helm.json",
@@ -161,4 +162,34 @@ void test("the arm64 image starts for a change that can break one platform alone
 	assert.ok(
 		!tracked.some((file) => file.endsWith(".java") && matches("server-image-platform", file)),
 	);
+});
+
+void test("the content of a dashboard or an alert rule starts no Kubernetes leg, and the templates that load it do", () => {
+	const chart = "deploy/chart/hephaestus";
+	const content = tracked.filter(
+		(file) =>
+			file.startsWith(`${chart}/files/dashboards/`) ||
+			file.startsWith(`${chart}/files/hephaestus-alerts`),
+	);
+	assert.ok(content.some((file) => file.endsWith("/hephaestus-alerts.yml")));
+	assert.ok(content.some((file) => file.endsWith(".json")));
+	for (const file of content) {
+		assert.ok(!matches("kubernetes", file), file);
+		// test:tooling renders the chart with these files on this leg.
+		assert.ok(matches("tooling", file), file);
+	}
+	const templates = tracked.filter(
+		(file) =>
+			file.startsWith(`${chart}/templates/`) &&
+			/files\/(?:dashboards|hephaestus-alerts)/u.test(readFileSync(file, "utf8")),
+	);
+	assert.ok(templates.length > 1);
+	for (const file of [...templates, `${chart}/values.yaml`]) {
+		assert.ok(matches("kubernetes", file), file);
+	}
+	for (const file of tracked.filter((name) => name.startsWith(`${chart}/files/`))) {
+		assert.equal(matches("kubernetes", file), !content.includes(file), file);
+	}
+	// The values switch both off (ci-windows-selection.test.ts), and the cluster script does not switch them on.
+	assert.doesNotMatch(readFileSync("scripts/kubernetes-cluster.ts", "utf8"), /observability/u);
 });
