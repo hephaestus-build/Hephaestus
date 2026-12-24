@@ -81,8 +81,8 @@ public final class LlmCallPermitsTestFixtures {
     }
 
     /** The same, except that a provider's refusal pauses the pool of an instance's model as long as the provider asks. */
-    static LlmCallPermits admittingUntilRefused() {
-        return admitting(poolWithRoom().learning());
+    static LlmCallPermits admittingUntilRefused(LlmCallPoolRepository pools) {
+        return admitting(permits(pools).learning());
     }
 
     private static LlmCallPermits admitting(LlmPoolLearning learning) {
@@ -95,7 +95,7 @@ public final class LlmCallPermitsTestFixtures {
 
     /** The permit of one call that a pool admitted. No database holds its row. */
     static LlmCallPermits.Permit permit() {
-        return Objects.requireNonNull(poolWithRoom()
+        return Objects.requireNonNull(permits(poolWithRoom())
                 .acquire(
                         1L,
                         AgentRunBand.INTERACTIVE,
@@ -104,8 +104,8 @@ public final class LlmCallPermitsTestFixtures {
                         null));
     }
 
-    /** The real permits over a pool that no database holds and that grants each request in its first round. */
-    private static LlmCallPermits poolWithRoom() {
+    /** A shared pool that no database holds, without a budget or a maximum. */
+    public static LlmCallPoolRepository poolWithRoom() {
         // Null is no budget and no maximum, while a mock would answer zero.
         var pool = mock(LlmCallPoolRepository.Admission.class, call -> switch (call.getMethod()
                 .getName()) {
@@ -115,6 +115,11 @@ public final class LlmCallPermitsTestFixtures {
         });
         var pools = mock(LlmCallPoolRepository.class);
         when(pools.lockAdmission(anyLong())).thenReturn(Optional.of(pool));
+        return pools;
+    }
+
+    /** The real permits over {@code pools}, which grant each request in its first round. */
+    private static LlmCallPermits permits(LlmCallPoolRepository pools) {
         var rows = mock(LlmCallPermitRepository.class);
         var noCalls = mock(LlmCallPermitRepository.Rates.class);
         when(rows.rates(anyLong())).thenReturn(noCalls);

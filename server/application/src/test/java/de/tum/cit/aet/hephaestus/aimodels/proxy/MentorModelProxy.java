@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalAttemptLeases;
 import de.tum.cit.aet.hephaestus.agentruns.run.personal.PersonalModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmCallPoolRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelPriceRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -159,12 +160,13 @@ public final class MentorModelProxy {
      * A person's own questions on the real model gateway: the lease check over {@code leases}, the context's dispatch
      * grant, ledger and catalog, and {@code provider} in place of the model's host. The pool admits a call while {@code
      * poolHasRoom} holds; otherwise the call's wait ends without a permit, as at its deadline. A throttled answer pauses
-     * the pool as long as {@code provider} asks, and a call that may ask again absorbs a short pause.
+     * the pool in {@code pools} as long as {@code provider} asks, and a call that may ask again absorbs a short pause.
      */
     public static PersonalModelCalls personal(
             ApplicationContext context,
             ObjectProvider<PersonalAttemptLeases> leases,
             BooleanSupplier poolHasRoom,
+            LlmCallPoolRepository pools,
             ExchangeFilterFunction provider) {
         var requestPolicy = mock(ProxyRequestPolicy.class);
         when(requestPolicy.refusal(any())).thenAnswer(call -> {
@@ -178,7 +180,7 @@ public final class MentorModelProxy {
                 context.getBean(PersonalModelAdmission.class),
                 context.getBean(LlmModelPriceRepository.class),
                 context.getBean(PlatformTransactionManager.class));
-        var permits = LlmCallPermitsTestFixtures.admittingUntilRefused();
+        var permits = LlmCallPermitsTestFixtures.admittingUntilRefused(pools);
         doAnswer(call -> poolHasRoom.getAsBoolean() ? LlmCallPermitsTestFixtures.permit() : null)
                 .when(permits)
                 .acquire(anyLong(), any(), any(), any(), any());
