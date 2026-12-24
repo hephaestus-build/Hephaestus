@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
@@ -185,6 +186,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         var own = rows.review(scenario, account, "Who returns the cups?", at);
         var expired = rows.review(data.onOtherWork(scenario), account, "An ended board", at);
         rows.expire(expired.versionId());
+        var deleted = rows.review(data.onOtherWork(scenario), account, "A deleted board", at);
+        PostgreSQLTestContainer.ownerJdbc().update("DELETE FROM captured_work WHERE id = ?", deleted.workId());
         rows.review(data.onOtherWork(scenario), other, "Another member's board", at);
 
         var bundle = Objects.requireNonNull(transactions.execute(status -> {
@@ -210,7 +213,12 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                     assertThat(observation.problems()).containsExactly("Who returns the cups?");
                     assertThat(observation.recordedAt()).isEqualTo(at);
                 });
-        assertThat(mapper.writeValueAsString(bundle)).doesNotContain("Another member's board");
+        assertThat(jdbcTemplate.queryForList(
+                        "SELECT id FROM result WHERE id IN (?, ?)", UUID.class, expired.resultId(), deleted.resultId()))
+                .as("the hourly job has not deleted the results yet")
+                .hasSize(2);
+        assertThat(mapper.writeValueAsString(bundle))
+                .doesNotContain("Another member's board", "An ended board", "A deleted board");
     }
 
     private UUID conversation(long workspace, long account) {

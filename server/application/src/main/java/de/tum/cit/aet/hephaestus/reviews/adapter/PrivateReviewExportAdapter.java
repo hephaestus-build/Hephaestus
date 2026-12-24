@@ -5,6 +5,8 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.ObservationRow;
 import de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.ProblemRow;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewContentStates;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -12,22 +14,25 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 
-/** The results of an ended version are deleted, so the export never holds an observation of work that is gone. */
+/** The export holds no observation of a version that ended, also before the job that deletes such results ran. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class PrivateReviewExportAdapter implements AccountPrivateReviewExport {
     private final PrivateReviewExportRepository reviews;
+    private final ReviewRepository reviewed;
+    private final ReviewContentStates contentStates;
     private final WorkspaceSummaryQuery workspaces;
     private final ReviewPracticeQueries practices;
 
     @Override
     public List<Observation> observations(long accountId) {
-        var rows = reviews.findObservations(accountId);
+        var rows = available(reviews.findObservations(accountId));
         var named = workspaces.findAllByIds(
                 rows.stream().map(ObservationRow::workspaceId).collect(Collectors.toSet()));
         var names = practiceNames(rows);
@@ -47,6 +52,20 @@ class PrivateReviewExportAdapter implements AccountPrivateReviewExport {
                         problems.getOrDefault(row.resultId(), List.of()),
                         row.recordedAt()))
                 .toList();
+    }
+
+    /**
+     * The rows of the versions that are still available, asked after the rows were read. Each problem of the export joins
+     * one of these rows, so the problems of an ended version stay out too.
+     */
+    private List<ObservationRow> available(List<ObservationRow> rows) {
+        var ended = new HashSet<UUID>();
+        rows.stream()
+                .collect(Collectors.groupingBy(
+                        ObservationRow::workspaceId, Collectors.mapping(ObservationRow::reviewId, Collectors.toSet())))
+                .forEach((workspaceId, ids) -> ended.addAll(
+                        contentStates.unavailable(workspaceId, reviewed.findByWorkspaceIdAndIdIn(workspaceId, ids))));
+        return rows.stream().filter(row -> !ended.contains(row.reviewId())).toList();
     }
 
     /** The name that each practice version had, by its id. A version without a name is absent. */
