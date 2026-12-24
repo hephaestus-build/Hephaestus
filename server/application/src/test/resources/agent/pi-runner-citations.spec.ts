@@ -981,6 +981,38 @@ void test("a check that gets no answer twice leaves the result to staging", asyn
 	]);
 });
 
+for (const reason of ["consulted_source_unread", "absence_not_searched"]) {
+	void test(`a correction for ${reason} leaves no way to keep what only a search shows`, async () => {
+		const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+			PI_HOST_CHECK_REFUSALS: JSON.stringify([
+				{ reason, message: "The result says the checkout lacks a handler" },
+			]),
+			PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
+		});
+
+		assert.equal(ended.status, 0, ended.said);
+		assert.match(
+			ended.said,
+			/remove what only it could show, whatever source you name\. Keep the outcome only if the cited lines carry it; otherwise submit COULD_NOT_DETERMINE\./u,
+		);
+	});
+}
+
+void test("the correction of a claim about a whole category asks for no other search", async () => {
+	const ended = await runTeam(DESIGN_SNAPSHOT, BOUNDED, true, {
+		PI_HOST_CHECK_REFUSALS: JSON.stringify([
+			{
+				reason: "absence_not_searched",
+				message: "That names a whole category, and no search of words can show that one is absent",
+			},
+		]),
+		PI_HOST_SESSION_CORRECTION: JSON.stringify(UNDETERMINED),
+	});
+
+	assert.equal(ended.status, 0, ended.said);
+	assert.match(ended.said, /names a whole category, do not search again: reword it/u);
+});
+
 void test("the correction names the search that did not count and asks for single words", async () => {
 	const message =
 		'The result says the repository lacks something beyond its citations, but no search of the whole checkout names what it says is absent: "No design record exists in the repository". The search "charts/base|design record" does not count, because it holds a slash and a space';

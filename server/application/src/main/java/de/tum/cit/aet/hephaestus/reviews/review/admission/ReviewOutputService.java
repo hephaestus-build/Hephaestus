@@ -292,7 +292,9 @@ public class ReviewOutputService {
                     null);
         }
         var refusals = new ArrayList<Refused>();
-        // What admission would keep: the verifier can leave out an example, whose note then claims nothing.
+        // The verified candidate can lack its example, whose note then claims nothing. Without a verified one, the
+        // checks
+        // below read the candidate as it was submitted.
         var kept = candidate;
         Candidate verified = null;
         SourceGap gap = null;

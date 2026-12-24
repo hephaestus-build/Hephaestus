@@ -1081,7 +1081,8 @@ When a search that names the claim found matches, the result must say what they 
 [Workspace ABI § Claims that the repository lacks something](./agent/agent-workspace-abi.mdx#claims-that-the-repository-lacks-something) has the rules.
 
 A refusal as `absence_not_searched` quotes the claim.
-It also names searches that do not count, at most three, and gives the reason for each.
+When searches do not count, it names the first three with the reason for each, and gives the number of the others.
+For a claim about a whole category it names no search, because no search of words can show such a claim.
 A search does not count when it holds more than single words, such as a space, a slash or a dot.
 The server cuts the quotes, so that the refusal stays within the length that it stores.
 No server log and no metric holds these quotes.
