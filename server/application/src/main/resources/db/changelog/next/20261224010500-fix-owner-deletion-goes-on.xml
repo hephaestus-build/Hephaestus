@@ -30,8 +30,9 @@ ALTER TABLE public.privacy_journal
             <sql splitStatements="false">
 SET LOCAL lock_timeout = '5s';
 DO $$ BEGIN
-    IF EXISTS (SELECT 1 FROM public.privacy_journal WHERE kind = 'WORKSPACE_DELETION_REQUESTED') THEN
-        RAISE EXCEPTION 'Cannot remove a kind used by existing privacy journal rows. Restore the verified backup from before the upgrade instead.';
+    IF EXISTS (SELECT 1 FROM public.privacy_journal WHERE kind = 'WORKSPACE_DELETION_REQUESTED')
+        OR EXISTS (SELECT 1 FROM public.workspace WHERE deletion_requested_at IS NOT NULL) THEN
+        RAISE EXCEPTION 'Cannot remove the record of workspace deletions that owners asked for. Restore the verified backup from before the upgrade instead.';
     END IF;
 END $$;
 ALTER TABLE public.privacy_journal

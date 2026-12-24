@@ -228,7 +228,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
         AuditedRequestCheck.acceptBulk(WorkspaceController.class, "purgeWorkspace", 2);
 
         assertThat(jdbc.queryForList(
-                        "SELECT kind FROM privacy_journal WHERE refs->>'workspaceId' = ?",
+                        "SELECT kind FROM privacy_journal WHERE refs->>'workspaceId' = ? AND shipped_at IS NOT NULL",
                         String.class,
                         workspace.getId().toString()))
                 .hasSize(10)
