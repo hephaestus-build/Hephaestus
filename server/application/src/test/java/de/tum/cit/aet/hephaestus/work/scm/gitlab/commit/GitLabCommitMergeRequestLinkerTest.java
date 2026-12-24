@@ -24,9 +24,9 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitErasure;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
@@ -94,7 +94,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private GitLabUserService userService;
 
     @Mock
-    private ErasedScmPeople erased;
+    private CommitErasure erasure;
 
     @Mock
     private GitLabGraphQlClientProvider graphQlClientProvider;
@@ -127,7 +127,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                         commitContributorRepository,
                         userRepository,
                         userService,
-                        erased,
+                        erasure,
                         eventPublisher,
                         clock),
                 graphQlClientProvider,
@@ -427,7 +427,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         User author = new User();
         author.setId(901L);
         when(userRepository.findByNativeIdAndProviderId(eq(1L), eq(2L))).thenReturn(Optional.of(author));
-        lenient().when(erased.erased(2L, 7L)).thenReturn(true);
+        when(erasure.erased(2L, 1L)).thenReturn(false);
+        when(erasure.erased(2L, 7L)).thenReturn(true);
 
         linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
@@ -441,6 +442,8 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), eq(907L));
         verify(commitRepository, never()).bulkUpdateCommitterIdByEmail(anyString(), anyLong(), eq(907L));
         verify(commitRepository).bulkUpdateAuthorIdByEmail("named@tum.de", REPO_ID, 901L);
+        // GitLab named the account beside the email, so the email of an erased one leaves every commit.
+        verify(erasure).removeIfErased(2L, 7L, "erased@tum.de");
     }
 
     @Test

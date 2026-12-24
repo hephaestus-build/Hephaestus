@@ -10,6 +10,11 @@ import org.jspecify.annotations.Nullable;
 public interface CommitIdentityProvider {
     IntegrationKind kind();
 
+    /** Whether the correction also asks about the authors of new commits, because no sync of this provider does. */
+    default boolean asksAboutNewAuthors() {
+        return false;
+    }
+
     /**
      * Asks the provider. It runs with no open transaction, and it returns an answer for each question it can answer.
      *
