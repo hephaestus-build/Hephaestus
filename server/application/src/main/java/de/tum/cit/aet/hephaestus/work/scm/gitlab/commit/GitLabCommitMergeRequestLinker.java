@@ -30,9 +30,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmissio
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import java.time.Clock;
-import java.time.Duration;
 import java.time.OffsetDateTime;
-import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -142,16 +140,15 @@ public class GitLabCommitMergeRequestLinker {
     }
 
     /**
-     * {@code updatedAfter}, or an earlier time that also reads each open merge request with an unlinked commit author, and
-     * the others for as long as an event of them can wait. A person can add an address to their GitLab account without any
-     * update of the merge request, and a review waits for that link.
+     * Reads again each merge request whose commits need an author: those that are open, and the others for as long as an
+     * event of them can wait. A person can add an address to their GitLab account without any update of the merge
+     * request, and a review waits for that link.
      */
-    public OffsetDateTime reachingUnlinkedAuthors(Repository repository, OffsetDateTime updatedAfter) {
-        var first = commitRepository.findFirstUpdateWithUnlinkedAuthor(
+    public SyncResult linkUnlinkedAuthors(
+            Long scopeId, Repository repository, GitLabProjectAdmission.ProjectRead read) {
+        var iids = commitRepository.findMergeRequestsWithUnlinkedAuthors(
                 repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()));
-        return first == null || !first.isBefore(updatedAfter.toInstant())
-                ? updatedAfter
-                : first.minus(Duration.ofSeconds(1)).atOffset(ZoneOffset.UTC);
+        return iids.isEmpty() ? SyncResult.completed(0) : linkCommits(scopeId, repository, null, iids, read);
     }
 
     /**
@@ -174,6 +171,16 @@ public class GitLabCommitMergeRequestLinker {
             Long scopeId,
             Repository repository,
             @Nullable OffsetDateTime updatedAfter,
+            GitLabProjectAdmission.ProjectRead read) {
+        return linkCommits(scopeId, repository, updatedAfter, null, read);
+    }
+
+    /** @param iids reads only these merge requests; null for all */
+    private SyncResult linkCommits(
+            Long scopeId,
+            Repository repository,
+            @Nullable OffsetDateTime updatedAfter,
+            @Nullable List<String> iids,
             GitLabProjectAdmission.ProjectRead read) {
         String projectPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(projectPath), "<unknown>");
@@ -198,7 +205,6 @@ public class GitLabCommitMergeRequestLinker {
         // server-side author resolution. Any commit whose `author` is non-null teaches
         // us that `authorEmail` belongs to that GitLab user.
         Map<Long, Set<String>> authorEmails = new HashMap<>();
-        Map<Long, GitLabUserLookup> reported = Map.of();
 
         try {
             HttpGraphQlClient client =
@@ -225,6 +231,7 @@ public class GitLabCommitMergeRequestLinker {
 
                 ClientGraphQlResponse response = ScmGraphQlRead.execute(client.documentName(LINK_COMMITS_DOCUMENT)
                         .variable("fullPath", projectPath)
+                        .variable("iids", iids)
                         .variable("first", pageSize)
                         .variable("after", cursor)
                         .variable("updatedAfter", updatedAfter != null ? updatedAfter.toString() : null));
@@ -282,7 +289,8 @@ public class GitLabCommitMergeRequestLinker {
                         // MergeRequest.commits connection. This recovers links for MRs
                         // that only have a merge commit, and for squashed MRs where
                         // the squash commit is the only association.
-                        if (inserted == 0 && isTerminalState(mrNode)) {
+                        // A second read of known merge requests asks only for authors.
+                        if (inserted == 0 && iids == null && isTerminalState(mrNode)) {
                             List<CommitNode> fallbackNodes = fetchAllCommitsFallback(
                                     scopeId, projectPath, iid, globalId, safeProjectPath + "!" + iid);
                             if (fallbackNodes != null && !fallbackNodes.isEmpty()) {
@@ -350,18 +358,7 @@ public class GitLabCommitMergeRequestLinker {
                     break;
                 }
             } while (true);
-            if (!errorAborted && !rateLimitAborted) {
-                reported = userService.fetchCanonicalUsers(
-                        scopeId,
-                        authorEmails.keySet().stream()
-                                .filter(author -> !erased.erased(providerId, author)
-                                        && userRepository
-                                                .findByNativeIdAndProviderId(author, providerId)
-                                                .isEmpty())
-                                .toList());
-            }
         } catch (GraphQlClientException
-                | GitLabSyncException
                 | ProviderReply.ThrottleException
                 | CredentialUnreadableException
                 | EncryptionException
@@ -375,9 +372,24 @@ public class GitLabCommitMergeRequestLinker {
         }
 
         // An author of a page that a renewal refused is stored too: this write only fills an author that is missing.
+        // The token that reads the missing authors below also authorizes the write.
+        var authorsRead = admission.renewed(read);
+        Map<Long, GitLabUserLookup> reported = Map.of();
+        if (!errorAborted && !rateLimitAborted) {
+            try {
+                reported = userService.fetchCanonicalUsers(scopeId, withoutRow(authorEmails.keySet(), providerId));
+            } catch (GraphQlClientException
+                    | GitLabSyncException
+                    | ProviderReply.ThrottleException
+                    | CredentialUnreadableException
+                    | EncryptionException e) {
+                log.error("Commit author read failed: scopeId={}, projectPath={}", scopeId, safeProjectPath, e);
+                errorAborted = true;
+            }
+        }
         var missingAuthors = reported;
         int attributed = whileActive(
-                admission.renewed(read),
+                authorsRead,
                 () -> reconcileCommitContributorUsers(
                         authorEmails, missingAuthors, providerId, scopeId, repository, safeProjectPath));
 
@@ -658,6 +670,16 @@ public class GitLabCommitMergeRequestLinker {
             if (email == null || email.isBlank() || author == null) continue;
             sink.computeIfAbsent(author, k -> new HashSet<>()).add(email.toLowerCase(Locale.ROOT));
         }
+    }
+
+    /** The authors whom GitLab named and no row holds. An erased person is not asked for again (#6189). */
+    private List<Long> withoutRow(Set<Long> authors, long providerId) {
+        return authors.stream()
+                .filter(author -> !erased.erased(providerId, author)
+                        && userRepository
+                                .findByNativeIdAndProviderId(author, providerId)
+                                .isEmpty())
+                .toList();
     }
 
     /**

@@ -59,25 +59,23 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
 
     /**
-     * When the merge request that was updated first, of those that are open or were updated since {@code since}, and that
-     * hold a commit with no linked author, was updated; null when none does. A stored head commit without a link to its
-     * merge request counts too: it was stored after the merge request was last read, so nobody asked for its author.
+     * The numbers of the merge requests, of those that are open or were updated since {@code since}, that hold a commit
+     * with no linked author, or that hold more commits than are linked to them. An unlinked commit can have an author
+     * whom nobody asked for: it was stored after the merge request was last read.
      */
     @Query(value = """
-        SELECT MIN(i.updated_at) FROM issue i
-        WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST'
+        SELECT CAST(i.number AS text) FROM issue i
+        WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST' AND i.deleted_at IS NULL
           AND (i.state = 'OPEN' OR i.updated_at >= :since)
-          AND (EXISTS (
+          AND (i.commits > (SELECT COUNT(*) FROM commit_pull_request cp WHERE cp.pull_request_id = i.id)
+            OR EXISTS (
               SELECT 1 FROM commit_pull_request cp JOIN git_commit gc ON gc.id = cp.commit_id
               WHERE cp.pull_request_id = i.id AND gc.author_id IS NULL
-            ) OR EXISTS (
-              SELECT 1 FROM git_commit head
-              WHERE head.repository_id = i.repository_id AND head.sha = i.head_ref_oid AND NOT EXISTS (
-                SELECT 1 FROM commit_pull_request cp WHERE cp.commit_id = head.id AND cp.pull_request_id = i.id)
             ))
+        ORDER BY i.updated_at DESC
         """, nativeQuery = true)
-    @Nullable
-    Instant findFirstUpdateWithUnlinkedAuthor(@Param("repositoryId") Long repositoryId, @Param("since") Instant since);
+    List<String> findMergeRequestsWithUnlinkedAuthors(
+            @Param("repositoryId") Long repositoryId, @Param("since") Instant since);
 
     /** Distinct committer emails on commits with no linked user yet ({@code committer_id IS NULL}). */
     @Query(value = """

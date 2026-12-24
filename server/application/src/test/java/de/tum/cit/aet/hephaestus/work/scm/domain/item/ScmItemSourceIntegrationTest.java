@@ -3056,34 +3056,34 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldReadBackToTheMergeRequestsWhoseCommitsNeedAnAuthor() {
+    void shouldFindTheMergeRequestsWhoseCommitsNeedAnAuthor() {
         var fixture = fixture(IdentityProviderType.GITLAB);
         long repositoryId = fixture.repository().getId();
-        var pull = pulls.findById(
-                        Objects.requireNonNull(recordedPullRequest(fixture).sourceId()))
-                .orElseThrow();
-        var updated = Objects.requireNonNull(pull.getUpdatedAt());
+        long pullId = Objects.requireNonNull(recordedPullRequest(fixture, 41).sourceId());
+        recordedPullRequest(fixture, 42);
+        var updated = Instant.parse("2026-10-01T10:00:00Z");
         var later = updated.plusSeconds(1);
-        // The head of the merge request is not stored, so there is no author to ask for.
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
-                .isNull();
+        jdbc.update("UPDATE issue SET commits = 1 WHERE id = ?", pullId);
+        // A commit that no row links yet: nobody asked for its author.
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later))
+                .containsExactly("41");
 
         var head = commit(fixture, "e", person(fixture, "author"), null);
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
-                .isEqualTo(updated);
-        jdbc.update(
-                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", head.getId(), pull.getId());
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
-                .isNull();
+        jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", head.getId(), pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated))
+                .isEmpty();
 
         jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", head.getId());
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
-                .isEqualTo(updated);
-        jdbc.update("UPDATE issue SET state = 'CLOSED' WHERE id = ?", pull.getId());
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
-                .isEqualTo(updated);
-        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
-                .isNull();
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later))
+                .containsExactly("41");
+        jdbc.update("UPDATE issue SET state = 'CLOSED' WHERE id = ?", pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated))
+                .containsExactly("41");
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later))
+                .isEmpty();
+        jdbc.update("UPDATE issue SET state = 'OPEN', deleted_at = now() WHERE id = ?", pullId);
+        assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later))
+                .isEmpty();
     }
 
     @Test

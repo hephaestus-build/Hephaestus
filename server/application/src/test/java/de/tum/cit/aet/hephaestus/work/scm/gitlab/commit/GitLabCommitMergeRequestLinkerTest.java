@@ -12,7 +12,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -55,7 +57,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
@@ -601,20 +602,54 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitAuthorsReconciled.class));
     }
 
-    @ParameterizedTest
-    @CsvSource(
-            nullValues = "-",
-            value = {
-                "-, 2026-04-01T00:00:00Z",
-                "2026-03-30T12:00:00Z, 2026-03-30T11:59:59Z",
-                "2026-04-01T06:00:00Z, 2026-04-01T00:00:00Z",
-            })
-    void shouldReadBackToTheFirstRecentMergeRequestWithAnUnlinkedAuthor(@Nullable Instant first, Instant expected) {
-        when(commitRepository.findFirstUpdateWithUnlinkedAuthor(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9))))
-                .thenReturn(first);
+    @Test
+    void shouldAskOnlyForTheMergeRequestsWhoseCommitsNeedAnAuthor() {
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9))))
+                .thenReturn(List.of("500"));
+        // A merged one without a new link, whose commits a full read would ask for once more.
+        Map<String, Object> merged = mrNode(500, List.of("sha-1"), false, null);
+        merged.put("state", "merged");
+        HttpGraphQlClient client = mockClient();
+        GraphQlClient.RequestSpec requestSpec =
+                mockSequentialExecute(client, mockMrsPage(List.of(merged), new GitLabPageInfo(false, null)));
 
-        assertThat(linker.reachingUnlinkedAuthors(repository, UPDATED_AFTER).toInstant())
-                .isEqualTo(expected);
+        SyncResult result = linker.linkUnlinkedAuthors(
+                SCOPE_ID,
+                repository,
+                projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        verify(requestSpec).variable("iids", List.of("500"));
+        verify(requestSpec, times(1)).execute();
+    }
+
+    @Test
+    void shouldAskNothingWhenEachCommitHasItsAuthor() {
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any()))
+                .thenReturn(List.of());
+
+        linker.linkUnlinkedAuthors(
+                SCOPE_ID,
+                repository,
+                projectAdmission.capture(SCOPE_ID, repository).orElseThrow());
+
+        verifyNoInteractions(graphQlClientProvider);
+    }
+
+    @Test
+    void shouldStoreNoAuthorWhenTheTokenIsRenewedWhileGitLabNamesThem() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenAnswer(call -> {
+            GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+            return Map.of(1L, new GitLabUserLookup("gid://gitlab/User/1", "former", "Former", null, null, null, false));
+        });
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(userService, never()).findOrCreateUser(any(GitLabUserLookup.class), any());
     }
 
     @Test

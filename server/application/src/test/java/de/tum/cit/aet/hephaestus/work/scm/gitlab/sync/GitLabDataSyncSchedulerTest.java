@@ -785,22 +785,23 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLinkTheMergeRequestsSinceTheWatermarkAndTheRecentUnlinkedOnesOnAReconciliation() {
+    void shouldLinkTheMergeRequestsSinceTheWatermarkAndThenTheUnlinkedOnesOnAReconciliation() {
         var project = prepareProject();
         project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
         mergeRequestLinker = linker;
         OffsetDateTime cutoff = OffsetDateTime.parse("2026-11-01T09:55:00Z");
-        OffsetDateTime unlinked = OffsetDateTime.parse("2026-10-29T12:00:00Z");
-        when(linker.reachingUnlinkedAuthors(project, cutoff)).thenReturn(unlinked);
-        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(unlinked), any()))
+        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
                 .thenReturn(SyncResult.completed(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any())).thenReturn(SyncResult.completed(0));
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
 
-        verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(unlinked), any());
+        var order = inOrder(linker);
+        order.verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+        order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any());
     }
 
     /** The link pass reads the watermark, so a failed link pass leaves it for the next run to read again. */
