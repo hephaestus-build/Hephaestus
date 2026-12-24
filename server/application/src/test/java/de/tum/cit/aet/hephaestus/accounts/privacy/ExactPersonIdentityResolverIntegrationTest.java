@@ -234,7 +234,7 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
         personData.run(snapshot.request().getId());
         var receipt = personData.get(snapshot.request().getId()).request();
         assertThat(receipt.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        Map<String, Long> completed = PersonDataStoreReceipt.counts(new ObjectMapper(), receipt.getCompletedJson());
+        Map<String, Long> completed = PersonDataReceiptCounts.of(new ObjectMapper(), receipt.getCompletedJson());
         assertThat(completed.keySet()).containsExactlyInAnyOrderElementsOf(exportedStores);
         assertThat(receipt.getScopeJson()).isNull();
         assertThat(receipt.getSelectionsJson()).isNull();

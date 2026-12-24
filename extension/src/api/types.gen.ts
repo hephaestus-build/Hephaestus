@@ -5587,6 +5587,8 @@ export type PendingCardCommand = {
 	state: "PENDING";
 };
 
+export type PersonDataAdminPersonDataStoreState = "NOT_DONE" | "DONE" | "NOT_CONFIRMED";
+
 export type PersonDataCopyHandler = "ADMINISTRATOR" | "HEPHAESTUS" | "DELETE_FAILED";
 
 export type PersonDataDelivery = {
@@ -5602,12 +5604,10 @@ export type PersonDataProvider = {
 };
 
 export type PersonDataRequest = {
-	completed: {
-		[key: string]: number;
-	};
-	counts: {
-		[key: string]: number;
-	};
+	/**
+	 * Whether the request found any data beside requests about the person. An identity with a typing error finds none.
+	 */
+	dataFound: boolean;
 	/**
 	 * When the preview was delivered to the person's own data exports. The person can download it until expiresAt.
 	 */
@@ -5618,6 +5618,7 @@ export type PersonDataRequest = {
 	id: string;
 	scope?: PersonDataScope;
 	state: PersonDataRequestState;
+	stores: Array<PersonDataStore>;
 	waitingFor?: PersonDataWaitingFor;
 };
 
@@ -5625,7 +5626,20 @@ export type PersonDataRequestState = "PREVIEW" | "ERASING" | "FAILED" | "COMPLET
 
 export type PersonDataScope = {
 	accountId?: number;
-	identities: Array<Identity>;
+	/**
+	 * The name of the account. Absent without an account, and after its deletion
+	 */
+	accountName?: string;
+	identities: Array<ResolvedIdentity>;
+};
+
+/**
+ * One store that the erasure covers. A number of rows, or that there are none, would tell an administrator how much
+ * a person uses Hephaestus, so each store reads the same (ADR 0197, amendment of 2026-12-24).
+ */
+export type PersonDataStore = {
+	name: string;
+	state: PersonDataAdminPersonDataStoreState;
 };
 
 export type PersonDataWaitingFor = "SLACK_REPLY_DELETION" | "MENTOR_RETRACT" | "OPEN_WRITES";
@@ -7474,6 +7488,19 @@ export type ResearchReservedDays = {
 export type ReserveResearchDays = {
 	days: ResearchDays;
 	workspaceId: string;
+};
+
+/**
+ * One identity of the person. The login lets the administrator check that the ID belongs to the right person.
+ */
+export type ResolvedIdentity = {
+	/**
+	 * The login at the provider. Absent if Hephaestus knows none
+	 */
+	login?: string;
+	providerId: number;
+	providerTeamId?: string;
+	subject: string;
 };
 
 /**

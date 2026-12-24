@@ -5,9 +5,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataReceiptCounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
-import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataStoreReceipt;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
@@ -132,7 +132,7 @@ class HostSessionStoreIntegrationTest extends BaseIntegrationTest {
 
         var completed = personData.get(request).request();
         assertThat(completed.getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
-        var counts = PersonDataStoreReceipt.counts(mapper, completed.getCompletedJson());
+        var counts = PersonDataReceiptCounts.of(mapper, completed.getCompletedJson());
         assertThat(counts).containsEntry("client_session", 1L).containsEntry("host_pairing", 1L);
         assertThat(count("SELECT count(*) FROM client_session WHERE id = ?", session))
                 .isZero();

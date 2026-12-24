@@ -36,8 +36,8 @@ export interface InstancePersonDataEraseDialogProps {
 	onOpenChange: (open: boolean) => void;
 	/** A failed job resumes from its first unfinished store. */
 	resume: boolean;
-	rowCount: number;
-	storeCount: number;
+	/** What Hephaestus calls the person: the account name and the logins. Empty if it knows none. */
+	names: string[];
 	/** Copies outside Hephaestus, such as provider comments and Slack replies, that the erasure cannot remove. */
 	externalDeliveryCount: number;
 	onConfirm: (resolution: ExternalCopiesResolution) => void;
@@ -48,8 +48,7 @@ export function InstancePersonDataEraseDialog({
 	open,
 	onOpenChange,
 	resume,
-	rowCount,
-	storeCount,
+	names,
 	externalDeliveryCount,
 	onConfirm,
 }: InstancePersonDataEraseDialogProps) {
@@ -109,9 +108,28 @@ export function InstancePersonDataEraseDialog({
 					<AlertDialogDescription>
 						{resume
 							? "Stores that were already erased stay erased. The job continues with the remaining stores."
-							: `This erases or anonymizes ${rowCount} ${rowCount === 1 ? "row" : "rows"} in ${storeCount} ${storeCount === 1 ? "store" : "stores"} and blocks further processing of these identities. You cannot undo this.`}
+							: "This erases or anonymizes the data of this person in every store and blocks further processing of these identities. You cannot undo this."}
 					</AlertDialogDescription>
 				</AlertDialogHeader>
+				{names.length > 0 ? (
+					<section aria-labelledby={`${id}-person`} className="space-y-1 text-sm">
+						<h3 id={`${id}-person`} className="font-medium">
+							Person
+						</h3>
+						<ul>
+							{names.map((name) => (
+								<li key={name} className="break-all">
+									{name}
+								</li>
+							))}
+						</ul>
+					</section>
+				) : (
+					<p className="text-sm">
+						Hephaestus knows no name and no login of this person. Compare the IDs on the page with
+						the ones in the request.
+					</p>
+				)}
 				<form onSubmit={confirm} className="grid gap-4">
 					{needsResolution && (
 						<FieldSet data-invalid={resolutionMissing}>
