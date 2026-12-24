@@ -69,6 +69,7 @@ public class FeedbackCardService {
     private final FeedbackRepository feedback;
     private final FeedbackCopyWalk walk;
     private final FeedbackBasisRepository basis;
+    private final FeedbackCopyRepository copyRows;
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue sends;
     private final ProductReferenceQuery items;
@@ -81,6 +82,14 @@ public class FeedbackCardService {
     /** The states of a practice-page feedback that has a card: current, and replaced. */
     private static final Set<FeedbackState> CARDED =
             EnumSet.of(FeedbackState.READY, FeedbackState.DELIVERED, FeedbackState.REPLACED);
+
+    /** The states of a copy that is on the work or can still get there. A removal can end without success. */
+    private static final Set<FeedbackCardCopyState> REMOVABLE = Set.of(
+            FeedbackCardCopyState.STAGED,
+            FeedbackCardCopyState.POSTING,
+            FeedbackCardCopyState.POSTED,
+            FeedbackCardCopyState.READBACK_FAILED,
+            FeedbackCardCopyState.REMOVAL_ASKED);
 
     private static final Set<FeedbackDecisionAction> WITHDRAW_OR_RESTORE =
             EnumSet.of(FeedbackDecisionAction.WITHDRAW, FeedbackDecisionAction.RESTORE);
@@ -171,9 +180,18 @@ public class FeedbackCardService {
                         .filter(Objects::nonNull)
                         .toList());
         var cards = new HashMap<UUID, CardCopy>();
+        var statuses = new HashMap<UUID, Status>();
+        carded.cards().forEach((id, card) -> statuses.put(id, status(card, developerId, facts)));
+        var candidates = statuses.entrySet().stream()
+                .filter(entry -> REMOVABLE.contains(entry.getValue().state()))
+                .map(Map.Entry::getKey)
+                .toList();
+        var removable = candidates.isEmpty()
+                ? Set.<UUID>of()
+                : copyRows.withRemovableCopy(workspaceId, developerId, candidates);
         carded.cards().forEach((id, card) -> {
             var row = card.row();
-            var status = status(card, developerId, facts);
+            var status = Objects.requireNonNull(statuses.get(id));
             if (held(card, status.state(), developerId, facts))
                 cards.put(
                         id,
@@ -181,7 +199,8 @@ public class FeedbackCardService {
                                 card.item(),
                                 new FeedbackCopySummaryDTO(
                                         status.state(),
-                                        status.state() == FeedbackCardCopyState.STAGED ? status.at() : null),
+                                        status.state() == FeedbackCardCopyState.STAGED ? status.at() : null,
+                                        removable.contains(id)),
                                 row != null && stays(status.state(), row, developerId, facts)));
         });
         var copyOnly = carded.discovered().stream()
@@ -560,6 +579,8 @@ public class FeedbackCardService {
      */
     private Status status(Feedback row, long developerId, Facts facts) {
         var own = facts.copies(row);
+        var removal = removal(own);
+        if (removal != null) return Status.of(removal);
         boolean posted = !facts.onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
         if (facts.withdrawn().contains(row.getId()) && !posted) {
@@ -631,6 +652,25 @@ public class FeedbackCardService {
         };
     }
 
+    /**
+     * What the person's removal left on the work. {@code null} without one, when nothing reached the work, or when
+     * another comment of the same feedback stays there.
+     */
+    private static @Nullable FeedbackCardCopyState removal(List<FeedbackCopy> own) {
+        var asked = own.stream()
+                .filter(copy -> copy.getRemovalAskedAt() != null && REACHED_WORK.contains(copy.getState()))
+                .toList();
+        if (asked.isEmpty()) return null;
+        if (asked.stream()
+                .anyMatch(copy -> copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed()))
+            return FeedbackCardCopyState.REMOVAL_ASKED;
+        return own.stream()
+                        .anyMatch(
+                                copy -> copy.getRemovalAskedAt() == null && copy.getState() == FeedbackCopyState.POSTED)
+                ? null
+                : FeedbackCardCopyState.REMOVED;
+    }
+
     private static Optional<FeedbackDecision> last(List<FeedbackDecision> newestFirst, FeedbackDecisionAction action) {
         return newestFirst.stream()
                 .filter(decision -> decision.getAction() == action)
@@ -676,6 +716,8 @@ public class FeedbackCardService {
                         item, copyOnly ? NO_WORDS : missedWords(row, own, facts.incorrectCopies()));
             case WITHHELD -> new FeedbackCardDTO.Withheld(item, Objects.requireNonNull(status.reason()));
             case UPDATED_LATER -> new FeedbackCardDTO.UpdatedLater(item);
+            case REMOVAL_ASKED, REMOVED ->
+                new FeedbackCardDTO.Removal(status.state().name(), item);
         };
     }
 

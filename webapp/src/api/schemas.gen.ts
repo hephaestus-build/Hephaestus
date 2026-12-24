@@ -5150,6 +5150,8 @@ export const FeedbackCardSchema = {
 			POSTED: "#/components/schemas/PostedCard",
 			POSTING: "#/components/schemas/WriteStartedCard",
 			READBACK_FAILED: "#/components/schemas/WriteStartedCard",
+			REMOVAL_ASKED: "#/components/schemas/RemovalCard",
+			REMOVED: "#/components/schemas/RemovalCard",
 			STAGED: "#/components/schemas/StagedCard",
 			UPDATED_LATER: "#/components/schemas/UpdatedLaterCard",
 			WITHDRAWN: "#/components/schemas/WithdrawnCard",
@@ -5182,6 +5184,9 @@ export const FeedbackCardSchema = {
 		{
 			$ref: "#/components/schemas/UpdatedLaterCard",
 		},
+		{
+			$ref: "#/components/schemas/RemovalCard",
+		},
 	],
 } as const;
 
@@ -5197,6 +5202,8 @@ export const FeedbackCardCopyStateSchema = {
 		"DEADLINE_PASSED",
 		"WITHHELD",
 		"UPDATED_LATER",
+		"REMOVAL_ASKED",
+		"REMOVED",
 	],
 } as const;
 
@@ -5429,11 +5436,14 @@ export const FeedbackCopySummarySchema = {
 			type: ["string", "null"],
 			format: "date-time",
 		},
+		removable: {
+			type: "boolean",
+		},
 		state: {
 			$ref: "#/components/schemas/FeedbackCardCopyState",
 		},
 	},
-	required: ["deadline", "state"],
+	required: ["deadline", "removable", "state"],
 } as const;
 
 export const FeedbackDecisionSchema = {
@@ -5847,6 +5857,11 @@ export const FeedbackResponseRequestSchema = {
 			description: "Optional note. Only the recipient reads it, a disagreement's included.",
 			maxLength: 2000,
 			minLength: 0,
+		},
+		removeComment: {
+			type: "boolean",
+			description:
+				"With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.",
 		},
 		resolution: {
 			$ref: "#/components/schemas/FeedbackResolution",
@@ -14805,6 +14820,35 @@ export const ReleaseStatusSchema = {
 		},
 	},
 	required: ["history", "running", "status"],
+} as const;
+
+export const RemovalCardSchema = {
+	type: "object",
+	description:
+		"The person asked to remove the comment with a Disagree. It never comes back, so no command is left.",
+	properties: {
+		allowedCommands: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/CardCommandKind",
+			},
+		},
+		copyState: {
+			type: "string",
+			enum: ["REMOVAL_ASKED", "REMOVED"],
+		},
+		item: {
+			$ref: "#/components/schemas/ItemRef",
+		},
+		pendingCommand: {
+			$ref: "#/components/schemas/CardCommand",
+		},
+		revision: {
+			type: "string",
+			description: "Digest of every row the card read. A command names it.",
+		},
+	},
+	required: ["allowedCommands", "copyState", "item", "revision"],
 } as const;
 
 export const RemovalGuardSchema = {

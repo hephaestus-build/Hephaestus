@@ -17,6 +17,7 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -33,16 +34,30 @@ public class FeedbackResponseService {
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final PersonDataWriteFence privacy;
     private final PracticeTrustMeters trust;
+    private final ObjectProvider<CommentRemoval> removals;
 
     public FeedbackResponseDTO replaceResponse(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
-        return respond(
-                workspace.id(),
-                feedbackId,
-                currentDeveloperLookup.currentDeveloperIdElseThrow(),
-                request.resolution(),
-                request.usefulness(),
-                request.comment());
+        long developerId = currentDeveloperLookup.currentDeveloperIdElseThrow();
+        if (!Boolean.TRUE.equals(request.removeComment()))
+            return respond(
+                    workspace.id(),
+                    feedbackId,
+                    developerId,
+                    request.resolution(),
+                    request.usefulness(),
+                    request.comment());
+        if (request.resolution() != FeedbackResolution.DISAGREE)
+            throw new ResponseStatusException(
+                    HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
+        requireWritable(developerId);
+        requireShown(workspace.id(), feedbackId, developerId, false);
+        var removal = removals.getObject();
+        removal.lock(workspace.id(), feedbackId, developerId);
+        var response = respond(
+                workspace.id(), feedbackId, developerId, request.resolution(), request.usefulness(), request.comment());
+        removal.ask(workspace.id(), feedbackId, developerId);
+        return response;
     }
 
     public FeedbackResponseDTO respond(

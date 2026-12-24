@@ -371,6 +371,10 @@ function CopyBody({
 		case "UPDATED_LATER": {
 			return <p className="text-sm">{COPY_STATE_TEXT.UPDATED_LATER}</p>;
 		}
+		case "REMOVAL_ASKED":
+		case "REMOVED": {
+			return <p className="text-sm">{COPY_STATE_TEXT[copy.copyState]}</p>;
+		}
 		case "UNKNOWN": {
 			return <p className="text-sm">{UNKNOWN_COPY_STATE_TEXT}</p>;
 		}

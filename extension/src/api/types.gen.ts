@@ -2744,7 +2744,10 @@ export type FeedbackCard =
 	  } & WithheldCard)
 	| ({
 			copyState: "UPDATED_LATER";
-	  } & UpdatedLaterCard);
+	  } & UpdatedLaterCard)
+	| ({
+			copyState: "REMOVAL_ASKED" | "REMOVED";
+	  } & RemovalCard);
 
 export type FeedbackCardCopyState =
 	| "NONE"
@@ -2755,7 +2758,9 @@ export type FeedbackCardCopyState =
 	| "WITHDRAWN"
 	| "DEADLINE_PASSED"
 	| "WITHHELD"
-	| "UPDATED_LATER";
+	| "UPDATED_LATER"
+	| "REMOVAL_ASKED"
+	| "REMOVED";
 
 export type FeedbackCheck = {
 	allowed: boolean;
@@ -2829,6 +2834,7 @@ export type FeedbackCopyState =
  */
 export type FeedbackCopySummary = {
 	deadline: string | null;
+	removable: boolean;
 	state: FeedbackCardCopyState;
 };
 
@@ -2997,6 +3003,10 @@ export type FeedbackResponseRequest = {
 	 * Optional note. Only the recipient reads it, a disagreement's included.
 	 */
 	comment?: string;
+	/**
+	 * With DISAGREE, also removes the comments that Hephaestus posted about this point. A later response does not bring them back.
+	 */
+	removeComment?: boolean;
 	/**
 	 * What the recipient decided to do with the feedback
 	 */
@@ -7361,6 +7371,20 @@ export type ReleaseStatus = {
 	 * the verdict an administrator reads first
 	 */
 	status: ReleaseCheckStatus;
+};
+
+/**
+ * The person asked to remove the comment with a Disagree. It never comes back, so no command is left.
+ */
+export type RemovalCard = {
+	allowedCommands: Array<CardCommandKind>;
+	copyState: "REMOVAL_ASKED" | "REMOVED";
+	item: ItemRef;
+	pendingCommand?: CardCommand;
+	/**
+	 * Digest of every row the card read. A command names it.
+	 */
+	revision: string;
 };
 
 export type RemovalGuard = {

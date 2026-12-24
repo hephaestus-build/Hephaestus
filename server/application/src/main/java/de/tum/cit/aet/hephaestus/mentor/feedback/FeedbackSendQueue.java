@@ -70,6 +70,13 @@ public class FeedbackSendQueue {
         return newest(workspaceId, feedbackId);
     }
 
+    /** The newest send that was queued before this time of the database's clock. */
+    @Transactional
+    public Optional<FeedbackSend> currentBefore(long workspaceId, UUID feedbackId, Instant before) {
+        return actions.newestWithKeyPrefixBefore(workspaceId, ownerPrefix(feedbackId), before)
+                .map(action -> FeedbackSend.of(feedbackId, workspaceId, action));
+    }
+
     /** {@link #current} of many pieces of feedback in one read; a piece without a send has no entry. */
     @Transactional
     public Map<UUID, FeedbackSend> current(long workspaceId, Collection<UUID> feedbackIds) {

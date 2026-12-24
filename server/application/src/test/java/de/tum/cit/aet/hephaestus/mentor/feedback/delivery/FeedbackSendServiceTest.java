@@ -237,6 +237,21 @@ class FeedbackSendServiceTest {
                 .isEqualTo(new ActionResult.Done(null));
     }
 
+    /** Without an error on the copies, the end of the send would queue the same correction again. */
+    @Test
+    void shouldRecordThatACorrectionCannotReachTheWork() {
+        var gone = mock(FeedbackTargetResolver.TargetUnavailable.class);
+        when(transactions.claim(eq(1L), eq(id), eq(owner)))
+                .thenReturn(new FeedbackSendTransactions.Attempt(
+                        feedback, FeedbackSendAction.RETRACT, List.of(copy(FeedbackCopyState.POSTED)), 1));
+        when(targets.resolveExisting(feedback)).thenThrow(gone);
+
+        editing(mock(FeedbackOwnCopyEditor.class)).send(owner);
+
+        verify(transactions).error(1L, id, owner);
+        verify(transactions, never()).refuseTarget(anyLong(), any(), any(), any());
+    }
+
     /**
      * Withheld copies would leave the feedback delivered, with the old words on the work. The action of an admin's retry
      * has started no write itself.
@@ -706,6 +721,11 @@ class FeedbackSendServiceTest {
 
         @Override
         public List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies) {
+            throw new UnsupportedOperationException();
+        }
+
+        @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
             throw new UnsupportedOperationException();
         }
 

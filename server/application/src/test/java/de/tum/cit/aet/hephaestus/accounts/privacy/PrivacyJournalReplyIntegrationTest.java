@@ -113,7 +113,7 @@ class PrivacyJournalReplyIntegrationTest extends AbstractWorkspaceIntegrationTes
                         delivered.getId())
                 .headers(headers -> headers.setBearerAuth("mock-jwt-member-" + developerId))
                 .bodyValue(new FeedbackResponseRequestDTO(
-                        null, FeedbackResolution.DISAGREE, "The test already covers this case."))
+                        null, FeedbackResolution.DISAGREE, "The test already covers this case.", null))
                 .exchange()
                 .expectStatus()
                 .isOk()

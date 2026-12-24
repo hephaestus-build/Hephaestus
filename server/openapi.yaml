@@ -27609,6 +27609,8 @@ components:
           POSTED: "#/components/schemas/PostedCard"
           POSTING: "#/components/schemas/WriteStartedCard"
           READBACK_FAILED: "#/components/schemas/WriteStartedCard"
+          REMOVAL_ASKED: "#/components/schemas/RemovalCard"
+          REMOVED: "#/components/schemas/RemovalCard"
           STAGED: "#/components/schemas/StagedCard"
           UPDATED_LATER: "#/components/schemas/UpdatedLaterCard"
           WITHDRAWN: "#/components/schemas/WithdrawnCard"
@@ -27623,6 +27625,7 @@ components:
       - $ref: "#/components/schemas/DeadlinePassedCard"
       - $ref: "#/components/schemas/WithheldCard"
       - $ref: "#/components/schemas/UpdatedLaterCard"
+      - $ref: "#/components/schemas/RemovalCard"
     FeedbackCardCopyState:
       type: string
       enum:
@@ -27635,6 +27638,8 @@ components:
       - DEADLINE_PASSED
       - WITHHELD
       - UPDATED_LATER
+      - REMOVAL_ASKED
+      - REMOVED
     FeedbackCheck:
       type: object
       properties:
@@ -27839,10 +27844,13 @@ components:
           - string
           - "null"
           format: date-time
+        removable:
+          type: boolean
         state:
           $ref: "#/components/schemas/FeedbackCardCopyState"
       required:
       - deadline
+      - removable
       - state
     FeedbackDecision:
       type: object
@@ -28179,6 +28187,10 @@ components:
             \ included."
           maxLength: 2000
           minLength: 0
+        removeComment:
+          type: boolean
+          description: "With DISAGREE, also removes the comments that Hephaestus posted\
+            \ about this point. A later response does not bring them back."
         resolution:
           $ref: "#/components/schemas/FeedbackResolution"
           description: What the recipient decided to do with the feedback
@@ -35689,6 +35701,32 @@ components:
       - history
       - running
       - status
+    RemovalCard:
+      type: object
+      description: "The person asked to remove the comment with a Disagree. It never\
+        \ comes back, so no command is left."
+      properties:
+        allowedCommands:
+          type: array
+          items:
+            $ref: "#/components/schemas/CardCommandKind"
+        copyState:
+          type: string
+          enum:
+          - REMOVAL_ASKED
+          - REMOVED
+        item:
+          $ref: "#/components/schemas/ItemRef"
+        pendingCommand:
+          $ref: "#/components/schemas/CardCommand"
+        revision:
+          type: string
+          description: Digest of every row the card read. A command names it.
+      required:
+      - allowedCommands
+      - copyState
+      - item
+      - revision
     RemovalGuard:
       type: object
       properties:

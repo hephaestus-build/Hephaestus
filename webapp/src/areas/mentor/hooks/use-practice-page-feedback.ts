@@ -91,11 +91,13 @@ export function withComment(
 export function withDisagreement(
 	current: FeedbackResponseRequest | undefined,
 	comment: string,
+	removeComment = false,
 ): FeedbackResponseRequest {
 	return {
 		usefulness: current?.usefulness,
 		resolution: "DISAGREE",
 		comment: comment.trim() || undefined,
+		...(removeComment ? { removeComment } : {}),
 	};
 }
 
@@ -180,8 +182,8 @@ export function usePracticePageFeedback({
 		}
 		setOpenBand(feedbackId, openBands[feedbackId] === "disagreement" ? undefined : "disagreement");
 	};
-	const sendDisagreement = (feedbackId: string, comment: string) => {
-		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment));
+	const sendDisagreement = (feedbackId: string, comment: string, removeComment: boolean) => {
+		void sendNote(feedbackId, withDisagreement(responseOf(feedbackId), comment, removeComment));
 	};
 
 	return {
@@ -203,7 +205,8 @@ export function usePracticePageFeedback({
 						onSendComment: (comment: string) => send(feedbackId, comment),
 						onSkipComment: () => setOpenBand(feedbackId, undefined),
 						onDisagree: () => disagree(feedbackId),
-						onSendDisagreement: (comment: string) => sendDisagreement(feedbackId, comment),
+						onSendDisagreement: (comment: string, removeComment: boolean) =>
+							sendDisagreement(feedbackId, comment, removeComment),
 						onResolve: (answer: ResolvingAnswer) => resolve(feedbackId, answer),
 					}),
 		}),

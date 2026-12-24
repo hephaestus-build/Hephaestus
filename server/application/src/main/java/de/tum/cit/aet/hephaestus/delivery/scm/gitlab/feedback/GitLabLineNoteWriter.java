@@ -811,6 +811,20 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         });
     }
 
+    @Override
+    public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        return correct(target, copies, (copy, note, original) -> {
+            egressGuard.requireDeliveryAllowed("gitlab.delete-feedback-copy");
+            GitLabNotesApi.Answer deleted = http.exchange(HttpMethod.DELETE, note.address(), null);
+            // Without a confirmation, the next attempt reads the note first and finds it gone.
+            return switch (deleted.status()) {
+                case 200, 202, 204 -> CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+                case 429 -> CopyUpdateReceipt.limited(copy.copyId());
+                default -> CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion");
+            };
+        });
+    }
+
     /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
     @FunctionalInterface
     private interface Rewrite {
@@ -818,7 +832,37 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         String body(CopyReceipt copy, GitLabCalls.Access access, String type, String original);
     }
 
+    /** One note that this account wrote, with its address and the account. */
+    private record OwnNote(
+            GitLabNotesApi.Request address, GitLabCalls.Access access, long id, String type, long author) {}
+
+    /** The write on one own note, after its text was read. A failure leaves its outcome unknown. */
+    @FunctionalInterface
+    private interface Correction {
+        CopyUpdateReceipt apply(CopyReceipt copy, OwnNote note, String original);
+    }
+
     private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
+        return correct(target, copies, (copy, note, original) -> {
+            String rewritten = rewrite.body(copy, note.access(), note.type(), original);
+            if (rewritten == null)
+                return GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified");
+            if (original.equals(rewritten)) return GitLabDiscussionNotes.edited(copy);
+            egressGuard.requireDeliveryAllowed("gitlab.correct-feedback-copy");
+            GitLabNotesApi.Answer written = http.exchange(HttpMethod.PUT, note.address(), Map.of("body", rewritten));
+            if (written.status() == HttpStatus.TOO_MANY_REQUESTS.value())
+                return CopyUpdateReceipt.limited(copy.copyId());
+            JsonNode stored = written.status() == 200 ? written.json() : null;
+            boolean confirmed = stored != null
+                    && GitLabDiscussionNotes.ownNote(stored, note.id(), note.type(), note.author())
+                    && rewritten.equals(GitLabDiscussionNotes.text(stored, "body"));
+            return confirmed
+                    ? GitLabDiscussionNotes.edited(copy)
+                    : CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
+        });
+    }
+
+    private List<CopyUpdateReceipt> correct(FeedbackTarget target, List<CopyReceipt> copies, Correction correction) {
         String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
@@ -881,20 +925,8 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified"));
                     continue;
                 }
-                String rewritten = rewrite.body(copy, access, type, original);
-                if (rewritten == null) {
-                    outcomes.add(
-                            GitLabDiscussionNotes.unsupported(copy, "Existing copy authority could not be verified"));
-                    continue;
-                }
-                if (original.equals(rewritten)) {
-                    outcomes.add(GitLabDiscussionNotes.edited(copy));
-                    continue;
-                }
-                egressGuard.requireDeliveryAllowed("gitlab.correct-feedback-copy");
-                GitLabNotesApi.Answer written;
                 try {
-                    written = http.exchange(HttpMethod.PUT, note, Map.of("body", rewritten));
+                    outcomes.add(correction.apply(copy, new OwnNote(note, access, noteId, type, author), original));
                 } catch (OutboundEgressSuppressedException silenced) {
                     throw silenced;
                 } catch (RuntimeException unknown) {
@@ -905,21 +937,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
                             unknown);
                     outcomes.add(CopyUpdateReceipt.transientFailure(
                             copy.copyId(), "Provider correction outcome is unknown"));
-                    continue;
                 }
-                if (written.status() == HttpStatus.TOO_MANY_REQUESTS.value()) {
-                    outcomes.add(CopyUpdateReceipt.limited(copy.copyId()));
-                    continue;
-                }
-                JsonNode stored = written.status() == 200 ? written.json() : null;
-                boolean confirmed = stored != null
-                        && GitLabDiscussionNotes.ownNote(stored, noteId, type, author)
-                        && rewritten.equals(GitLabDiscussionNotes.text(stored, "body"));
-                outcomes.add(
-                        confirmed
-                                ? GitLabDiscussionNotes.edited(copy)
-                                : CopyUpdateReceipt.transientFailure(
-                                        copy.copyId(), "Provider did not confirm the correction"));
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {

@@ -1194,6 +1194,8 @@ export const zFeedbackCardCopyState = z.enum([
 	"DEADLINE_PASSED",
 	"WITHHELD",
 	"UPDATED_LATER",
+	"REMOVAL_ASKED",
+	"REMOVED",
 ]);
 
 /**
@@ -1260,6 +1262,7 @@ export const zFeedbackCopyState = z.enum([
  */
 export const zFeedbackCopySummary = z.object({
 	deadline: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	removable: z.boolean(),
 	state: zFeedbackCardCopyState,
 });
 
@@ -1500,6 +1503,7 @@ export const zFeedbackResponse = z.object({
  */
 export const zFeedbackResponseRequest = z.object({
 	comment: z.string().min(0).max(2000).optional(),
+	removeComment: z.boolean().optional(),
 	resolution: zFeedbackResolution.optional(),
 	usefulness: zFeedbackUsefulness.optional(),
 });
@@ -4598,6 +4602,17 @@ export const zReleaseStart = z.object({
 	revision: z.int().optional(),
 	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	version: z.string(),
+});
+
+/**
+ * The person asked to remove the comment with a Disagree. It never comes back, so no command is left.
+ */
+export const zRemovalCard = z.object({
+	allowedCommands: z.array(zCardCommandKind),
+	copyState: z.enum(["REMOVAL_ASKED", "REMOVED"]),
+	item: zItemRef,
+	pendingCommand: zCardCommand.optional(),
+	revision: z.string(),
 });
 
 export const zRemovalGuardState = z.enum([
@@ -9400,6 +9415,8 @@ export const zFeedbackCard = z.discriminatedUnion("copyState", [
 	zDeadlinePassedCard.extend({ copyState: z.literal("DEADLINE_PASSED") }),
 	zWithheldCard.extend({ copyState: z.literal("WITHHELD") }),
 	zUpdatedLaterCard.extend({ copyState: z.literal("UPDATED_LATER") }),
+	zRemovalCard.extend({ copyState: z.literal("REMOVAL_ASKED") }),
+	zRemovalCard.extend({ copyState: z.literal("REMOVED") }),
 ]);
 
 /**

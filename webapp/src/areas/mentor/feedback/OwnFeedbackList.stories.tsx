@@ -8,6 +8,7 @@ import {
 	expectReachableInlineLinks,
 } from "@/stories/reflow";
 
+import { REMOVE_COMMENT_CHOICE } from "@/components/practice-vocabulary/comment-removal";
 import { useStoryFeedbackResponses } from "@/stories/feedback-ratings";
 import { detailFeedback, ownFeedback } from "@/stories/practice-detail-story-mock-data";
 import { daysBefore } from "@/stories/story-clock";
@@ -140,6 +141,17 @@ export const DisagreementWithAReason = meta.story({
 		);
 		await expect(canvas.getByText("The value is derived, not chosen.")).toBeVisible();
 		await expect(canvas.getByText("Helpful")).toBeVisible();
+	},
+});
+
+/** The comments are on the work, so the reader can also choose to remove them. */
+export const DisagreementThatRemovesTheComment = meta.story({
+	play: async ({ canvas, userEvent }) => {
+		await userEvent.click(canvas.getByRole("button", { name: "Disagree" }));
+		const choice = canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label });
+		await expect(choice).not.toBeChecked();
+		await userEvent.click(choice);
+		await expect(choice).toBeChecked();
 	},
 });
 

@@ -330,7 +330,9 @@ describe("usePracticePageFeedback", () => {
 		expect(written).toHaveLength(0);
 
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendDisagreement?.("  #17 already split it  ");
+			result.current
+				.ratingProps(feedbackId)
+				.onSendDisagreement?.("  #17 already split it  ", false);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
@@ -357,7 +359,9 @@ describe("usePracticePageFeedback", () => {
 		);
 		const send = () =>
 			act(() => {
-				result.current.ratingProps(feedbackId).onSendDisagreement?.("The rename was separate.");
+				result.current
+					.ratingProps(feedbackId)
+					.onSendDisagreement?.("The rename was separate.", false);
 			});
 		act(() => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
@@ -401,7 +405,7 @@ describe("usePracticePageFeedback", () => {
 		expect(result.current.ratingProps("another-card").openBand).toBe("disagreement");
 	});
 
-	it("writes a disagreement with no reason when Send carries an empty line", async () => {
+	it("writes a disagreement with no reason that also removes the comment", async () => {
 		const { result, written } = renderFeedback({ usefulness: "HELPFUL" });
 		await waitFor(() => expect(result.current.cards).toHaveLength(1));
 
@@ -409,13 +413,13 @@ describe("usePracticePageFeedback", () => {
 			result.current.ratingProps(feedbackId).onDisagree?.();
 		});
 		act(() => {
-			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ");
+			result.current.ratingProps(feedbackId).onSendDisagreement?.("   ", true);
 		});
 
 		await waitFor(() => expect(written).toHaveLength(1));
 		expect(written[0]).toStrictEqual({
 			method: "PUT",
-			body: { usefulness: "HELPFUL", resolution: "DISAGREE" },
+			body: { usefulness: "HELPFUL", resolution: "DISAGREE", removeComment: true },
 		});
 	});
 

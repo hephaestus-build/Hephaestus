@@ -37,6 +37,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -50,8 +51,12 @@ class FeedbackResponseServiceTest {
     final PersonDataWriteFence privacy = mock(PersonDataWriteFence.class);
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
     final SimpleMeterRegistry meters = new SimpleMeterRegistry();
+
+    @SuppressWarnings("unchecked")
+    final ObjectProvider<CommentRemoval> removals = mock(ObjectProvider.class);
+
     final FeedbackResponseService service = new FeedbackResponseService(
-            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters));
+            responses, feedback, visibility, current, privacy, new PracticeTrustMeters(meters), removals);
     final UUID id = UUID.randomUUID();
 
     @BeforeEach

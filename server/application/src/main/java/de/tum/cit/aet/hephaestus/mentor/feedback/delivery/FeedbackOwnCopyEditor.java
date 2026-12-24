@@ -95,6 +95,11 @@ public class FeedbackOwnCopyEditor {
                         workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.LINEAGE_CLOSED);
                 continue;
             }
+            if (!started && copies.removalAskedOfComment(workspace, feedbackId, prior.nativeRef())) {
+                transactions.withholdCopies(
+                        workspace, feedbackId, owner, List.of(copy.getId()), FeedbackStopReason.REACTED_DISAGREE);
+                continue;
+            }
             var comment = new FeedbackSendTransactions.EditedComment(prior.nativeRef(), prior.url());
             if (started && copy.getEditedRef() == null)
                 transactions.nameEditedComment(workspace, feedbackId, owner, copy.getId(), comment);

@@ -97,28 +97,34 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         """;
 
     /**
-     * Whether copy {@code c} rests on a result marked incorrect. The composition trace names each copy's exact support.
-     * A copy that it does not name rests on every basis of its feedback.
+     * The results that copy {@code c} rests on, each with its problem, or with none for the whole result. The composition
+     * trace names each copy's exact support. A copy that it does not name rests on every basis of its feedback.
      */
+    String SUPPORT_OF_COPY = """
+        (SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
+           FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
+             jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced,
+             jsonb_array_elements(traced.value -> 'basedOn') based
+          WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+            AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position
+         UNION ALL
+         SELECT b.result_id, b.problem_id FROM feedback_basis b
+          WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
+            AND NOT EXISTS (SELECT 1
+              FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
+                jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced
+             WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+               AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position))
+        """;
+
+    /** The results that copy {@code c} rests on. */
+    String RESULTS_OF_COPY = "(SELECT support.result_id FROM " + SUPPORT_OF_COPY + " support)";
+
+    /** Whether copy {@code c} rests on a result marked incorrect. */
     String RESTS_ON_INCORRECT_RESULT = " " + """
         EXISTS (SELECT 1 FROM result_mark m
          WHERE m.workspace_id = c.workspace_id AND m.kind = 'INCORRECT' AND m.removed_at IS NULL
-           AND m.result_id IN (
-             SELECT (based.value ->> 'resultId')::uuid
-               FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
-                 jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced,
-                 jsonb_array_elements(traced.value -> 'basedOn') based
-              WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-                AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position
-             UNION ALL
-             SELECT b.result_id FROM feedback_basis b
-              WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
-                AND NOT EXISTS (SELECT 1
-                  FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
-                    jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced
-                 WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-                   AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position)))
-        """;
+           AND m.result_id IN\s""" + RESULTS_OF_COPY + ")";
 
     /** The copies of these pieces of feedback that rest on a result marked incorrect. */
     @Query(
@@ -133,10 +139,130 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         return incorrectCopyIdsOf(workspaceId, List.of(feedbackId));
     }
 
+    /** The copies of this feedback that may not stand on the work: on a result marked incorrect, or asked to be removed. */
+    @Query(
+            value = "SELECT c.id FROM feedback_copy c"
+                    + " WHERE c.workspace_id = :workspaceId AND c.feedback_id = :feedbackId"
+                    + " AND (c.removal_asked_at IS NOT NULL OR"
+                    + RESTS_ON_INCORRECT_RESULT
+                    + ")",
+            nativeQuery = true)
+    Set<UUID> copyIdsToRemove(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
+    /** Whether the developer asked to remove this copy, read again because the answer can commit while a send runs. */
+    boolean existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(UUID id, long workspaceId);
+
+    /**
+     * The copies that rest on a problem of the {@code asked} feedback, on its own work. A card on the practice page also
+     * rests on results of earlier work, whose comments it does not reach.
+     */
+    String COPIES_ABOUT_A_CARD = """
+            FROM feedback asked JOIN review reviewed ON reviewed.id = asked.review_id AND reviewed.workspace_id = asked.workspace_id
+            JOIN feedback own ON own.workspace_id = asked.workspace_id AND own.item_id = COALESCE(asked.item_id, reviewed.item_id)
+            JOIN feedback_copy c ON c.feedback_id = own.id AND c.workspace_id = own.workspace_id
+           WHERE asked.workspace_id = :workspaceId AND asked.id IN (:feedbackIds) AND own.person_account_id = :developerId
+             AND own.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
+             AND own.id IN (SELECT shared.feedback_id FROM feedback_basis shared
+               JOIN feedback_basis card ON card.workspace_id = shared.workspace_id AND card.result_id = shared.result_id
+              WHERE card.workspace_id = :workspaceId AND card.feedback_id = asked.id)
+             AND EXISTS (SELECT 1 FROM feedback_basis card JOIN\s""" + SUPPORT_OF_COPY + """
+                support ON support.result_id = card.result_id
+                  AND (support.problem_id IS NULL OR card.problem_id IS NULL OR support.problem_id = card.problem_id)
+              WHERE card.workspace_id = c.workspace_id AND card.feedback_id = asked.id)
+        """;
+
+    /**
+     * The copies that a removal asked from this one feedback is about: each comment that rests on one of its problems,
+     * and each other copy of the same comment, such as a later edit.
+     */
+    @Query(value = """
+        WITH about AS (
+          SELECT c.id, COALESCE(c.external_ref, c.edited_ref) AS comment, own.item_id
+        """ + COPIES_ABOUT_A_CARD + """
+        )
+        SELECT about.id FROM about
+        UNION
+        SELECT same.id FROM about
+          JOIN feedback other ON other.workspace_id = :workspaceId AND other.item_id = about.item_id
+            AND other.person_account_id = :developerId AND other.destination = 'ON_WORK'
+          JOIN feedback_copy same ON same.workspace_id = other.workspace_id AND same.feedback_id = other.id
+            AND about.comment IN (same.external_ref, same.edited_ref)
+        """, nativeQuery = true)
+    Set<UUID> copyIdsAbout(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerId") long developerId,
+            @Param("feedbackIds") Collection<UUID> feedbackIds);
+
+    /**
+     * The feedback among {@code feedbackIds} with a comment that a removal can take off the work, or keep from getting
+     * there. A removal that ended for good is not tried again.
+     */
+    @Query(value = "SELECT DISTINCT asked.id " + COPIES_ABOUT_A_CARD + """
+             AND (c.state IN ('PLANNED','WRITE_STARTED')
+               OR (c.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR c.readback = 'TRANSIENT'))
+               OR (c.state = 'POSTED' AND (c.last_error IS NULL OR c.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
+        """, nativeQuery = true)
+    Set<UUID> withRemovableCopy(
+            @Param("workspaceId") long workspaceId,
+            @Param("developerId") long developerId,
+            @Param("feedbackIds") Collection<UUID> feedbackIds);
+
+    /**
+     * Records that the developer asked to remove these copies. A posted copy gets a new try, without the error of an
+     * earlier one. A retracted copy still shows that it was withdrawn, so its removal is owed as after a restore that was
+     * not confirmed. A planned copy is never sent, and neither is a copy that a mark holds back. The time is of the
+     * database's clock, as the creation of a send is, so each send that the removal queues is later.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET removal_asked_at = clock_timestamp(),
+          stop_reason = CASE
+            WHEN state = 'PLANNED' OR (state = 'WITHHELD' AND stop_reason = 'RESULT_MARKED_INCORRECT') THEN 'REACTED_DISAGREE'
+            WHEN state IN ('POSTED','RETRACTED') THEN NULL
+            ELSE stop_reason END,
+          last_error = CASE WHEN state IN ('PLANNED','POSTED','RETRACTED') THEN NULL ELSE last_error END,
+          readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
+          state = CASE WHEN state = 'PLANNED' THEN 'WITHHELD' ELSE state END
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id IN (:copyIds)
+           AND removal_asked_at IS NULL AND kind <> 'CHAT_TURN'
+        """, nativeQuery = true)
+    int askRemoval(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("copyIds") Collection<UUID> copyIds);
+
+    /**
+     * Records that a copy still owes its removal: the developer asked for it while a withdrawal or a mark only edited the
+     * comment. The next attempt deletes the comment, also when the edit failed.
+     */
+    @Modifying(clearAutomatically = true, flushAutomatically = true)
+    @Query(value = """
+        UPDATE feedback_copy SET readback = CASE WHEN state = 'RETRACTED' THEN 'TRANSIENT' ELSE readback END,
+          last_error = NULL, stop_reason = NULL
+         WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId
+          AND id = :copyId AND state IN ('POSTED','RETRACTED') AND removal_asked_at IS NOT NULL
+        """, nativeQuery = true)
+    int oweRemoval(
+            @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("copyId") UUID copyId);
+
+    /** Whether an edit would change a comment that the developer asked to remove. */
+    @Query(value = """
+        SELECT EXISTS(SELECT 1 FROM feedback_copy c JOIN feedback f ON f.id=c.feedback_id AND f.workspace_id=c.workspace_id
+          JOIN feedback edit ON edit.id=:feedbackId AND edit.workspace_id=:workspaceId
+          WHERE c.workspace_id=:workspaceId AND c.external_ref=:externalRef AND c.removal_asked_at IS NOT NULL
+            AND f.item_id=edit.item_id AND f.person_account_id=edit.person_account_id)
+        """, nativeQuery = true)
+    boolean removalAskedOfComment(
+            @Param("workspaceId") long workspaceId,
+            @Param("feedbackId") UUID feedbackId,
+            @Param("externalRef") String externalRef);
+
     List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(long workspaceId, UUID feedbackId);
 
     List<FeedbackCopy> findByWorkspaceIdAndFeedbackIdInOrderByPositionAsc(
             long workspaceId, Collection<UUID> feedbackIds);
+
+    List<FeedbackCopy> findByWorkspaceIdAndIdIn(long workspaceId, Collection<UUID> ids);
 
     Optional<FeedbackCopy> findByIdAndWorkspaceId(UUID id, long workspaceId);
 
@@ -185,7 +311,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
                edited_ref = CAST(:editedRef AS text), edited_url = CAST(:editedUrl AS text)
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
            AND state = 'PLANNED' AND (write_started_at IS NULL OR readback = 'ABSENT')
-           AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL
+           AND external_ref IS NULL AND posted_at IS NULL AND write_key IS NOT NULL AND removal_asked_at IS NULL
         """, nativeQuery = true)
     int beginWrite(
             @Param("workspaceId") long workspaceId,
@@ -277,10 +403,15 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     int recordWriteSent(
             @Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId, @Param("at") Instant at);
 
-    /** Plans a started copy again after the provider refused its write, so the next attempt writes it. */
+    /**
+     * Plans a started copy again after the provider refused its write, so the next attempt writes it. A copy that the
+     * developer asked to remove is not written again.
+     */
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
-        UPDATE feedback_copy SET state = 'PLANNED', stop_reason = NULL, last_error = NULL, readback = 'ABSENT'
+        UPDATE feedback_copy SET state = CASE WHEN removal_asked_at IS NULL THEN 'PLANNED' ELSE 'WITHHELD' END,
+            stop_reason = CASE WHEN removal_asked_at IS NULL THEN NULL ELSE 'REACTED_DISAGREE' END,
+            last_error = NULL, readback = 'ABSENT'
          WHERE workspace_id = :workspaceId AND feedback_id = :feedbackId AND id = :copyId
            AND state = 'WRITE_STARTED' AND external_ref IS NULL AND posted_at IS NULL
         """, nativeQuery = true)
@@ -324,7 +455,8 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
           WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
             AND c.stop_reason='RESULT_MARKED_INCORRECT' AND (c.write_started_at IS NULL OR c.readback='ABSENT')
-            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL AND NOT\
+            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.conversation_turn_id IS NULL
+            AND c.removal_asked_at IS NULL AND NOT\
           """ + RESTS_ON_INCORRECT_RESULT, nativeQuery = true)
     int restoreUnsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
@@ -338,14 +470,14 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
           UPDATE feedback_copy c SET state='PLANNED',stop_reason=NULL,last_error=NULL
           WHERE c.workspace_id=:workspaceId AND c.feedback_id=:feedbackId AND c.state='WITHHELD'
             AND c.stop_reason='DEADLINE_PASSED' AND c.write_started_at IS NULL
-            AND c.posted_at IS NULL AND c.external_ref IS NULL
+            AND c.posted_at IS NULL AND c.external_ref IS NULL AND c.removal_asked_at IS NULL
           """, nativeQuery = true)
     int planMissed(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
 
     @Modifying(clearAutomatically = true, flushAutomatically = true)
     @Query(value = """
         UPDATE feedback_copy SET state='PLANNED',last_error=NULL WHERE workspace_id=:workspaceId AND feedback_id=:feedbackId
-          AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL
+          AND state='FAILED' AND external_ref IS NULL AND posted_at IS NULL AND removal_asked_at IS NULL
           AND (write_started_at IS NULL OR readback = 'ABSENT')
         """, nativeQuery = true)
     int retryAbsent(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);

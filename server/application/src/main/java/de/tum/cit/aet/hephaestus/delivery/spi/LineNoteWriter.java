@@ -41,6 +41,12 @@ public interface LineNoteWriter extends CapabilityImplementation {
 
     List<CopyUpdateReceipt> retract(FeedbackTarget target, List<CopyReceipt> copies);
 
+    /**
+     * Deletes these comments of Hephaestus, the summary too. A deleted comment is {@code GONE}, also when it was gone
+     * before. {@code UNSUPPORTED} means that the provider cannot delete it, as for the text of a submitted GitHub review.
+     */
+    List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies);
+
     /** Writes each retracted note's words back into the same provider note. Never posts another note. */
     List<CopyUpdateReceipt> restore(FeedbackTarget target, List<RetractedNote> notes);
 

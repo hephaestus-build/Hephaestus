@@ -10,6 +10,7 @@ import { inStoryYear } from "@/stories/story-clock";
 import { themeColor } from "@/stories/theme-color";
 import { expectTouchTarget } from "@/test/controls";
 
+import { REMOVE_COMMENT_CHOICE } from "./comment-removal";
 import type { CopySummary } from "./copy-on-the-work";
 import { text, work } from "./feedback-text";
 import {
@@ -35,6 +36,8 @@ const withCopy = (copySummary: CopySummary): PracticeFeedbackCardEntry => ({
 	state: "open",
 	copySummary,
 });
+const sampleCopy = <p>Review on pull request #42</p>;
+
 /** One clean piece of work, reviewed on the day given, in the reader's own time zone. */
 const clean = (number: number, day: string) => ({
 	ref: pullRequest(number),
@@ -706,7 +709,24 @@ export const DisagreeOpen = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(args.onSendDisagreement).toHaveBeenCalledWith(
 			"#17 split the refactor out already.",
+			false,
 		);
+		// This card has no comment on the work, so there is nothing to remove.
+		await expect(canvas.queryByRole("checkbox")).toBeNull();
+	},
+});
+
+/** Hephaestus also posted the feedback on the work, so the disagreement can remove that comment too. */
+export const DisagreeWithACommentOnTheWork = meta.story({
+	args: {
+		card: withCopy({ copyState: "POSTED", removable: true }),
+		copy: sampleCopy,
+		openBand: "disagreement",
+	},
+	play: async ({ args, canvas }) => {
+		await userEvent.click(canvas.getByRole("checkbox", { name: REMOVE_COMMENT_CHOICE.label }));
+		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
+		await expect(args.onSendDisagreement).toHaveBeenCalledWith("", true);
 	},
 });
 
@@ -1258,8 +1278,6 @@ export const Loading = meta.story({
 		await expect(canvas.queryByRole("button")).toBeNull();
 	},
 });
-
-const sampleCopy = <p>Review on pull request #42</p>;
 
 /** The card shows the summary while closed and mounts the copy only when opened. */
 export const WithCopyOnTheWork = meta.story({

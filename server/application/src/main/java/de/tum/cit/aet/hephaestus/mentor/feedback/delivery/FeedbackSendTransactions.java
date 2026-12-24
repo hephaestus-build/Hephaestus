@@ -222,6 +222,11 @@ public class FeedbackSendTransactions {
             }
         }
         if (sendQueue.overtaken(workspaceId, owner)) return false;
+        if (edited != null && copies.removalAskedOfComment(workspaceId, feedbackId, edited.externalRef())) {
+            for (UUID id : attempting)
+                copies.withholdCopy(workspaceId, feedbackId, id, FeedbackStopReason.REACTED_DISAGREE.name());
+            return false;
+        }
         for (UUID id : attempting) {
             if (copies.beginWrite(
                             workspaceId,
@@ -592,24 +597,25 @@ public class FeedbackSendTransactions {
     }
 
     /**
-     * Whether a mark changed under this send. A copy with a recorded error had its correction tried, so it asks no
-     * more, which ends the sequence of sends.
+     * Whether a mark changed or a removal was asked under this send. A copy with a recorded error had its correction
+     * tried, so it asks no more, which ends the sequence of sends.
      */
     private boolean asksForCorrection(Feedback row, List<FeedbackCopy> children) {
         long workspaceId = row.getWorkspaceId();
         boolean withdrawn = visibility.withdrawn(workspaceId, row.getId());
-        var incorrect = copies.incorrectCopyIds(workspaceId, row.getId());
+        var removed = copies.copyIdsToRemove(workspaceId, row.getId());
         boolean remove = children.stream()
-                .anyMatch(c -> c.getState() == FeedbackCopyState.POSTED
-                        && c.getLastError() == null
-                        && (withdrawn || incorrect.contains(c.getId())));
+                .anyMatch(c -> c.getLastError() == null
+                        && (c.getState() == FeedbackCopyState.POSTED
+                                ? withdrawn || removed.contains(c.getId())
+                                : c.getRemovalAskedAt() != null && c.restoreUnconfirmed()));
         if (remove) return true;
         return !withdrawn
                 && children.stream()
                         .anyMatch(c -> c.getState() == FeedbackCopyState.RETRACTED
                                 && c.getStopReason() == null
                                 && c.getLastError() == null
-                                && !incorrect.contains(c.getId()))
+                                && !removed.contains(c.getId()))
                 && store.check(row).allowed();
     }
 
@@ -618,8 +624,22 @@ public class FeedbackSendTransactions {
         store.lock(workspaceId, feedbackId);
         if (!owns(owner)) return;
         if (FeedbackSendQueue.actionOf(owner.idempotencyKey()) == FeedbackSendAction.RETRACT) {
-            for (var copy : copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId)) {
+            boolean withdrawn = visibility.withdrawn(workspaceId, feedbackId);
+            var removed = copies.copyIdsToRemove(workspaceId, feedbackId);
+            var children = copies.findByWorkspaceIdAndFeedbackIdOrderByPositionAsc(workspaceId, feedbackId);
+            boolean removalAsked = children.stream().anyMatch(c -> c.getRemovalAskedAt() != null);
+            for (var copy : children) {
                 if (CopyCorrectionTransactions.restoreBlocked(copy)) continue;
+                // A removal that a developer asked says nothing about the comments that stay. Without one, the edit of
+                // a withdrawal or mark that was undone meanwhile can have reached any comment, so each keeps the error.
+                if (copy.getState() == FeedbackCopyState.POSTED
+                        && removalAsked
+                        && !withdrawn
+                        && !removed.contains(copy.getId())) continue;
+                // A removal that the provider confirmed stays confirmed.
+                if (copy.getState() == FeedbackCopyState.RETRACTED
+                        && copy.getRemovalAskedAt() != null
+                        && !copy.restoreUnconfirmed()) continue;
                 if (copy.getState() == FeedbackCopyState.POSTED || copy.getState() == FeedbackCopyState.RETRACTED)
                     copies.recordError(
                             workspaceId,

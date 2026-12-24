@@ -515,6 +515,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         int summaryCreates, noteCreates, updates;
         final List<UUID> retracted = new ArrayList<>();
         final List<UUID> restored = new ArrayList<>();
+        final List<UUID> deleted = new ArrayList<>();
 
         /** The copies that a correction wrote to, in the order of the calls. */
         final List<UUID> corrected = new ArrayList<>();
@@ -523,6 +524,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
         LookupPresence readback = LookupPresence.FOUND;
         LiveHead head = LiveHead.CURRENT;
         CopyUpdateKind retraction = CopyUpdateKind.GONE;
+        CopyUpdateKind deletion = CopyUpdateKind.GONE;
 
         /** Whether the workspace now uses another account than the one that wrote the copies, which may edit none. */
         boolean otherAccount;
@@ -726,6 +728,20 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
                                 note.copy().externalRef(),
                                 note.copy().externalUrl(),
                                 null);
+                    })
+                    .toList();
+        }
+
+        @Override
+        public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> receipts) {
+            during();
+            return receipts.stream()
+                    .map(receipt -> {
+                        if (otherAccount) return CopyUpdateReceipt.writtenByAnotherAccount(receipt.copyId());
+                        deleted.add(receipt.copyId());
+                        if (deletion == CopyUpdateKind.GONE) physical.remove(receipt.copyId());
+                        return new CopyUpdateReceipt(
+                                receipt.copyId(), deletion, receipt.externalRef(), receipt.externalUrl(), null);
                     })
                     .toList();
         }

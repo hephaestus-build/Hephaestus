@@ -143,9 +143,11 @@ public class FeedbackSendService {
             // If the connection ends while the rest of an edit waits, nobody decided against the rest: it fails, and an
             // admin can retry it. Withheld, it would read as delivered with old words on the work. The copies tell it,
             // because the action of a retry has started no write yet.
-            if (attempt.action() == FeedbackSendAction.EDIT
-                    && attempt.wroteBefore()
-                    && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE)
+            // A correction that cannot reach the work records that on its copies. Otherwise its end queues it again.
+            if (attempt.action() == FeedbackSendAction.RETRACT
+                    || (attempt.action() == FeedbackSendAction.EDIT
+                            && attempt.wroteBefore()
+                            && refusal.reason() == FeedbackStopReason.ITEM_NOT_VISIBLE))
                 transactions.error(workspaceId, feedbackId, owner);
             else transactions.refuseTarget(workspaceId, feedbackId, owner, refusal.reason());
         } catch (OutboundEgressSuppressedException held) {

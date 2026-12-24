@@ -86,6 +86,13 @@ describe("the card read as the copy on the work", () => {
 		});
 	});
 
+	it("reads a removal that the person asked for, before and after the comment is gone", () => {
+		expect(toCopyOnTheWork({ ...read, copyState: "REMOVAL_ASKED" }).copyState).toBe(
+			"REMOVAL_ASKED",
+		);
+		expect(toCopyOnTheWork({ ...read, copyState: "REMOVED" }).copyState).toBe("REMOVED");
+	});
+
 	it.each(["APPROVAL_REQUIRED", "SOMETHING_NEW"])(
 		"reads the copy state %s as one this page cannot show, with no words or problems",
 		(copyState) => {
@@ -104,26 +111,31 @@ describe("the card read as the copy on the work", () => {
 });
 
 describe("the page's summary of a card's copy", () => {
-	it("keeps the state and a staged copy's deadline", () => {
+	it("keeps the state, a staged copy's deadline and whether a comment can go", () => {
 		const deadline = new Date("2026-12-01T14:00:00Z");
 
-		expect(toCopySummary({ state: "STAGED", deadline })).toStrictEqual({
+		expect(toCopySummary({ state: "STAGED", deadline, removable: true })).toStrictEqual({
 			copyState: "STAGED",
 			deadlineAt: deadline,
+			removable: true,
 		});
 	});
 
 	it("reads the summary of a copy that a later review updated", () => {
-		expect(toCopySummary({ state: "UPDATED_LATER", deadline: null }).copyState).toBe(
-			"UPDATED_LATER",
-		);
+		expect(
+			toCopySummary({ state: "UPDATED_LATER", deadline: null, removable: false }).copyState,
+		).toBe("UPDATED_LATER");
 	});
 
 	it.each(["APPROVAL_REQUIRED", "SOMETHING_NEW"])(
 		"reads the summary state %s as one this page cannot show",
 		(state) => {
 			// oxlint-disable-next-line typescript/no-unsafe-type-assertion -- An open code that a newer server sends, which the generated union cannot name.
-			const summary = toCopySummary({ state, deadline: null } as unknown as FeedbackCopySummary);
+			const summary = toCopySummary({
+				state,
+				deadline: null,
+				removable: false,
+			} as unknown as FeedbackCopySummary);
 
 			expect(summary.copyState).toBe("UNKNOWN");
 		},

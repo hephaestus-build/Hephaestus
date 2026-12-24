@@ -15,6 +15,9 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCardCopyState;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackCopySummaryDTO;
+import de.tum.cit.aet.hephaestus.mentor.feedback.dto.FeedbackResponseRequestDTO;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -23,9 +26,12 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkChanged;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.testconfig.MockSecurityContextUtils;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
@@ -46,6 +52,7 @@ import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.transaction.support.TransactionTemplate;
 
 class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
@@ -54,6 +61,15 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
 
     @Autowired
     FeedbackMarkRecovery recovery;
+
+    @Autowired
+    FeedbackResponseService answers;
+
+    @Autowired
+    FeedbackReadService staff;
+
+    @Autowired
+    FeedbackCardService cards;
 
     private UUID mark(UUID resultId) {
         UUID id = UUID.randomUUID();
@@ -971,5 +987,502 @@ class FeedbackMarkRestorationIntegrationTest extends AbstractFeedbackDeliveryInt
         assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
         assertThat(children().getFirst().getWriteStartedAt()).isEqualTo(firstFence);
         assertThat(provider.physical).containsOnlyKeys(children().getFirst().getId());
+    }
+
+    /** The card on the practice page about {@code support}, which the same review also posted on the work. */
+    private UUID card(Result support) {
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        basis.saveAndFlush(FeedbackBasis.builder()
+                .id(FeedbackIds.basis(page.getId(), support.getId(), null))
+                .workspaceId(workspace.getId())
+                .feedbackId(page.getId())
+                .resultId(support.getId())
+                .developerId(developerId)
+                .ordinal(0)
+                .build());
+        return page.getId();
+    }
+
+    private void disagree(UUID card, boolean removeComment) {
+        asDeveloper(() -> answers.replaceResponse(
+                WorkspaceContext.fromWorkspace(workspace, null, null),
+                card,
+                new FeedbackResponseRequestDTO(null, FeedbackResolution.DISAGREE, null, removeComment)));
+    }
+
+    private void undo(UUID card) {
+        asDeveloper(() -> answers.deleteResponse(WorkspaceContext.fromWorkspace(workspace, null, null), card));
+    }
+
+    private void asDeveloper(Runnable answer) {
+        var before = SecurityContextHolder.getContext();
+        SecurityContextHolder.setContext(MockSecurityContextUtils.createSecurityContext(
+                Long.toString(developerId), new String[0], "mock-jwt-token-for-admin-user"));
+        try {
+            answer.run();
+        } finally {
+            SecurityContextHolder.setContext(before);
+        }
+    }
+
+    private List<@Nullable String> judgements() {
+        return jdbc.queryForList("""
+                SELECT to_jsonb(r)::text FROM result r WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(p)::text FROM problem p WHERE workspace_id = ?
+                UNION ALL SELECT to_jsonb(b)::text FROM feedback_basis b WHERE workspace_id = ?
+                ORDER BY 1
+                """, String.class, workspace.getId(), workspace.getId(), workspace.getId());
+    }
+
+    @Test
+    void shouldDeleteTheCommentsOfAPointOnceAndNeverPutThemBack() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+        var ids = children().stream().map(FeedbackCopy::getId).toList();
+        UUID card = card(supportingResult);
+        var before = judgements();
+
+        disagree(card, true);
+        disagree(card, true);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).containsExactlyElementsOf(ids);
+        assertThat(provider.physical).isEmpty();
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+        assertThat(judgements()).isEqualTo(before);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM feedback_decision WHERE workspace_id = ?",
+                        Integer.class,
+                        workspace.getId()))
+                .isZero();
+        assertThat(mapper.writeValueAsString(staff.detail(workspace.getId(), feedbackId)))
+                .doesNotContainIgnoringCase("disagree")
+                .doesNotContainIgnoringCase("removal");
+
+        undo(card);
+        remove(mark(supportingResult.getId()));
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children()).extracting(FeedbackCopy::getState).containsOnly(FeedbackCopyState.RETRACTED);
+        assertThat(provider.restored).isEmpty();
+        assertThat(provider.updates).isZero();
+        assertThat(provider.deleted).hasSize(2);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    @Test
+    void shouldLeaveTheCommentsWhenTheDeveloperOnlyDisagrees() {
+        prepare(true);
+        sender.send(workspace.getId(), feedbackId);
+
+        disagree(card(supportingResult), false);
+
+        assertThat(children()).allSatisfy(copy -> {
+            assertThat(copy.getState()).isEqualTo(FeedbackCopyState.POSTED);
+            assertThat(copy.getRemovalAskedAt()).isNull();
+        });
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    /** The summary is about both points, so it goes. The note about the other point stays. */
+    @Test
+    void shouldDeleteAWholeCommentAboutTwoPointsAndLeaveTheCommentsOfTheOther() {
+        Result other = negativeResult();
+        prepare(supportOf(List.of(other, supportingResult), List.of(supportingResult), List.of(other)), other);
+        sender.send(workspace.getId(), feedbackId);
+        var posted = children();
+
+        disagree(card(supportingResult), true);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted)
+                .containsExactly(posted.get(0).getId(), posted.get(1).getId());
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.RETRACTED, FeedbackCopyState.RETRACTED, FeedbackCopyState.POSTED);
+    }
+
+    @Test
+    void shouldDeleteACommentThatArrivesAfterTheRequest() {
+        prepare(false);
+        UUID card = card(supportingResult);
+        provider.duringWrite = () -> disagree(card, true);
+
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(provider.summaryCreates).isEqualTo(1);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldDeleteACommentWhoseWriteLostItsAnswer() {
+        prepare(false);
+        provider.summaryFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WRITE_STARTED);
+
+        disagree(card(supportingResult), true);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    @Test
+    void shouldNeverSendAPlannedCommentThatTheDeveloperAskedToRemove() {
+        prepare(false);
+        UUID id = mark(supportingResult.getId());
+        disagree(card(supportingResult), true);
+        remove(id);
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(provider.summaryCreates).isZero();
+        assertThat(current().getState()).isEqualTo(FeedbackState.WITHHELD);
+        assertThat(current().getStopReason()).isEqualTo(FeedbackStopReason.REACTED_DISAGREE);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.WITHHELD);
+    }
+
+    @Test
+    void shouldPostTheOtherNoteWhenOneIsRemovedBeforeTheSend() {
+        Result other = negativeResult();
+        prepareSeparateSupport(other);
+
+        disagree(card(supportingResult), true);
+        sender.send(workspace.getId(), feedbackId);
+
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WITHHELD, FeedbackCopyState.POSTED);
+        assertThat(provider.noteCreates).isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepTheRemovalOpenUntilTheProviderConfirmsIt() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        provider.deletion = CopyUpdateKind.TRANSIENT;
+
+        disagree(card(supportingResult), true);
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+
+        provider.deletion = CopyUpdateKind.GONE;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    /** The provider keeps the text of a submitted review, so only its words can go. */
+    @Test
+    void shouldReplaceTheWordsOfACommentThatTheProviderCannotDelete() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        provider.deletion = CopyUpdateKind.UNSUPPORTED;
+
+        disagree(card(supportingResult), true);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(provider.physical.values())
+                .singleElement()
+                .asString()
+                .doesNotContain(Objects.requireNonNull(current().getBody()));
+    }
+
+    @Test
+    void shouldDeleteACommentThatAMarkOnlyEdited() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID id = mark(supportingResult.getId());
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.physical).isNotEmpty();
+
+        disagree(card(supportingResult), true);
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.physical).isEmpty();
+
+        remove(id);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+        assertThat(provider.restored).isEmpty();
+    }
+
+    /** The card also rests on a result of earlier work, as a card on the practice page does. */
+    @Test
+    void shouldLeaveTheCommentsOnOtherWorkThatTheCardAlsoRestsOn() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        long work = itemId;
+        UUID review = reviewId;
+        Result elsewhere = laterResult(supportingResult, ResultOutcome.NOT_MET, AT);
+        var there = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        bind(there, elsewhere);
+        var comment = summary(there, FeedbackCopyState.POSTED);
+        itemId = work;
+        reviewId = review;
+        UUID card = card(supportingResult);
+        bind(feedback.findById(card).orElseThrow(), elsewhere);
+
+        disagree(card, true);
+
+        assertThat(children().getFirst().getRemovalAskedAt()).isNotNull();
+        assertThat(copies.findById(comment.getId()).orElseThrow().getRemovalAskedAt())
+                .isNull();
+    }
+
+    /** Another point of the same review has a card with the same copy, but its removal would remove nothing. */
+    @Test
+    void shouldOfferTheRemovalOnlyOnACardWhoseCommentItCanRemove() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID about = card(supportingResult);
+        UUID another = card(negativeResult());
+
+        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, true));
+        assertThat(copyOf(another)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.POSTED, null, false));
+
+        disagree(about, true);
+        assertThat(copyOf(about).removable()).isTrue();
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(copyOf(about)).isEqualTo(new FeedbackCopySummaryDTO(FeedbackCardCopyState.REMOVED, null, false));
+    }
+
+    private FeedbackCopySummaryDTO copyOf(UUID card) {
+        return Objects.requireNonNull(cards.copies(workspace.getId(), developerId, List.of(card), false)
+                .summaries()
+                .get(card));
+    }
+
+    /** The words can be back after a restore that lost its answer. The next edit fails while the developer asks. */
+    @Test
+    void shouldDeleteARetractedCommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        mark(supportingResult.getId());
+        newSender().send(workspace.getId(), feedbackId);
+        jdbc.update("UPDATE feedback_copy SET readback = 'TRANSIENT' WHERE feedback_id = ?", feedbackId);
+        sendQueue.queue(current(), FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+        provider.otherAccount = true;
+        provider.duringWrite = () -> disagree(card, true);
+        newSender().send(workspace.getId(), feedbackId);
+        provider.otherAccount = false;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
+    }
+
+    /** The provider refuses the edit for a mark while the developer asks for the removal. The refusal ended only the edit. */
+    @Test
+    void shouldDeleteACommentWhoseRemovalIsAskedWhileAnEditOfItFails() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        mark(supportingResult.getId());
+        provider.otherAccount = true;
+        provider.duringWrite = () -> disagree(card, true);
+        newSender().send(workspace.getId(), feedbackId);
+        provider.otherAccount = false;
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    /** A later correction of the same feedback fails. It says nothing about the comment that is gone. */
+    @Test
+    void shouldKeepAConfirmedRemovalWhenAnotherCorrectionFails() {
+        Result other = negativeResult();
+        prepareSeparateSupport(other);
+        sender.send(workspace.getId(), feedbackId);
+        disagree(card(supportingResult), true);
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(children().get(1).getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+
+        mark(other.getId());
+        provider.updateFailure = Failure.BEFORE_CREATE;
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getReadback()).isEqualTo(FeedbackCopyReadback.TRANSIENT);
+        assertThat(children().get(1).getReadback()).isNull();
+        assertThat(children().get(1).getLastError()).isNull();
+    }
+
+    /** Staff read the error of a correction. One on a note that nobody asked to remove would say that a removal runs. */
+    @Test
+    void shouldRecordAFailedRemovalOnlyOnTheCommentThatItIsAbout() {
+        prepareSeparateSupport(negativeResult());
+        sender.send(workspace.getId(), feedbackId);
+        disagree(card(supportingResult), true);
+        provider.duringWrite = () -> {
+            throw new IllegalStateException("The deletion lost its answer.");
+        };
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).isEmpty();
+        assertThat(children()).extracting(copy -> copy.getLastError() != null).containsExactly(false, true, false);
+        assertThat(children())
+                .extracting(copy -> copy.getReadback() == FeedbackCopyReadback.TRANSIENT)
+                .containsExactly(false, true, false);
+    }
+
+    /** The edit can have reached the comment although its mark is gone, so staff still read that it failed. */
+    @Test
+    void shouldRecordAFailedEditWhoseMarkWasRemovedMeanwhile() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID mark = mark(supportingResult.getId());
+        provider.duringWrite = () -> {
+            remove(mark);
+            throw new IllegalStateException("The edit lost its answer.");
+        };
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.POSTED);
+        assertThat(children().getFirst().getLastError()).isNotNull();
+    }
+
+    /** The provider kept the comment for good, except from another account: the one that wrote it can be used again. */
+    @Test
+    void shouldNotOfferARemovalAgainThatEndedForGood() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        disagree(card, true);
+        provider.otherAccount = true;
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(copyOf(card).removable()).isTrue();
+
+        jdbc.update("UPDATE feedback_copy SET stop_reason = NULL WHERE feedback_id = ?", feedbackId);
+
+        assertThat(copyOf(card).removable()).isFalse();
+    }
+
+    /** A blocked account allows no write, so the removal ends without success, and no send follows it. */
+    @Test
+    void shouldQueueNoFurtherSendWhenTheAccountOfTheDeveloperIsBlocked() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        disagree(card(supportingResult), true);
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", developerId);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                workspace.getId());
+
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).isEmpty();
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+    }
+
+    /** One result can have two problems, each in its own note. */
+    @Test
+    void shouldLeaveTheNoteAboutAnotherProblemOfTheSameResult() {
+        UUID problem = problems.findAll().stream()
+                .filter(row -> row.getResultId().equals(supportingResult.getId()))
+                .findFirst()
+                .orElseThrow()
+                .getId();
+        UUID other = Objects.requireNonNull(jdbc.queryForObject("""
+                INSERT INTO problem SELECT (jsonb_populate_record(NULL::problem, to_jsonb(p)
+                  || jsonb_build_object('id', gen_random_uuid()::text, 'position', 1, 'key', NULL))).*
+                FROM problem p WHERE p.id = ? RETURNING id
+                """, UUID.class, problem));
+        prepare(
+                new FeedbackCompositionTrace(
+                        List.of(
+                                problemSupport(FeedbackCopyKind.SUMMARY, 0, other),
+                                problemSupport(FeedbackCopyKind.LINE_NOTE, 1, problem),
+                                problemSupport(FeedbackCopyKind.LINE_NOTE, 2, other)),
+                        List.of(),
+                        null,
+                        null),
+                negativeResult());
+        UUID card = card(supportingResult);
+        jdbc.update("UPDATE feedback_basis SET problem_id = ? WHERE feedback_id = ?", problem, card);
+
+        disagree(card, true);
+
+        assertThat(children())
+                .extracting(copy -> copy.getRemovalAskedAt() != null)
+                .containsExactly(false, true, false);
+    }
+
+    private FeedbackCompositionTrace.CopySupport problemSupport(FeedbackCopyKind kind, int position, UUID problem) {
+        return new FeedbackCompositionTrace.CopySupport(
+                kind, position, List.of(new FeedbackCompositionTrace.Support(supportingResult.getId(), problem)));
+    }
+
+    @Test
+    void shouldTryAFailedRemovalAgainWhenTheDeveloperAsksAgain() {
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        provider.deletion = CopyUpdateKind.TRANSIENT;
+        disagree(card, true);
+        jdbc.update(
+                "UPDATE agent_action SET attempts = max_attempts - 1 WHERE workspace_id = ? AND kind = 'RETRACT_FEEDBACK'",
+                workspace.getId());
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(sends.findById(feedbackId).orElseThrow().getState()).isEqualTo(FeedbackSendState.DONE);
+
+        provider.deletion = CopyUpdateKind.GONE;
+        disagree(card, true);
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
+        assertThat(children().getFirst().getState()).isEqualTo(FeedbackCopyState.RETRACTED);
+    }
+
+    /** The mark already chose to edit the comment when the developer asks to remove it. */
+    @Test
+    void shouldDeleteACommentWhoseRemovalIsAskedWhileAMarkEditsIt() {
+        provider.retraction = CopyUpdateKind.EDITED;
+        prepare(false);
+        sender.send(workspace.getId(), feedbackId);
+        UUID card = card(supportingResult);
+        mark(supportingResult.getId());
+        provider.duringWrite = () -> disagree(card, true);
+
+        newSender().send(workspace.getId(), feedbackId);
+        assertThat(provider.deleted).isEmpty();
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.deleted).hasSize(1);
+        assertThat(provider.physical).isEmpty();
+    }
+
+    /** One comment is on the work, and the write of the next one lost its answer. The removal waits for that proof. */
+    @Test
+    void shouldReadBackALostWriteBeforeItRemovesTheOtherComments() {
+        prepare(true);
+        provider.noteFailure = Failure.AFTER_CREATE;
+        sender.send(workspace.getId(), feedbackId);
+        assertThat(children())
+                .extracting(FeedbackCopy::getState)
+                .containsExactly(FeedbackCopyState.POSTED, FeedbackCopyState.WRITE_STARTED);
+
+        disagree(card(supportingResult), true);
+        assertThat(sends.findById(feedbackId).orElseThrow().getAction()).isEqualTo(FeedbackSendAction.POST);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+        due();
+        newSender().send(workspace.getId(), feedbackId);
+
+        assertThat(provider.physical).isEmpty();
     }
 }

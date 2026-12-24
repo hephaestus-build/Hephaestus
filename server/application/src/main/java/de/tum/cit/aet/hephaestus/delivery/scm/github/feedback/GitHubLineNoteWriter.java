@@ -639,6 +639,37 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         });
     }
 
+    @Override
+    public List<CopyUpdateReceipt> delete(FeedbackTarget target, List<CopyReceipt> copies) {
+        long workspaceId = target.item().workspaceId();
+        return correct(target, copies, (copy, type, original) -> {
+            if (ScmFeedbackFormatter.lastDeliveryKey(original) == null) return unverified(copy);
+            egressGuard.requireDeliveryAllowed("github.delete-feedback-copy");
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHub.ofWorkspace(workspaceId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
+                    .document(
+                            "IssueComment".equals(type)
+                                    ? "mutation DeletePracticeComment($id:ID!){deleteIssueComment(input:{id:$id}){clientMutationId}}"
+                                    : "mutation DeletePracticeLine($id:ID!){deletePullRequestReviewComment(input:{id:$id}){clientMutationId}}")
+                    .variable("id", Objects.requireNonNull(copy.externalRef()));
+            var response = write.send(request);
+            // Without a confirmation, the next attempt reads the comment first and finds it gone.
+            return response == null || !response.getErrors().isEmpty()
+                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the deletion")
+                    : CopyUpdateReceipt.gone(copy.copyId(), "The provider copy was deleted");
+        });
+    }
+
+    private static CopyUpdateReceipt unverified(CopyReceipt copy) {
+        return new CopyUpdateReceipt(
+                copy.copyId(),
+                CopyUpdateKind.UNSUPPORTED,
+                copy.externalRef(),
+                copy.externalUrl(),
+                "Existing copy authority could not be verified");
+    }
+
     /** The new text of one of the author's own notes, or null when this note does not belong to the copy. */
     @FunctionalInterface
     private interface Rewrite {
@@ -646,7 +677,44 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
         String body(CopyReceipt copy, String original);
     }
 
+    /** The write on one comment that this account wrote, after its type and text were read. */
+    @FunctionalInterface
+    private interface Correction {
+        CopyUpdateReceipt apply(CopyReceipt copy, String type, String original);
+    }
+
     private List<CopyUpdateReceipt> rewrite(FeedbackTarget target, List<CopyReceipt> copies, Rewrite rewrite) {
+        long workspaceId = target.item().workspaceId();
+        return correct(target, copies, (copy, type, original) -> {
+            String rewritten = rewrite.body(copy, original);
+            if (rewritten == null) return unverified(copy);
+            String externalRef = Objects.requireNonNull(copy.externalRef());
+            egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
+            boolean fileCopy = "IssueComment".equals(type);
+            String resultPath = fileCopy
+                    ? "updateIssueComment.issueComment"
+                    : "updatePullRequestReviewComment.pullRequestReviewComment";
+            var write = new GraphQlWrite(egressGuard);
+            var request = gitHub.ofWorkspace(workspaceId)
+                    .graphQl(GRAPHQL_TIMEOUT, write)
+                    .document(
+                            fileCopy
+                                    ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
+                                    : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
+                    .variable("id", externalRef)
+                    .variable("body", rewritten);
+            var response = write.send(request);
+            if (response == null || !response.getErrors().isEmpty())
+                return CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the correction");
+            String id = response.field(resultPath + ".id").getValue();
+            String url = response.field(resultPath + ".url").getValue();
+            return id == null || !id.equals(externalRef)
+                    ? CopyUpdateReceipt.transientFailure(copy.copyId(), "Provider did not confirm the existing copy")
+                    : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null);
+        });
+    }
+
+    private List<CopyUpdateReceipt> correct(FeedbackTarget target, List<CopyReceipt> copies, Correction correction) {
         String subject = targets.subject(target, kind());
         long workspaceId = target.item().workspaceId();
         List<CopyUpdateReceipt> outcomes = new ArrayList<>();
@@ -678,59 +746,18 @@ public class GitHubLineNoteWriter implements LineNoteWriter {
                 }
                 if (!(node instanceof Map<?, ?> note)
                         || !externalRef.equals(note.get("id"))
-                        || !("IssueComment".equals(note.get("__typename"))
-                                || "PullRequestReviewComment".equals(note.get("__typename")))
+                        || !(note.get("__typename") instanceof String type)
+                        || !("IssueComment".equals(type) || "PullRequestReviewComment".equals(type))
                         || !(note.get("body") instanceof String original)
                         || !(note.get("viewerDidAuthor") instanceof Boolean own)) {
-                    outcomes.add(new CopyUpdateReceipt(
-                            copy.copyId(),
-                            CopyUpdateKind.UNSUPPORTED,
-                            externalRef,
-                            copy.externalUrl(),
-                            "Existing copy authority could not be verified"));
+                    outcomes.add(unverified(copy));
                     continue;
                 }
                 if (!own) {
                     outcomes.add(CopyUpdateReceipt.writtenByAnotherAccount(copy.copyId()));
                     continue;
                 }
-                String rewritten = rewrite.body(copy, original);
-                if (rewritten == null) {
-                    outcomes.add(new CopyUpdateReceipt(
-                            copy.copyId(),
-                            CopyUpdateKind.UNSUPPORTED,
-                            externalRef,
-                            copy.externalUrl(),
-                            "Existing copy authority could not be verified"));
-                    continue;
-                }
-                egressGuard.requireDeliveryAllowed("github.correct-feedback-copy");
-                boolean fileCopy = "IssueComment".equals(note.get("__typename"));
-                String resultPath = fileCopy
-                        ? "updateIssueComment.issueComment"
-                        : "updatePullRequestReviewComment.pullRequestReviewComment";
-                var write = new GraphQlWrite(egressGuard);
-                var request = gitHub.ofWorkspace(workspaceId)
-                        .graphQl(GRAPHQL_TIMEOUT, write)
-                        .document(
-                                fileCopy
-                                        ? "mutation CorrectPracticeFile($id:ID!,$body:String!){updateIssueComment(input:{id:$id,body:$body}){issueComment{id url}}}"
-                                        : "mutation CorrectPracticeLine($id:ID!,$body:String!){updatePullRequestReviewComment(input:{pullRequestReviewCommentId:$id,body:$body}){pullRequestReviewComment{id url}}}")
-                        .variable("id", externalRef)
-                        .variable("body", rewritten);
-                var response = write.send(request);
-                if (response == null || !response.getErrors().isEmpty()) {
-                    outcomes.add(CopyUpdateReceipt.transientFailure(
-                            copy.copyId(), "Provider did not confirm the correction"));
-                    continue;
-                }
-                String id = response.field(resultPath + ".id").getValue();
-                String url = response.field(resultPath + ".url").getValue();
-                outcomes.add(
-                        id == null || !id.equals(externalRef)
-                                ? CopyUpdateReceipt.transientFailure(
-                                        copy.copyId(), "Provider did not confirm the existing copy")
-                                : new CopyUpdateReceipt(copy.copyId(), CopyUpdateKind.EDITED, id, url, null));
+                outcomes.add(correction.apply(copy, type, original));
             } catch (OutboundEgressSuppressedException e) {
                 throw e;
             } catch (RuntimeException e) {
