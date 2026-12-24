@@ -524,7 +524,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                 .findFirst()
                 .orElseThrow();
 
-        assertThat(transactions.execute(status -> rows.erase(frozen, person))).isEqualTo(1L);
+        long erased = Objects.requireNonNull(transactions.execute(status -> rows.erase(frozen, person)));
+
+        assertThat(erased).isOne();
 
         assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", late))
                 .isOne();
