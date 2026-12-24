@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest;
 import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -320,6 +321,69 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
         assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
+    }
+
+    /**
+     * The erasure asks for the delivery check itself. When the provider gives no answer, for example because the app
+     * is gone, an administrator finishes the erasure, and its record says that the copy may still exist.
+     */
+    @Test
+    void shouldLetAnAdministratorDecideOnlyAfterTheCheckOfTheCopyGotNoAnswer() {
+        long member = Objects.requireNonNull(scenario.account().getId());
+        var migrated = migrated(otherDeveloper);
+        UUID feedback = migratedFeedback(migrated);
+        UUID copy = startedCopy(feedback, migrated.getWorkspaceId());
+        assertThat(admission.requestDeletion(member)).isEqualTo(AccountDeletionAdmission.Finish.INSTANCE_ADMIN);
+        UUID request = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM person_data_request WHERE (scope_json::jsonb)->>'accountId'=?",
+                UUID.class,
+                Long.toString(member)));
+        assertThat(checks(feedback)).as("the admission asked for the check").isOne();
+        long administrator = administrator();
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+                .as("no choice while the check can still answer")
+                .isInstanceOf(PersonDataCopyUnresolved.class);
+        assertThat(checks(feedback)).as("the check still waits").isOne();
+
+        asOwnerOfHistory(() -> jdbc.update(
+                "UPDATE agent_action SET state='UNCERTAIN',payload=NULL,leased_until=NULL,ended_at=clock_timestamp(),"
+                        + "stop_reason='WRITE_UNCONFIRMED' WHERE starts_with(idempotency_key,?)",
+                "feedback:" + feedback + ":"));
+
+        String listed = "feedback-copy:" + copy;
+        assertThat(personData.get(request).copies()).singleElement().satisfies(line -> {
+            assertThat(line.locator()).startsWith(listed);
+            assertThat(line.handler()).isEqualTo(PersonDataService.CopyHandler.ADMINISTRATOR);
+        });
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, true))
+                .as("the page shows the copy before the choice counts")
+                .isInstanceOf(ResponseStatusException.class)
+                .isNotInstanceOf(PersonDataCopyUnresolved.class);
+        assertThatThrownBy(() -> personData.requestErasure(request, administrator, false, false))
+                .as("the copy needs a choice")
+                .isInstanceOf(ResponseStatusException.class);
+
+        personData.requestErasure(request, administrator, false, true);
+        assertThat(jdbc.queryForObject(
+                        "SELECT listed_copies_json::text FROM person_data_request WHERE id=?", String.class, request))
+                .as("the record names the copy")
+                .contains(listed);
+        personData.run(request);
+
+        assertThat(personData.get(request).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
+        assertThat(count("SELECT count(*) FROM feedback WHERE id=?", feedback)).isZero();
+        assertThat(count(
+                        "SELECT count(*) FROM privacy_journal WHERE kind='PERSON_ERASED' AND erasure_request_id=?"
+                                + " AND (refs->>'externalCopiesUnconfirmed')::boolean",
+                        request))
+                .as("the journal keeps that a copy may still exist")
+                .isPositive();
+    }
+
+    private int checks(UUID feedback) {
+        return Math.toIntExact(count(
+                "SELECT count(*) FROM agent_action WHERE state='ADMITTED' AND starts_with(idempotency_key,?)",
+                "feedback:" + feedback + ":"));
     }
 
     /**

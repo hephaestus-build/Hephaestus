@@ -169,7 +169,7 @@ public class GitHubOrganizationSyncService {
             if (organization == null) return null;
 
             // Sync organization memberships with full pagination
-            boolean rosterComplete = syncOrganizationMemberships(
+            SyncedOrganization synced = syncOrganizationMemberships(
                     client,
                     organization,
                     graphQlOrg,
@@ -183,9 +183,9 @@ public class GitHubOrganizationSyncService {
                     "Synced organization: orgId={}, organizationId={}, rosterComplete={}",
                     organization.getNativeId(),
                     organization.getId(),
-                    rosterComplete);
+                    synced.rosterComplete());
 
-            return new SyncedOrganization(organization, rosterComplete);
+            return synced;
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
@@ -199,8 +199,11 @@ public class GitHubOrganizationSyncService {
         }
     }
 
-    /** @param rosterComplete whether GitHub listed every member, so that a person it omits is no member any more */
-    public record SyncedOrganization(Organization organization, boolean rosterComplete) {}
+    /**
+     * @param rosterComplete whether GitHub listed every member, so that a person it omits is no member any more
+     * @param listedUserIds the stored people whom GitHub listed
+     */
+    public record SyncedOrganization(Organization organization, boolean rosterComplete, Set<Long> listedUserIds) {}
 
     /**
      * Synchronizes organization memberships from the GraphQL response with full pagination.
@@ -214,9 +217,8 @@ public class GitHubOrganizationSyncService {
      * @param graphQlOrg   the GraphQL organization object containing initial members
      * @param firstPageStatesItsEnd whether the initial members say if more pages follow
      * @param grant        the connection that authorized the read
-     * @return whether GitHub listed every member
      */
-    private boolean syncOrganizationMemberships(
+    private SyncedOrganization syncOrganizationMemberships(
             HttpGraphQlClient client,
             Organization organization,
             GHOrganization graphQlOrg,
@@ -229,7 +231,7 @@ public class GitHubOrganizationSyncService {
                     "No members found for organization: orgId={}, organizationId={}",
                     organization.getNativeId(),
                     organization.getId());
-            return false;
+            return new SyncedOrganization(organization, false, Set.of());
         }
 
         // Collect all members with pagination, using a Set to track seen user IDs for deduplication
@@ -425,7 +427,7 @@ public class GitHubOrganizationSyncService {
                     pageCount + 1);
         }
 
-        return rosterComplete;
+        return new SyncedOrganization(organization, rosterComplete, syncedUserIds);
     }
 
     /**

@@ -86,7 +86,7 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     List<UUID> lockThreadsAndFindHeld(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
 
     /**
-     * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#requireAcknowledged} in SQL. A
+     * Whether copy {@code c} may still be written: {@link FeedbackCopyCleanupCustody#release} in SQL. A
      * settled conversation copy is resolved, as a posted one is (#5449). So is an edit that names its comment.
      */
     String UNRESOLVED = " " + """
@@ -170,11 +170,10 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     /** The pieces among {@code feedbackIds} with a write fence: {@link #hasWriteFence} for many. */
     @Query(value = """
         SELECT DISTINCT feedback_id FROM feedback_copy WHERE workspace_id = :workspaceId
-         AND feedback_id IN (:feedbackIds) AND (write_started_at IS NOT NULL OR posted_at IS NOT NULL
+         AND feedback_id = ANY(CAST(:feedbackIds AS uuid[])) AND (write_started_at IS NOT NULL OR posted_at IS NOT NULL
            OR external_ref IS NOT NULL OR state IN ('WRITE_STARTED','POSTED','RETRACTED'))
         """, nativeQuery = true)
-    List<UUID> writeFencedFeedbackIds(
-            @Param("workspaceId") long workspaceId, @Param("feedbackIds") Collection<UUID> feedbackIds);
+    List<UUID> writeFencedFeedbackIds(@Param("workspaceId") long workspaceId, @Param("feedbackIds") UUID[] feedbackIds);
 
     /**
      * Starts the write of a planned copy. An edit names the comment that it changes; a new comment has no place until

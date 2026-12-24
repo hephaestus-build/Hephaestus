@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.work.spi.LookupPresence;
 import java.time.Clock;
@@ -83,7 +84,10 @@ public class FeedbackSendService {
         boolean syncSources = action == FeedbackSendAction.POST || action == FeedbackSendAction.EDIT;
         // The fence checks the sources against this server's mirror under its locks. A reconciling send checks
         // Silent Mode before it contacts the provider, including when it refreshes that mirror.
-        if (syncSources && !reconciling) gate.syncSources(workspaceId, feedbackId);
+        // The send of a repeated check has no copy to write, and it names no earlier send when the outbox deleted that
+        // one.
+        boolean readsBack = owner.writeStarted() || !owner.payload().hasNonNull(FeedbackSendQueue.COPY_LANE);
+        if (syncSources && !reconciling) syncSources(workspaceId, feedbackId, readsBack);
         var attempt = transactions.claim(workspaceId, feedbackId, owner);
         if (attempt == null) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (reconciling)
@@ -98,8 +102,8 @@ public class FeedbackSendService {
         // spending an attempt, so lifting Silent Mode settles it.
         if (attempt.action() != FeedbackSendAction.RETRACT
                 && attempt.copies().stream().anyMatch(copy -> copy.getState() == FeedbackCopyState.WRITE_STARTED)
-                && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
-        if (syncSources && reconciling) gate.syncSources(workspaceId, feedbackId);
+                && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
+        if (syncSources && reconciling) syncSources(workspaceId, feedbackId, true);
         boolean issueCopyUnconfirmed = false;
         try {
             var target = attempt.action() == FeedbackSendAction.RETRACT || attempt.wroteBefore()
@@ -177,6 +181,31 @@ public class FeedbackSendService {
     }
 
     /**
+     * The wait of a send that must read a copy back later. A send that started the write keeps its mark, so a workspace
+     * that is suspended meanwhile does not end the send before its readback.
+     */
+    private static ActionResult waitForReadback(ActionAttempt owner, Duration wait) {
+        return owner.writeStarted() ? new ActionResult.Unreadable(wait) : new ActionResult.Defer(wait);
+    }
+
+    /**
+     * A started write is read back also when the sources of its feedback cannot be fetched, for example because the
+     * workspace is suspended: their age decides nothing about a copy that may be on the work.
+     */
+    private void syncSources(long workspaceId, UUID feedbackId, boolean readsBack) {
+        try {
+            gate.syncSources(workspaceId, feedbackId);
+        } catch (ItemCaptureException unavailable) {
+            if (!readsBack) throw unavailable;
+            log.info(
+                    "Feedback readback goes on without fresh sources: workspaceId={}, feedbackId={}, cause={}",
+                    workspaceId,
+                    feedbackId,
+                    unavailable.code());
+        }
+    }
+
+    /**
      * An issue gets no copy on the work any more, and its provider writer reads and writes only pull and merge
      * requests. A copy from before that change ends here, with no provider call. A started write may have reached the
      * provider, so it ends unconfirmed, with its write evidence kept. A planned copy was never written, so it is
@@ -219,7 +248,7 @@ public class FeedbackSendService {
         var planned = copies(attempt, FeedbackCopyState.PLANNED);
         // Silent Mode can engage while the send refreshes its sources or resolves its target. Readback can delete a
         // leftover draft, a write that Silent Mode refuses.
-        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return new ActionResult.Defer(SILENCED);
+        if (!unresolved.isEmpty() && silentMode.isSilentModeEngaged()) return waitForReadback(owner, SILENCED);
         // While a write may have reached the provider, only readback may settle it: a planned sibling is not sent.
         if (!unresolved.isEmpty() && !planned.isEmpty()) {
             transactions.withholdCopies(
@@ -271,7 +300,7 @@ public class FeedbackSendService {
                 if (found.stream().noneMatch(receipt -> receipt.copyId().equals(copy.getId())))
                     settling |= !transactions.absent(
                             copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId(), readAt);
-            return settling ? new ActionResult.Defer(SETTLING) : null;
+            return settling ? waitForReadback(owner, SETTLING) : null;
         }
         // The locked checks read this server's copy of the work, which can miss a push. The provider's head decides,
         // read once for this send. Nothing is written for a reviewed version that is no longer the head.

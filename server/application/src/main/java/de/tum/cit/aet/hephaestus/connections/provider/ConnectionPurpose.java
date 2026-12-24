@@ -17,6 +17,8 @@ public enum ConnectionPurpose {
     CONSENT_WITHDRAWAL,
     /** Reads what the provider already holds, before anything is sent again after a restore. */
     RESTORE_READBACK,
+    /** Reads whether a write that already left reached the provider, and removes what it left unpublished. */
+    STARTED_WRITE,
     /** Asks the provider whether it still accepts the credential, after a report that it ended. */
     CREDENTIAL_CHECK;
 

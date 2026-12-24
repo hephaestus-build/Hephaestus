@@ -10,10 +10,10 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -65,9 +65,6 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
     private GitHubCalls gitHub;
 
     @Mock
-    private GitHubApp app;
-
-    @Mock
     private WorkspaceRepositoryMonitors monitors;
 
     @Mock
@@ -89,7 +86,7 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties, Clock clock) {
         return new GitHubConnectionSyncStateProvider(
-                sources, gitHub, app, properties, monitors, repositoryRepository, countReader, clock);
+                sources, gitHub, properties, monitors, repositoryRepository, countReader, clock);
     }
 
     private GitHubConnectionSyncStateProvider provider(SyncSchedulerProperties properties) {
@@ -120,7 +117,6 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
         @Test
         void appInstallationNotSuspended_webhookRegisteredTrueAndHealthy() {
             when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
-            when(app.isInstallationMarkedSuspended(INSTALLATION_ID)).thenReturn(false);
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 
@@ -130,8 +126,8 @@ class GitHubConnectionSyncStateProviderTest extends BaseUnitTest {
 
         @Test
         void appInstallationSuspended_vendorHealthDegraded() {
-            when(sources.find(WORKSPACE_ID, CONNECTION_ID)).thenReturn(Optional.of(githubAppConnection()));
-            when(app.isInstallationMarkedSuspended(INSTALLATION_ID)).thenReturn(true);
+            when(sources.find(WORKSPACE_ID, CONNECTION_ID))
+                    .thenReturn(Optional.of(gitHubApp(CONNECTION_ID, INSTALLATION_ID, new Health(false, true))));
 
             ConnectionSyncDetails details = provider(schedulerProperties(false)).describe(ref, CONNECTION_ID);
 

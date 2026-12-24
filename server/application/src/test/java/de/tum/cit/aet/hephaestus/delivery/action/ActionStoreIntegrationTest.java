@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -76,6 +77,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         return new ActionExecutor(
                 store,
                 context.getBean(ObjectMapper.class),
+                context.getBean(WorkspaceSummaryQuery.class),
                 List.copyOf(context.getBeansOfType(ActionAdapter.class).values()),
                 new SimpleMeterRegistry());
     }
@@ -885,6 +887,31 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
                     .isTrue();
             assertThat(claim.epoch()).isEqualTo(first.epoch() + 1);
         });
+    }
+
+    /** Also at the last attempt, and as often as the workspace stays inactive. */
+    @Test
+    void shouldKeepTheFenceAndTheAttemptOfAWriteThatNobodyCanReadBackNow() {
+        UUID id = actions.enqueue(fileIssue("key:" + UUID.randomUUID(), 1));
+        var first = claimOwn(List.of(id)).getFirst();
+        assertThat(store.beginWrite(first, MARGIN, () -> true, () -> true)).isTrue();
+
+        store.settle(id, first.epoch(), new ActionResult.Unreadable(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        var second = claimOwn(List.of(id)).getFirst();
+        assertThat(second.writeStarted()).isTrue();
+        store.settle(
+                id,
+                second.epoch(),
+                new ActionResult.Unreadable(Duration.ofHours(1)),
+                ActionStoreIntegrationTest::ignore);
+
+        assertThat(row(id)).containsEntry("state", "EXECUTING").containsEntry("attempts", 0);
+        assertThat(claimOwn(List.of(id))).as("the action waits").isEmpty();
+        expireLease(id);
+        var resumed = claimOwn(List.of(id)).getFirst();
+        assertThat(resumed.writeStarted()).as("the resume reads back first").isTrue();
+        store.settle(id, resumed.epoch(), new ActionResult.Reread(Duration.ZERO), ActionStoreIntegrationTest::ignore);
+        assertThat(row(id)).containsEntry("state", "UNCERTAIN");
     }
 
     @Test

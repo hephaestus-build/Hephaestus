@@ -157,6 +157,7 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
             return checks;
         });
         when(conversationReadiness.isReady(anyLong())).thenReturn(true);
+        when(conversationReadiness.answers(anyLong(), anyLong())).thenReturn(true);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenAnswer(call -> {
             List<Result> support = call.getArgument(2);

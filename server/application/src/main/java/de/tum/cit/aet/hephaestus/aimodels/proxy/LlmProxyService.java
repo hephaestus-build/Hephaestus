@@ -97,6 +97,12 @@ class LlmProxyService {
     static final String REFUSAL_HEADER = "Hephaestus-Proxy-Refusal";
 
     /**
+     * Marks the failure of a call that left for the provider and got no answer: the provider may bill it, and its row
+     * keeps its cost bound. A failure without the mark cost nothing.
+     */
+    static final String UNANSWERED_HEADER = "Hephaestus-Proxy-Unanswered";
+
+    /**
      * The words of a stall. They say "timed out", which the review runner's model client retries
      * ({@code pi-provider-usage.spec.ts} pins it); a conversation host stops the turn on the code instead.
      */
@@ -348,8 +354,9 @@ class LlmProxyService {
         }
 
         /**
-         * The send was refused before any byte of the last request left, so its provider billed nothing. A busy call
-         * asks again, and each refused try must not keep a cost bound against the workspace's spend.
+         * The send was refused, or no connection was made, before any byte of the last request left, so its provider
+         * billed nothing. A caller asks again, and each such try must not keep a cost bound against the workspace's
+         * spend.
          */
         void notSent() {
             unmeasured = LlmUsageRecorder.CallUsage.NONE;
@@ -713,6 +720,8 @@ class LlmProxyService {
                     permit.released();
                     throw e;
                 }
+                boolean unsent = ProxyStreamingUtils.neverConnected(e);
+                if (unsent) row.notSent();
                 // Only a failure before a stream's head reaches here, so nothing has been written to the client.
                 if (attempt.sourceType() == UsageSourceType.PROBE) permit.released();
                 else permit.failed(e);
@@ -727,7 +736,8 @@ class LlmProxyService {
                     if (!routing.conversationTurn())
                         log.warn("LLM upstream stalled for principal {}: {}", routing.principalDescription(), stall);
                     call.failed(new ModelCallFailure(UPSTREAM_STALLED, null));
-                    return errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall);
+                    return ProxyStallErrors.unanswered(
+                            errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall));
                 }
                 // An anonymous class has no simple name.
                 String failure = e.getClass().getSimpleName();
@@ -746,7 +756,9 @@ class LlmProxyService {
                                 routing.principalDescription(),
                                 e.getClass().getSimpleName());
                     accounting.recordError(routing.apiProtocol());
-                    return ResponseEntity.status(502).body("Upstream provider unreachable");
+                    ResponseEntity<String> unreachable =
+                            ResponseEntity.status(502).body("Upstream provider unreachable");
+                    return unsent ? unreachable : ProxyStallErrors.unanswered(unreachable);
                 }
                 if (!routing.conversationTurn())
                     log.warn(
@@ -756,7 +768,8 @@ class LlmProxyService {
                 accounting.recordError(routing.apiProtocol());
                 // The work deadline is answered as such; any other failure as before.
                 if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
-                return ResponseEntity.status(502).body("Upstream request failed");
+                ResponseEntity<String> failed = ResponseEntity.status(502).body("Upstream request failed");
+                return unsent ? failed : ProxyStallErrors.unanswered(failed);
             }
 
             if (upstream == null) {
@@ -764,7 +777,7 @@ class LlmProxyService {
                 poolPermit.outcome("cancelled");
                 permit.released();
                 accounting.recordError(routing.apiProtocol());
-                return ResponseEntity.status(502).body("Upstream provider unavailable");
+                return ProxyStallErrors.unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
             }
             poolPermit.outcome(outcome(upstream, tap, protocol));
             if (upstream.status() >= 200 && upstream.status() < 300) poolPermit.served(instanceCredential);
@@ -1047,8 +1060,10 @@ class LlmProxyService {
                     // The refusal reason that a caller reads comes from this gateway's own checks.
                     var responseParts = ProxyStreamingUtils.parts(upstream, null, body)
                             .doOnNext(part -> {
-                                if (part instanceof ProxyStreamingUtils.Head head)
+                                if (part instanceof ProxyStreamingUtils.Head head) {
                                     head.headers().remove(REFUSAL_HEADER);
+                                    head.headers().remove(UNANSWERED_HEADER);
+                                }
                             });
                     LlmApiProtocol reviewProtocol = exchange.reviewProtocol();
                     if (reviewProtocol != null

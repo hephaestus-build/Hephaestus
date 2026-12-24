@@ -5,7 +5,9 @@ import io.swagger.v3.oas.annotations.media.Schema.RequiredMode;
 import java.time.Instant;
 import org.jspecify.annotations.NonNull;
 
-@Schema(description = "A team project's join link. A signed-in person who has it can join the team")
+@Schema(
+        description = "A team project's join link. A signed-in person who has it can join the team while team mentoring"
+                + " is on. While it is off, the link stays, and nobody can join through it")
 public record TeamProjectJoinLinkDTO(
         @Schema(description = "The secret part of the link. Put it in the link's fragment, never in its path or query")
         @NonNull

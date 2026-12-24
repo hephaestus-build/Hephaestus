@@ -395,7 +395,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
             return Stream.of(
                     Named.of("a refused token", http(401)),
                     Named.of("a connection that ended", new ConnectionEndedException(1L)),
-                    Named.of("a paused installation", new InstallationSuspendedException(1L)),
+                    Named.of(
+                            "a paused installation",
+                            new InstallationSuspendedException(1L, new IllegalStateException("fixture"))),
                     Named.of("an installation that is gone", new InstallationNotFoundException(1L)));
         }
 

@@ -29,14 +29,14 @@ class GitHubCredentials {
     private final ConnectionProblemRecorder problems;
 
     /** @throws IllegalStateException if the workspace has no active GitHub connection */
-    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId) {
+    Function<Duration, GitHubCredential> ofWorkspace(long workspaceId, ConnectionPurpose purpose) {
         var began = connections
-                .find(workspaceId, IntegrationKind.GITHUB, ConnectionPurpose.WORK)
+                .find(workspaceId, IntegrationKind.GITHUB, purpose)
                 .orElseThrow(() -> new IllegalStateException(
                         "Scope " + workspaceId + " is not active or has no active GitHub connection."))
                 .connection()
                 .fencingToken();
-        return ofWorkspace(workspaceId, began);
+        return follow(workspaceId, began, purpose, workspaceId);
     }
 
     /** Follows a renewed token of {@code began}. It ends as {@link StoredCredentials#follow} says. */

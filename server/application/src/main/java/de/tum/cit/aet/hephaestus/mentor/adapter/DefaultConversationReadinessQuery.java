@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
 import de.tum.cit.aet.hephaestus.mentor.spi.ConversationReadinessQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.function.BooleanSupplier;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
@@ -24,12 +25,24 @@ class DefaultConversationReadinessQuery implements ConversationReadinessQuery {
 
     @Override
     public boolean isReady(long workspaceId) {
+        return ready(workspaceId, () -> servesSomeone(workspaceId));
+    }
+
+    @Override
+    public boolean answers(long workspaceId, long accountId) {
+        return ready(
+                workspaceId,
+                () -> routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)
+                        .isPresent());
+    }
+
+    private boolean ready(long workspaceId, BooleanSupplier served) {
         try {
             boolean active = workspaceQueries
                     .findById(workspaceId)
                     .filter(workspace -> workspace.active())
                     .isPresent();
-            return active && servesSomeone(workspaceId);
+            return active && served.getAsBoolean();
         } catch (RuntimeException exception) {
             log.debug(
                     "Could not resolve conversation readiness: workspaceId={}, error={}",

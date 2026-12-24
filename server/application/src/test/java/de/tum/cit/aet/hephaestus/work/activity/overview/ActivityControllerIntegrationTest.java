@@ -1101,6 +1101,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, Objects.requireNonNull(saved.getId()), WorkspaceRole.MEMBER);
             member.setOnboardingSeenRevision(0L);
             member.setPublicActivitySeen(true);
+            member.setGetStartedHidden(true);
             workspaceMembershipRepository.saveAndFlush(member);
             var scope = new PersonScope(saved.getId(), List.of(), List.of());
             var accountStore = personDataRegistry.stores().stream()
@@ -1118,9 +1119,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .isFalse());
             assertThat(membershipStore.export(membershipStore.select(scope), scope))
                     .singleElement()
-                    .satisfies(
-                            row -> assertThat(row.path("public_activity_seen").asBoolean())
-                                    .isTrue());
+                    .satisfies(row -> {
+                        assertThat(row.path("public_activity_seen").asBoolean()).isTrue();
+                        assertThat(row.path("get_started_hidden_at").asString()).isNotBlank();
+                    });
         }
 
         @Test
@@ -1252,6 +1254,31 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectBody(Void.class);
         }
 
+        private void setInstancePolicy(boolean allowed) {
+            String etag = Objects.requireNonNull(webTestClient
+                    .get()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .returnResult(Void.class)
+                    .getResponseHeaders()
+                    .getETag());
+            webTestClient
+                    .put()
+                    .uri("/admin/settings/public-activity")
+                    .headers(headers -> {
+                        headers.setBearerAuth("mock-jwt-token-for-admin-user");
+                        headers.setIfMatch(etag);
+                    })
+                    .bodyValue(Map.of("allowed", allowed))
+                    .exchange()
+                    .expectStatus()
+                    .isOk()
+                    .expectBody(Void.class);
+        }
+
         @Test
         void shouldReservePublicationChangesForAdministratorsAndApplyBothSwitchesImmediately() {
             ensureAdminMembership(workspace);
@@ -1303,25 +1330,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .expectHeader()
                     .doesNotExist("X-Robots-Tag")
                     .expectBody(Void.class);
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", false))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(false);
             error(workspace.getWorkspaceSlug());
-            webTestClient
-                    .put()
-                    .uri("/admin/settings/public-activity")
-                    .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-admin-user"))
-                    .bodyValue(Map.of("allowed", true))
-                    .exchange()
-                    .expectStatus()
-                    .isOk()
-                    .expectBody(Void.class);
+            setInstancePolicy(true);
             webTestClient
                     .patch()
                     .uri("/workspaces/{slug}/public-activity", workspace.getWorkspaceSlug())

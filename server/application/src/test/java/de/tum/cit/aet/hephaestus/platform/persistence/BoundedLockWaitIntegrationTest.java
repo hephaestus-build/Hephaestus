@@ -106,15 +106,16 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
 
     /**
      * Capture admission queues behind a running erasure, and the next erasure behind both: each waits past the bound
-     * and is admitted once the erasure ends. The rest of each transaction has the bound again.
+     * and is admitted once the erasure ends. So is a person who deletes their account meanwhile. The rest of each
+     * transaction has the bound again.
      */
     @Test
-    void shouldLetCaptureAdmissionAndAnErasureWaitPastTheBoundWhileAnErasureRuns() throws Exception {
+    void shouldLetCaptureAdmissionAndOtherErasuresWaitPastTheBoundWhileAnErasureRuns() throws Exception {
         long bound;
         try (var pooled = dataSource.getConnection()) {
             bound = milliseconds(pooled, "lock_timeout");
         }
-        var executor = Executors.newFixedThreadPool(2);
+        var executor = Executors.newFixedThreadPool(3);
         try {
             var running = copyFence.erase();
             var capture = executor.submit(() -> boundAfter(copyFence::holdForCapture));
@@ -122,13 +123,17 @@ class BoundedLockWaitIntegrationTest extends BaseIntegrationTest {
                 awaitCopyFenceWaiters(1);
                 var erasure = executor.submit(() -> boundAfter(copyFence::holdForErasure));
                 awaitCopyFenceWaiters(2);
+                var deletion = executor.submit(() -> boundAfter(copyFence::holdForErasureInRequest));
+                awaitCopyFenceWaiters(3);
                 Thread.sleep(bound + 500); // NOPMD - stays blocked past its bound
                 assertThat(capture).isNotDone();
                 assertThat(erasure).isNotDone();
+                assertThat(deletion).isNotDone();
 
                 running.close();
                 assertThat(capture.get(10, TimeUnit.SECONDS)).isEqualTo(bound);
                 assertThat(erasure.get(10, TimeUnit.SECONDS)).isEqualTo(bound);
+                assertThat(deletion.get(10, TimeUnit.SECONDS)).isEqualTo(bound);
             } finally {
                 running.close();
             }

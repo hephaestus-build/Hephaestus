@@ -180,7 +180,7 @@ final class ListedCopies {
 
     /**
      * Records an erasure that stopped for a copy whose provider write is unresolved. The refusal names the copy and its
-     * delivery check, for the administrator only.
+     * delivery check, for the administrator only. The check of each copy starts when the caller's transaction ends.
      */
     static void stopped(MeterRegistry meters, UUID request, PersonDataCopyUnresolved unresolved) {
         meters.counter(CoreMetrics.PERSON_DATA_ERASURE_FAILURES).increment();
@@ -191,5 +191,6 @@ final class ListedCopies {
                 .addKeyValue("error.type", unresolved.getClass().getName())
                 .addKeyValue("person_data.failure_recorded", true)
                 .log("Person data erasure stopped; an instance admin must resume it");
+        unresolved.startChecks();
     }
 }

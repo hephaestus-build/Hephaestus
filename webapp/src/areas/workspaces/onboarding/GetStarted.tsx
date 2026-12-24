@@ -42,8 +42,6 @@ export interface GetStartedLearnRow {
 	summary: string;
 	/** The control the title is: a link to a page. */
 	render: ReactElement;
-	/** The reader finished it, by this browser's record; learning never counts toward setup. */
-	done?: boolean;
 }
 
 /** The one way on that Continue takes. */
@@ -338,12 +336,9 @@ function LearnRow({ row, current }: { row: GetStartedLearnRow; current: boolean 
 					{row.summary}
 				</ItemDescription>
 			</ItemContent>
-			{(current || row.done === true) && (
+			{current && (
 				<ItemActions>
-					{current && <NextMark />}
-					{row.done === true && (
-						<StatusBadge def={definitionFor(GET_STARTED_STATUS_DEFS, "done")} />
-					)}
+					<NextMark />
 				</ItemActions>
 			)}
 		</Item>

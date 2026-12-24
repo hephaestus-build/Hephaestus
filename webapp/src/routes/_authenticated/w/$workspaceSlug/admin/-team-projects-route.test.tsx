@@ -121,9 +121,6 @@ function serveAcme(acme: Acme) {
 		),
 		http.get(TEAMS, () => {
 			reads.teams += 1;
-			if (!acme.mentorOn) {
-				return HttpResponse.json({ status: 404, title: "Not Found" }, { status: 404 });
-			}
 			return HttpResponse.json(page(acme.teams));
 		}),
 		http.get(`${TEAMS}/:teamId/join-link`, ({ params }) => {
@@ -152,7 +149,7 @@ const WAYFINDING: TeamProject = {
 };
 
 describe("team projects admin page", () => {
-	it("reads no team projects while the team mentor is off, and turning it on shows them", async () => {
+	it("only takes access away while the team mentor is off, and turning it on gives it again", async () => {
 		const user = userEvent.setup();
 		const acme: Acme = { mentorOn: false, teams: [WAYFINDING], members: [[ADA]] };
 		const reads = serveAcme(acme);
@@ -167,12 +164,19 @@ describe("team projects admin page", () => {
 		renderRouteAt(PATH);
 
 		await screen.findByRole("heading", { name: "The team mentor is off" }, ROUTE_RENDER_WAIT);
-		expect(reads.teams).toBe(0);
+		const off = await screen.findByRole("article", { name: "Team Wayfinding" });
+		within(off).getByRole("button", { name: "Remove team project" });
+		expect(within(off).queryByRole("combobox")).toBeNull();
+		expect(reads.memberPages).toStrictEqual([]);
 		expect(screen.queryByRole("textbox", { name: "Team project name" })).toBeNull();
 
 		await user.click(screen.getByRole("switch", { name: "Team mentor" }));
 
-		await screen.findByRole("article", { name: "Team Wayfinding" }, ROUTE_RENDER_WAIT);
+		await screen.findByRole(
+			"combobox",
+			{ name: "Choose a member to add to Team Wayfinding" },
+			ROUTE_RENDER_WAIT,
+		);
 		expect(patched).toStrictEqual({ teamMentorEnabled: true });
 		expect(screen.getByRole("switch", { name: "Team mentor" }).getAttribute("aria-checked")).toBe(
 			"true",
@@ -191,7 +195,8 @@ describe("team projects admin page", () => {
 
 		await screen.findByRole("heading", { name: "The team mentor is off" }, ROUTE_RENDER_WAIT);
 		expect(acme.mentorOn).toBe(false);
-		expect(screen.queryByRole("article", { name: "Team Wayfinding" })).toBeNull();
+		const team = screen.getByRole("article", { name: "Team Wayfinding" });
+		expect(within(team).queryByRole("button", { name: "Add to team" })).toBeNull();
 	});
 
 	it("creates a team project with a new request key and shows it", async () => {
@@ -398,26 +403,22 @@ describe("team projects admin page", () => {
 		expect(screen.queryByRole("heading", { name: "The team mentor is off" })).toBeNull();
 	});
 
-	it("shows the mentor as off, and reads no team, when it is turned off after a read failed", async () => {
+	it("shows the mentor as off beside the failed read of the teams", async () => {
 		const user = userEvent.setup();
 		const acme: Acme = { mentorOn: true, teams: [WAYFINDING], members: [[ADA]] };
 		serveAcme(acme);
-		let teamReads = 0;
 		server.use(
-			http.get(TEAMS, () => {
-				teamReads += 1;
-				return HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 });
-			}),
+			http.get(TEAMS, () =>
+				HttpResponse.json({ status: 500, title: "Internal Server Error" }, { status: 500 }),
+			),
 		);
 		renderRouteAt(PATH);
 		await screen.findByText("Team projects could not load", undefined, ROUTE_RENDER_WAIT);
-		const readsBefore = teamReads;
 
 		await user.click(screen.getByRole("switch", { name: "Team mentor" }));
 
 		await screen.findByRole("heading", { name: "The team mentor is off" }, ROUTE_RENDER_WAIT);
-		expect(screen.queryByText("Team projects could not load")).toBeNull();
-		expect(teamReads).toBe(readsBefore);
+		screen.getByText("Team projects could not load");
 	});
 
 	describe("join link", () => {

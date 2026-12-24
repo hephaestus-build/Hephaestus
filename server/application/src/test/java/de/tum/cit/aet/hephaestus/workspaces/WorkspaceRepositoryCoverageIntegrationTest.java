@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces;
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -28,7 +29,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
-import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -127,9 +127,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     private StubInstallationRepositoryListing repositoryEnumerator;
 
     @Autowired
-    private GitHubAppTokenService gitHubAppTokenService;
-
-    @Autowired
     private IdentityProviderRepository gitProviderRepository;
 
     @Autowired
@@ -188,9 +185,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isEmpty()) {
             gitProviderRepository.save(new IdentityProvider(IdentityProviderType.GITHUB, "https://github.com"));
         }
-        // Clear any suspended installation state from previous tests
-        // This prevents test pollution when async syncs mark installations as suspended
-        gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
         // GitHub confirms the shared repository, at its mirror's id, to a token workspace.
         when(gitHubClients.forConnection(anyLong(), any(), any()))
                 .thenReturn(HttpGraphQlClient.builder(WebClient.builder()
@@ -539,7 +533,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 Connection disconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
                 ConnectionFixtures.connect(connectionLifecycle, disconnected);
-                gitHubAppTokenService.markInstallationActive(INSTALLATION_ID);
                 Connection reconnected =
                         connectionRepository.findById(connection.getId()).orElseThrow();
                 assertThat(reconnected.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -568,7 +561,6 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 snapshot(2L, "HephaestusTest/payload-fixture-repo-renamed", "payload-fixture-repo-renamed", false)));
 
         // Use deferSync=true to prevent async syncs from running during test
-        // Async syncs can mark installations as suspended on 403 errors, affecting subsequent calls
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         List<RepositoryToMonitor> monitors = repositoryToMonitorRepository.findByWorkspaceId(workspace.getId());
@@ -698,7 +690,7 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void pathMirroredForAnotherRepositoryIsNeitherTakenOverNorMonitored() {
+    void shouldMonitorAListedRepositoryAtThePathOfAnOlderCopy() {
         Workspace workspace = persistWorkspace(RepositorySelection.ALL);
         Repository holder = persistGitHubRepository(85L, "HephaestusTest/taken");
         repositoryEnumerator.returns(List.of(
@@ -708,11 +700,14 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
         workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
 
         assertThat(repositoryToMonitorRepository.findByWorkspaceId(workspace.getId()))
-                .extracting(RepositoryToMonitor::getNativeId)
-                .containsExactly(87L);
+                .extracting(RepositoryToMonitor::getNativeId, RepositoryToMonitor::getNameWithOwner)
+                .containsExactlyInAnyOrder(tuple(86L, "HephaestusTest/taken"), tuple(87L, "HephaestusTest/free"));
+        assertThat(repositoryRepository.findByNameWithOwner("HephaestusTest/taken"))
+                .hasValueSatisfying(
+                        repository -> assertThat(repository.getNativeId()).isEqualTo(86L));
         assertThat(repositoryRepository.findById(holder.getId())).hasValueSatisfying(repository -> {
             assertThat(repository.getNativeId()).isEqualTo(85L);
-            assertThat(repository.getNameWithOwner()).isEqualTo("HephaestusTest/taken");
+            assertThat(repository.getNameWithOwner()).isEqualTo("HephaestusTest/taken~85");
         });
     }
 

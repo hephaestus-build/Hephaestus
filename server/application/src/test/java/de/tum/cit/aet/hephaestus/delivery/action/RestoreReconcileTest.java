@@ -29,6 +29,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMonitoredChannel;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackTs;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -134,6 +135,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         }
 
         @Override
+        public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+            return InactiveWorkspace.ADAPTER_DECIDES;
+        }
+
+        @Override
         public ActionResult execute(ActionAttempt attempt) {
             if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();
             if (!guard().deliveryAllowed("file-issue")) return new ActionResult.Cancelled(ActionStopReason.SILENCED);
@@ -185,7 +191,8 @@ class RestoreReconcileTest extends BaseIntegrationTest {
     }
 
     private ActionExecutor executor() {
-        return new ActionExecutor(store, mapper, adapters(), new SimpleMeterRegistry());
+        return new ActionExecutor(
+                store, mapper, context.getBean(WorkspaceSummaryQuery.class), adapters(), new SimpleMeterRegistry());
     }
 
     /** Raises the barrier as a restore does, and sets aside the live rows that earlier tests left. */
@@ -716,6 +723,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
+            }
+
+            @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return scripted.whileInactive(idempotencyKey, payload);
             }
 
             @Override

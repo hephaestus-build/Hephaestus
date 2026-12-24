@@ -71,6 +71,10 @@ public class Membership {
     @Column(name = "onboarding_seen_revision")
     private @Nullable Long onboardingSeenRevision;
 
+    /** When the member hid Get started in this workspace; without a value the list shows. */
+    @Column(name = "get_started_hidden_at")
+    private @Nullable Instant getStartedHiddenAt;
+
     @ColumnDefault("false")
     @Column(name = "public_activity_seen", nullable = false)
     private boolean publicActivitySeen;
@@ -120,6 +124,15 @@ public class Membership {
     public void setRole(WorkspaceRole role) {
         this.role = role;
         if (role == WorkspaceRole.OWNER) roleSource = RoleSource.PERSON;
+    }
+
+    public boolean isGetStartedHidden() {
+        return getStartedHiddenAt != null;
+    }
+
+    /** Hiding again keeps the first time. */
+    public void setGetStartedHidden(boolean hidden) {
+        if (hidden != isGetStartedHidden()) getStartedHiddenAt = hidden ? Instant.now() : null;
     }
 
     public @Nullable Long getAccountId() {
