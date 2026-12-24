@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -72,17 +73,24 @@ public final class ProviderResourceCleanupServices {
                 resources,
                 adoption,
                 operations,
-                new ConnectionCleanupRequests(connections, resources, operations, cleanups),
+                new ConnectionCleanupRequests(
+                        connections, resources, operations, cleanups, beans.getBean(EndingTokens.class)),
                 providerChanges)));
     }
 
     public ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery providerChanges, MeterRegistry metrics) {
+        return dispatcher(providerChanges, beans.getBean(SilentModeQuery.class), metrics);
+    }
+
+    public ProviderResourceCleanupDispatcher dispatcher(
+            ProviderChangesQuery providerChanges, SilentModeQuery silentMode, MeterRegistry metrics) {
         return withEntities(new ProviderResourceCleanupDispatcher(
                 beans.getBean(ProviderResourceOperationRepository.class),
                 beans.getBean(ProviderResourceOperationOwnerRepository.class),
                 operations,
                 cleanups,
                 providerChanges,
+                silentMode,
                 beans.getBean(PlatformTransactionManager.class),
                 clock,
                 new ProviderResourceCleanupMetrics(

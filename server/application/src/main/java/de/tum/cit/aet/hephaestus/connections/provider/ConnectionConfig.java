@@ -169,5 +169,14 @@ public interface ConnectionConfig {
         return false;
     }
 
-    record TokenMetadata(@Nullable LocalDate expiresAt, Instant checkedAt) {}
+    /**
+     * What the provider said about the stored token.
+     *
+     * @param issuedToBot whether the token belongs to a bot user that the provider made only for it, and not to a
+     *     person. Null while nobody knows, also in a row that an earlier version stored
+     */
+    record TokenMetadata(
+            @Nullable LocalDate expiresAt,
+            Instant checkedAt,
+            @Nullable Boolean issuedToBot) {}
 }

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle;
+import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResources;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
@@ -14,9 +15,18 @@ import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
-/** The webhook on the group of a connection, or one webhook for each of its projects. */
+/**
+ * The webhook on the group of a connection, or one webhook for each of its projects, and its access token. A token has no
+ * parent, because the group that it belongs to is not always the group of the connection.
+ */
 @Component
 public class GitLabHeldResources implements HeldResources {
+
+    /** Names a token without telling it. Stored rows hold this value, so its input never changes. */
+    static String tokenFingerprint(BearerToken token) {
+        return ProviderResource.fingerprint(
+                "hephaestus/gitlab-access-token/v1" + token.token().strip());
+    }
 
     @Override
     public IntegrationKind kind() {
@@ -25,7 +35,14 @@ public class GitLabHeldResources implements HeldResources {
 
     @Override
     public List<ProviderResource> of(ConnectionConfig config, @Nullable CredentialBundle credential) {
-        return List.of();
+        if (!(credential instanceof BearerToken token)) return List.of();
+        return List.of(new ProviderResource(
+                IntegrationKind.GITLAB,
+                ScmOrigin.of(((GitLabConfig) config).serverUrl()).orElseThrow(),
+                ResourceType.BOT_TOKEN,
+                "",
+                tokenFingerprint(token),
+                null));
     }
 
     @Override
@@ -52,19 +69,23 @@ public class GitLabHeldResources implements HeldResources {
         return false;
     }
 
-    /** The token of a group removes the webhook of that group and of each project in it. */
+    /**
+     * The token of a group removes the webhook of that group and of each project in it. A token ends only itself, so a
+     * newer token of the connection ends no earlier one.
+     */
     @Override
     public Optional<CredentialBundle> removalCredential(
             ProviderResource target, ConnectionConfig config, Supplier<Optional<CredentialBundle>> stored) {
         var gitlab = (GitLabConfig) config;
+        if (ScmOrigin.of(gitlab.serverUrl()).filter(target.origin()::equals).isEmpty()) return Optional.empty();
+        if (target.type() == ResourceType.BOT_TOKEN) {
+            return stored.get()
+                    .filter(credential -> credential instanceof BearerToken token
+                            && tokenFingerprint(token).equals(target.resourceId()));
+        }
         String group = gitlab.gitlabGroupId().toString();
         boolean ofGroup = target.parentId().equals(group) || target.parentId().startsWith(group + "/");
-        return ofGroup
-                        && ScmOrigin.of(gitlab.serverUrl())
-                                .filter(target.origin()::equals)
-                                .isPresent()
-                ? stored.get()
-                : Optional.empty();
+        return ofGroup ? stored.get() : Optional.empty();
     }
 
     /** The parent of a project webhook: the group whose credential removes it, then the project that holds it. */

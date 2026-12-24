@@ -145,8 +145,8 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
         Connection connection = connectionRepository.findById(id).orElseThrow();
         var config = (GitLabConfig) connection.getConfig();
         assertThat(config.gitlabGroupId()).isEqualTo(42L);
-        var metadata =
-                new ConnectionConfig.TokenMetadata(LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"));
+        var metadata = new ConnectionConfig.TokenMetadata(
+                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"), null);
         connection.setConfig(config.withGitlabGroupId(43L).withTokenMetadata(metadata));
         connectionRepository.saveAndFlush(connection);
         entityManager.clear();

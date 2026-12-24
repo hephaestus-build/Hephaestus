@@ -16,13 +16,17 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.TokenInfo;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -37,6 +41,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -58,6 +63,12 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private GitLabWebhookClient provider;
+
+    @Autowired
+    private GitLabTokenRotationClient tokens;
+
+    @Autowired
+    private ProviderResourceCleanupDispatcher dispatcher;
 
     @Autowired
     private ConnectionLifecycle connectionLifecycle;
@@ -114,7 +125,7 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @AfterEach
     void forgetGitLab() {
-        reset(provider);
+        reset(provider, tokens);
     }
 
     @Test
@@ -136,6 +147,39 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
         assertThat(stored(connection)).isEmpty();
         assertThat(gitlab.get(otherGroup)).containsKey(12L);
         assertThat(stored(other)).containsExactly("12");
+    }
+
+    @Test
+    void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
+        long group = id();
+        Connection connection = connected(group, 13L, converter);
+        transactions.executeWithoutResult(status -> {
+            Connection stored = current(connection);
+            stored.setConfig(stored.getConfig().withTokenMetadata(new TokenMetadata(null, Instant.EPOCH, true)));
+        });
+        when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
+        List<@Nullable Map<Long, String>> webhooksAtRevocation = new CopyOnWriteArrayList<>();
+        when(tokens.revokeToken(any(), any())).thenAnswer(call -> {
+            call.getArgument(1, ProviderWriteGuard.class).requireAllowed("gitlab.token.revoke");
+            webhooksAtRevocation.add(Map.copyOf(Objects.requireNonNull(gitlab.get(group))));
+            return true;
+        });
+
+        disconnect(connection);
+
+        await().atMost(PATIENCE)
+                .untilAsserted(() -> assertThat(gitlab.get(group)).isEmpty());
+        await().atMost(PATIENCE).untilAsserted(() -> {
+            // The token waits a minute when its turn came before that of the webhook.
+            jdbc.update(
+                    "UPDATE provider_resource_operation r SET next_attempt_at = created_at"
+                            + " FROM provider_resource_operation_owner c WHERE c.operation_id = r.id"
+                            + " AND c.connection_id = ? AND r.state = 'PENDING'",
+                    connection.getId());
+            dispatcher.removeNow(connection.getWorkspaceId(), connection.getId(), Instant.MAX);
+            assertThat(operationStates(connection)).isEmpty();
+        });
+        assertThat(webhooksAtRevocation).containsExactly(Map.of());
     }
 
     @Test

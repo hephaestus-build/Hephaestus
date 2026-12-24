@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
@@ -57,6 +58,9 @@ class ConnectionCatalogTest extends BaseUnitTest {
 
     @Mock
     private RepositoryMonitorSources monitors;
+
+    @Mock
+    private EndingTokens endingTokens;
 
     @InjectMocks
     private ConnectionCatalog catalog;
@@ -360,6 +364,19 @@ class ConnectionCatalogTest extends BaseUnitTest {
         });
     }
 
+    @Test
+    void catalogAsksForTheEffectsOfADisconnectThatAlsoRevokesTheToken() {
+        when(tools.connectableKinds()).thenReturn(Set.of(IntegrationKind.GITLAB));
+        var row = active(IntegrationKind.GITLAB, false);
+        when(connectionRepository.findSummaryRows(eq(1L), anyCollection())).thenReturn(List.of(row));
+        when(endingTokens.endsWith(row.id(), row.kind(), row.config())).thenReturn(true);
+        offer(IntegrationKind.GITLAB);
+
+        catalog.catalog(1L);
+
+        verify(erasures).effects(IntegrationKind.GITLAB, false, false, true);
+    }
+
     /** A tool that is turned off has no sync runner and no strategy, so the server refuses the sync and the disconnect. */
     @Test
     void catalogOffersNothingForAnActiveConnectionThatIsTurnedOff() {
@@ -501,7 +518,7 @@ class ConnectionCatalogTest extends BaseUnitTest {
     /** This instance has the strategy of the integration, also when no admin can connect it now. */
     private void run(IntegrationKind kind) {
         lenient()
-                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean()))
+                .when(erasures.effects(eq(kind), anyBoolean(), anyBoolean(), anyBoolean()))
                 .thenAnswer(call -> Optional.of(new DisconnectEffects(
                         List.of(Erased.PRACTICE_RESULTS),
                         List.of(Kept.WORKSPACE),

@@ -529,7 +529,7 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                         own.getId(),
                         IntegrationKind.GITLAB,
                         config -> ((GitLabConfig) config)
-                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
             }));
             try {
                 assertThat(loaded.await(10, TimeUnit.SECONDS)).isTrue();
@@ -538,7 +538,8 @@ class RepositoryProviderScopeIntegrationTest extends AbstractWorkspaceIntegratio
                 assertThat(writer.get(20, TimeUnit.SECONDS)).isPresent();
                 var saved = (GitLabConfig)
                         connections.findById(connection.getId()).orElseThrow().getConfig();
-                assertThat(saved.tokenMetadata()).isEqualTo(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+                assertThat(saved.tokenMetadata())
+                        .isEqualTo(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
                 assertThat(stoppedIds(own)).containsExactly(NATIVE_ID);
                 assertThat(monitors.findByWorkspaceIdAndNameWithOwner(own.getId(), NAME))
                         .isEmpty();

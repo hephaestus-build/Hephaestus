@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceT
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient.Credentials;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
 import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
@@ -29,12 +31,17 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 public class GitLabResourceAdapter implements ProviderResourceAdapter {
     private final ObjectProvider<GitLabWebhookClient> clients;
+    private final ObjectProvider<GitLabTokenRotationClient> tokens;
     private final RemovalCredentials credentials;
     private final InstanceWebhooks webhooks;
 
     public GitLabResourceAdapter(
-            ObjectProvider<GitLabWebhookClient> clients, RemovalCredentials credentials, InstanceWebhooks webhooks) {
+            ObjectProvider<GitLabWebhookClient> clients,
+            ObjectProvider<GitLabTokenRotationClient> tokens,
+            RemovalCredentials credentials,
+            InstanceWebhooks webhooks) {
         this.clients = clients;
+        this.tokens = tokens;
         this.credentials = credentials;
         this.webhooks = webhooks;
     }
@@ -51,7 +58,54 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
     }
 
     @Override
+    public boolean isPastedToken(ProviderResource resource) {
+        return resource.type() == ResourceType.BOT_TOKEN;
+    }
+
+    @Override
     public Removal remove(
+            ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+        return isPastedToken(resource)
+                ? revoke(resource, owners, beforeDispatch)
+                : removeWebhook(resource, owners, beforeDispatch);
+    }
+
+    private Removal revoke(
+            ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
+        GitLabTokenRotationClient client = tokens.getIfAvailable();
+        if (client == null || owners.isEmpty()) return Removal.NEEDS_AUTHORIZATION;
+        if (!(credentials.removalCredential(resource, owners).orElse(null) instanceof BearerToken bearer))
+            return Removal.NEEDS_AUTHORIZATION;
+        var token = new Credentials(owners.getFirst().workspaceId(), resource.origin(), bearer.token());
+        try {
+            // After a lost answer, only this read can tell that the token ended: the request is not sent again.
+            client.probe(token);
+            return client.revokeToken(token, permit(beforeDispatch)) ? Removal.ENDED : Removal.AWAITING_CONFIRMATION;
+        } catch (CancellationException refused) {
+            return Removal.CANCELLED;
+        } catch (IllegalArgumentException refused) {
+            return Removal.ADDRESS_REFUSED;
+        } catch (WebClientResponseException answer) {
+            if (answer.getStatusCode().value() == 401) return Removal.ENDED;
+            // GitLab decided, so the token still works and only a person can revoke it.
+            return answer.getStatusCode().is4xxClientError()
+                    ? Removal.NEEDS_AUTHORIZATION
+                    : Removal.AWAITING_CONFIRMATION;
+        } catch (RuntimeException failure) {
+            if (failure instanceof ProviderReply.ThrottleException) return Removal.LIMITED;
+            if (refusesAddress(failure)) return Removal.ADDRESS_REFUSED;
+            if (isUnconfirmed(failure)) return Removal.AWAITING_CONFIRMATION;
+            throw failure;
+        }
+    }
+
+    private static ProviderWriteGuard permit(BooleanSupplier beforeDispatch) {
+        return operation -> {
+            if (!beforeDispatch.getAsBoolean()) throw new CancellationException("The removal has no permit");
+        };
+    }
+
+    private Removal removeWebhook(
             ProviderResource resource, List<WorkspaceConnectionRef> owners, BooleanSupplier beforeDispatch) {
         GitLabWebhookClient client = clients.getIfAvailable();
         if (client == null
@@ -126,9 +180,7 @@ public class GitLabResourceAdapter implements ProviderResourceAdapter {
                 .equals(ProviderResource.fingerprint(target.get().url()));
         if (!owned) return Removal.DIFFERENT_OWNER;
         if (!webhooks.isRemovable(target.get().url())) return Removal.ADMIN_CONFIRMATION;
-        ProviderWriteGuard permit = operation -> {
-            if (!beforeDispatch.getAsBoolean()) throw new CancellationException("The removal has no permit");
-        };
+        ProviderWriteGuard permit = permit(beforeDispatch);
         try {
             boolean completed = project.isPresent()
                     ? client.deregisterProjectWebhookWithCredentials(

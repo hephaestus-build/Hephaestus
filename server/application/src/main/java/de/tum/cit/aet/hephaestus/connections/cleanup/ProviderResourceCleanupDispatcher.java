@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Di
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter.Removal;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import jakarta.persistence.EntityManager;
@@ -41,6 +42,7 @@ public class ProviderResourceCleanupDispatcher {
     private final ProviderResourceOperations coordination;
     private final ProviderResourceCleanups cleanups;
     private final ProviderChangesQuery providerChanges;
+    private final SilentModeQuery silentMode;
     private final TransactionTemplate transactions;
     private final Clock clock;
     private final ProviderResourceCleanupMetrics metrics;
@@ -54,6 +56,7 @@ public class ProviderResourceCleanupDispatcher {
             ProviderResourceOperations coordination,
             ProviderResourceCleanups cleanups,
             ProviderChangesQuery providerChanges,
+            SilentModeQuery silentMode,
             PlatformTransactionManager transactionManager,
             Clock clock,
             ProviderResourceCleanupMetrics metrics) {
@@ -62,6 +65,7 @@ public class ProviderResourceCleanupDispatcher {
         this.coordination = coordination;
         this.cleanups = cleanups;
         this.providerChanges = providerChanges;
+        this.silentMode = silentMode;
         this.transactions = new TransactionTemplate(transactionManager);
         this.clock = clock;
         this.metrics = metrics;
@@ -174,6 +178,7 @@ public class ProviderResourceCleanupDispatcher {
         // registration only reads at the provider, and each removal that it finds has its own claim.
         if (operation.resource().type() != ResourceType.REGISTRATION && !providerChanges.providerChangesAllowed())
             return null;
+        if (heldBySilentMode(operation.resource())) return null;
         coordination.coordinate(List.of(operation.resource()));
         Objects.requireNonNull(entityManager).clear();
         operation = operations.findById(id).orElse(null);
@@ -194,13 +199,25 @@ public class ProviderResourceCleanupDispatcher {
         if (operation == null
                 || operation.getAttemptEpoch() != attempt.epoch()
                 || operation.getState() != ProviderResourceOperationState.CHECKING) return false;
+        boolean token = coordination.isPastedToken(attempt.resource());
+        // The answer of an earlier request was lost. Only a token that the provider refuses proves that it arrived.
+        if (token && operation.getRemovalAttempts() > 0) return false;
         // The last look, after the wait for the identity lock: a hold that commits after the claim stops the request.
-        if (!providerChanges.providerChangesAllowed()) {
+        if (!providerChanges.providerChangesAllowed() || heldBySilentMode(attempt.resource())) {
             operation.withdrawClaim(clock.instant());
+            return false;
+        }
+        if (token && coordination.webhooksPending(attempt.owners())) {
+            operation.transition(ProviderResourceOperationState.PENDING, clock.instant());
             return false;
         }
         operation.transition(ProviderResourceOperationState.DISPATCHING, clock.instant());
         return true;
+    }
+
+    /** A restored copy of the database holds the tokens of the live server, and silent mode is what stops such a copy. */
+    private boolean heldBySilentMode(ProviderResource resource) {
+        return coordination.isPastedToken(resource) && silentMode.isSilentModeEngaged();
     }
 
     /** The removal under its identity lock, or null when a release or a later attempt ended {@code attempt}. */
@@ -220,7 +237,9 @@ public class ProviderResourceCleanupDispatcher {
         if (operation == null) return;
         boolean verified = outcome == Removal.VERIFIED_ABSENT || outcome == Removal.DIFFERENT_OWNER;
         boolean terminal = outcome == Removal.TERMINAL_SUCCESS;
-        if ((verified && operation.getRemovalAttempts() == 0) || (terminal && operation.getRemovalAttempts() == 1)) {
+        if (outcome == Removal.ENDED
+                || (verified && operation.getRemovalAttempts() == 0)
+                || (terminal && operation.getRemovalAttempts() == 1)) {
             // A token removal must not leave its related bot-user guard silently released.
             for (ProviderResourceOperationOwner ref : references.findByOperation_Id(id)) references.delete(ref);
             operations.delete(operation);

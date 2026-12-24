@@ -48,7 +48,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                         "https://gitlab.example.test",
                         4_000_000_000L,
                         new ConnectionConfig.TokenMetadata(
-                                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"))),
+                                LocalDate.of(2027, 1, 1), Instant.parse("2026-10-15T10:00:00Z"), null)),
                 new SlackConfig("T42", "Team", 14),
                 new SlackConfig(null, null, null),
                 new OutlineConfig("https://outline.example.test", "1b9d6bcd-bbfd-4b2d-9b5d-ab8dfbbd4bed"),

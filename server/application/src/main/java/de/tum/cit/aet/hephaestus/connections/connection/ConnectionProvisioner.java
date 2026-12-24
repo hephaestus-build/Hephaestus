@@ -34,10 +34,14 @@ public class ConnectionProvisioner implements ConnectionProvisioning {
                 "connection-provisioner",
                 correlationId,
                 "Provisioned PAT connection on workspace creation");
+        var credential = new BearerToken(token, null);
+        // An activation takes the same locks in this order.
+        sourceNamespaces.holdBeforeConnection();
+        adoption.requireAdoptable(new ConnectionTarget(config.kind(), workspaceId, null), config, credential);
         Connection fresh = new Connection(workspaceId, config.kind(), config);
         fresh.setDisplayName(displayName);
         Connection connection = connectionLifecycle.connectNew(connectionRepository.save(fresh), cause);
-        credentials.store(connection, new BearerToken(token, null), cause);
+        credentials.store(connection, credential, cause);
     }
 
     @Override

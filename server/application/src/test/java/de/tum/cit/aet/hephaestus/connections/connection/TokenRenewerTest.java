@@ -111,11 +111,12 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldStoreThatATokenNeverExpires() {
-        when(renewal.look(any())).thenReturn(new Look.Accepted(null));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(null, null));
 
         renewer(7).check(WORKSPACE, renewal);
 
-        assertThat(((GitLabConfig) connection.getConfig()).tokenMetadata()).isEqualTo(new TokenMetadata(null, NOW));
+        assertThat(((GitLabConfig) connection.getConfig()).tokenMetadata())
+                .isEqualTo(new TokenMetadata(null, NOW, null));
         verify(problems).observeCredential(IntegrationKind.GITLAB, WORKSPACE, TOKEN, false);
         verify(problems).report(CONNECTION, WORKSPACE, ConnectionProblemType.CREDENTIAL_EXPIRING, true);
         verify(renewal, never()).renew(any(), any());
@@ -123,7 +124,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldOnlyReportAnExpiringTokenWhenRotationIsOff() {
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
 
         renewer(0).check(WORKSPACE, renewal);
 
@@ -133,7 +134,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldNotReportATokenThatExpiresAfterTheThreshold() {
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY.plusDays(8)));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY.plusDays(8), null));
 
         renewer(7).check(WORKSPACE, renewal);
 
@@ -143,7 +144,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldReportARefusedTokenAsRefusedAlsoWhenItWasExpiring() {
-        connection = connection(new TokenMetadata(TODAY, NOW));
+        connection = connection(new TokenMetadata(TODAY, NOW, null));
         when(renewal.look(any())).thenReturn(new NoAnswer(true, 401));
 
         renewer(7).check(WORKSPACE, renewal);
@@ -164,7 +165,7 @@ class TokenRenewerTest extends BaseUnitTest {
     @Test
     void shouldNotRenewATokenThatAnotherWorkspaceHoldsToo() {
         ConnectionFixtures.nameToken(connection, TOKEN);
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenAnswer(comparison -> {
             ConnectionFixtures.report(connection, ConnectionProblemType.CREDENTIAL_SHARED, NOW);
             return Set.of(CONNECTION);
@@ -181,7 +182,7 @@ class TokenRenewerTest extends BaseUnitTest {
     @CsvSource({"false, true", "true, false"})
     void shouldNotRenewATokenThatWasNotCompared(boolean compared, boolean named) {
         if (named) ConnectionFixtures.nameToken(connection, TOKEN);
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(compared ? Set.of(CONNECTION) : Set.of());
 
         renewer(7).check(WORKSPACE, renewal);
@@ -193,7 +194,7 @@ class TokenRenewerTest extends BaseUnitTest {
     @Test
     void shouldReportAnExpiringTokenThatCouldNotBeCompared() {
         ConnectionFixtures.nameToken(connection, TOKEN);
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenThrow(new IllegalStateException("database unavailable"));
 
         renewer(7).check(WORKSPACE, renewal);
@@ -206,7 +207,7 @@ class TokenRenewerTest extends BaseUnitTest {
     @Test
     void shouldRecordAnUncertainRenewalWhenTheToolFailsInAnUnexpectedWay() {
         ConnectionFixtures.nameToken(connection, TOKEN);
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(Set.of(CONNECTION));
         when(renewal.renew(any(), eq(TODAY.plusDays(90)))).thenThrow(new IllegalStateException("a fault"));
 
@@ -222,7 +223,7 @@ class TokenRenewerTest extends BaseUnitTest {
     @Test
     void shouldReportTheExpiringTokenAndNoUncertainRenewalWhenALimitStoppedIt() {
         ConnectionFixtures.nameToken(connection, TOKEN);
-        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY));
+        when(renewal.look(any())).thenReturn(new Look.Accepted(TODAY, null));
         when(sharedTokens.compare(IntegrationKind.GITLAB)).thenReturn(Set.of(CONNECTION));
         when(renewal.renew(any(), any())).thenReturn(new Renewal.Limited());
 
@@ -235,7 +236,7 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldWaitForTheCheckOfEveryTokenWhenATokenWasSeen() {
-        connection = connection(new TokenMetadata(null, NOW));
+        connection = connection(new TokenMetadata(null, NOW, null));
 
         assertThat(renewer(7).isDue(WORKSPACE, renewal)).isFalse();
     }
@@ -255,9 +256,9 @@ class TokenRenewerTest extends BaseUnitTest {
 
     @Test
     void shouldAskAboutARefusedTokenEachTimeUntilTheProviderAcceptsIt() {
-        connection = connection(new TokenMetadata(null, NOW));
+        connection = connection(new TokenMetadata(null, NOW, null));
         ConnectionFixtures.report(connection, ConnectionProblemType.CREDENTIAL_REFUSED, NOW);
-        when(renewal.look(any())).thenReturn(new NoAnswer(true, 401)).thenReturn(new Look.Accepted(null));
+        when(renewal.look(any())).thenReturn(new NoAnswer(true, 401)).thenReturn(new Look.Accepted(null, null));
         var renewer = renewer(7);
 
         renewer.check(WORKSPACE, renewal);

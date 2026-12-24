@@ -114,6 +114,47 @@ export const AuthorizationNeeded = meta.story({
 		},
 	},
 });
+const gitLabToken = {
+	...cleanup,
+	kind: "GITLAB",
+	origin: "https://gitlab.example.test",
+	resourceType: "BOT_TOKEN",
+	resourceId: undefined,
+	release: "INSTANCE_ADMIN_ONLY",
+} satisfies ProviderResourceCleanup;
+
+/** GitLab refused to revoke the token, so a person does it. */
+export const GitLabTokenRefused = meta.story({
+	args: {
+		state: { status: "ready", cleanups: [{ ...gitLabToken, state: "NEEDS_AUTHORIZATION" }] },
+	},
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Access token")).toBeVisible();
+		await expect(
+			canvas.getByText(/^Hephaestus could not revoke this token.*Settings → Access tokens/u),
+		).toBeVisible();
+	},
+});
+
+/** The answer of GitLab was lost, and GitLab still accepts the token. */
+export const GitLabTokenUnconfirmed = meta.story({
+	args: {
+		state: { status: "ready", cleanups: [{ ...gitLabToken, state: "AWAITING_CONFIRMATION" }] },
+	},
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText(/^GitLab has not confirmed.*Settings → Access tokens/u),
+		).toBeVisible();
+	},
+});
+
+export const GitLabTokenWaiting = meta.story({
+	args: { state: { status: "ready", cleanups: [{ ...gitLabToken, state: "PENDING" }] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText(/^This token still works\./u)).toBeVisible();
+	},
+});
+
 export const SlackBotUser = meta.story({
 	args: {
 		state: {

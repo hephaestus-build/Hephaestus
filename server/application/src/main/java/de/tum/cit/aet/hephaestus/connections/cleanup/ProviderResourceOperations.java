@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -193,9 +195,29 @@ public class ProviderResourceOperations {
                 .anyMatch(operation -> !operation.firstAttemptEnded());
     }
 
+    /** Whether {@code resource} is a token that only its owner could make again. */
+    boolean isPastedToken(ProviderResource resource) {
+        return adapter(resource.kind())
+                .filter(adapter -> adapter.isPastedToken(resource))
+                .isPresent();
+    }
+
+    /**
+     * Whether a webhook of one of these connections still needs their token. One that waits for authorization does not:
+     * the token could not remove it.
+     */
+    boolean webhooksPending(Collection<WorkspaceConnectionRef> owners) {
+        return owners.stream()
+                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+                .filter(operation -> !isPastedToken(operation.resource()))
+                .anyMatch(operation -> operation.getState() != ProviderResourceOperationState.NEEDS_AUTHORIZATION);
+    }
+
+    /** A pasted token comes last, because the removals before it need it. */
     @Transactional(readOnly = true)
     public List<UUID> idsOf(long workspaceId, long connectionId) {
         return ofConnection(workspaceId, connectionId).stream()
+                .sorted(Comparator.comparing(operation -> isPastedToken(operation.resource())))
                 .map(ProviderResourceOperation::getId)
                 .toList();
     }

@@ -36,6 +36,7 @@ public class ConnectionCatalog {
     private final ConnectableKinds connectable;
     private final ConnectionErasures erasures;
     private final RepositoryMonitorSources monitors;
+    private final EndingTokens endingTokens;
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
@@ -92,7 +93,8 @@ public class ConnectionCatalog {
     private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
         boolean ended = row.state() == ConnectionState.DISCONNECTED;
         if (ended && row.eraseAfter() == null) return null;
-        return erasures.effects(row.kind(), ended, row.managedAtProvider())
+        boolean tokenEnds = !ended && endingTokens.endsWith(row.id(), row.kind(), row.config());
+        return erasures.effects(row.kind(), ended, row.managedAtProvider(), tokenEnds)
                 .map(DisconnectEffectsDTO::from)
                 .orElse(null);
     }

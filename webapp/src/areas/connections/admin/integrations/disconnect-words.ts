@@ -19,6 +19,8 @@ interface ToolWords {
 	name: string;
 	/** What ends, besides the stored data. */
 	stops: string;
+	/** As `stops`, when the disconnect also revokes the access token at the provider. */
+	stopsWithToken?: string;
 	/** What a new connection starts again, what the admin does for it, and what stays lost. */
 	again: string;
 	/** What to do instead when only the credential is out of date. */
@@ -56,6 +58,7 @@ export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
 	GITLAB: {
 		name: "GitLab",
 		stops: "Hephaestus stops syncing GitLab.",
+		stopsWithToken: "Hephaestus stops syncing GitLab and revokes its access token in GitLab.",
 		again:
 			"Hephaestus syncs the work again. If you used selected projects, select them again. Erased results and feedback do not come back.",
 		answerSource: "this feedback",
@@ -138,6 +141,14 @@ function wordsFor(
 		(value) => definitionFor(registry, value, undefined)?.(TOOL_WORDS[tool], tool) ?? unknown,
 	);
 	return [...new Set(words)];
+}
+
+/** Without a list, or with the step for a person in it, nothing says that the token ends. */
+export function stopsWords(tool: DisconnectTool, effects: DisconnectEffects | undefined): string {
+	const { stops, stopsWithToken = stops } = TOOL_WORDS[tool];
+	return effects === undefined || effects.atProvider.includes("REVOKE_ACCESS_TOKEN")
+		? stops
+		: stopsWithToken;
 }
 
 export function disconnectWords(tool: DisconnectTool, effects: DisconnectEffects) {

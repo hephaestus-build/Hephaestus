@@ -36,7 +36,7 @@ class ConnectionDetailDTOTest {
         Connection connection = new Connection(
                 7L,
                 IntegrationKind.GITLAB,
-                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked)));
+                new GitLabConfig("https://gitlab.com", 42L, new ConnectionConfig.TokenMetadata(expiry, checked, null)));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);

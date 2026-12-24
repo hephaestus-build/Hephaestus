@@ -38,6 +38,18 @@ export const GitLab = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
 		await expect(within(dialog).getByText("Still to do in GitLab")).toBeVisible();
+		await expect(within(dialog).queryByText(/revokes its access token/u)).toBeNull();
+	},
+});
+
+/** Only this connection holds the group or project access token, so nothing is left to do in GitLab. */
+export const GitLabTokenThatEnds = meta.story({
+	args: { effects: { ...DISCONNECT_EFFECTS.GITLAB, atProvider: [] } },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
+		await expectSettledVisible(dialog);
+		await expect(dialog).toHaveAccessibleDescription(/revokes its access token in GitLab/u);
+		await expect(within(dialog).queryByText("Still to do in GitLab")).toBeNull();
 	},
 });
 

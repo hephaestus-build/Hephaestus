@@ -153,7 +153,7 @@ Operators can use these IDs to find other records from the same trace.
 
 `provider_resource_operation` holds pseudonymous personal identifiers under [ADR 0101](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0101-a-connection-cannot-adopt-an-upstream-resource-whose-removal-is-unresolved.md).
 It holds the provider origin, resource identifiers, an ownership fingerprint and operation state.
-A Slack token fingerprint is a domain-separated, unkeyed SHA-256 value, not the token.
+The fingerprint of a Slack or GitLab token is a domain-separated, unkeyed SHA-256 value, not the token.
 A GitHub installation on a personal account can identify that person.
 
 | Table | Purpose | Legal basis | Deletion trigger | Deletion proof |

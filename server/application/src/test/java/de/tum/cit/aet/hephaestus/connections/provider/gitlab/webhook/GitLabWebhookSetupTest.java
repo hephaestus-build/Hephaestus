@@ -1536,7 +1536,7 @@ class GitLabWebhookSetupTest extends BaseUnitTest {
             when(webhookClient.registerProjectWebhook(eq(1L), eq(8L), any(WebhookConfig.class)))
                     .thenAnswer(inv -> {
                         connection.config = ((GitLabConfig) Objects.requireNonNull(connection.config))
-                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH));
+                                .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null));
                         var hook = new WebhookInfo(
                                 nextHookId++,
                                 inv.getArgument(2, WebhookConfig.class).url());
