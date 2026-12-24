@@ -145,7 +145,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         end(
                 app,
                 ConversationLedgerFixtures.user(question, "In the app: " + CANARY + " question"),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer about " + CANARY),
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "Answer about " + CANARY + ". How would you write that to Noor now?"),
                 ConversationLedgerFixtures.compaction(
                         ConversationLedgerFixtures.piId(), "Summary of " + CANARY, question));
         Conversation thread =
@@ -167,19 +169,21 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(slackInput).doesNotContain(CANARY);
         assertThat(mapper.readTree(slackInput).path("context").path("situation").asString())
                 .contains("This is the first message of the conversation here.")
-                .doesNotContain("Did your last answer ask")
+                .doesNotContain("You asked for their next try.")
                 .contains("The conversation has no threads here.");
 
         end(
                 slack,
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "What should I do next?"),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Read the review."));
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(), "How would you write that to Noor now?"));
         ask(workspace, main, "What feedback did you show me?");
         ConversationTurn followUp = start(workspace, main);
         assertThat(followUp.getSurface()).isEqualTo(ConversationTurn.Surface.APP);
         String appInput = modelInput(contexts, attempt(followUp, account));
         assertThat(appInput).contains(shown);
         var control = mapper.readTree(appInput);
+        assertThat(control.path("context").path("situation").asString()).contains("You asked for their next try.");
         assertThat(control.path("files")
                         .path(DeliveredFeedbackContentSource.OUTPUT_KEY)
                         .asString())
@@ -227,7 +231,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .as("only the Slack answer is newer in the main conversation")
                 .contains("The main conversation has 1 newer message,")
                 .contains("before this message")
-                .contains("Did your last answer ask how they would say something to somebody now?");
+                .doesNotContain("You asked for their next try.");
     }
 
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {

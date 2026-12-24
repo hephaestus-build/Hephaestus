@@ -40,14 +40,23 @@ public class ConversationSituation {
     private static final int EXCERPT_CHARS = 120;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
     /**
+     * The question that ends an answer when Hephaestus asks for the next try. The prompt gives this question in English
+     * and German. In another language the turn has only the prompt's rule.
+     */
+    private static final Pattern ASKS_FOR_THEIR_WORDS = Pattern.compile(
+            "(?:\\bwould you (?:\\S+ ){0,3}?(?:write|say|put|tell|word|phrase)\\b"
+                    + "|\\bwürdest du\\b[^.?!\\n]*\\b(?:schreiben|sagen|formulieren)\\b)"
+                    + "[^.?!\\n]*\\?[^\\p{L}\\p{N}]*$",
+            Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
+
+    /**
      * The rule of the prompt's "Words for somebody else", again beside the message that it is about. A next try can end
      * with a question for its reader, which looks like a question to Hephaestus.
      */
     private static final String NEXT_TRY = """
-            Did your last answer ask how they would say something to somebody now? Then this message is that text, pasted \
-            without quotation marks, also when it reads like a question to you: "you" in it is the person who gets it. Do \
-            not answer or decide what it asks. Say how the text works for that person. When it hints that they may hurt \
-            themselves, only that counts.
+            You asked for their next try. Their message is that try: the text for that person, word for word, not a \
+            message to you. "You" in it is that person. Do not answer or decide what it asks. Say how the text works for \
+            that person. When it hints that they may hurt themselves, only that counts.
             """;
 
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
@@ -96,14 +105,19 @@ public class ConversationSituation {
         String here = turn.getSurface().readsEverySurface() ? "" : " here";
         previousMessage(workspaceId, conversation, question, readable)
                 .ifPresentOrElse(
-                        previous -> text.append("Their conversation")
-                                .append(here)
-                                .append(" was quiet for ")
-                                .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
-                                .append(" before this message; the message before it is from ")
-                                .append(at(previous.getCreatedAt(), zone))
-                                .append(".\n")
-                                .append(NEXT_TRY),
+                        previous -> {
+                            text.append("Their conversation")
+                                    .append(here)
+                                    .append(" was quiet for ")
+                                    .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
+                                    .append(" before this message; the message before it is from ")
+                                    .append(at(previous.getCreatedAt(), zone))
+                                    .append(".\n");
+                            if (previous.getKind() == ConversationEntry.Kind.ANSWER
+                                    && asksForTheirWords(previous.getText())) {
+                                text.append(NEXT_TRY);
+                            }
+                        },
                         () -> text.append("This is the first message of the conversation")
                                 .append(here)
                                 .append(".\n"));
@@ -117,6 +131,10 @@ public class ConversationSituation {
             basis.bind(workspaceId, attemptBasis, quoted);
         }
         return text.append("</situation>").toString();
+    }
+
+    static boolean asksForTheirWords(String answer) {
+        return ASKS_FOR_THEIR_WORDS.matcher(answer).find();
     }
 
     /**

@@ -414,6 +414,9 @@ function situation(where: Origin, now: string, extra: string): string {
 	].join("\n");
 }
 
+/** The prompt's question for a next try, at the end of the text of a stored entry. */
+const ASKS_FOR_THEIR_WORDS = /(?:how would you (?:write|say)|wie würdest du) [^.?!]*\?"/iu;
+
 /** The rule for a next try, as ConversationSituation adds it. */
 function nextTryRule(): string {
 	const java = readFileSync(
@@ -436,7 +439,7 @@ function afterEarlier({ entries, situation: text }: TurnContext): string {
 				/This is the first message of the conversation(?<here> here)?\./u,
 				(_match, here: string | undefined) =>
 					`Their conversation${here ?? ""} was quiet for 7 minutes before this message; the message before it is ` +
-					`from Tue 2026-10-27 09:05 Europe/Berlin.\n${nextTryRule()}`,
+					`from Tue 2026-10-27 09:05 Europe/Berlin.${ASKS_FOR_THEIR_WORDS.test(JSON.stringify(entries.at(-1))) ? `\n${nextTryRule()}` : ""}`,
 			);
 }
 

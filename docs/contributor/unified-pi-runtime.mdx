@@ -922,10 +922,10 @@ Their copies follow the copying tool results ([Personal data](#personal-data)).
 The situation message gives these facts:
 
 - The time now, and whether the question was written in the app or in Slack.
-- The time since the last message, and the rule for a next try.
-  When Hephaestus asked how the developer would say something to somebody, the message is that text, and not a question to Hephaestus.
-  A hint that the developer may hurt themselves comes first.
-  The prompt has the same rule at its start. The situation repeats it because it is the last message that the model reads.
+- The time since the last message.
+- The rule for a next try, when the last answer ended with the prompt's question for one ("How would you write that to Kai now?").
+  The message is then the text for that person, and not a question to Hephaestus. A hint that the developer may hurt themselves comes first.
+  The server knows this question in English and German. In another language, only the prompt gives the rule.
 - For a thread, its parent and the main entries since the thread started.
 - For the main conversation, up to 10 open threads.
 - The page that the Ask Hephaestus panel was opened on, if the client sent one.
