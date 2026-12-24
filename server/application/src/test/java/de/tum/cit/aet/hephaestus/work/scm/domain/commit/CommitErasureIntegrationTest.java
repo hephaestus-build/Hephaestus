@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
-import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -80,8 +79,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
 
     @BeforeEach
     void anErasedPersonWithoutALink() {
-        databaseTestUtils.cleanDatabase();
-        provider = id(IdentityProviderFixtures.gitHub(providers));
+        provider = newProvider();
         repository = repository(provider, 1);
         secondRepository = repository(provider, 2);
         other = user(provider, 961_930_004L, "other");
@@ -100,7 +98,11 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
 
         assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
-        assertThat(jdbc.queryForList("SELECT commit_id FROM commit_file_change ORDER BY commit_id", Long.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT commit_id FROM commit_file_change WHERE commit_id IN (?, ?) ORDER BY commit_id",
+                        Long.class,
+                        commit,
+                        unrelated))
                 .isEqualTo(place.wrote() ? List.of(unrelated) : List.of(commit, unrelated));
         assertThat(emailsOf(commit))
                 .as("the other people keep their emails")
@@ -115,9 +117,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
         long first = commit(repository, "a", Place.AUTHOR);
         long second = commit(secondRepository, "b", Place.COMMITTER);
         long untouched = commit(repository, "c", null);
-        IdentityProvider enterprise = providers.saveAndFlush(
-                new IdentityProvider(IdentityProviderType.GITHUB, "https://ghe.commit-erasure.example"));
-        long elsewhere = commit(repository(id(enterprise), 3), "d", Place.AUTHOR);
+        long elsewhere = commit(repository(newProvider(), 3), "d", Place.AUTHOR);
 
         erasure.removeIfErased(provider, ERASED_NATIVE_ID, ERASED);
 
@@ -164,9 +164,12 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 .isNull();
         assertThat(jdbc.queryForObject("SELECT actor_id FROM activity_event WHERE id = ?", Long.class, activity))
                 .isNull();
-        assertThat(jdbc.queryForMap("SELECT target, old_user_id, new_user_id, outcome FROM commit_identity_change"))
+        assertThat(jdbc.queryForMap(
+                        "SELECT target, row_id, new_user_id, outcome FROM commit_identity_change"
+                                + " WHERE old_user_id = ?",
+                        other))
                 .containsEntry("target", "git_commit.author_id")
-                .containsEntry("old_user_id", other)
+                .containsEntry("row_id", commit)
                 .containsEntry("new_user_id", null)
                 .containsEntry("outcome", "erased");
     }
@@ -230,11 +233,15 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                                        changed_files, repository_id)
                 SELECT lpad(n::text, 40, '0'), 'Headline', ?, now(), now(), 0, 0, 0, ? FROM generate_series(1, ?) n
                 """, ERASED, repository, CommitErasure.BATCH_SIZE + 2);
-        long kept = Objects.requireNonNull(jdbc.queryForObject("SELECT min(id) FROM git_commit", Long.class));
+        long kept = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT min(id) FROM git_commit WHERE repository_id = ?", Long.class, repository));
 
         erasure.removeEmailExcept(provider, ERASED, kept);
 
-        assertThat(jdbc.queryForList("SELECT id FROM git_commit WHERE author_email IS NOT NULL", Long.class))
+        assertThat(jdbc.queryForList(
+                        "SELECT id FROM git_commit WHERE repository_id = ? AND author_email IS NOT NULL",
+                        Long.class,
+                        repository))
                 .containsExactly(kept);
     }
 
@@ -330,7 +337,7 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     private UUID activity(long commit, long actor) {
         UUID id = UUID.randomUUID();
         var workspace = new Workspace();
-        workspace.setWorkspaceSlug("commit-erasure");
+        workspace.setWorkspaceSlug("erasure-" + id);
         workspace.setDisplayName("Commit erasure");
         workspace.setAccountLogin("erasure");
         workspace.setAccountType(AccountType.ORG);
@@ -347,6 +354,14 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 repository,
                 commit);
         return id;
+    }
+
+    /** Each test has a provider of its own, so the erasure reaches only the commits of that test. */
+    private long newProvider() {
+        return Objects.requireNonNull(providers
+                .saveAndFlush(new IdentityProvider(
+                        IdentityProviderType.GITHUB, "https://commit-erasure-" + UUID.randomUUID() + ".example.test"))
+                .getId());
     }
 
     private long repository(long providerId, int number) {
@@ -366,9 +381,5 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
                 nativeId,
                 providerId,
                 login));
-    }
-
-    private static long id(IdentityProvider identityProvider) {
-        return Objects.requireNonNull(identityProvider.getId());
     }
 }
