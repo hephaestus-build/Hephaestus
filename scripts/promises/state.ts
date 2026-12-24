@@ -40,8 +40,9 @@ export async function accountOf(person: Person): Promise<string> {
 
 /**
  * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
- * column of every table, also at bytes, and takes capital and small letters as the same. A text of digits is an ID, so it does not count as a part of a longer number.
- * It does not find a text that is encrypted or compressed.
+ * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as
+ * it is written here. A text of digits is an ID, so it does not count as a part of a longer number. It does not find a
+ * text that is encrypted or compressed.
  */
 export async function places(
 	texts: Readonly<Record<string, string>>,
@@ -430,6 +431,13 @@ export async function finishReview(
 		`INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, write_key, last_error, created_at)
 		VALUES ($1, $2, $3, 'SUMMARY', 0, 'FAILED', $4, 'GitLab did not answer.', now())`,
 		[copyId, workspace, onWorkId, copyId],
+	);
+	// The server also records for whom the review has feedback: one row for the person, and one for the work.
+	await query(
+		`INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state)
+		SELECT gen_random_uuid(), $1::bigint, $2::uuid, audience, account_id, 'FEEDBACK'
+		FROM (VALUES ('PERSON', $3::bigint), ('WORK', NULL)) AS row(audience, account_id)`,
+		[workspace, reviewId, account],
 	);
 	return { resultId, problemId, onWorkId, privateIds: [practicePageId, conversationId] };
 }
