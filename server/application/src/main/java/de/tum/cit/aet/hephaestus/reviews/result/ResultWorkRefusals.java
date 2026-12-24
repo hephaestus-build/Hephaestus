@@ -10,15 +10,18 @@ import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -32,13 +35,14 @@ import tools.jackson.databind.ObjectMapper;
 /**
  * The refusals of the people of a result's work: the developer whom the result is about, and anyone who keeps a part of
  * the work from AI that the result could read (ADR 0178 § Update — 2026-12-22). It also names the one source access
- * that owns a work item.
+ * that owns a work item, and the work items whose source names a removed person.
  */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 class ResultWorkRefusals {
     private final List<ItemSourceAccess> access;
+    private final SourceSuppressions sources;
     private final ReviewPracticeQueries practices;
     private final ObjectMapper mapper;
 
@@ -80,6 +84,20 @@ class ResultWorkRefusals {
                 .filter(owner -> owner.kinds().contains(item.kind()))
                 .toList();
         return owners.size() == 1 ? Optional.of(owners.getFirst()) : Optional.empty();
+    }
+
+    /** The ids of the items among {@code items}, each of {@code kind} and with a source, whose source is suppressed. */
+    Set<Long> suppressedItems(long workspaceId, ItemKind kind, Collection<ItemRef> items) {
+        var suppressed = sources.suppressed(
+                workspaceId,
+                kind.value(),
+                items.stream()
+                        .map(item -> Objects.requireNonNull(item.sourceId()))
+                        .collect(Collectors.toSet()));
+        return items.stream()
+                .filter(item -> suppressed.contains(Objects.requireNonNull(item.sourceId())))
+                .map(ItemRef::itemId)
+                .collect(Collectors.toSet());
     }
 
     /**

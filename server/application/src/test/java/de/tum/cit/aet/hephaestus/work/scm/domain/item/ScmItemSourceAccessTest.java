@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -70,6 +71,20 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 .when(fixture.access())
                 .authorize(eq(1L), same(fixture.repository()), any());
         assertThat(fixture.service().permits(FILE, PURPOSE)).isFalse();
+    }
+
+    @Test
+    void shouldRefuseWorkWhileItsSourceNamesARemovedPerson() {
+        var fixture = fixture();
+        var ref = new ItemRef(1, 5, ScmItemEvents.PULL_REQUEST, 6L, ROOT.itemId(), null);
+        when(fixture.items().parent(ref, ScmItemEvents.REPOSITORY)).thenReturn(ROOT);
+        var pull = stored(ROOT.sourceId(), false);
+        when(fixture.items().work(ScmItemEvents.PULL_REQUEST, 6L)).thenReturn(Optional.of(pull));
+        assertThat(fixture.service().permits(ref, PURPOSE)).isTrue();
+
+        when(fixture.sources().isSuppressed(1, "scm.pull_request", 6L)).thenReturn(true);
+        for (var audience : SourceReadAudience.values())
+            assertThat(fixture.service().permits(ref, PURPOSE, audience)).isFalse();
     }
 
     @Test
@@ -295,6 +310,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
         var access = mock(ScmRepositoryAccess.class);
         var contributors = mock(ScmPersonSourceIdentityContributor.class);
         var suppression = mock(PersonProcessingSuppression.class);
+        var sources = mock(SourceSuppressions.class);
         var identities = mock(PersonIdentityResolver.class);
         var accounts = mock(AccountDirectory.class);
         var repository = new Repository();
@@ -310,10 +326,11 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
                 access,
                 contributors,
                 suppression,
+                sources,
                 identities,
                 accounts);
         return new Fixture(
-                service, items, reviews, access, contributors, suppression, identities, accounts, repository);
+                service, items, reviews, access, contributors, suppression, sources, identities, accounts, repository);
     }
 
     private record Fixture(
@@ -323,6 +340,7 @@ class ScmItemSourceAccessTest extends BaseUnitTest {
             ScmRepositoryAccess access,
             ScmPersonSourceIdentityContributor contributors,
             PersonProcessingSuppression suppression,
+            SourceSuppressions sources,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
             Repository repository) {}

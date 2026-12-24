@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import java.time.Instant;
@@ -35,6 +36,7 @@ public class SealedReviewReadsService implements SealedReviewReads {
     private final SubmittedVersions versions;
     private final SubmittedSnapshots storedSnapshots;
     private final PersonProcessingSuppression suppression;
+    private final SourceSuppressions sourceSuppressions;
     private final ProblemRepository problems;
 
     @Override
@@ -68,8 +70,8 @@ public class SealedReviewReadsService implements SealedReviewReads {
         if (refs.values().stream().anyMatch(ref -> states.get(ref) != SubmittedVersions.State.AVAILABLE))
             return List.of();
         if (sources.entrySet().stream()
-                .anyMatch(source -> !suppression
-                        .suppressedSources(workspaceId, source.getKey(), source.getValue())
+                .anyMatch(source -> !sourceSuppressions
+                        .suppressed(workspaceId, source.getKey(), source.getValue())
                         .isEmpty())) return List.of();
         var snapshots = proof.snapshots(workspaceId, linked);
         Map<UUID, Map<UUID, String>> identities = new HashMap<>();

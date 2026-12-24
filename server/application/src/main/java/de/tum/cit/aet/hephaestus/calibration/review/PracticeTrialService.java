@@ -32,6 +32,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Objects;
@@ -58,6 +59,7 @@ public class PracticeTrialService {
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
     private final TrialSuppression suppression;
+    private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
 
     /**
@@ -242,7 +244,7 @@ public class PracticeTrialService {
         var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
                 || (item.sourceId() != null
-                        && suppression.isSourceSuppressed(
+                        && sourceSuppressions.isSuppressed(
                                 workspaceId, item.kind().value(), item.sourceId()))) return false;
         if (review.audience() == ReviewAudience.TEAM || item.kind().isTeamWork())
             return targets.mayReadTeamDetail(workspaceId, review, accountId);

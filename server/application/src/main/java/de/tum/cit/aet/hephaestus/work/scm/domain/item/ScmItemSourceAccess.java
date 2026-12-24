@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.PartlyWrittenItems;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -62,6 +63,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
     private final ScmRepositoryAccess access;
     private final ScmPersonSourceIdentityContributor contributors;
     private final PersonProcessingSuppression suppression;
+    private final SourceSuppressions sourceSuppressions;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
     /**
@@ -305,7 +307,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
 
         @Override
         public boolean sourceSuppressed(long workspaceId, ItemKind kind, long source) {
-            return suppression.isSourceSuppressed(workspaceId, kind.value(), source);
+            return sourceSuppressions.isSuppressed(workspaceId, kind.value(), source);
         }
 
         @Override
@@ -365,7 +367,7 @@ public class ScmItemSourceAccess implements PartlyWrittenItems {
         Read(long workspaceId, List<ItemRef> refs) {
             this.workspaceId = workspaceId;
             suppressedSources = new BySource<>((kind, ids) -> {
-                var suppressed = suppression.suppressedSources(workspaceId, kind.value(), ids);
+                var suppressed = sourceSuppressions.suppressed(workspaceId, kind.value(), ids);
                 Map<Long, Boolean> answers = new HashMap<>();
                 ids.forEach(id -> answers.put(id, suppressed.contains(id)));
                 return answers;

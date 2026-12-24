@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
+import de.tum.cit.aet.hephaestus.work.spi.SourceSuppressions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.io.Serial;
 import java.util.ArrayList;
@@ -43,7 +44,8 @@ public class ReviewMemberAiPolicy {
     private final RunModelRoutes routing;
     private final RunModelAdmission models;
     private final MemberAiPreferences preferences;
-    private final SourceSuppressionCause suppression;
+    private final PersonProcessingSuppression suppression;
+    private final SourceSuppressions sourceSuppressions;
     private final ReviewJobAssignments assignments;
     private final TeamAiReviewCheck teamAi;
 
@@ -191,7 +193,7 @@ public class ReviewMemberAiPolicy {
                 return ReviewJobCancellationReason.PERSON_DATA_ERASED;
             var source = assignment.item().sourceId();
             if (source == null) continue;
-            switch (suppression.sourceSuppression(
+            switch (sourceSuppressions.cause(
                     workspaceId, assignment.item().kind().value(), source)) {
                 case NONE -> {}
                 case PERSON_RESTRICTED -> {
