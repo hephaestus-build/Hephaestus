@@ -1,0 +1,76 @@
+package de.tum.cit.aet.hephaestus.accounts.auth;
+
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import java.time.Instant;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+@ConditionalOnServerRole
+@RequiredArgsConstructor
+class RestoredPeopleAdapter implements RestoredPeople {
+
+    private final PeopleRegistryService people;
+    private final AccountRepository accounts;
+    private final IdentityRepository identities;
+
+    @Override
+    @Transactional(readOnly = true)
+    public Owners ownersOf(long accountId, List<PersonIdentity> addresses, @Nullable Instant linkedAt) {
+        Set<Long> reached = new LinkedHashSet<>();
+        boolean otherPerson = false;
+        for (var link : links(addresses).toList()) {
+            long owner = ownerOf(link);
+            boolean later = linkedAt != null && link.getLinkedAt().isAfter(linkedAt);
+            if (owner == accountId || (!later && accounts.neverClaimed(owner))) reached.add(owner);
+            else otherPerson = true;
+        }
+        return new Owners(List.copyOf(reached), otherPerson);
+    }
+
+    @Override
+    @Transactional
+    public Optional<Long> newAccountFor(PersonIdentity identity, @Nullable Instant linkedAt) {
+        return people.ensureUnnamed(identity, linkedAt).account();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean linkedByAnotherAfter(Instant linkedAt, List<PersonIdentity> addresses, @Nullable Long accountId) {
+        return links(addresses)
+                .anyMatch(link ->
+                        link.getLinkedAt().isAfter(linkedAt) && (accountId == null || ownerOf(link) != accountId));
+    }
+
+    private Stream<Identity> links(List<PersonIdentity> addresses) {
+        return addresses.stream()
+                .flatMap(address ->
+                        identities
+                                .findByExactKey(address.providerId(), address.subject(), address.providerTeamId())
+                                .stream()
+                                .limit(1));
+    }
+
+    private static long ownerOf(Identity link) {
+        return Objects.requireNonNull(link.getAccount().getId());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean neverClaimed(long accountId) {
+        return accounts.neverClaimed(accountId);
+    }
+}

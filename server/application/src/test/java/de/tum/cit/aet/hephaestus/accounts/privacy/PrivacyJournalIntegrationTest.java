@@ -327,7 +327,7 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
     private PersonDataService personData;
 
     @Test
-    void shouldExportNativeErasureAndSlackWithdrawalOnlyForTheExactTeam() {
+    void shouldExportEachFactThatNamesTheExactIdentity() {
         var providerId = Objects.requireNonNull(providers
                 .findByTypeAndServerUrl(IdentityProviderType.SLACK, "https://slack.com")
                 .orElseGet(() ->
@@ -337,12 +337,27 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
         var withdrawal = UUID.randomUUID();
         var earlierWithdrawal = UUID.randomUUID();
         var otherTeam = UUID.randomUUID();
+        var choice = UUID.randomUUID();
         var scope = new PersonScope(null, List.of(new PersonIdentity(providerId, "U123", "T123")), List.of());
         transactions.executeWithoutResult(status -> {
             journal.record(
                     erasure,
                     PrivacyJournalKind.PERSON_ERASED,
                     Map.of("identities", scope.identities(), "externalCopiesRemoved", false));
+            // A fact about an account names the identities that the account had, also after the person lost it.
+            journal.record(
+                    choice,
+                    PrivacyJournalKind.AI_CHOICE_NARROWED,
+                    Map.of(
+                            "accountId",
+                            661L,
+                            "choice",
+                            "NO_AI",
+                            "decidedAt",
+                            Instant.now(),
+                            "identities",
+                            List.of(new PersonDataRecovery.NativeIdentity(
+                                    "SLACK", "https://slack.com", "U123", "T123", Instant.now()))));
             journal.record(
                     otherTeam,
                     PrivacyJournalKind.PERSON_ERASED,
@@ -386,13 +401,18 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 .filter(s -> s.store().equals(CorePrivacyPersonDataCatalog.PRIVACY_JOURNAL))
                 .findFirst()
                 .orElseThrow();
-        var fixtureIds =
-                List.of(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString(), otherTeam.toString());
+        var fixtureIds = List.of(
+                erasure.toString(),
+                withdrawal.toString(),
+                earlierWithdrawal.toString(),
+                otherTeam.toString(),
+                choice.toString());
         assertThat(store.export(store.select(scope), scope))
                 .filteredOn(entry -> fixtureIds.contains(entry.path("entry_id").asString()))
                 .allSatisfy(entry -> assertThat(entry.has("refs")).isFalse())
                 .extracting(entry -> entry.path("entry_id").asString())
-                .containsExactlyInAnyOrder(erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString());
+                .containsExactlyInAnyOrder(
+                        erasure.toString(), withdrawal.toString(), earlierWithdrawal.toString(), choice.toString());
     }
 
     @Test
@@ -403,11 +423,25 @@ class PrivacyJournalIntegrationTest extends BaseIntegrationTest {
                 Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
         var accountId = Objects.requireNonNull(
                 accounts.saveAndFlush(new Account("Erasure subject")).getId());
+        var providerId = providers
+                .saveAndFlush(new IdentityProvider(
+                        IdentityProviderType.GITLAB, "https://erasure-" + System.nanoTime() + ".example.test"))
+                .getId();
+        jdbc.update("""
+                INSERT INTO identity(account_id, provider_id, provider_user_key, provider_team_id, linked_at, linked_via)
+                VALUES (?, ?, '42', '', '2026-02-01T00:00:00Z', 'SIGN_IN')
+                """, accountId, providerId);
         var id = personData.preview(operatorId, accountId, List.of()).request().getId();
 
         personData.requestErasure(id, operatorId, false, false);
         personData.requestErasure(id, operatorId, false, false);
 
+        assertThat(jdbc.queryForList(
+                        "SELECT refs->'identities'->0->>'linkedAt' FROM privacy_journal WHERE entry_id = ?",
+                        String.class,
+                        id))
+                .as("the erasure deletes the link, and a restore needs its time")
+                .containsExactly("2026-02-01T00:00:00Z");
         assertThat(jdbc.queryForList(
                         "SELECT kind FROM privacy_journal WHERE entry_id = ? AND refs->>'accountId' = ?",
                         String.class,
