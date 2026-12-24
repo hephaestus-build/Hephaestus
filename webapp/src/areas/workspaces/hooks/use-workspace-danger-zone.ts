@@ -8,7 +8,12 @@ import { purgeWorkspace } from "@/api/sdk.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
 import type { WorkspaceDangerZoneSettingsProps } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	isProblemType,
+	problemDetailOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { hasText } from "@/lib/text";
 import { hasMinimumWorkspaceRole } from "@/lib/workspace-roles";
 import { workspaceMembershipQueryOptions } from "@/runtime/auth/guard";
@@ -26,29 +31,41 @@ export function useWorkspaceDangerZone(
 	// Deleting a workspace cannot be undone, so the server asks for a recent sign-in instead of deleting.
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
+	const leave = () => {
+		void navigate({ to: "/", replace: true });
+		void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+	};
+	// The workspace stays in the list until the server has finished.
+	const deletionGoesOn = () => {
+		toast.info("Hephaestus is still deleting the workspace", {
+			description: "It finishes by itself. You do not have to delete the workspace again.",
+			duration: Number.POSITIVE_INFINITY,
+		});
+		leave();
+	};
 	const purge = useMutation({
 		// The status tells a finished deletion from one that goes on, and the generated mutation drops it.
 		mutationFn: () => purgeWorkspace({ path: { workspaceSlug }, throwOnError: true }),
 		onSuccess: ({ response }) => {
 			if (response.status === 202) {
-				// The workspace stays in the list until the server has finished.
-				toast.info("Hephaestus is still deleting the workspace", {
-					description: "It finishes by itself. You do not have to delete the workspace again.",
-					duration: Number.POSITIVE_INFINITY,
-				});
-			} else {
-				toast.success("Workspace deleted");
-				queryClient.setQueryData(listWorkspacesQueryKey(), (workspaces?: ListWorkspacesResponse) =>
-					workspaces?.filter((workspace) => workspace.workspaceSlug !== workspaceSlug),
-				);
+				deletionGoesOn();
+				return;
 			}
-			void navigate({ to: "/", replace: true });
-			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
+			toast.success("Workspace deleted");
+			queryClient.setQueryData(listWorkspacesQueryKey(), (workspaces?: ListWorkspacesResponse) =>
+				workspaces?.filter((workspace) => workspace.workspaceSlug !== workspaceSlug),
+			);
+			leave();
 		},
 		onError: (e) => {
 			const stepUp = stepUpChallengeOf(e);
 			if (stepUp !== undefined) {
 				setChallenge(stepUp);
+				return;
+			}
+			// The deletion is accepted, only its recovery record is still being saved.
+			if (isProblemType(e, "journal-pending")) {
+				deletionGoesOn();
 				return;
 			}
 			toast.error("We could not delete the workspace", { description: problemDetailOf(e) });

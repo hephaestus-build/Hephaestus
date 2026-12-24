@@ -90,29 +90,36 @@ describe("useWorkspaceDangerZone", () => {
 		expect(toast.success).toHaveBeenCalledWith("Workspace deleted");
 	});
 
-	it("says that an accepted deletion goes on, and keeps the workspace in the list until then", async () => {
-		server.use(
-			membershipHandler("OWNER"),
-			http.delete("*/workspaces/demo", () => new HttpResponse(null, { status: 202 })),
-		);
-		const { router, queryClient } = await renderContainer();
-		const workspaces = [{ workspaceSlug: "demo", displayName: "Demo" }];
-		queryClient.setQueryData(listWorkspacesQueryKey(), workspaces);
+	it.each([
+		["202", () => new HttpResponse(null, { status: 202 })],
+		[
+			"503 journal-pending",
+			() =>
+				HttpResponse.json({ status: 503, type: problemType("journal-pending") }, { status: 503 }),
+		],
+	])(
+		"says after %s that the deletion goes on, and keeps the workspace in the list",
+		async (_, answer) => {
+			server.use(membershipHandler("OWNER"), http.delete("*/workspaces/demo", answer));
+			const { router, queryClient } = await renderContainer();
+			const workspaces = [{ workspaceSlug: "demo", displayName: "Demo" }];
+			queryClient.setQueryData(listWorkspacesQueryKey(), workspaces);
 
-		fireEvent.change(await openDialog(), { target: { value: "demo" } });
-		fireEvent.click(confirmButton());
+			fireEvent.change(await openDialog(), { target: { value: "demo" } });
+			fireEvent.click(confirmButton());
 
-		await waitFor(() => expect(router.state.location.pathname).toBe("/"), WAIT);
-		expect(toast.info).toHaveBeenCalledWith(
-			"Hephaestus is still deleting the workspace",
-			expect.objectContaining({
-				description: "It finishes by itself. You do not have to delete the workspace again.",
-			}),
-		);
-		expect(toast.success).not.toHaveBeenCalled();
-		expect(toast.error).not.toHaveBeenCalled();
-		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual(workspaces);
-	});
+			await waitFor(() => expect(router.state.location.pathname).toBe("/"), WAIT);
+			expect(toast.info).toHaveBeenCalledWith(
+				"Hephaestus is still deleting the workspace",
+				expect.objectContaining({
+					description: "It finishes by itself. You do not have to delete the workspace again.",
+				}),
+			);
+			expect(toast.success).not.toHaveBeenCalled();
+			expect(toast.error).not.toHaveBeenCalled();
+			expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual(workspaces);
+		},
+	);
 
 	it("leaves the route when the workspace list has never loaded", async () => {
 		server.use(

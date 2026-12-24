@@ -279,6 +279,25 @@ describe("a suspended workspace", () => {
 		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
 	});
 
+	it("offers its owner nothing while Hephaestus deletes it", async () => {
+		serveSuspended();
+		server.use(
+			http.get("*/workspaces", () =>
+				HttpResponse.json([
+					workspaceListItem("acme", {
+						displayName: "Acme",
+						status: "SUSPENDED",
+						deletionRequestedAt: new Date("2026-12-01T00:00:00Z"),
+					}),
+				]),
+			),
+		);
+		renderRouteAt("/w/acme/admin/settings");
+		await screen.findByText("Hephaestus is deleting Acme", {}, ROUTE_RENDER_WAIT);
+		expect(screen.queryByRole("button", { name: "Resume workspace" })).toBeNull();
+		expect(screen.queryByRole("button", { name: "Delete workspace" })).toBeNull();
+	});
+
 	it("lets the owner of a closed workspace set its erasure date and keep it after all", async () => {
 		serveSuspended();
 		let eraseAfter: Date | undefined;

@@ -294,8 +294,13 @@ public class Workspace {
         return changed;
     }
 
-    /** Clears only the admin pause. Returns whether status changed. */
+    /**
+     * Clears only the admin pause. Returns whether status changed.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs
+     */
     public boolean resume() {
+        refuseWhileDeletionRuns();
         if (closingAt != null) {
             throw new WorkspaceResumeBlockedException(
                     "The GitHub App was uninstalled. Install it again on the same GitHub organization to reopen this workspace.");
@@ -383,11 +388,13 @@ public class Workspace {
     }
 
     /**
-     * An owner deletes the workspace. A repeated deletion keeps the first time, so the overdue gauge measures the whole
-     * wait. Returns whether this call set the time.
+     * An owner deletes the workspace. The admin pause closes it until the purge: neither {@link #resume} nor the provider
+     * ends it, so nobody works in a workspace that is about to go, and no new work holds the purge back. A repeated
+     * deletion keeps the first time, so the overdue gauge measures the whole wait. Returns whether this call set the time.
      */
     public boolean requestDeletion(Instant now) {
         if (deletionRequestedAt != null) return false;
+        suspend();
         deletionRequestedAt = now;
         return true;
     }

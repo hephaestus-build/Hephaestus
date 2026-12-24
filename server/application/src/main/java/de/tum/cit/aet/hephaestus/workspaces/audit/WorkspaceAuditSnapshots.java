@@ -64,8 +64,13 @@ public final class WorkspaceAuditSnapshots {
     /** The date on which a closed workspace is erased, or null while none is set. */
     public record ErasureSnapshot(@Nullable Instant eraseAfter) implements ConfigAuditSnapshot {}
 
-    /** When an owner asked for the deletion of the workspace. */
-    public record DeletionSnapshot(@Nullable Instant deletionRequestedAt) implements ConfigAuditSnapshot {}
+    /** When an owner asked for the deletion of the workspace, and the status, because the request suspends it. */
+    public record DeletionSnapshot(String status, @Nullable Instant deletionRequestedAt)
+            implements ConfigAuditSnapshot {
+        public static DeletionSnapshot of(Workspace w) {
+            return new DeletionSnapshot(w.getStatus().name(), w.getDeletionRequestedAt());
+        }
+    }
 
     public record StatusSnapshot(@Nullable String status) implements ConfigAuditSnapshot {
         public static StatusSnapshot of(Workspace w) {

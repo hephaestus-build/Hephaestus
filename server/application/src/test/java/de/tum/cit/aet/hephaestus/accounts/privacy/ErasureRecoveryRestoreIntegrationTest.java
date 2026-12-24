@@ -467,7 +467,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(manifest);
         recover(manifest);
 
-        assertThat(status()).isEqualTo("ACTIVE");
+        assertThat(status()).isEqualTo("SUSPENDED");
         assertThat(lifecycle.finishStoppedDeletion(workspace.getId(), requestedAt))
                 .as("the request keeps its first time")
                 .isFalse();

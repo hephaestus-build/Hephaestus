@@ -141,7 +141,7 @@ Rules for these kinds:
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
   If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
 - `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
-- `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery marks the workspace as deleted, and the server erases it after the recovery.
+- `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery suspends the workspace and marks it as deleted, and the server erases it after the recovery.
   A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
 - `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.

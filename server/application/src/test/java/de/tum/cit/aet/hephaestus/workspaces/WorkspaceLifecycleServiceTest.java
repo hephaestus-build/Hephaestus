@@ -125,7 +125,9 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
                 .isInstanceOf(ServerStopped.class);
 
-        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+        assertThat(workspace.getStatus())
+                .as("nobody works in a workspace that is about to go")
+                .isEqualTo(WorkspaceStatus.SUSPENDED);
         assertThat(service.finishStoppedDeletion(7L, started))
                 .as("a deletion that can still run")
                 .isFalse();
@@ -174,6 +176,46 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(workspace.getEraseAfter()).isEqualTo(confirmed.plus(Workspace.ERASURE_GRACE));
     }
 
+    /** What a member adds after a resume would go with the workspace. */
+    @Test
+    void shouldRefuseToResumeAWorkspaceWhoseDeletionRuns() {
+        workspace.suspendByProvider();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isFalse();
+
+        assertThat(workspace.resumeByProvider()).isFalse();
+        assertThatThrownBy(() -> service.resumeWorkspace("purged-workspace"))
+                .isInstanceOf(WorkspaceLifecycleViolationException.class)
+                .hasMessageContaining("finishing the deletion");
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.SUSPENDED);
+    }
+
+    /** A refusal would say that the workspace stays, but the job erases it. */
+    @Test
+    void shouldNotRefuseARepeatedDeletionWhileWorkRuns() {
+        var context = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var reviewRuns = new AtomicBoolean();
+        WorkspacePurgeGuard guard = workspaceId -> {
+            if (reviewRuns.get()) throw new WorkspaceLifecycleViolationException("A review runs.");
+        };
+        var service = service(List.of(guard), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(context)).isFalse();
+        reviewRuns.set(true);
+
+        assertThat(service.purgeWorkspace(context)).isFalse();
+
+        assertThat(journal.confirmed())
+                .as("the owner gets no answer before the recovery record is safe")
+                .containsExactly(new RecordingPrivacyJournal.Fact(
+                        PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", 7L)));
+    }
+
     /** The overdue gauge measures from this time, so an owner who tries again must not reset it. */
     @Test
     void shouldKeepTheTimeOfTheFirstRequestWhenTheOwnerDeletesAgain() {
@@ -213,15 +255,16 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
 
     /** An admin's pause would keep the workspace suspended after a new installation reopens it. */
     @Test
-    void shouldAddNoPauseToAClosedWorkspaceWhenItsRemovalStarts() {
+    void shouldAddNoPauseToAClosedWorkspaceWhenItsErasureStarts() {
         workspace.close();
+        workspace.scheduleErasure(Instant.now().minus(Workspace.ERASURE_GRACE).minusSeconds(1));
         var suspendedAfterReopening = new ArrayList<Boolean>();
         var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
             workspace.reopen();
             suspendedAfterReopening.add(workspace.getStatus() == WorkspaceStatus.SUSPENDED);
         }));
 
-        service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        assertThat(service.eraseClosedWorkspace(7L, Instant.now())).isFalse();
 
         assertThat(suspendedAfterReopening).containsExactly(false);
     }

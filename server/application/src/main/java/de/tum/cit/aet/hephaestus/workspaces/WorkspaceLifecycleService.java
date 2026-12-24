@@ -283,34 +283,34 @@ public class WorkspaceLifecycleService {
     /**
      * The owner's workspace removal: {@link #removeAtProviders}, then the purge. The workspace carries the request
      * from the first step on, so {@link #finishStoppedDeletion} ends a removal that failed or whose server stopped in
-     * between. A removal that is refused at the start changes nothing.
+     * between. A first request that is refused at the start changes nothing. A repeated one cannot be refused, because the
+     * job goes on in any case.
      *
-     * @return whether the workspace is purged: false when a step after the start failed, so that the job goes on with it
+     * @return whether the workspace is purged: false when a step after the first request failed, so that the job goes on
+     *     with it
      */
     public boolean purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
-        Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
-                .findByWorkspaceSlug(slug)
-                .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
+        Workspace found = Objects.requireNonNull(transactions.execute(status -> {
+            var workspace = workspaceRepository
+                    .findByWorkspaceSlug(slug)
+                    .orElseThrow(() -> new EntityNotFoundException("Workspace", slug));
+            // Here too, because a guard can end the next transaction before it confirms the request.
+            if (workspace.getDeletionRequestedAt() != null)
+                journal.confirmPending(
+                        PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", workspace.getId()));
+            return workspace;
+        }));
         long workspaceId = found.getId();
-        boolean started = startRemoval(workspaceId, () -> true, workspace -> {
-            Instant now = Instant.now();
-            if (!workspace.requestDeletion(now)) return;
-            // The later steps can run without the owner, in the job or in a recovery: these two keep the request.
-            configAudit.record(ConfigAuditEntry.updated(
-                    ConfigAuditEntityType.WORKSPACE_STATUS,
-                    workspaceId,
-                    workspaceId,
-                    new WorkspaceAuditSnapshots.DeletionSnapshot(null),
-                    new WorkspaceAuditSnapshots.DeletionSnapshot(now)));
-            journal.record(PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", workspaceId));
-        });
+        boolean requested = found.getDeletionRequestedAt() != null;
         try {
+            boolean started = startRemoval(workspaceId, () -> true, this::requestDeletion);
+            requested |= started;
             if (started) removeAtProviders(workspaceId, () -> true);
             purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
             return true;
         } catch (RuntimeException failure) {
-            if (!started) throw failure;
+            if (!requested) throw failure;
             log.warn(
                     "Workspace deletion did not end, the job goes on with it: workspaceId={}, errorType={}",
                     workspaceId,
@@ -318,6 +318,23 @@ public class WorkspaceLifecycleService {
                     failure);
             return false;
         }
+    }
+
+    private void requestDeletion(Workspace workspace) {
+        var target = Map.<String, Object>of("workspaceId", workspace.getId());
+        var before = WorkspaceAuditSnapshots.DeletionSnapshot.of(workspace);
+        if (!workspace.requestDeletion(Instant.now())) {
+            journal.confirmPending(PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, target);
+            return;
+        }
+        // The later steps can run without the owner, in the job or in a recovery: these two keep the request.
+        configAudit.record(ConfigAuditEntry.updated(
+                ConfigAuditEntityType.WORKSPACE_STATUS,
+                workspace.getId(),
+                workspace.getId(),
+                before,
+                WorkspaceAuditSnapshots.DeletionSnapshot.of(workspace)));
+        journal.record(PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, target);
     }
 
     /**
@@ -360,9 +377,9 @@ public class WorkspaceLifecycleService {
      * The first step of a workspace removal: it is refused while work still runs, and it does nothing for a purged
      * workspace.
      *
-     * <p>A suspended workspace stays suspended until the purge, also if the server stops in between: the end of a
-     * connection ends the pause of its provider, so the removal first adds the pause of an admin. A closed workspace gets
-     * no such pause, because its closing already holds it and a new installation must be able to reopen it.
+     * <p>An owner's deletion holds the workspace suspended until the purge ({@link Workspace#requestDeletion}). The erasure
+     * of a closed workspace adds no pause, because its closing already holds it and a new installation must be able to
+     * reopen it.
      *
      * @return whether the removal goes on
      */
@@ -372,9 +389,6 @@ public class WorkspaceLifecycleService {
                 .filter(workspace -> workspace.getStatus() != WorkspaceStatus.PURGED && stillRemoving.getAsBoolean())
                 .map(workspace -> {
                     purgeGuards.forEach(guard -> guard.verifyQuiescent(workspaceId));
-                    if (workspace.getStatus() == WorkspaceStatus.SUSPENDED && workspace.getClosingAt() == null) {
-                        workspace.suspend();
-                    }
                     onStart.accept(workspace);
                     workspaceRepository.save(workspace);
                     return true;
