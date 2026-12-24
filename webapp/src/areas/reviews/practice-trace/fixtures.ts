@@ -288,8 +288,6 @@ export const deniedFeedbackCheck: FeedbackCheck = {
 	reason: "REVIEWED_VERSION_CHANGED",
 	checkedAt: new Date("2026-08-06T10:20:30Z"),
 	facts: {
-		admittedRolloutRevision: "4",
-		evaluatedRolloutRevision: "5",
 		inScope: true,
 		evidenceAllowed: true,
 		incorrectBasis: false,

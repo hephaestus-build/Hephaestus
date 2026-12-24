@@ -124,8 +124,8 @@ export function OutlineConnectCard({
 					</WorkspaceIntegrationCardHeading>
 					{!connected && (
 						<CardDescription>
-							Mirror Outline collections so their design docs and decision records reach practice
-							reviews as context. Use an API key of a dedicated bot user. After you connect, you
+							Mirror Outline collections so that Hephaestus can use their design docs and decision
+							records in its answers. Use an API key of a dedicated bot user. After you connect, you
 							choose exactly which collections are mirrored.
 						</CardDescription>
 					)}

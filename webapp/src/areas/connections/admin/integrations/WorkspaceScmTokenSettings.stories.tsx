@@ -209,4 +209,8 @@ export const LoadingGitLabExpiry = meta.story({
 });
 export const GitLabExpiryError = meta.story({
 	args: { providerLabel: "GitLab", tokenMetadataError: new Error("Unavailable") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("We could not load the token expiry.")).toBeVisible();
+		await expect(canvas.getByLabelText("New access token")).toBeEnabled();
+	},
 });

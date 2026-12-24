@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppression;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SourceSuppressionCause;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -231,6 +232,33 @@ class ReviewMemberAiPolicyTest extends BaseUnitTest {
                         job.getWorkspaceId(), job.getReviewId(), job.getInput().assignments()))
                 .isInstanceOf(ReviewMemberAiPolicy.TeamAiRuleUnreadable.class)
                 .hasCauseInstanceOf(IllegalStateException.class);
+    }
+
+    /** Another ready model of the workspace does not help: the attempt calls the one that its claim froze. */
+    @Test
+    void shouldAskWhetherTheChoiceExcludesTheModelOfTheJobItself() {
+        var job = RuntimeReviewTestData.job();
+        var routing = mock(RunModelRoutes.class);
+        var models = mock(RunModelAdmission.class);
+        var frozen = mock(FrozenRunModel.class);
+        var model = mock(ModelTarget.class);
+        when(models.read(job.getConfigSnapshot())).thenReturn(frozen);
+        when(frozen.target()).thenReturn(model);
+        when(routing.allowsInReview(job.getWorkspaceId(), null, model)).thenReturn(false, true);
+        lenient().when(routing.allowsInReview(job.getWorkspaceId(), 6L, model)).thenReturn(true);
+        var policy = new ReviewMemberAiPolicy(
+                routing,
+                models,
+                mock(MemberAiPreferences.class),
+                noSuppression(),
+                mock(ReviewJobAssignments.class),
+                (workspaceId, reviewId) -> true);
+
+        assertThat(policy.choiceExcludesModel(job, 5L))
+                .as("the model serves nobody")
+                .isFalse();
+        assertThat(policy.choiceExcludesModel(job, 5L)).isTrue();
+        assertThat(policy.choiceExcludesModel(job, 6L)).isFalse();
     }
 
     /** A suppression that suppresses no source until a test says so. */

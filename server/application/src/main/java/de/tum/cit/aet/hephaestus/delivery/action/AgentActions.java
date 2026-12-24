@@ -61,10 +61,12 @@ public class AgentActions {
     /**
      * Removes terminal outcomes after their domain source has been erased, or before the same effect is enqueued again.
      * Live actions still settle.
+     *
+     * @return the provider's name for each removed effect that the provider confirmed, by key
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void forgetEnded(long workspaceId, Collection<String> keys) {
-        store.forgetEnded(workspaceId, keys);
+    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
+        return store.forgetEnded(workspaceId, keys);
     }
 
     /** The lease epoch of one action, which each claim raises: a domain proof names the claim that it serves. */

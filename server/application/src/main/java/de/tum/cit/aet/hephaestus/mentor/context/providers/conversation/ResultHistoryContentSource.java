@@ -1,8 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
@@ -21,6 +23,7 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /** Bounded authorized history; detail always rechecks the same developer scope. */
@@ -39,6 +42,7 @@ public class ResultHistoryContentSource implements ContentSource {
     static final int DETAIL_MAX_CHARS = 32_000;
     private static final int LIMIT = 90;
     private final AssessmentPort assessments;
+    private final ProblemAnswers answers;
     private final ObjectMapper objectMapper;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
@@ -93,10 +97,11 @@ public class ResultHistoryContentSource implements ContentSource {
                 .put("omittedForSource", selected.withheld());
         consentGate.writeUntrustedEnvelope(root);
         var rows = root.putArray("results");
+        var answered = answered(workspaceId, developerId, selected.entries());
         int omittedForSize = 0;
         for (var entry : selected.entries()) {
             copies.record(entry.custody());
-            var row = describe(entry, false);
+            var row = describe(entry, answered, false);
             rows.add(row);
             if (objectMapper.writeValueAsString(root).length() > OVERVIEW_MAX_CHARS) {
                 rows.remove(rows.size() - 1);
@@ -115,7 +120,7 @@ public class ResultHistoryContentSource implements ContentSource {
         copies.record(entry.custody());
         consentGate.writeUntrustedEnvelope(root);
         root.put("status", "FOUND");
-        var row = describe(entry, true);
+        var row = describe(entry, answered(workspaceId, developerId, List.of(entry)), true);
         root.set("result", row);
         if (objectMapper.writeValueAsString(root).length() > DETAIL_MAX_CHARS) {
             row.remove(List.of("evidence", "example", "explanation", "criteria", "problems", "openQuestions"));
@@ -137,7 +142,40 @@ public class ResultHistoryContentSource implements ContentSource {
         if (url != null) named.put("url", url);
     }
 
-    private ObjectNode describe(AssessmentPort.Observation entry, boolean detail) {
+    private Map<UUID, FeedbackResolution> answered(
+            long workspaceId, long developerId, List<AssessmentPort.Observation> entries) {
+        return answers.answeredNow(
+                workspaceId,
+                developerId,
+                entries.stream()
+                        .flatMap(entry -> entry.problems().stream())
+                        .map(AssessmentPort.Problem::problemId)
+                        .distinct()
+                        .toList());
+    }
+
+    /**
+     * The problems of a result. The overview names an answered problem without its words, so that Hephaestus does not
+     * raise it; the detail keeps the words, for a question about them.
+     */
+    private ArrayNode problems(
+            AssessmentPort.Observation entry, Map<UUID, FeedbackResolution> answered, boolean detail) {
+        var problems = objectMapper.createArrayNode();
+        for (var problem : entry.problems()) {
+            var answer = answered.get(problem.problemId());
+            ObjectNode row = answer == null || detail
+                    ? objectMapper.valueToTree(problem)
+                    : objectMapper
+                            .createObjectNode()
+                            .put("problemId", problem.problemId().toString());
+            if (answer != null) row.putObject("developerResponse").put("resolution", answer.name());
+            problems.add(row);
+        }
+        return problems;
+    }
+
+    private ObjectNode describe(
+            AssessmentPort.Observation entry, Map<UUID, FeedbackResolution> answered, boolean detail) {
         var row = objectMapper
                 .createObjectNode()
                 .put("resultId", entry.resultId().toString())
@@ -162,8 +200,12 @@ public class ResultHistoryContentSource implements ContentSource {
         if (capturedAt != null) row.put("capturedAt", capturedAt.toString());
         row.put("storedWorkVersion", entry.storedWorkVersion().name());
         // The summary and each problem's summary are what the practice page lists for this result.
-        row.put("summary", entry.summary());
-        row.set("problems", objectMapper.valueToTree(entry.problems()));
+        // The result's own words can state an answered problem, so the overview leaves them out with it.
+        if (detail
+                || entry.problems().stream()
+                        .map(AssessmentPort.Problem::problemId)
+                        .noneMatch(answered::containsKey)) row.put("summary", entry.summary());
+        row.set("problems", problems(entry, answered, detail));
         if (detail) {
             row.put("explanation", entry.explanation());
             row.set("criteria", objectMapper.valueToTree(entry.criteria()));

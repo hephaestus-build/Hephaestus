@@ -36,15 +36,21 @@ A private endpoint alone does not mean that your organization operates the model
 Check the provider's retention and training terms before you make the model active.
 
 Each member chooses which AI may answer their own questions to Hephaestus: **In-house**, **Cloud**, or **No AI**.
+**In-house** and **No AI** also limit the reviews of their work.
 The choice applies in every workspace on the instance.
 [User settings](./user-settings.mdx#your-ai-choice) describes the choice as the member sees it.
 
 On **AI models**, each purpose has an assignment for each tier.
 
-In a team workspace, **Practice reviews** use one assignment for every member: the first ready one of **In-house**, **Cloud**, then **Not declared**.
-A member’s **In-house** or **Cloud** choice does not change it.
+In a team workspace, **Practice reviews** use one assignment: the first ready one of **In-house**, **Cloud**, then **Not declared**.
+Members who chose **Cloud** or did not choose get reviews from the assignment in use.
 Hephaestus does not review the work of a member who chose **No AI**.
 A pull request with a commit whose author is not linked to a GitHub or GitLab account waits [until Hephaestus knows that person](./ai-code-review.mdx#an-email-address-in-the-commits).
+
+A member who chose **In-house** gets a review only from the **In-house** assignment.
+If it is not ready, their work gets no review, and their Practice profile tells them why.
+Practices about them on another person's work do not run either. The other practices still do.
+Hephaestus does not tell you which members this affects.
 
 **Ask Hephaestus** follows each member’s choice:
 

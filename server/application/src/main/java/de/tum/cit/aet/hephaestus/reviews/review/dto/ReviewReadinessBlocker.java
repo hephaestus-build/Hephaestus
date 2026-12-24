@@ -18,6 +18,8 @@ public enum ReviewReadinessBlocker {
     OUTSIDE_REVIEW_SCOPE,
     /** Review selection cannot take the member as a subject, such as without an enabled identity for the provider. */
     NOT_ELIGIBLE,
+    /** The member chose In-house, and no ready review model of the workspace is declared In-house. */
+    NO_IN_HOUSE_MODEL,
     /** No ready review model serves the member. */
     NO_MODEL,
     /** No practice that Hephaestus reviews is about the person who did the work. */

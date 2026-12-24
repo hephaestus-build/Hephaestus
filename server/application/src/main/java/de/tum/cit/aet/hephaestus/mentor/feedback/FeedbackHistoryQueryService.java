@@ -307,6 +307,7 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         private final long viewerAccountId;
         private final Map<UUID, List<FeedbackBasisRepository.ReadRow>> edges = new HashMap<>();
         private final Map<UUID, ResultFacts> supportById = new HashMap<>();
+        private final Map<UUID, List<UUID>> problemsOfWholeResults = new HashMap<>();
         private final Map<UUID, FeedbackPublicHistory.AuthorizedSupport> publicSupport = new HashMap<>();
         private final Map<UUID, ResultHistoryEntry> privateSupport = new HashMap<>();
         private final Map<UUID, List<FeedbackCopy>> copiesOf = new HashMap<>();
@@ -343,6 +344,14 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     .toList();
             for (var chunk : chunks(supportIds))
                 results.facts(workspaceId, chunk).forEach(result -> supportById.put(result.id(), result));
+            var wholeResults = rows.stream()
+                    .flatMap(row -> this.edges.getOrDefault(row.getId(), List.of()).stream())
+                    .filter(edge -> edge.problemId() == null)
+                    .map(FeedbackBasisRepository.ReadRow::resultId)
+                    .distinct()
+                    .toList();
+            for (var chunk : chunks(wholeResults))
+                problemsOfWholeResults.putAll(results.problemIds(workspaceId, chunk));
             // The basis of a piece on the work is the support of its copies, so it names every problem a note cites.
             identities.putAll(publicHistoryReader.identities(
                     workspaceId,
@@ -523,8 +532,9 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
                     row.getDeliveredAt(),
                     ids,
                     edges.stream()
-                            .map(FeedbackBasisRepository.ReadRow::problemId)
-                            .filter(Objects::nonNull)
+                            .flatMap(edge -> edge.problemId() == null
+                                    ? problemsOfWholeResults.getOrDefault(edge.resultId(), List.of()).stream()
+                                    : Stream.of(edge.problemId()))
                             .distinct()
                             .toList(),
                     complete

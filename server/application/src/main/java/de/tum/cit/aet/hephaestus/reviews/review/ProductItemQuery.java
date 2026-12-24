@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemUrlResolver;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Collection;
 import java.util.HashMap;
@@ -52,6 +53,7 @@ public class ProductItemQuery {
     private final ObjectMapper mapper;
     private final List<ItemFingerprintReader> fingerprintReaders;
     private final ScanScopes scanScopes;
+    private final ReviewWriters writers;
 
     public Optional<ItemRef> find(long workspaceId, long itemId) {
         return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
@@ -90,6 +92,11 @@ public class ProductItemQuery {
         return source(item).pin(item, version);
     }
 
+    /** Whether the pin of the item can fail for the AI choice of a person who wrote it. */
+    boolean pinReadsAiChoices(ItemRef item) {
+        return source(item) instanceof ItemWriterSource;
+    }
+
     /** The version, state and roles the occasion {@code eventId} recorded, as its source retained them. */
     public ItemSnapshot pinOccasion(ItemRef item, ItemVersion version, UUID eventId) {
         return source(item).pinOccasion(item, version, eventId);
@@ -100,6 +107,11 @@ public class ProductItemQuery {
         return holds.stream()
                 .flatMap(source -> source.hold(pinned, eventId).stream())
                 .findFirst();
+    }
+
+    /** {@link ReviewWriters#refusing}, for the source of the item. */
+    Set<Long> refusingWriters(ItemSnapshot pinned) {
+        return writers.refusing(source(pinned.item()), pinned);
     }
 
     /** {@link ItemSource#refusedForNow}, for the source of the item. */

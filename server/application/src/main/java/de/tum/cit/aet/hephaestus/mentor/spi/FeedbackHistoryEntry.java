@@ -17,6 +17,8 @@ import tools.jackson.databind.JsonNode;
 /**
  * One piece of feedback in a history read, as the viewer may see it.
  *
+ * @param problemIds the problems it is about: each one that its basis names, and every problem of a result that its
+ *     basis names without a problem
  * @param wordsAllowed whether the viewer may read the piece's words now: its support is complete and readable to them,
  *     and it is not withdrawn or marked incorrect. When it is false, {@code body} is null.
  * @param copiedIdentities the people whose words its results copied, and those in the piece's own copy record

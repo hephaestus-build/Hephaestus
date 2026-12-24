@@ -674,6 +674,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/me/work/list",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/members/{login}/open-work",
 		"access": "internal"
 	},
@@ -690,7 +694,15 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/people/{userId}/work/list",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/activity/work",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/activity/work/list",
 		"access": "internal"
 	},
 	{
@@ -1119,6 +1131,10 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
+		"access": "internal"
+	},
+	{
+		"operation": "GET /workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
 		"access": "internal"
 	},
 	{

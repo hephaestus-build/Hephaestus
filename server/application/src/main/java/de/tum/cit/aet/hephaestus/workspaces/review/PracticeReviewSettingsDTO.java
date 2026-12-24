@@ -23,9 +23,6 @@ public record PracticeReviewSettingsDTO(
         @NonNull @Schema(description = "Strong entity tag to send in If-Match when updating this rollout")
         String etag,
 
-        @NonNull @Schema(description = "Monotonic rollout revision carried by automatically admitted review jobs")
-        String revision,
-
         @NonNull @Schema(description = "Effective: deliver feedback to merged PRs/MRs")
         Boolean deliverToMerged,
 

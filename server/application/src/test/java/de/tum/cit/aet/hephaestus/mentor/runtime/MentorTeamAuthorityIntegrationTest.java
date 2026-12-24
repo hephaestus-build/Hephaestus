@@ -263,7 +263,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED")
                 .containsEntry("post_outcome", "NOT_RUN");
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(lines()).hasSize(1);
         assertThat(admissions).isZero();
     }
@@ -292,11 +292,11 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                         String.class,
                         request))
                 .containsExactly("ENDED:NOT_ADMITTED");
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(lines()).hasSize(1);
 
         assertThat(claim(team, WorkClass.BACKGROUND, 1, LEASE)).isEmpty();
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(lines()).hasSize(1);
         assertThat(admissions).isZero();
     }
@@ -311,7 +311,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, SILENT))
                 .isEqualTo(new CommitResult.Settled(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(row("mentor_request", request)).containsEntry("end_reason", "TEAM_AI_NOT_PERMITTED");
-        assertThat(feedback()).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(feedback()).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(lines()).hasSize(1);
     }
 
@@ -327,7 +327,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "REVIEWED")
                 .containsEntry("post_outcome", "NOT_ENABLED")
                 .containsEntry("work_outcome", null);
-        assertThat(feedback()).containsExactly("WITHHELD:NOT_ENABLED");
+        assertThat(feedback()).containsExactly("SILENT:NOT_ENABLED");
         assertThat(lines()).hasSize(1);
         assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
         assertThat(lines()).hasSize(1);
@@ -347,7 +347,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(new PrepareResult.Refused(MentorAttempt.EndReason.NOT_ADMITTED, MentorRequest.State.FAILED));
         assertThat(row("mentor_request", request)).containsEntry("end_reason", "NOT_ADMITTED");
         assertThat(row("mentor_attempt", lease.attemptId())).containsEntry("route_payer", null);
-        assertThat(feedback()).containsExactly("WITHHELD:NOT_ADMITTED");
+        assertThat(feedback()).containsExactly("SILENT:NOT_ADMITTED");
         assertThat(lines()).hasSize(1);
     }
 
@@ -360,7 +360,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
         assertThat(prepare(lease))
                 .isEqualTo(new PrepareResult.Refused(
                         MentorAttempt.EndReason.AUTHORIZATION_CHANGED, MentorRequest.State.FAILED));
-        assertThat(feedback()).containsExactly("WITHHELD:AUTHORIZATION_CHANGED");
+        assertThat(feedback()).containsExactly("SILENT:AUTHORIZATION_CHANGED");
     }
 
     /** The read holds the team's current members, and a lost lease reads nothing. */
@@ -490,7 +490,7 @@ class MentorTeamAuthorityIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> feedback() {
         return owner.queryForList(
-                "SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = ?",
+                "SELECT state || ':' || coalesce(reason, 'null') FROM review_feedback WHERE review_id = ?",
                 String.class,
                 review);
     }

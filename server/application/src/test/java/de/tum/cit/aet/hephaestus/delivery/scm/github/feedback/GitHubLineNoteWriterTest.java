@@ -271,7 +271,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
             var comment = comment(thread);
             assertThat(String.valueOf(comment.get("body")))
                     .contains(
-                            "AI-generated",
+                            "This feedback is AI-generated and can be inaccurate.",
                             "Answer or disagree",
                             "settings#practice-feedback",
                             "<!-- hephaestus:v1 lane=")
@@ -642,7 +642,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
 
     private static String delivered(String text, String key) {
         return text + "\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
-                + "<sub>AI-generated feedback. Answer or disagree in"
+                + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/"
                 + TARGET.item().itemId() + ").</sub>\n"
                 + "<sub>[Why you see this and how to stop"

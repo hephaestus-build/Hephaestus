@@ -792,13 +792,25 @@ interface AgentActionRepository extends Repository<AgentAction, UUID> {
             nativeQuery = true)
     List<UUID> lockByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
-    /** Drops only terminal outcomes of the scoped source keys; live actions still settle their receipts. */
-    @Modifying
-    @Query(
-            value =
-                    "DELETE FROM agent_action WHERE workspace_id=:workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL",
-            nativeQuery = true)
-    int deleteEndedByKeys(@Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
+    interface ForgottenRow {
+        String getIdempotencyKey();
+
+        @Nullable
+        String getReadbackRef();
+    }
+
+    /**
+     * Drops only terminal outcomes of the scoped source keys; live actions still settle their receipts. Each dropped
+     * row comes back, with its receipt when the provider confirmed the effect.
+     */
+    @Query(value = """
+            DELETE FROM agent_action
+             WHERE workspace_id = :workspaceId AND idempotency_key IN (:keys) AND ended_at IS NOT NULL
+            RETURNING idempotency_key AS "idempotencyKey",
+                      CASE WHEN state = 'DONE' THEN readback_ref END AS "readbackRef"
+            """, nativeQuery = true)
+    List<ForgottenRow> deleteEndedByKeys(
+            @Param("workspaceId") long workspaceId, @Param("keys") Collection<String> keys);
 
     /**
      * Deletes ended actions of a known kind after retention, except Slack outcomes needed by their conversation and

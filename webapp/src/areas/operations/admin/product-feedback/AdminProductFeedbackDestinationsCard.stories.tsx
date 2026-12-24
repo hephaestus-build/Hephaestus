@@ -100,7 +100,8 @@ export const ChecksFailing = meta.story({
 		await expect(canvas.getByText("Not reachable")).toBeVisible();
 		const field = canvas.getByRole("textbox", { name: "Private repository" });
 		await userEvent.clear(field);
-		await userEvent.type(field, "not a repository");
+		await userEvent.click(field);
+		await userEvent.paste("not a repository");
 		await expect(canvas.getByText("Enter the repository as owner/name.")).toBeVisible();
 		await expect(canvas.getByRole("button", { name: "Save destinations" })).toBeDisabled();
 	},

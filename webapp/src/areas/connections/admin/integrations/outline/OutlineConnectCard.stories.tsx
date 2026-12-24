@@ -63,7 +63,8 @@ export const DisconnectedReadyToConnect = meta.story({
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 		await expect(args.onConnect).not.toHaveBeenCalled();
 
-		await userEvent.type(canvas.getByLabelText(/server url/iu), "https://wiki.acme.dev");
+		await userEvent.click(canvas.getByLabelText(/server url/iu));
+		await userEvent.paste("https://wiki.acme.dev");
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeEnabled();
 		await userEvent.keyboard("{Enter}");
 		await expect(args.onConnect).toHaveBeenCalledWith({
@@ -77,7 +78,8 @@ export const DisconnectedReadyToConnect = meta.story({
 export const InvalidServerUrl = meta.story({
 	args: { connected: false },
 	play: async ({ canvas }) => {
-		await userEvent.type(canvas.getByLabelText(/server url/iu), "ftp://internal");
+		await userEvent.click(canvas.getByLabelText(/server url/iu));
+		await userEvent.paste("ftp://internal");
 		await expect(canvas.getByText(/enter an https:\/\/ url/iu)).toBeVisible();
 		await expect(canvas.getByRole("button", { name: /connect outline/iu })).toBeDisabled();
 	},

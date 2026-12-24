@@ -50,7 +50,10 @@ public enum PrivacyJournalKind {
     CONSENT_WITHDRAWN("accountId", "consentId"),
     /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */
     LOGIN_PROVIDER_DELETED("loginProviderId"),
-    /** A person chose less AI than before, at {@code decidedAt}. A choice that permits more is no privacy fact. */
+    /**
+     * A person chose less AI than before, or first chose No AI or In-house, at {@code decidedAt}. A choice that permits
+     * more is no privacy fact.
+     */
     AI_CHOICE_NARROWED("accountId", "choice", "decidedAt"),
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),

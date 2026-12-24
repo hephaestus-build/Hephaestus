@@ -51,9 +51,10 @@ work.scm.domain.commit.identity.CommitIdentityResolutionService#apply -> CommitI
 work.scm.domain.commit.identity.CommitIdentityResolutionService#finish -> CommitIdentityResolutionRepository#finish | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#lockById | NO_REQUEST a scheduled job resolves the authors of every stored commit
 work.scm.domain.commit.identity.CommitIdentityResolutionService#miss -> CommitIdentityResolutionRepository#retryLater | NO_REQUEST a scheduled job resolves the authors of every stored commit
-work.scm.domain.issue.DeletedIssues#erase -> IssueRepository#findAllById | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
+work.scm.domain.issue.DeletedIssues#erase -> IssueRepository#findAllById | NO_REQUEST the deletion sweep of a sync names the issues or merge requests
 work.scm.domain.issue.DeletedIssues#eraseOne -> IssueRepository#deleteClosingLinks | NO_REQUEST a deletion event of the provider, or the deletion sweep of a sync, names the issue
-work.scm.domain.issue.DeletedIssues#find -> IssueRepository#findIssuesToProve | NO_REQUEST the deletion sweep of a sync names the repository
+work.scm.domain.issue.DeletedIssues#findIssues -> IssueRepository#findIssuesToProve | NO_REQUEST the deletion sweep of a sync names the repository
+work.scm.domain.issue.DeletedIssues#findPullRequests -> IssueRepository#findPullRequestsToProve | NO_REQUEST the deletion sweep of a sync names the repository
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#findByRepositoryIdAndNumber | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.issue.IssueWriter#write -> IssueRepository#upsertCore | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.item.IssueEvidenceVersion#of -> IssueRepository#countChildrenByParentIssueId | HELD the version is of an item that the source access admitted
@@ -71,6 +72,7 @@ work.scm.domain.item.ScmItemEventRecorder#claim -> RepositoryRepository#findById
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemEventRecorder#onIssue -> IssueRepository#findByIdWithRepository | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
+work.scm.domain.item.ScmItemEventRecorder#onPullRequestDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST the deletion sweep of a sync names the merge request; each item row carries its own workspace
 work.scm.domain.item.ScmItemEventRecorder#onReviewDeleted -> ScmItemSourceQuery#deletedItems | NO_REQUEST a provider event names the source; each workspace is authorized for its repository on its own
 work.scm.domain.item.ScmItemMergeTimeQuery#mergedAt -> RepositoryRepository#findAllById | HELD the repositories are the containers of items that the workspace holds
 work.scm.domain.item.ScmItemService#captureTree -> RepositoryRepository#findById | HELD the source id comes from an item of the workspace

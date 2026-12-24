@@ -7,6 +7,8 @@ import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -154,7 +156,8 @@ final class WorkPlaceComposer {
 
     /**
      * Checks a {@code check_package} draft: its decisions and support against the session's admitted facts, then the
-     * text policy of every piece, with links supplied only by the handoff's own quotes. Nothing is stored.
+     * text policy of every piece, with links supplied only by the handoff's own quotes, and numbers by these quotes and
+     * by the results that the piece rests on. Nothing is stored.
      */
     static Check check(Session session, JsonNode arguments) {
         if (arguments.has("editOf")) {
@@ -166,14 +169,35 @@ final class WorkPlaceComposer {
         var read = ReviewOnWork.read(arguments, turn.restable(), turn.lineNotes(), turn.witnesses());
         var review = read.review();
         if (review == null) return new Check(null, read.errors());
-        var texts = new LinkedHashMap<String, String>();
-        var summary = review.summary();
-        if (summary != null) texts.put("summary", summary.body());
-        for (int index = 0; index < review.inline().size(); index++)
-            texts.put("notes[" + index + "]", review.inline().get(index).body());
-        var refusal = FeedbackTextPolicy.suppliedBy(session.quotes()).refusal(texts);
+        var refusal = FeedbackTextPolicy.suppliedBy(session.quotes()).refusal(texts(review, turn.restable()));
         if (refusal != null) return new Check(null, List.of(refusal.correction()));
         return new Check(review, List.of());
+    }
+
+    /** The review's texts by field, each with the words of the results that it rests on. */
+    static Map<String, FeedbackTextPolicy.ComposedText> texts(
+            ReviewOnWork.ComposedReview review, Map<String, Evidence.Result> results) {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        var summary = review.summary();
+        if (summary != null) texts.put("summary", text(summary.body(), summary.basedOn(), results));
+        for (int index = 0; index < review.inline().size(); index++) {
+            var note = review.inline().get(index);
+            texts.put("notes[" + index + "]", text(note.body(), note.basedOn(), results));
+        }
+        return texts;
+    }
+
+    static FeedbackTextPolicy.ComposedText text(
+            String body, List<Evidence.Ref> basedOn, Map<String, Evidence.Result> results) {
+        return new FeedbackTextPolicy.ComposedText(
+                body,
+                basedOn.stream()
+                        .map(Evidence.Ref::resultId)
+                        .distinct()
+                        .map(results::get)
+                        .filter(Objects::nonNull)
+                        .flatMap(result -> result.observations().stream())
+                        .toList());
     }
 
     /** What a checked draft repeats of its own notes and of the notes that may still stand on the work, a line for each. */
