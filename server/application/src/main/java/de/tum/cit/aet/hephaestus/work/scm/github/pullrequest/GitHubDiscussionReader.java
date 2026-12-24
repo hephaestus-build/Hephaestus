@@ -162,9 +162,15 @@ public class GitHubDiscussionReader implements ScmDiscussionSource {
                 || !(connection.get("pageInfo") instanceof Map<?, ?> page)
                 || !(page.get("hasNextPage") instanceof Boolean more)) return Outcome.PROVIDER_ERROR;
         if (more) return Outcome.PARTIAL_MORE_PAGES;
+        long count = count(connection.get("totalCount"));
         if (!(connection.get("nodes") instanceof List<?> nodes)
-                || !(connection.get("totalCount") instanceof Integer count)
+                || count < 0
                 || nodes.stream().anyMatch(node -> !(node instanceof Map<?, ?>))) return Outcome.PROVIDER_ERROR;
         return count == nodes.size() ? Outcome.WHOLE : Outcome.COUNT_MISMATCH;
+    }
+
+    /** The count, or -1 without one. The mapper for GitHub reads each whole number of an untyped answer as a long. */
+    private static long count(@Nullable Object value) {
+        return value instanceof Long || value instanceof Integer ? ((Number) value).longValue() : -1;
     }
 }

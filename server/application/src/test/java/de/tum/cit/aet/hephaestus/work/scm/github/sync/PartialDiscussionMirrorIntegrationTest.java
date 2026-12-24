@@ -8,6 +8,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.endsWith;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -18,8 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
@@ -45,6 +46,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlSyncCoordinator;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.github.common.GraphQlPaginationHelper;
+import de.tum.cit.aet.hephaestus.work.scm.github.graphql.GitHubGraphQlConfig;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssue;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueComment;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueCommentConnection;
@@ -81,8 +83,13 @@ import de.tum.cit.aet.hephaestus.work.spi.SyncTargetTestBuilder;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.resource.SyncSchedulerProperties;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.io.IOException;
 import java.math.BigInteger;
+import java.net.InetAddress;
 import java.net.URI;
+import java.time.Clock;
+import java.time.Duration;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
 import java.util.ArrayDeque;
@@ -96,7 +103,10 @@ import java.util.UUID;
 import java.util.concurrent.Executor;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
 import org.jspecify.annotations.Nullable;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -117,6 +127,8 @@ import org.springframework.transaction.annotation.AnnotationTransactionAttribute
 import org.springframework.transaction.interceptor.TransactionInterceptor;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -161,6 +173,8 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     // A plain mock, not a @MockitoBean: the services below are built over it, so the shared context stays unchanged.
     private final GitHubGraphQlClientProvider clients = mock(GitHubGraphQlClientProvider.class);
     private final HttpGraphQlClient client = mock(HttpGraphQlClient.class);
+    // Answers the reads of a discussion, which go through the client of the application.
+    private final MockWebServer gitHub = new MockWebServer();
     private GitHubPullRequestSyncService sync;
     private GitHubPullRequestReviewCommentSyncService reviewComments;
     private GitHubHistoricalBackfillService backfill;
@@ -172,6 +186,16 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     private long monitorId;
     private static long base;
     private String repositoryName = "";
+
+    @BeforeEach
+    void startGitHub() throws IOException {
+        gitHub.start(InetAddress.getLoopbackAddress(), 0);
+    }
+
+    @AfterEach
+    void stopGitHub() {
+        gitHub.close();
+    }
 
     @BeforeEach
     void repositoryAndProvider() {
@@ -403,30 +427,30 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         long id = pull.getId();
         var target = ScmDiscussionSource.Target.of(pull);
         var reader = discussionReader();
-        var empty = Map.of("nodes", List.of(), "totalCount", 0, "pageInfo", Map.of("hasNextPage", false));
-        var more = Map.of("nodes", List.of(), "totalCount", 1, "pageInfo", Map.of("hasNextPage", true));
-        var unfinishedThread = Map.of(
-                "nodes", List.of(Map.of("comments", more)), "totalCount", 1, "pageInfo", Map.of("hasNextPage", false));
-        var spec = mock(RequestSpec.class);
-        when(client.documentName("GetPullRequestDiscussion")).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
+        var empty = pageOf(List.of());
+        var more = pageOf(List.of());
+        more.put("totalCount", 1);
+        more.put("pageInfo", Map.of("hasNextPage", true));
+        var unfinishedThread = pageOf(List.of(thread(more)));
         for (var incomplete : List.of(
-                Map.of("comments", empty, "reviewThreads", empty),
-                Map.of("comments", empty, "reviews", more, "reviewThreads", empty),
-                Map.of("comments", empty, "reviews", empty, "reviewThreads", unfinishedThread))) {
-            answerRecordingTheTransaction(
-                    spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", incomplete)), List.of()));
-            reader.read(workspaceId, target);
+                Map.entry(Outcome.PROVIDER_ERROR, Map.of("comments", empty, "reviewThreads", empty)),
+                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(more, empty, empty)),
+                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(empty, more, empty)),
+                Map.entry(Outcome.PARTIAL_MORE_PAGES, discussion(empty, empty, unfinishedThread)),
+                Map.entry(Outcome.COUNT_MISMATCH, discussion(empty, counted(1), empty)),
+                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(null))),
+                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(-1))),
+                Map.entry(Outcome.PROVIDER_ERROR, discussion(empty, empty, counted(0.5))))) {
+            answer("pullRequest", incomplete.getValue());
+            assertThat(reader.read(workspaceId, target)).isEqualTo(incomplete.getKey());
             assertThat(jdbc.queryForObject(
                             "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
                     .isFalse();
         }
 
-        var complete = Map.of("comments", empty, "reviews", empty, "reviewThreads", empty);
-        answerRecordingTheTransaction(
-                spec, GraphQlResponses.of(Map.of("repository", Map.of("pullRequest", complete)), List.of()));
-        reader.read(workspaceId, target);
+        answerDiscussion("GetPullRequestDiscussion", "pullRequest", discussion(empty, empty, empty));
 
+        assertThat(reader.read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
         assertThat(jdbc.queryForObject(
                         "SELECT discussion_read_whole IS TRUE FROM issue WHERE id = ?", Boolean.class, id))
                 .isTrue();
@@ -435,34 +459,176 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         assertThat(askedInTransaction).isNotEmpty().containsOnly(false);
     }
 
-    private static Map<String, Object> message(long id, String body) {
-        return new HashMap<>(Map.of(
-                "id",
-                "node_" + id,
-                "fullDatabaseId",
-                id,
-                "body",
-                body,
-                "createdAt",
-                AT.toString(),
-                "updatedAt",
-                AT.toString(),
-                "url",
-                "https://example.com/repo/discussion/" + id));
+    /** A webhook or a sync stored the first comment of the thread before, which says nothing against the read. */
+    @Test
+    void shouldReadTheDiscussionWholeWhenTheMirrorHoldsAnInlineCommentAlready() {
+        var pull = openedPullRequest();
+        var target = ScmDiscussionSource.Target.of(pull);
+        var none = pageOf(List.of());
+        var root = inlineComment(3);
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root)))))));
+        assertThat(discussionReader().read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(none, none, pageOf(List.of(thread(pageOf(List.of(root, inlineComment(4))))))));
+
+        assertThat(discussionReader().read(workspaceId, target)).isEqualTo(Outcome.WHOLE);
+
+        assertThat(jdbc.queryForList(
+                        "SELECT body FROM pull_request_review_comment WHERE pull_request_id=? ORDER BY native_id",
+                        String.class,
+                        pull.getId()))
+                .containsExactly("Inline comment 3", "Inline comment 4");
     }
 
-    private static Map<String, Object> pageOf(List<?> nodes) {
+    /** What GitHub sends for a comment. It writes a BigInt as text, and null for the author of a deleted account. */
+    private static Map<String, @Nullable Object> message(
+            long id, String body, @Nullable Map<String, @Nullable Object> author) {
+        var message = new HashMap<String, @Nullable Object>();
+        message.put("id", "node_" + id);
+        message.put("fullDatabaseId", String.valueOf(id));
+        message.put("body", body);
+        message.put("url", "https://example.com/repo/discussion/" + id);
+        message.put("createdAt", AT.toString());
+        message.put("updatedAt", AT.toString());
+        message.put("author", author);
+        message.put("authorAssociation", "CONTRIBUTOR");
+        return message;
+    }
+
+    private static Map<String, @Nullable Object> person() {
+        var person = new HashMap<String, @Nullable Object>(bot());
+        person.put("__typename", "User");
+        person.put("login", "example-person-" + base);
+        person.put("id", "U_" + base);
+        person.put("databaseId", base + 501);
+        person.put("name", null);
+        person.put("email", "");
+        person.put("createdAt", AT.toString());
+        person.put("updatedAt", AT.toString());
+        return person;
+    }
+
+    private static Map<String, @Nullable Object> bot() {
+        var bot = new HashMap<String, @Nullable Object>();
+        bot.put("__typename", "Bot");
+        bot.put("login", "example-bot-" + base);
+        bot.put("id", "BOT_" + base);
+        bot.put("databaseId", base + 502);
+        bot.put("avatarUrl", "https://example.com/avatar.png");
+        return bot;
+    }
+
+    private static Map<String, @Nullable Object> review(String body) {
+        var review = message(base + 2, body, person());
+        review.remove("authorAssociation");
+        review.put("state", "APPROVED");
+        review.put("submittedAt", AT.toString());
+        review.put("authorCanPushToRepository", true);
+        review.put("commit", Map.of("oid", "a".repeat(40)));
+        return review;
+    }
+
+    /** The third comment opens the thread, and each later one answers it. */
+    private static Map<String, @Nullable Object> inlineComment(int index) {
+        var comment = message(base + index, "Inline comment " + index, index == 3 ? bot() : null);
+        comment.put("path", "src/App.java");
+        comment.put("line", 1);
+        comment.put("originalLine", 1);
+        comment.put("startLine", null);
+        comment.put("originalStartLine", null);
+        comment.put("diffHunk", "@@ -1 +1 @@");
+        comment.put("outdated", false);
+        comment.put("state", "SUBMITTED");
+        comment.put(
+                "replyTo",
+                index == 3 ? null : Map.of("id", "node_" + (base + 3), "fullDatabaseId", String.valueOf(base + 3)));
+        comment.put("commit", Map.of("oid", "a".repeat(40)));
+        comment.put("originalCommit", Map.of("oid", "a".repeat(40)));
+        comment.put(
+                "pullRequestReview", Map.of("id", "node_" + (base + 2), "fullDatabaseId", String.valueOf(base + 2)));
+        return comment;
+    }
+
+    private static Map<String, @Nullable Object> thread(Map<String, @Nullable Object> comments) {
+        var thread = new HashMap<String, @Nullable Object>();
+        thread.put("id", "thread_" + base);
+        thread.put("path", "src/App.java");
+        thread.put("line", 1);
+        thread.put("startLine", 1);
+        thread.put("originalLine", 1);
+        thread.put("originalStartLine", null);
+        thread.put("diffSide", "RIGHT");
+        thread.put("startDiffSide", null);
+        thread.put("isResolved", false);
+        thread.put("isOutdated", false);
+        thread.put("isCollapsed", false);
+        thread.put("resolvedBy", null);
+        thread.put("comments", comments);
+        return thread;
+    }
+
+    private static Map<String, @Nullable Object> pageOf(List<?> nodes) {
         return new HashMap<>(
                 Map.of("nodes", nodes, "totalCount", nodes.size(), "pageInfo", Map.of("hasNextPage", false)));
     }
 
+    /** A last page without a comment, under this count. */
+    private static Map<String, @Nullable Object> counted(@Nullable Number total) {
+        var page = pageOf(List.of());
+        page.put("totalCount", total);
+        return page;
+    }
+
+    private static Map<String, Map<String, @Nullable Object>> discussion(
+            Map<String, @Nullable Object> comments,
+            Map<String, @Nullable Object> reviews,
+            Map<String, @Nullable Object> threads) {
+        return Map.of("comments", comments, "reviews", reviews, "reviewThreads", threads);
+    }
+
     private void answerDiscussion(String document, String field, Map<String, ?> result) {
         assertVendorCouldReturn(GITHUB, document, "repository." + field, result);
-        var spec = mock(RequestSpec.class);
-        when(client.documentName(document)).thenReturn(spec);
-        when(spec.variable(anyString(), any())).thenReturn(spec);
-        answerRecordingTheTransaction(
-                spec, GraphQlResponses.of(Map.of("repository", Map.of(field, result)), List.of()));
+        answer(field, result);
+    }
+
+    /**
+     * GitHub answers the next read with this discussion. The read goes through the client of the application, because
+     * its mapper decides which Java types the reader sees. Only the address of GitHub differs.
+     */
+    private void answer(String field, Map<String, ?> result) {
+        var body = JsonMapper.builder()
+                .build()
+                .writeValueAsString(Map.of(
+                        "data",
+                        Map.of(
+                                "rateLimit",
+                                Map.of("cost", 1, "limit", 5000, "remaining", 4999, "resetAt", "2025-01-03T11:00:00Z"),
+                                "repository",
+                                Map.of(field, result))));
+        gitHub.enqueue(new MockResponse.Builder()
+                .addHeader("Content-Type", "application/json")
+                .body(body)
+                .build());
+        var address = URI.create("http://127.0.0.1:" + gitHub.getPort() + "/graphql");
+        ExchangeFilterFunction http = (request, next) ->
+                next.exchange(ClientRequest.from(request).url(address).build());
+        var application = new GitHubGraphQlClientProvider(GitHubCallsFixture.over(
+                http,
+                "synthetic-token",
+                context.getBean(GitHubGraphQlConfig.class),
+                new SimpleMeterRegistry(),
+                Clock.systemUTC()));
+        doAnswer(call -> {
+                    askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    return application.forScope(workspaceId, call.<Duration>getArgument(1));
+                })
+                .when(clients)
+                .forScope(eq(workspaceId), any());
     }
 
     @ParameterizedTest
@@ -479,48 +645,20 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         boolean complete = expected == Outcome.WHOLE;
         var pull = openedPullRequest();
         long id = pull.getId();
-        var review = message(base + 2, "Ready to merge");
-        review.put("state", "APPROVED");
-        review.put("submittedAt", AT.toString());
+        var review = review("Ready to merge");
         var comments = IntStream.rangeClosed(3, 5)
-                .mapToObj(index -> {
-                    var comment = message(base + index, "Inline comment " + index);
-                    comment.put("path", "src/App.java");
-                    comment.put("line", 1);
-                    comment.put("diffHunk", "@@ -1 +1 @@");
-                    if (index > 3)
-                        comment.put("replyTo", Map.of("id", "node_" + (base + 3), "fullDatabaseId", base + 3));
-                    return comment;
-                })
+                .mapToObj(PartialDiscussionMirrorIntegrationTest::inlineComment)
                 .toList();
-        var message = message(base + 1, "Run both examples");
+        var message = message(base + 1, "Run both examples", person());
         var replies = pageOf(scenario.equals("empty_thread") ? List.of() : comments);
         if (scenario.equals("short")) replies.put("totalCount", comments.size() + 1);
-        if (scenario.equals("reply")) comments.getLast().remove("fullDatabaseId");
-        if (scenario.equals("review")) review.remove("fullDatabaseId");
-        if (scenario.equals("comment")) message.remove("fullDatabaseId");
-        var thread = Map.of(
-                "id",
-                "thread_" + base,
-                "path",
-                "src/App.java",
-                "line",
-                1,
-                "isResolved",
-                false,
-                "isOutdated",
-                false,
-                "isCollapsed",
-                false,
-                "comments",
-                replies);
+        if (scenario.equals("reply")) comments.getLast().put("fullDatabaseId", null);
+        if (scenario.equals("review")) review.put("fullDatabaseId", null);
+        if (scenario.equals("comment")) message.put("fullDatabaseId", null);
         answerDiscussion(
                 "GetPullRequestDiscussion",
                 "pullRequest",
-                Map.of(
-                        "comments", pageOf(List.of(message)),
-                        "reviews", pageOf(List.of(review)),
-                        "reviewThreads", pageOf(List.of(thread))));
+                discussion(pageOf(List.of(message)), pageOf(List.of(review)), pageOf(List.of(thread(replies)))));
 
         var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(pull));
 
@@ -573,8 +711,15 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @CsvSource({"WHOLE, false", "WHOLE, true", "PARTIAL_MORE_PAGES, false", "NOTE_NOT_STORED, false"})
-    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected, boolean known) {
+    @CsvSource({
+        "WHOLE, false, 1",
+        "WHOLE, true, 1",
+        "WHOLE, false, 0",
+        "PARTIAL_MORE_PAGES, false, 1",
+        "COUNT_MISMATCH, false, 1",
+        "NOTE_NOT_STORED, false, 1"
+    })
+    void shouldSupplyTheGitHubIssueCountOnlyAfterTheLastCommentPage(Outcome expected, boolean known, int listed) {
         boolean complete = expected == Outcome.WHOLE;
         var repository = context.getBean(RepositoryRepository.class)
                 .findByIdWithOrganization(repositoryId)
@@ -593,25 +738,26 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
         if (known) issue.setCommentsCount(1);
         var saved = issues.saveAndFlush(issue);
         long id = saved.getId();
-        var comment = message(base + 1, "Run both examples");
-        if (expected == Outcome.NOTE_NOT_STORED) comment.remove("fullDatabaseId");
-        var page = pageOf(List.of(comment));
-        if (expected == Outcome.PARTIAL_MORE_PAGES) {
-            page.put("totalCount", 2);
-            page.put("pageInfo", Map.of("hasNextPage", true));
-        }
+        var comment = message(base + 1, "Run both examples", person());
+        if (expected == Outcome.NOTE_NOT_STORED) comment.put("fullDatabaseId", null);
+        var page = pageOf(listed == 0 ? List.of() : List.of(comment));
+        boolean more = expected == Outcome.PARTIAL_MORE_PAGES;
+        var pageInfo = new HashMap<String, @Nullable Object>(Map.of("hasNextPage", more));
+        pageInfo.put("endCursor", listed == 0 ? null : "cursor");
+        page.put("pageInfo", pageInfo);
+        if (more || expected == Outcome.COUNT_MISMATCH) page.put("totalCount", 2);
         answerDiscussion("GetIssueComments", "issue", Map.of("comments", page));
 
         var outcome = discussionReader().read(workspaceId, ScmDiscussionSource.Target.of(saved));
 
         assertThat(outcome).isEqualTo(expected);
         assertThat(jdbc.queryForList("SELECT body FROM issue_comment WHERE issue_id=?", String.class, id))
-                .containsExactlyElementsOf(complete ? List.of("Run both examples") : List.of());
+                .containsExactlyElementsOf(complete && listed == 1 ? List.of("Run both examples") : List.of());
         new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
             var stored = issues.findByIdWithRepository(id).orElseThrow();
             assertThat(stored.getDiscussionUnstoredNotes()).isNull();
             if (!complete) assertThat(stored.getCommentsCount()).isNull();
-            else assertThat(stored.getCommentsCount()).isOne();
+            else assertThat(stored.getCommentsCount()).isEqualTo(listed);
             var metadata = JsonMapper.builder().build().createObjectNode();
             metadata.put("repository_id", repositoryId);
             metadata.put("issue_id", id);
