@@ -35,6 +35,8 @@ import java.util.stream.Collectors;
 import org.eclipse.jgit.api.Git;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 
 class ScmContextLoaderTest extends BaseUnitTest {
 
@@ -51,8 +53,9 @@ class ScmContextLoaderTest extends BaseUnitTest {
     private final WorkspaceTeamRepositorySettingsRepository settings =
             mock(WorkspaceTeamRepositorySettingsRepository.class);
     private final RepositoryReadAccess access = mock(RepositoryReadAccess.class);
-    private final ScmContextLoader loader = new ScmContextLoader(
-            checkouts, preparer, settings, mock(PullRequestRepository.class), work, authored, access);
+    private final PullRequestRepository pullRequests = mock(PullRequestRepository.class);
+    private final ScmContextLoader loader =
+            new ScmContextLoader(checkouts, preparer, settings, pullRequests, work, authored, access);
 
     private Repository repository(long id, String name, String defaultBranch) {
         var repository = new Repository();
@@ -63,13 +66,16 @@ class ScmContextLoaderTest extends BaseUnitTest {
     }
 
     private void workspace(List<Repository> repositories) {
+        workspace(IntegrationKind.GITHUB, "https://github.com", repositories);
+    }
+
+    private void workspace(IntegrationKind kind, String serverUrl, List<Repository> repositories) {
         var projects = repositories.stream()
                 .map(repository -> new ReviewRepositoryPreparer.CheckoutRepository(
                         repository.getId(), repository.getNameWithOwner(), repository.getDefaultBranch()))
                 .toList();
         when(preparer.permittedRepositories(WS))
-                .thenReturn(Optional.of(new ReviewRepositoryPreparer.PermittedRepositories(
-                        IntegrationKind.GITHUB, "https://github.com", projects)));
+                .thenReturn(Optional.of(new ReviewRepositoryPreparer.PermittedRepositories(kind, serverUrl, projects)));
         when(settings.findHiddenRepositoryIdsByWorkspace(WS)).thenReturn(Set.of());
         when(checkouts.enabled()).thenReturn(true);
         confirmed(repositories);
@@ -126,6 +132,17 @@ class ScmContextLoaderTest extends BaseUnitTest {
                         ContextLoadException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ContextLoadException.Code.NOT_VISIBLE));
         verify(checkouts, never()).checkout(anyLong(), any(), any(), any(), any());
+    }
+
+    @ParameterizedTest
+    @CsvSource({"GITHUB, https://github.com, '#12, #10'", "GITLAB, https://gitlab.example.test, '!12, !10'"})
+    void shouldWriteTheOpenNumbersAsTheProviderDoesWhenTheIndexListsThem(
+            IntegrationKind kind, String serverUrl, String open) {
+        workspace(kind, serverUrl, List.of(repository(1, "acme/api", "main")));
+        when(pullRequests.findNumbersByRepositoryIdAndState(eq(1L), eq(Issue.State.OPEN), any()))
+                .thenReturn(List.of(12, 10));
+
+        assertThat(loader.index(WS, ACCOUNT)).contains("acme/api`, default branch `main`, open: " + open + "\n");
     }
 
     @Test
