@@ -152,3 +152,10 @@ Not enforced. The implementing issues add the checks below, and review of each i
 
 - Yao et al., [τ-bench](https://arxiv.org/abs/2406.12045). pass^k measures whether an agent succeeds on every one of k trials, which shows consistency that pass@1 hides. This gives decision 3.
 - Zheng et al., [Judging LLM-as-a-Judge](https://arxiv.org/abs/2306.05685). Judges favor their own outputs and longer answers. This gives a judge from a different family and a person's spot-check.
+
+## Update — 2026-12-24: decisions 1, 3, 5 and 8, a shorter release check
+
+- **Contact.** The contact simulation is no longer a layer and no longer a release check. The feature in which Hephaestus writes first brings the limits and a test over several simulated weeks ([#4938](https://github.com/hephaestus-build/Hephaestus/issues/4938)). `eval:simulate` is not built.
+- **Judge.** No rubric judge grades the release evaluation cases. A maintainer reads each result and signs. The release plan names the model and its settings, and pins no judge and no spot-check rule.
+- **Scenarios.** The 20 scenarios are not a release gate. A suite that asks the packaged server from outside takes their place ([#7550](https://github.com/hephaestus-build/Hephaestus/issues/7550)). It holds the isolation tests of the composer too.
+- **Reason.** The release check named work that will not be built. Each entry now names a test, a drill, a step by hand, or the open issue that brings its test.
