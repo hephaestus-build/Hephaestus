@@ -98,7 +98,6 @@ jobs:
       sandbox-qualification: ${{ github.event_name != 'push' && steps.filter.outputs.sandbox-qualification == 'true' }}
       ci-config: ${{ steps.filter.outputs.ci-config }}
       quality-config: ${{ steps.filter.outputs.quality-config }}
-      visual-review-config: ${{ steps.filter.outputs.visual-review-config }}
       build-config: ${{ steps.filter.outputs.build-config }}
       test-config: ${{ steps.filter.outputs.test-config }}
       security-config: ${{ steps.filter.outputs.security-config }}
@@ -1102,18 +1101,6 @@ jobs:
               - '.github/actions/setup-caches/**'
               - '.github/actions/setup-browsers/**'
               - '.github/actions/setup-helm/**'
-            visual-review-config:
-              - '.github/workflows/cicd.yml'
-              - '.github/workflows/ci-visual-review.yml'
-              - '.github/actions/setup-toolchain/**'
-              - '.github/actions/setup-browsers/**'
-              - 'scripts/lib/preview-comment.ts'
-              - 'scripts/visual-review.ts'
-              - 'scripts/visual-review.test.ts'
-              - 'scripts/render-preview-comment.ts'
-              - 'scripts/render-preview-comment.test.ts'
-              - 'scripts/publish-preview-comments.ts'
-              - 'scripts/publish-preview-comments.test.ts'
             build-config:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -1397,8 +1384,8 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker`, what
-  # follows it, and `Visual-review`. The other legs run beside it, so they get no secret and no right to
+  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker` and what
+  # follows it. The other legs run beside it, so they get no secret and no right to
   # write (ci-cd.mdx § Network access in a merge group).
   Security:
     uses: ./.github/workflows/ci-security-scan.yml
@@ -1575,29 +1562,6 @@ jobs:
       pmd_canary: ${{ (needs.detect-changes.outputs.pmd-canary == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       gradle_dependencies: ${{ needs.detect-changes.outputs.gradle-dependencies }}
       verified_legs: ${{ needs.detect-changes.outputs.verified-legs }}
-
-  # Reviewer evidence, not a gate: CI Status Gate does not need this job, so it neither delays nor
-  # blocks a merge. A fork's pull request has no secrets, and a bot's branch gets no credentialed
-  # upload, so neither gets a preview. docs/contributor/ci-cd.mdx § Visual review.
-  Visual-review:
-    uses: ./.github/workflows/ci-visual-review.yml
-    needs: [detect-changes, Security]
-    if: |
-      !cancelled() && github.event_name == 'pull_request' && needs.detect-changes.result == 'success' &&
-      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
-      needs.detect-changes.outputs.should_skip != 'true' && (
-        needs.detect-changes.outputs.webapp == 'true' ||
-        needs.detect-changes.outputs.visual-review-config == 'true' ||
-        needs.detect-changes.outputs.unfiltered == 'true'
-      ) &&
-      github.event.pull_request.head.repo.full_name == github.repository &&
-      !startsWith(github.head_ref, 'dependabot/') && !startsWith(github.head_ref, 'renovate/')
-    secrets:
-      CHROMATIC_PROJECT_TOKEN: ${{ secrets.CHROMATIC_PROJECT_TOKEN }}
-    permissions:
-      contents: read
-      pull-requests: write
-      statuses: write
 
   # Package once; artifact checks, the image and the PostgreSQL drills independently consume the
   # same JAR. A run that publishes every image packages even when its diff holds no code, such as a
