@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.workspaces.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AccountReferenceService;
 import de.tum.cit.aet.hephaestus.accounts.auth.dto.AccountRefDTO;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -28,7 +29,7 @@ import tools.jackson.databind.json.JsonMapper;
  * or avatar goes out (ADR 0110 § Data contract).
  */
 @Component
-@McpToolFor(controller = MembershipController.class, method = "listMembers")
+@McpToolFor(controller = MembershipController.class, method = "listMembers", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListMembersTool implements McpTool {

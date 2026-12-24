@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWriteAccess;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpRequestGuard;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.util.List;
@@ -26,8 +27,8 @@ import org.springframework.web.servlet.function.ServerResponse;
 /**
  * Checks every request to a workspace MCP endpoint against its grant (ADR 0110 decision 10): the token's
  * audience is this endpoint, its session holds an active grant for this endpoint, the grant's workspace is
- * the workspace that the slug names now, and the grant holds the scope. A slug that another workspace took
- * over therefore never reaches it with an old token.
+ * the workspace that the slug names now. A slug that another workspace took over therefore never reaches it
+ * with an old token. Each tool names the scope that its call needs, and the scope filter compares it.
  */
 @Component
 @ConditionalOnServerRole
@@ -55,17 +56,15 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
     @Override
     public ServerResponse filter(ServerRequest request, HandlerFunction<ServerResponse> next) throws Exception {
         String slug = request.pathVariable("workspaceSlug");
-        var grant = activeGrant(slug);
-        var refusal = challenge(slug, grant, McpScope.READ);
-        if (refusal != null) return refusal;
-        var active = grant.orElseThrow();
+        var active = activeGrant(slug).orElse(null);
+        if (active == null) return invalidToken(slug);
         request.attributes()
                 .put(
                         McpCallGrant.ATTRIBUTE,
                         new McpCallGrant(
                                 active.getWorkspaceId(),
                                 active.getId(),
-                                active.grants(McpScope.WRITE),
+                                active.allowedScopes(),
                                 active.getPasskeyVerifiedAt()));
 
         // The synchronous MCP transport turns tool refusals into JSON-RPC results. An OAuth challenge
@@ -85,7 +84,8 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
                         && entry.workspaceId() == workspaceId
                         && workspaceId == grant.getWorkspaceId()
                         && accountId == grant.getAccountId());
-        var refusal = challenge(slug, current, McpScope.WRITE);
+        // Only trial output asks again, and its tools need this scope.
+        var refusal = challenge(slug, current, McpScope.PRACTICES_WRITE);
         if (refusal != null) {
             RequestContextHolder.currentRequestAttributes()
                     .setAttribute(CHALLENGE, refusal, RequestAttributes.SCOPE_REQUEST);
@@ -116,18 +116,18 @@ public class McpGrantGuard implements McpRequestGuard, McpWriteAccess {
     }
 
     private @Nullable ServerResponse challenge(String slug, Optional<McpClientGrant> grant, McpScope required) {
-        if (grant.isEmpty()) return refuse(slug, HttpStatus.UNAUTHORIZED, "invalid_token", null);
-        return grant.get().grants(required) ? null : insufficientScope(slug, required);
+        if (grant.isEmpty()) return invalidToken(slug);
+        return grant.get().allowedScopes().contains(required) ? null : insufficientScope(slug, required);
+    }
+
+    private ServerResponse invalidToken(String slug) {
+        return refuse(slug, HttpStatus.UNAUTHORIZED, "invalid_token", null);
     }
 
     /** The answer to a tool call that needs a scope the grant lacks, so the client can ask for it (ADR 0110 decision 14). */
     @Override
-    public ServerResponse insufficientWriteScope(String slug) {
-        return insufficientScope(slug, McpScope.WRITE);
-    }
-
-    private ServerResponse insufficientScope(String slug, McpScope scope) {
-        return refuse(slug, HttpStatus.FORBIDDEN, "insufficient_scope", scope.value());
+    public ServerResponse insufficientScope(String slug, McpScope needed) {
+        return refuse(slug, HttpStatus.FORBIDDEN, "insufficient_scope", needed.value());
     }
 
     private ServerResponse refuse(String slug, HttpStatus status, String error, @Nullable String scope) {

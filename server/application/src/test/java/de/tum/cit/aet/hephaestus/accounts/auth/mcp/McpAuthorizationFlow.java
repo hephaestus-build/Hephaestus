@@ -13,6 +13,7 @@ import java.security.NoSuchAlgorithmException;
 import java.security.SecureRandom;
 import java.util.Base64;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -50,6 +51,8 @@ public final class McpAuthorizationFlow {
     public record TokenError(String error) {}
 
     public record Redirect(String redirectUri) {}
+
+    private record ConsentRequest(List<String> scopes) {}
 
     private final WebTestClient client;
     private final String cookieName;
@@ -143,18 +146,43 @@ public final class McpAuthorizationFlow {
         return UUID.fromString(query(location).get("request"));
     }
 
+    /** Allows every scope that the client asked for. */
     public WebTestClient.ResponseSpec approval(String cookie, UUID requestId) {
+        var consent = client.get()
+                .uri("/mcp/oauth/requests/{id}", requestId)
+                .header(HttpHeaders.COOKIE, cookieName + "=" + cookie)
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody(ConsentRequest.class)
+                .returnResult()
+                .getResponseBody();
+        return approval(
+                cookie, requestId, Objects.requireNonNull(consent).scopes().toArray(String[]::new));
+    }
+
+    /** Allows only these scopes. */
+    public WebTestClient.ResponseSpec approval(String cookie, UUID requestId, String... scopes) {
         String csrf = TestAuthUtils.fetchCsrfToken(client);
         return client.put()
                 .uri("/mcp/oauth/requests/{id}/approval", requestId)
                 .header(HttpHeaders.COOKIE, cookieName + "=" + cookie, "__Host-XSRF-TOKEN=" + csrf)
                 .header("X-XSRF-TOKEN", csrf)
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(Map.of("scopes", scopes))
                 .exchange();
     }
 
     public URI approve(String cookie, UUID requestId) {
-        Redirect redirect = approval(cookie, requestId)
-                .expectStatus()
+        return callback(approval(cookie, requestId));
+    }
+
+    public URI approve(String cookie, UUID requestId, String... scopes) {
+        return callback(approval(cookie, requestId, scopes));
+    }
+
+    private static URI callback(WebTestClient.ResponseSpec approval) {
+        Redirect redirect = approval.expectStatus()
                 .isOk()
                 .expectBody(Redirect.class)
                 .returnResult()

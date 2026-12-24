@@ -19,16 +19,21 @@ The tool runs on the request thread, so the workspace context and the authentica
    A handler that needs `@RequiresRecentSignIn` or the instance-admin role cannot have a tool.
    A POST handler that only takes a body and saves nothing, such as a check, is `@AuditExempt`.
    Its tool is a read: declare `savesNothing = true` and put the same `@AuditExempt` on `call`.
+   Name the tool's one scope in the same annotation, with `scope = McpScope.…`. There is no default.
+   - A tool that reads practices takes `PRACTICES_READ`, and a tool that changes them takes `PRACTICES_WRITE`.
+   - A read whose result only `practices:write` may read, such as trial output, takes `PRACTICES_WRITE` too.
+     It still uses `McpTools.readTool` and carries no audit annotation.
+   - A tool for plans takes `PLANS_READ` or `PLANS_DRAFT`. No scope and no tool publishes a plan.
+
+   When the grant lacks the scope, `McpScopeFilter` answers 403 `insufficient_scope` before the tool runs.
+   A client can ask for a scope as soon as one tool names it.
 2. **Put the tool in the module of the handler**, in its `mcp` package, such as `practices.mcp`.
    The module allows `core::mcp-spi` in its `package-info.java`.
 3. **Put `@RequireAtLeastWorkspaceAdmin` on the `call` method.** Every tool needs the admin role, even if its handler lets any member read.
    A handler that requires more than admin, such as the owner role, cannot have a tool.
    `McpToolHandlerParityArchTest` checks both rules.
 4. **Write the input and output JSON Schemas by hand** as text blocks, and build the definition with `McpTools.readTool`.
-   A write tool uses `McpTools.writeTool` with the `Effect` that names what it does, and overrides `writes()` to return `true`.
-   A call of a write tool then needs `practices:write`: `McpWriteScopeFilter` answers 403 `insufficient_scope` before the tool runs.
-   A read whose result only `practices:write` may read, such as trial output, declares `needsWriteScope = true` and overrides `writes()` to return `true`.
-   It uses `McpTools.readTool` and carries no audit annotation.
+   A write tool uses `McpTools.writeTool` with the `Effect` that names what it does.
    A field whose null value has a meaning, such as "inherit", stays in the schema's `required` list with `null` among its values.
    The server's mapper writes null values (`McpTools.withNulls`), so the SDK checks the arguments with them.
    Every object in the output schema has `"additionalProperties": false` and requires every property.
@@ -82,8 +87,7 @@ From `server/`, run the tests that guard every tool:
 ```
 
 The architecture test fails when the tool lacks the admin role or stands for a handler that needs more.
-It also fails when a tool for a mutation does not declare that it writes, or does not carry its handler's audit annotation.
-It also fails when a tool with `needsWriteScope` does not declare that it writes, or stands for a mutation.
+It also fails when a tool names no scope, when a tool for a mutation names a scope that only reads, or when it does not carry its handler's audit annotation.
 The integration test fails when an output schema leaves an object open or a property optional.
 Your own integration test shows that a client finds the tool when it lists the tools, and that a call returns only contract fields.
 

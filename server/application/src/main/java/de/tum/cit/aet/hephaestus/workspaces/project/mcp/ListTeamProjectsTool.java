@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.project.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -37,7 +38,7 @@ import tools.jackson.databind.json.JsonMapper;
  * fits {@code McpResultSize.BUDGET_BYTES} with a setup of 20 practices on every team.
  */
 @Component
-@McpToolFor(controller = TeamProjectController.class, method = "list")
+@McpToolFor(controller = TeamProjectController.class, method = "list", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class ListTeamProjectsTool implements McpTool {

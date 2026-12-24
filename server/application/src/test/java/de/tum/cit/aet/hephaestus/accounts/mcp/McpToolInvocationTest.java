@@ -7,8 +7,10 @@ import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.modelcontextprotocol.spec.McpSchema;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Supplier;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -25,7 +27,7 @@ import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * A write tool runs only under a grant that holds {@code practices:write}, whatever the request filters let through
+ * A tool runs only under a grant that holds the scope that the tool names, whatever the request filters let through
  * (ADR 0110 decision 14): the tool invocation checks the grant that the grant guard left on the request.
  */
 @Tag("unit")
@@ -33,7 +35,13 @@ class McpToolInvocationTest {
 
     private final AtomicInteger calls = new AtomicInteger();
     private final AtomicInteger uses = new AtomicInteger();
-    private final McpTool write = new McpTool() {
+    private final McpTool write = new ChangeSomething(() -> {
+        calls.incrementAndGet();
+        return McpTools.result(Map.of());
+    });
+
+    @McpToolFor(controller = Object.class, method = "change", scope = McpScope.PRACTICES_WRITE)
+    private record ChangeSomething(Supplier<McpSchema.CallToolResult> work) implements McpTool {
         @Override
         public McpSchema.Tool definition() {
             return McpTools.writeTool(
@@ -45,16 +53,10 @@ class McpToolInvocationTest {
         }
 
         @Override
-        public boolean writes() {
-            return true;
-        }
-
-        @Override
         public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-            calls.incrementAndGet();
-            return McpTools.result(Map.of());
+            return work.get();
         }
-    };
+    }
 
     @AfterEach
     void clearTheRequest() {
@@ -63,7 +65,7 @@ class McpToolInvocationTest {
 
     @Test
     void shouldRefuseAWriteToolWithoutRunningItWhenTheGrantOnlyReads() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), false, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_READ), null));
 
         var result = invoke();
 
@@ -84,7 +86,7 @@ class McpToolInvocationTest {
 
     @Test
     void shouldRunAWriteToolWhenTheGrantMayWrite() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         var result = invoke();
 
@@ -96,7 +98,7 @@ class McpToolInvocationTest {
     /** Spring matches an advice handler by an exception's cause, so the handler must get the cause. */
     @Test
     void shouldAnswerWithTheReasonOfTheHandlerThatMatchesTheCause() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         var result =
                 invokeThrowing(new IllegalArgumentException("wrapped", new ConflictingChange()), ConflictAdvice.class);
@@ -109,7 +111,7 @@ class McpToolInvocationTest {
     /** The advice that names the cause comes first here, as the package names of two advices can put it. */
     @Test
     void shouldAnswerWithTheReasonOfTheThrownExceptionWhateverCausedIt() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         var result =
                 invokeThrowing(new StaleForm(new ConflictingChange()), ConflictAdvice.class, StaleFormAdvice.class);
@@ -119,7 +121,7 @@ class McpToolInvocationTest {
 
     @Test
     void shouldRecordNoUseWhenTheRoleRefusesTheTool() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         var result = invokeThrowing(new AccessDeniedException("not an admin"));
 
@@ -129,7 +131,7 @@ class McpToolInvocationTest {
 
     @Test
     void shouldRecordNoUseWhenTheToolFails() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         var result = invokeThrowing(new ResponseStatusException(HttpStatus.INTERNAL_SERVER_ERROR));
 
@@ -140,12 +142,13 @@ class McpToolInvocationTest {
     /** The tool's change is committed, so a failure to record the use must not report the call as refused. */
     @Test
     void shouldAnswerWithTheToolResultWhenRecordingTheUseFails() {
-        onRequest(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onRequest(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
         var context = new StaticApplicationContext();
         context.refresh();
 
         var result = McpServerConfiguration.invoke(
                 write,
+                new McpToolScopes(List.of(write)),
                 new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
                 new McpRefusals(context),
                 new McpToolMetrics(new SimpleMeterRegistry(), List.of(write)),
@@ -158,27 +161,15 @@ class McpToolInvocationTest {
     }
 
     private McpSchema.CallToolResult invokeThrowing(RuntimeException refusal, Class<?>... advices) {
-        McpTool throwing = new McpTool() {
-            @Override
-            public McpSchema.Tool definition() {
-                return write.definition();
-            }
-
-            @Override
-            public boolean writes() {
-                return true;
-            }
-
-            @Override
-            public McpSchema.CallToolResult call(Map<String, Object> arguments) {
-                throw refusal;
-            }
-        };
+        McpTool throwing = new ChangeSomething(() -> {
+            throw refusal;
+        });
         var context = new StaticApplicationContext();
         for (var advice : advices) context.registerSingleton(advice.getSimpleName(), advice);
         context.refresh();
         return McpServerConfiguration.invoke(
                 throwing,
+                new McpToolScopes(List.of(throwing)),
                 new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
                 new McpRefusals(context),
                 new McpToolMetrics(new SimpleMeterRegistry(), List.of(throwing)),
@@ -218,6 +209,7 @@ class McpToolInvocationTest {
         context.refresh();
         return McpServerConfiguration.invoke(
                 write,
+                new McpToolScopes(List.of(write)),
                 new McpSchema.CallToolRequest("change_something", Map.of(), Map.of()),
                 new McpRefusals(context),
                 new McpToolMetrics(new SimpleMeterRegistry(), List.of(write)),

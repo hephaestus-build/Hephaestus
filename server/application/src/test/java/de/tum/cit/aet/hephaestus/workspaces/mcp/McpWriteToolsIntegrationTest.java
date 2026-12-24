@@ -59,6 +59,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.TestPropertySource;
@@ -177,6 +178,79 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isFalse();
         assertThat(counter("mcp.auth.refusals", "reason", "insufficient_scope")).isEqualTo(refusedBefore + 1);
         assertThat(counter("mcp.tool.calls", "tool", "get_review_settings")).isEqualTo(readsBefore + 1);
+    }
+
+    /** The exact column values that the release before the plan scopes wrote. */
+    @ParameterizedTest
+    @CsvSource({
+        "practices:read, false",
+        "practices:write, true",
+        "practices:read practices:write, true",
+        "practices:write practices:read, true",
+    })
+    void shouldLetAnEarlierApprovalDoExactlyWhatItAllowed(String stored, boolean changes) {
+        UUID grant = grantOf(writeToken);
+        storeScopes(grant, stored);
+
+        assertThat(toolNames(writeToken))
+                .as("a client that only reads still finds the tools that it can ask for")
+                .contains("get_review_settings", "set_feedback_delivery", GET);
+        structured(call(writeToken, "get_review_settings", Map.of()));
+        String change = request("set_feedback_delivery", Map.of("etag", "\"stale\"", "deliveryStatus", "PAUSED"));
+        flow.callTool(writeToken, workspace.getWorkspaceSlug(), change)
+                .expectStatus()
+                .isEqualTo(changes ? HttpStatus.OK : HttpStatus.FORBIDDEN)
+                .expectBody(Void.class);
+        assertThat(grants.activeGrants(workspace.getId()))
+                .filteredOn(row -> row.id().equals(grant))
+                .singleElement()
+                .satisfies(row -> assertThat(String.join(" ", row.scopes())).isEqualTo(stored));
+    }
+
+    /** The other way round is in McpToolScopesTest, because no plan tool exists yet. */
+    @Test
+    void shouldReachNoPracticeToolWhenTheGrantIsOnlyForPlans() {
+        List<String> every = toolNames(writeToken);
+        assertThat(every).hasSizeGreaterThan(30);
+        storeScopes(grantOf(writeToken), "plans:read plans:draft");
+
+        assertThat(toolNames(writeToken)).isEmpty();
+        for (String tool : every) {
+            assertThat(flow.callTool(writeToken, workspace.getWorkspaceSlug(), request(tool, Map.of()))
+                            .expectStatus()
+                            .isForbidden()
+                            .returnResult(Void.class)
+                            .getResponseHeaders()
+                            .getFirst(HttpHeaders.WWW_AUTHENTICATE))
+                    .as(tool)
+                    .contains("error=\"insufficient_scope\"")
+                    .containsPattern("scope=\"practices:(read|write)\"");
+        }
+    }
+
+    private void storeScopes(UUID grant, String scopes) {
+        assertThat(jdbc.update(
+                        "UPDATE mcp_client_grant SET scopes = ? WHERE workspace_id = ? AND id = ?",
+                        scopes,
+                        workspace.getId(),
+                        grant))
+                .isOne();
+    }
+
+    private List<String> toolNames(String token) {
+        String body = flow.callTool(token, workspace.getWorkspaceSlug(), """
+                        {"jsonrpc": "2.0", "id": 1, "method": "tools/list", "params": {}}
+                        """)
+                .expectStatus()
+                .isOk()
+                .expectBody(String.class)
+                .returnResult()
+                .getResponseBody();
+        return JSON.readTree(Objects.requireNonNull(body))
+                .at("/result/tools")
+                .valueStream()
+                .map(tool -> tool.path("name").asString())
+                .toList();
     }
 
     /** The SDK reads a malformed byte as a replacement character, so the scope check must read the body the same way. */

@@ -13,6 +13,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpClientGrants;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.McpWorkspaceDirectory;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpGrantUsage;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpOfferedScopes;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
 import java.net.URI;
@@ -106,6 +108,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
 
     private final ClientMetadataResolver clients;
     private final McpResources resources;
+    private final McpOfferedScopes offeredScopes;
     private final McpWorkspaceDirectory workspaces;
     private final AdminPasskeyAccess passkeys;
     private final McpClientGrantRepository grants;
@@ -120,6 +123,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
     McpAuthorizationService(
             ClientMetadataResolver clients,
             McpResources resources,
+            McpOfferedScopes offeredScopes,
             McpWorkspaceDirectory workspaces,
             AdminPasskeyAccess passkeys,
             McpClientGrantRepository grants,
@@ -132,6 +136,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             Clock clock) {
         this.clients = clients;
         this.resources = resources;
+        this.offeredScopes = offeredScopes;
         this.workspaces = workspaces;
         this.passkeys = passkeys;
         this.grants = grants;
@@ -185,7 +190,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             return redirectError(redirectUri, "invalid_target", state);
         }
         List<McpScope> scopes = requestedScopes(request.scope());
-        if (scopes.isEmpty()) {
+        if (scopes.isEmpty() || !offeredScopes.offered().containsAll(scopes)) {
             return redirectError(redirectUri, "invalid_scope", state);
         }
         if ("none".equals(request.prompt())) {
@@ -256,19 +261,23 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
         /** The policy asks for a passkey, and the approving session carries no fresh passkey proof. */
         record PasskeyRequired() implements Approval {}
 
+        /** The account chose no scope, or one that the client did not ask for. */
+        record InvalidScopes() implements Approval {}
+
         /** The request is answered, expired, or not this account's. */
         record Gone() implements Approval {}
     }
 
     /**
-     * Approves a pending request. It holds the account's issuance lock and checks that the approving token
+     * Approves a pending request for the scopes that the account chose among those that the client asked for. The grant
+     * then holds only these, and the token answer names them (RFC 6749 § 5.1). It holds the account's issuance lock and checks that the approving token
      * is still active, so an approval that races "sign out everywhere" writes no code (ADR 0110 decision 9).
      * Where the passkey policy asks for a passkey, the approving session must carry a fresh passkey proof. The grant
      * records when and with which credential. Any grant's client session lasts {@link McpClientGrant#IDLE_LAPSE}, and each
      * refresh moves that deadline (decision 8).
      */
     @Transactional
-    public Approval approve(UUID id, Long accountId, ApprovingSession session) {
+    public Approval approve(UUID id, Long accountId, List<String> chosenScopes, ApprovingSession session) {
         UUID approvingJti = session.jti();
         Instant authTime = session.authTime();
         Instant passkeyTime = session.passkeyTime();
@@ -294,6 +303,13 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
                 && (passkeyTime == null || passkeyCredential == null || !passkeys.freshPasskeyProof())) {
             return new Approval.PasskeyRequired();
         }
+        List<McpScope> approved = McpScope.parse(grant.getScopes()).stream()
+                .filter(scope -> chosenScopes.contains(scope.value()))
+                .toList();
+        if (approved.isEmpty()
+                || approved.size() != chosenScopes.stream().distinct().count()) {
+            return new Approval.InvalidScopes();
+        }
         // The grant does not end with the web session that approved it: it lapses after IDLE_LAPSE without a
         // refresh, and each refresh moves that deadline (decision 8, update of 2026-11-17).
         Instant clientSessionExpiresAt = now.plus(McpClientGrant.IDLE_LAPSE);
@@ -307,6 +323,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
         if (code.isEmpty()) {
             return new Approval.Gone();
         }
+        grant.narrowTo(approved);
         if (decision.passkeyRequired()) {
             grant.approveWithPasskey(
                     now, Objects.requireNonNull(passkeyTime), Objects.requireNonNull(passkeyCredential));
@@ -440,8 +457,11 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             return new TokenOutcome.Refused("invalid_target");
         }
         String scope = request.scope();
-        if (scope != null && !requestedScopes(scope).stream().allMatch(grant.get()::grants)) {
-            return new TokenOutcome.Refused("invalid_scope");
+        if (scope != null && !scope.isBlank()) {
+            List<McpScope> asked = requestedScopes(scope);
+            if (asked.isEmpty() || !grant.get().allowedScopes().containsAll(asked)) {
+                return new TokenOutcome.Refused("invalid_scope");
+            }
         }
         String granted = grant.get().getScopes();
         return sessions.refresh(refreshToken, clientId, http)
@@ -578,11 +598,11 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
 
     private static List<McpScope> requestedScopes(@Nullable String scope) {
         if (scope == null || scope.isBlank()) {
-            return List.of(McpScope.READ);
+            return List.of(McpScope.PRACTICES_READ);
         }
         String[] tokens = scope.trim().split(" +");
         List<McpScope> scopes = McpScope.parse(scope);
-        // An unknown scope fails the request rather than being dropped from it.
+        // An unknown scope fails the request rather than being dropped from it: callers refuse an empty list.
         return scopes.size() == Arrays.stream(tokens).distinct().count() ? scopes : List.of();
     }
 
