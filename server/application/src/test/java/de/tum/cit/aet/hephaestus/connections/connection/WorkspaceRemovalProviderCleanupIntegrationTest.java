@@ -5,6 +5,7 @@ import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
@@ -153,14 +154,15 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         Connection connection = gitLabConnection(workspace, config, Map.of(project, 15L), ConnectionState.ACTIVE);
         List<String> revoked = new CopyOnWriteArrayList<>();
         List<String> revokedBeforeTheWebhook = new CopyOnWriteArrayList<>();
-        when(gitLabWebhookClient.deregisterProjectWebhookWithCredentials(
-                        anyString(), anyString(), anyLong(), anyLong(), any()))
-                .thenAnswer(call -> {
+        // With when(...), this call would run the answer of the setup without its arguments.
+        doAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     dispatcher.on(new ProviderResourceCleanupRequested(tokenRemoval(connection)));
                     revokedBeforeTheWebhook.addAll(revoked);
                     return Objects.requireNonNull(gitlab.get(project)).remove(15L) != null;
-                });
+                })
+                .when(gitLabWebhookClient)
+                .deregisterProjectWebhookWithCredentials(anyString(), anyString(), anyLong(), anyLong(), any());
         when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
         when(tokens.revokeToken(any(), any())).thenAnswer(call -> {
             call.getArgument(1, ProviderWriteGuard.class).requireAllowed("gitlab.token.revoke");
