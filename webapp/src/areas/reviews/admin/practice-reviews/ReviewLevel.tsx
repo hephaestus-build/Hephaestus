@@ -22,7 +22,11 @@ import type {
 	FileCoverageState,
 	FileCoverageTreeProps,
 } from "@/areas/reviews/review-coverage/FileCoverageTree";
-import { showsTimes, withheldContentWords } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	PERSONAL_OUTCOMES,
+	showsTimes,
+	withheldContentWords,
+} from "@/areas/reviews/vocabulary/review-content-state";
 import { DotSeparator } from "@/components/common/DotSeparator";
 import { InlineLink } from "@/components/common/InlineLink";
 import type { PanelState } from "@/components/common/panel-state";
@@ -103,9 +107,7 @@ export interface ReviewLevelProps {
 }
 
 function kindLabel(review: ReviewDetail): string {
-	return review.kind === "SCAN"
-		? "Scan"
-		: `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
+	return `Review of the ${itemKindNoun(review.item.kind, 1, review.item.provider)}`;
 }
 
 export const RUNTIME_EXPIRED = "Timing details are no longer available.";
@@ -222,7 +224,11 @@ export function ReviewLevel({
 							description="How each practice script ran in this review."
 							foldKey={levelFoldKey("review", "practice-scripts")}
 						>
-							<ReviewPracticeScriptTable workspaceSlug={workspaceSlug} practices={scripted} />
+							<ReviewPracticeScriptTable
+								workspaceSlug={workspaceSlug}
+								practices={scripted}
+								personal={review.audience.kind === "PERSONAL"}
+							/>
 							<p className="text-xs text-muted-foreground">
 								Spend is on{" "}
 								<InlineLink
@@ -487,7 +493,9 @@ function ReviewWhat({
 			</ReviewFact>
 			<ReviewFact label="Observations">
 				{review.results === null ? (
-					<span className="text-muted-foreground">{withheldContentWords(review.contentState)}</span>
+					<span className="text-muted-foreground">
+						{withheldContentWords(review.contentState) ?? PERSONAL_OUTCOMES}
+					</span>
 				) : (
 					<ResultCountLinks
 						workspaceSlug={workspaceSlug}
@@ -505,11 +513,11 @@ function ReviewWhat({
 			{review.kind === "SCAN" && review.contentState === "SHOWN" && (
 				<ReviewFact label="Report">
 					<Link
-						to="/w/$workspaceSlug/admin/practices/scans/$scanId"
-						params={{ workspaceSlug, scanId: review.id }}
+						to="/w/$workspaceSlug/admin/practices/reviews/$reviewId/report"
+						params={{ workspaceSlug, reviewId: review.id }}
 						className={buttonVariants({ variant: "link", size: "inline" })}
 					>
-						Open the scan report
+						Open the report
 					</Link>
 				</ReviewFact>
 			)}
@@ -637,12 +645,15 @@ function ReviewPracticeList({
 			</p>
 		);
 	}
-	// The same Done on every row says nothing; the results line already shows each one finished.
-	const showStatus = review.practices.some((practice) => practice.status !== "DONE");
+	// The same Done on every row says nothing where the results line already shows each one finished.
+	const showStatus = review.practices.some(
+		(practice) => practice.status !== "DONE" || practice.results === null,
+	);
 	return (
 		<ul aria-label="Every practice in this review" className="divide-y rounded-xl border">
 			{review.practices.map((practice) => {
-				const recorded = hasResults(practice.results);
+				const { results } = practice;
+				const recorded = results !== null && hasResults(results);
 				const reason = practiceReason(practice);
 				return (
 					<li
@@ -668,11 +679,11 @@ function ReviewPracticeList({
 								{practice.status !== "DONE" && recorded && (
 									<span>Observations recorded so far</span>
 								)}
-								{(practice.status === "DONE" || recorded) && (
+								{results !== null && (practice.status === "DONE" || recorded) && (
 									<span>
 										<ResultCountLinks
 											workspaceSlug={workspaceSlug}
-											counts={practice.results}
+											counts={results}
 											scope={{ reviewId: review.id, practiceSlug: [practice.practiceSlug] }}
 											practiceName={practice.practiceName}
 											empty="No observations"
@@ -681,9 +692,11 @@ function ReviewPracticeList({
 								)}
 								{(hasText(practice.reason) || (practice.status !== "DONE" && !recorded)) &&
 									reason !== undefined && <span>{reason}</span>}
-								{review.kind === "SCAN" && itemCountsLine(practice) !== "" && (
-									<span className="text-xs">Files: {itemCountsLine(practice)}</span>
-								)}
+								{review.kind === "SCAN" &&
+									practice.level === "MEMBER" &&
+									itemCountsLine(practice) !== "" && (
+										<span className="text-xs">Files: {itemCountsLine(practice)}</span>
+									)}
 								{practice.script !== null && (
 									<span className="text-xs">
 										<PracticeScriptTraceLine

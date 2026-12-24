@@ -11,6 +11,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackStoredConnections;
 import de.tum.cit.aet.hephaestus.mentor.slack.domain.EarlierConnection;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
+import java.util.List;
 import java.util.Optional;
 import java.util.function.BooleanSupplier;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
@@ -29,6 +31,7 @@ class SlackConversationWrites {
     private final SlackStoredConnections slackStoredConnections;
     private final ConnectionQueries connections;
     private final ConnectionLocks locks;
+    private final WorkspaceLocks workspaces;
     private final StoredEvents events;
     private final TransactionTemplate transactions;
 
@@ -36,12 +39,14 @@ class SlackConversationWrites {
             SlackStoredConnections slackStoredConnections,
             ConnectionQueries connections,
             ConnectionLocks locks,
+            WorkspaceLocks workspaces,
             StoredEvents events,
             TransactionTemplate transactions) {
         this.events = events;
         this.slackStoredConnections = slackStoredConnections;
         this.connections = connections;
         this.locks = locks;
+        this.workspaces = workspaces;
         this.transactions = transactions;
     }
 
@@ -96,6 +101,8 @@ class SlackConversationWrites {
      */
     void endWaiting(long workspaceId, String channelId, String ts, EventAttempt attempt) {
         transactions.executeWithoutResult(status -> {
+            // First the workspace, as a purge does. Otherwise each could wait for an event that the other holds.
+            workspaces.holdForErasure(List.of(workspaceId));
             if (attempt.claim("slack.message.end-waiting"))
                 events.endByHeader(
                         workspaceId,

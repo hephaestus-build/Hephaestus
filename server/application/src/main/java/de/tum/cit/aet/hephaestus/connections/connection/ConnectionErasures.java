@@ -219,9 +219,9 @@ public class ConnectionErasures implements SmartInitializingSingleton {
 
     /** The owners erase by workspace, so an erasure would also take the data of a live connection of the same family. */
     private void requireNoLiveConnection(Connection ended, long workspaceId) {
-        boolean shared = connections.findByWorkspaceId(workspaceId).stream()
-                .anyMatch(other -> other.getKind().family() == ended.getKind().family()
-                        && other.getState() == ConnectionState.ACTIVE);
+        boolean shared = connections.findViewsByWorkspaceId(workspaceId).stream()
+                .anyMatch(other ->
+                        other.kind().family() == ended.getKind().family() && other.state() == ConnectionState.ACTIVE);
         if (shared)
             throw new IllegalStateException(
                     "The erasure would also take the data of the live connection. Disconnect it: "

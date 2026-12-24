@@ -83,7 +83,7 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 - **The accepted trade-off.** A cell of two or more people can still let an admin who knows one of them infer the other. Where the admin is one of two people in a cell, the admin reads the other's results exactly. Hephaestus accepts it: the same admin reads these counts per practice in the console, and a stricter threshold leaves a small team with no insight. On the dogfood workspace on 2026-11-30, one person authored 97% of the pull requests, so a threshold of 3 people would have suppressed every cell, while this rule suppresses none for that person and nearly every one for another admin.
 
 **Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
-Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16).
+Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16). Since its update of 2026-12-23, a trial gives that text too; the insights here still give none.
 What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person or one review does not go out.
 A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
 

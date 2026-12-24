@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
+import static org.mockito.Mockito.withSettings;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
@@ -14,6 +15,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ModelItemLabels;
 import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
@@ -46,6 +48,29 @@ class RegisteredItemLabelsTest extends BaseUnitTest {
                 .thenReturn(Map.of(99L, new ItemLabel(99, "Other", "Other", "issue", null, null, null, null)));
         assertThatThrownBy(() -> new RegisteredItemLabels(sources).labels(1, List.of(ITEM)))
                 .isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    void shouldGiveAModelTheLabelsWithoutTheWordsThatTheSourceLeavesOut() {
+        var titled = new ItemLabel(2, "#7", "A refuser's title", "issue", 7, null, null, null);
+        ItemSource source = mock(ItemSource.class, withSettings().extraInterfaces(ModelItemLabels.class));
+        when(source.labels(eq(1L), anyCollection())).thenReturn(Map.of(2L, titled));
+        when(((ModelItemLabels) source).modelLabels(eq(1L), anyCollection()))
+                .thenReturn(Map.of(2L, titled.withoutTitle()));
+        var labels = new RegisteredItemLabels(registry(source));
+
+        assertThat(labels.modelLabels(1, List.of(ITEM))).containsExactly(Map.entry(2L, titled.withoutTitle()));
+        assertThat(labels.labels(1, List.of(ITEM))).containsExactly(Map.entry(2L, titled));
+    }
+
+    @Test
+    void shouldGiveAModelTheLabelsOfASourceThatLeavesNoWordsOut() {
+        var titled = new ItemLabel(2, "Document", "Document", "document", null, null, null, null);
+        ItemSource source = mock(ItemSource.class);
+        when(source.labels(eq(1L), anyCollection())).thenReturn(Map.of(2L, titled));
+
+        assertThat(new RegisteredItemLabels(registry(source)).modelLabels(1, List.of(ITEM)))
+                .containsExactly(Map.entry(2L, titled));
     }
 
     @Test

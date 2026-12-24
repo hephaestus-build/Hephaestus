@@ -110,9 +110,9 @@ public class GitHubOrganizationSyncService {
      *
      * @param scopeId        the scope ID for authentication
      * @param organizationLogin  the GitHub organization login to sync
-     * @return the synchronized Organization entity, or null if sync failed
+     * @return the organization, or null if sync failed
      */
-    public @Nullable Organization syncOrganization(Long scopeId, @Nullable String organizationLogin) {
+    public @Nullable SyncedOrganization syncOrganization(Long scopeId, @Nullable String organizationLogin) {
         if (organizationLogin == null || organizationLogin.isBlank()) {
             log.warn("Skipped organization sync: reason=missingLogin, scopeId={}", scopeId);
             return null;
@@ -166,26 +166,26 @@ public class GitHubOrganizationSyncService {
             GitHubOrganizationEventDTO.GitHubOrganizationDTO dto = convertToDTO(graphQlOrg);
             Organization organization = sourceWrites.write(grant, () -> organizationProcessor.process(dto, providerId));
 
-            if (organization != null) {
-                // Sync organization memberships with full pagination
-                int membersSynced = syncOrganizationMemberships(
-                        client,
-                        organization,
-                        graphQlOrg,
-                        GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole"),
-                        grant);
+            if (organization == null) return null;
 
-                // Mark sync timestamp - organization is managed entity, will be persisted at commit
-                organization.setLastSyncAt(Instant.now());
+            // Sync organization memberships with full pagination
+            boolean rosterComplete = syncOrganizationMemberships(
+                    client,
+                    organization,
+                    graphQlOrg,
+                    GitHubListedPage.statesItsEnd(graphQlResponse, "organization.membersWithRole"),
+                    grant);
 
-                log.info(
-                        "Synced organization: orgId={}, organizationId={}, memberCount={}",
-                        organization.getNativeId(),
-                        organization.getId(),
-                        membersSynced);
-            }
+            // Mark sync timestamp - organization is managed entity, will be persisted at commit
+            organization.setLastSyncAt(Instant.now());
 
-            return organization;
+            log.info(
+                    "Synced organization: orgId={}, organizationId={}, rosterComplete={}",
+                    organization.getNativeId(),
+                    organization.getId(),
+                    rosterComplete);
+
+            return new SyncedOrganization(organization, rosterComplete);
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             // Re-throw to abort the entire sync operation
             throw e;
@@ -199,6 +199,9 @@ public class GitHubOrganizationSyncService {
         }
     }
 
+    /** @param rosterComplete whether GitHub listed every member, so that a person it omits is no member any more */
+    public record SyncedOrganization(Organization organization, boolean rosterComplete) {}
+
     /**
      * Synchronizes organization memberships from the GraphQL response with full pagination.
      * <p>
@@ -211,9 +214,9 @@ public class GitHubOrganizationSyncService {
      * @param graphQlOrg   the GraphQL organization object containing initial members
      * @param firstPageStatesItsEnd whether the initial members say if more pages follow
      * @param grant        the connection that authorized the read
-     * @return the number of members synced
+     * @return whether GitHub listed every member
      */
-    private int syncOrganizationMemberships(
+    private boolean syncOrganizationMemberships(
             HttpGraphQlClient client,
             Organization organization,
             GHOrganization graphQlOrg,
@@ -226,7 +229,7 @@ public class GitHubOrganizationSyncService {
                     "No members found for organization: orgId={}, organizationId={}",
                     organization.getNativeId(),
                     organization.getId());
-            return 0;
+            return false;
         }
 
         // Collect all members with pagination, using a Set to track seen user IDs for deduplication
@@ -363,6 +366,12 @@ public class GitHubOrganizationSyncService {
                     "orgLogin=" + Objects.requireNonNullElse(sanitizeForLog(organization.getLogin()), "unknown"));
         }
 
+        // GitHub lists only the public members to a token without access to all of them, and then it names no role. An
+        // organization always has an owner, so an empty list is not complete either.
+        boolean rosterComplete = syncCompletedNormally
+                && !allMembers.isEmpty()
+                && allMembers.stream().allMatch(edge -> edge != null && edge.getRole() != null);
+
         log.debug(
                 "Fetched organization members: orgId={}, organizationId={}, fetchedCount={}, totalCount={}, pages={}, complete={}",
                 organization.getNativeId(),
@@ -370,10 +379,9 @@ public class GitHubOrganizationSyncService {
                 allMembers.size(),
                 latestTotalCount,
                 pageCount + 1,
-                syncCompletedNormally);
+                rosterComplete);
 
         Set<Long> syncedUserIds = new HashSet<>();
-        int memberCount = 0;
 
         for (GHOrganizationMemberEdge edge : allMembers) {
             if (edge == null || edge.getNode() == null) {
@@ -389,14 +397,13 @@ public class GitHubOrganizationSyncService {
             GitHubUserDTO userDTO = convertUserToDTO(graphQlUser);
             long providerId = organization.getProviderId();
             long databaseId = Objects.requireNonNull(userDTO.getDatabaseId());
-            OrganizationMemberRole role = mapRole(edge.getRole());
+            GHOrganizationMemberRole role = edge.getRole();
             Long keptUserId = sourceWrites.writeWithRetry(
                     grant, () -> storeMembership(organization.getId(), userDTO, providerId, databaseId, role));
             if (keptUserId == null) {
                 continue;
             }
             syncedUserIds.add(keptUserId);
-            memberCount++;
             log.debug(
                     "Synced organization membership: orgId={}, userId={}, role={}",
                     organization.getNativeId(),
@@ -404,22 +411,21 @@ public class GitHubOrganizationSyncService {
                     role);
         }
 
-        // CRITICAL: Only remove stale memberships if sync completed fully.
-        // If sync was aborted (rate limit, error, pagination limit), we don't have
-        // the complete list and would incorrectly delete valid memberships.
-        if (syncCompletedNormally) {
+        // An incomplete list omits people who are still members.
+        if (rosterComplete) {
             sourceWrites.write(grant, () -> {
                 removeStaleMemberships(organization, syncedUserIds);
                 return null;
             });
         } else {
             log.warn(
-                    "Skipped stale membership removal: reason=incompleteSync, organizationId={}, pagesProcessed={}",
+                    "Skipped stale membership removal: reason={}, organizationId={}, pagesProcessed={}",
+                    syncCompletedNormally ? "publicMembersOnly" : "incompleteSync",
                     organization.getId(),
                     pageCount + 1);
         }
 
-        return memberCount;
+        return rosterComplete;
     }
 
     /**
@@ -429,13 +435,20 @@ public class GitHubOrganizationSyncService {
      * is not kept (#6185).
      */
     private @Nullable Long storeMembership(
-            Long organizationId, GitHubUserDTO member, long providerId, long databaseId, OrganizationMemberRole role) {
+            Long organizationId,
+            GitHubUserDTO member,
+            long providerId,
+            long databaseId,
+            @Nullable GHOrganizationMemberRole role) {
         User user = userProcessor.ensureExists(member, providerId);
         if (user == null || erased.erased(providerId, databaseId)) {
             return null;
         }
         Long userId = user.getId();
-        return organizationMembershipRepository.upsertMembership(organizationId, userId, role) > 0 ? userId : null;
+        int stored = role == null
+                ? organizationMembershipRepository.upsertMembershipWithoutRole(organizationId, userId)
+                : organizationMembershipRepository.upsertMembership(organizationId, userId, mapRole(role));
+        return stored > 0 ? userId : null;
     }
 
     /**
@@ -528,9 +541,6 @@ public class GitHubOrganizationSyncService {
      * @return the domain OrganizationMemberRole, or MEMBER as default
      */
     private OrganizationMemberRole mapRole(GHOrganizationMemberRole graphQlRole) {
-        if (graphQlRole == null) {
-            return OrganizationMemberRole.MEMBER;
-        }
         if (graphQlRole == GHOrganizationMemberRole.ADMIN) {
             return OrganizationMemberRole.ADMIN;
         }

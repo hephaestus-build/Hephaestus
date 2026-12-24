@@ -66,7 +66,7 @@ public class ReviewOverviewService {
         var buckets = TimeBuckets.of(requested.utcDays(), ZoneOffset.UTC);
         var range = buckets.range();
         // Run totals cover the workspace, and count a hidden review on its UTC day. Outcome and feedback counts follow
-        // the reader's team memberships.
+        // the reader's team memberships. Outcome and practice counts leave out personal reviews.
         var content = teamContent.read(ws);
         var outcomes = counts.outcomes(
                 ws, range.from(), range.to(), content.teamsParameter(), content.endedReviewsParameter());

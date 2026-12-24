@@ -8,9 +8,18 @@ import java.util.Objects;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 
-public record GitHubPatConfig(@Nullable String serverUrl) implements ConnectionConfig {
+/**
+ * @param accountId GitHub's ID of the organization or person that the workspace reads, which stays when the login changes.
+ *     Null for a connection that no check has named an account for yet
+ */
+public record GitHubPatConfig(
+        @Nullable String serverUrl, @Nullable Long accountId) implements ConnectionConfig {
     public GitHubPatConfig {
         serverUrl = Objects.requireNonNullElse(serverUrl, PersonSourceNamespace.GITHUB_DEFAULT_URL);
+    }
+
+    public GitHubPatConfig(@Nullable String serverUrl) {
+        this(serverUrl, null);
     }
 
     @Override
@@ -21,6 +30,18 @@ public record GitHubPatConfig(@Nullable String serverUrl) implements ConnectionC
     @Override
     public @Nullable String configuredUrl() {
         return serverUrl;
+    }
+
+    /** Not {@link #providerAccountId}: that one belongs to one workspace, and two can read an account with a token. */
+    @Override
+    public @Nullable String tokenAccountId() {
+        return accountId == null ? null : accountId.toString();
+    }
+
+    /** The check names the account of a connection that stored none. */
+    @Override
+    public GitHubPatConfig reconnected(ConnectionConfig confirmed) {
+        return new GitHubPatConfig(serverUrl, ((GitHubPatConfig) confirmed).accountId());
     }
 
     @Override

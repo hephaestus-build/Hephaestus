@@ -15,6 +15,7 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.modulith.NamedInterface;
 import org.springframework.stereotype.Component;
 
 /**
@@ -22,6 +23,7 @@ import org.springframework.stereotype.Component;
  * connection's workspace, never for whichever workspace a payload path happens to match, and only on a project of that
  * connection's GitLab instance that admission confirmed with GitLab. Without an admitted route it resolves nothing.
  */
+@NamedInterface(name = "gitlab-common", propagate = false)
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
 public class GitLabWebhookContextResolver {

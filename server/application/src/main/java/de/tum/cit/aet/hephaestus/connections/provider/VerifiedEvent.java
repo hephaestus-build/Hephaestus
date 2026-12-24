@@ -11,21 +11,26 @@ import org.jspecify.annotations.Nullable;
  *
  * @param subject the subject of the event in the inbox
  * @param sender who sent the event, or {@code null} when the delivery names nobody. Then no connection receives it.
- * @param endsAccess whether the tool says that it removed our app or revoked our token
- * @param whilePaused whether a paused workspace still handles the event. An event that ends our access erases data and
- *     never adds any, and the choice of a person counts at any time.
+ * @param onlyRemoves whether the event only ends our access or removes stored data, and its handler asks the tool
+ *     nothing. Then neither a paused workspace nor a refused credential makes it wait in the inbox.
+ * @param whilePaused whether a paused workspace admits the event. An event that only removes never adds data, and the
+ *     choice of a person counts at any time.
  * @param headers what the inbox stores as the headers of the event. Never copy a request header that the check did not
  *     prove: a sender can write it.
  */
 public record VerifiedEvent(
-        String subject, @Nullable Sender sender, boolean endsAccess, boolean whilePaused, Map<String, String> headers) {
+        String subject,
+        @Nullable Sender sender,
+        boolean onlyRemoves,
+        boolean whilePaused,
+        Map<String, String> headers) {
     public VerifiedEvent {
         headers = Map.copyOf(headers);
     }
 
-    /** An event of the connected tool. A paused workspace handles only the one that ends our access. */
-    public VerifiedEvent(String subject, @Nullable Sender sender, boolean endsAccess, Map<String, String> headers) {
-        this(subject, sender, endsAccess, endsAccess, headers);
+    /** An event of the connected tool. A paused workspace admits only the one that only removes. */
+    public VerifiedEvent(String subject, @Nullable Sender sender, boolean onlyRemoves, Map<String, String> headers) {
+        this(subject, sender, onlyRemoves, onlyRemoves, headers);
     }
 
     public sealed interface Sender {}

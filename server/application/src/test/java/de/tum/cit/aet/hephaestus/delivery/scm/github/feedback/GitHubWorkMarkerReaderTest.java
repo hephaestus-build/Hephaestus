@@ -5,14 +5,13 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.RETURNS_SELF;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.util.ArrayList;
 import java.util.List;
@@ -31,10 +30,12 @@ class GitHubWorkMarkerReaderTest {
     @Test
     void readsAllIssueCommentPagesAndUsesTheProvidersAuthorFlag() {
         var connection = gitHubApp(1L, 1L);
-        var github = mock(GitHubGraphQlClientProvider.class);
+        var github = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(github.afterRestore(eq(9L), eq(connection.fencingToken()), any())).thenReturn(client);
+        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.variables(Map.<String, @Nullable Object>of("owner", "group", "name", "project", "number", 31)))
                 .thenReturn(request);
@@ -77,10 +78,12 @@ class GitHubWorkMarkerReaderTest {
     @Test
     void shouldReportWhichReviewCommentsAreOnALine() {
         var connection = gitHubApp(1L, 1L);
-        var github = mock(GitHubGraphQlClientProvider.class);
+        var github = mock(GitHubCalls.class);
+        var access = mock(GitHubCalls.Access.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class, RETURNS_SELF);
-        when(github.afterRestore(eq(9L), eq(connection.fencingToken()), any())).thenReturn(client);
+        when(github.afterRestore(9L, connection.fencingToken())).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(request);
         when(request.execute())
                 .thenReturn(pullRequestPage("comments", List.of()))

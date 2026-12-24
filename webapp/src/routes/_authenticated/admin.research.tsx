@@ -1,4 +1,4 @@
-import { useMutation, useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { createFileRoute } from "@tanstack/react-router";
 import { FlaskConical } from "lucide-react";
 import { useState } from "react";
@@ -10,9 +10,14 @@ import {
 	checkResearchRemovalsMutation,
 	closeResearchDisclosureMutation,
 	getConsentStatusOptions,
+	listResearchReservedDaysOptions,
+	listResearchReservedDaysQueryKey,
+	narrowResearchReservedDaysMutation,
 	recordResearchRemovalsMutation,
+	reserveResearchDaysMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { releaseResearchDataset } from "@/api/sdk.gen";
+import type { AdminWorkspaceView, ResearchDays } from "@/api/types.gen";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { usePasskeySettings } from "@/areas/accounts/hooks/use-passkey-settings";
 import type { InstanceResearchDisclosureListState } from "@/areas/operations/admin/research/InstanceResearchDisclosureList";
@@ -24,10 +29,11 @@ import {
 	type ResearchReleaseOutcome,
 	type ResearchWorkspacesState,
 } from "@/areas/operations/admin/research/InstanceResearchPage";
+import type { InstanceResearchReservedDaysState } from "@/areas/operations/admin/research/InstanceResearchReservedDays";
 import {
 	readReleaseReceipt,
 	releaseFilename,
-	serializeReleaseBody,
+	serializeCalendarDays,
 	startOfDayAfter,
 	utcDay,
 } from "@/areas/operations/lib/research-release";
@@ -40,6 +46,21 @@ export const Route = createFileRoute("/_authenticated/admin/research")({
 	head: instanceAdminHead("Research datasets"),
 	component: ResearchRoute,
 });
+
+function workspaceOption(workspace: AdminWorkspaceView) {
+	return {
+		id: String(workspace.id),
+		label: `${workspace.displayName} (${workspace.workspaceSlug})`,
+	};
+}
+
+/** Typed calendar days as the client sends them. */
+function utcDays({ firstDay, lastDay }: { firstDay?: string; lastDay: string }): ResearchDays {
+	return {
+		firstDay: firstDay === undefined ? undefined : utcDay(firstDay),
+		lastDay: utcDay(lastDay),
+	};
+}
 
 /**
  * Releases consented research datasets and records what happened to their copies. The server checks
@@ -60,6 +81,15 @@ function ResearchRoute() {
 			check.mutate({});
 		}
 	};
+	// Read only on request, because the server asks for a recent passkey confirmation. Not cached
+	// beyond the page, so a return to it starts unchecked instead of with an older answer.
+	const reserved = useQuery({ ...listResearchReservedDaysOptions(), enabled: false, gcTime: 0 });
+	const queryClient = useQueryClient();
+	const refreshReservedDays = async () => {
+		// A first check that still runs would answer this call too, with the days before the change.
+		await queryClient.cancelQueries({ queryKey: listResearchReservedDaysQueryKey() });
+		await reserved.refetch();
+	};
 	const [outcome, setOutcome] = useState<ResearchReleaseOutcome | undefined>();
 	const [completed, setCompleted] = useState(0);
 
@@ -75,7 +105,7 @@ function ResearchRoute() {
 					useUntil: startOfDayAfter(draft.usePermittedThrough),
 				},
 				// For this request only: the two calendar days go out as `yyyy-MM-dd`, as the contract says.
-				bodySerializer: serializeReleaseBody,
+				bodySerializer: serializeCalendarDays,
 				// The file goes to disk as the server sent it; only its header is read here.
 				parseAs: "blob",
 				throwOnError: true,
@@ -94,6 +124,9 @@ function ResearchRoute() {
 			setOutcome(receipt === undefined ? { kind: "downloaded" } : { kind: "receipt", receipt });
 			setCompleted((count) => count + 1);
 			refreshOpenDatasets();
+			if (reserved.isFetched || reserved.isFetching) {
+				void refreshReservedDays();
+			}
 		},
 	});
 	const removal = useMutation({
@@ -116,6 +149,21 @@ function ResearchRoute() {
 			refreshOpenDatasets();
 		},
 		onError: refreshOpenDatasets,
+	});
+
+	const reserveDays = useMutation({
+		...reserveResearchDaysMutation({ bodySerializer: serializeCalendarDays }),
+		onSuccess: () => toast.success("Days reserved"),
+		onSettled: () => {
+			void refreshReservedDays();
+		},
+	});
+	const narrowDays = useMutation({
+		...narrowResearchReservedDaysMutation({ bodySerializer: serializeCalendarDays }),
+		onSuccess: () => toast.success("Reserved days changed"),
+		onSettled: () => {
+			void refreshReservedDays();
+		},
 	});
 
 	let program: ResearchProgramState;
@@ -165,10 +213,7 @@ function ResearchRoute() {
 			status: "ready",
 			options: workspacesQuery.data
 				.filter((workspace) => workspace.status === "ACTIVE")
-				.map((workspace) => ({
-					id: String(workspace.id),
-					label: `${workspace.displayName} (${workspace.workspaceSlug})`,
-				})),
+				.map(workspaceOption),
 		};
 	} else if (workspacesQuery.isError) {
 		workspaces = {
@@ -202,6 +247,24 @@ function ResearchRoute() {
 		};
 	} else {
 		openDatasets = { status: "unchecked" };
+	}
+
+	let reservedDays: InstanceResearchReservedDaysState;
+	if (reserved.isError) {
+		reservedDays = { status: "error", error: reserved.error, pending: reserved.isFetching };
+	} else if (reserved.isFetching) {
+		reservedDays = { status: "loading" };
+	} else if (reserved.data) {
+		reservedDays = {
+			status: "ready",
+			revision: reserved.dataUpdatedAt,
+			periods: reserved.data.map((period) => ({
+				...period,
+				workspaceLabel: workspaceNames.get(period.workspaceId) ?? `Workspace ${period.workspaceId}`,
+			})),
+		};
+	} else {
+		reservedDays = { status: "unchecked" };
 	}
 
 	let pendingDatasetId: string | undefined;
@@ -241,6 +304,30 @@ function ResearchRoute() {
 					onClose: (datasetId, closureKind) => {
 						removal.reset();
 						closure.mutate({ path: { datasetId }, body: { closure: closureKind } });
+					},
+				}}
+				reservedDays={{
+					state: reservedDays,
+					// The export offers only active workspaces. The reserved days of the others are listed too.
+					workspaces: (workspacesQuery.data ?? [])
+						.filter((workspace) => workspace.status !== "PURGED")
+						.map(workspaceOption),
+					pending: reserveDays.isPending || narrowDays.isPending,
+					actionError: reserveDays.error ?? narrowDays.error ?? undefined,
+					onCheck: () => {
+						void refreshReservedDays();
+					},
+					onReserve: ({ workspaceId, firstDay, lastDay }) => {
+						narrowDays.reset();
+						reserveDays.mutate({
+							body: { workspaceId, days: utcDays({ firstDay, lastDay }) },
+						});
+					},
+					onNarrow: ({ workspaceId, days }, keep) => {
+						reserveDays.reset();
+						narrowDays.mutate({
+							body: { workspaceId, reserved: days, keep: keep.map(utcDays) },
+						});
 					},
 				}}
 			/>

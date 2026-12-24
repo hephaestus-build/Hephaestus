@@ -2,7 +2,6 @@ import { act } from "@testing-library/react";
 import { expect } from "vitest";
 
 import { pageBridge } from "@/lib/page-tools/bridge";
-import { applyPageProposal } from "@/lib/page-tools/page-proposal";
 
 /**
  * Tries every way that a page tool has to press the toggle `value` of the group named `group`, and
@@ -23,13 +22,5 @@ export async function expectOnlyThePersonPresses(group: string, value: string, t
 		const { ok } = await act(async () => agent.act({ steps: [step] }));
 		expect(ok, `${step.action} on ${step.ref}`).toBe(false);
 	}
-	const place = { path: "/", workspaceSlug: "acme" };
-	const proposal = await act(async () =>
-		applyPageProposal(
-			{ place, values: [{ ref: entry.ref, key: "value", value: [value] }] },
-			() => place,
-		),
-	);
-	expect(proposal).toMatchObject({ status: "applied", staged: [] });
 	return entry;
 }

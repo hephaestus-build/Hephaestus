@@ -167,7 +167,7 @@ function CheckSummary({ release }: { release: ReleaseStatus }) {
 							<RelativeTime value={release.lastAttempt} fallback="at an unknown time" />
 							{release.nextCheck ? (
 								<>
-									. Next automatic check <RelativeTime value={release.nextCheck} />
+									. Next automatic check <RelativeTime value={release.nextCheck} upcoming />
 								</>
 							) : null}
 							.

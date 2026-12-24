@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInParameters;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInRedirect;
@@ -62,6 +64,7 @@ public class DevLoginController {
     public record DevLoginRequestDTO(
             @NotBlank String username, @Nullable String displayName, boolean admin) {}
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @PostMapping("/dev-login")
     public ResponseEntity<Void> devLogin(
             @Valid @RequestBody DevLoginRequestDTO body, HttpServletRequest request, HttpServletResponse response) {
@@ -76,6 +79,7 @@ public class DevLoginController {
      * the same registered client and callback, the same S256 challenge, the same handoff redirect. Only
      * the identity-provider round trip is replaced by the dev account.
      */
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/dev-login/client")
     public RedirectView devClientLogin(
             @RequestParam("username") String username,

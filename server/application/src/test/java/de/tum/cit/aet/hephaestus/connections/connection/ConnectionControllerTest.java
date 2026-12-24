@@ -12,6 +12,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.TestTool;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Cause;
@@ -115,7 +116,7 @@ class ConnectionControllerTest extends BaseUnitTest {
         githubStrategy.nextInitiation = new ConnectInitiation.RedirectToVendor(vendor, new SignedState("abc", expiry));
 
         var response = controller.createConnection(
-                ctx(7L), new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND), servletResponse);
+                ctx(7L), new ConnectGitHubRequestDTO(ConnectGitHubRequestDTO.KIND, null), servletResponse);
 
         assertThat(response.getStatusCode().value()).isEqualTo(200);
         assertThat(response.getBody())
@@ -137,15 +138,15 @@ class ConnectionControllerTest extends BaseUnitTest {
     @Test
     void shouldAnswerOkWithTheConnectionWhenGitLabReconnects() {
         long workspaceId = 17L;
-        var reconnect = new CheckedConnect.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group");
+        var confirmed = new GitLabConfig("https://gitlab.com", 200L, null);
+        var reconnect =
+                new CheckedConnect.ReconnectSource(new BearerToken("glpat-fake", null), 99L, "group", confirmed);
         var question = new Question("https://gitlab.com", "glpat-fake", "200", List.of());
         gitlabStrategy.nextInitiation =
                 new ConnectInitiation.CheckDisconnected(List.of(new ConnectInitiation.Disconnected(99L, question)));
         when(gitlabCheck.check(question))
-                .thenReturn(new Answer.Confirmed(
-                        new GitLabConfig("https://gitlab.com", 200L, null),
-                        new TokenCheck.Account("group", AccountType.ORG),
-                        List.of()));
+                .thenReturn(
+                        new Answer.Confirmed(confirmed, new TokenCheck.Account("group", AccountType.ORG), List.of()));
         Connection saved = newConnection(99L, workspaceId, IntegrationKind.GITLAB, ConnectionState.ACTIVE);
         when(admin.createInlineConnection(workspaceId, IntegrationKind.GITLAB, reconnect, 42L))
                 .thenReturn(new ConnectionAdminService.InlineConnection(saved, false));
@@ -310,8 +311,8 @@ class ConnectionControllerTest extends BaseUnitTest {
         }
 
         @Override
-        public boolean reconnectsSource() {
-            return kind == IntegrationKind.GITLAB;
+        public boolean reconnectsSource(boolean appInstallation) {
+            return kind.family() == IntegrationFamily.SCM;
         }
 
         @Override

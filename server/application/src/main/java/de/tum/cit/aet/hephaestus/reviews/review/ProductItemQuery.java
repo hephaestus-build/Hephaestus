@@ -54,6 +54,11 @@ public class ProductItemQuery {
         return rows.activeItem(workspaceId, itemId).map(row -> row.ref(workspaceId));
     }
 
+    /** {@link #find}, also for an item that its source no longer shows. */
+    public Optional<ItemRef> findAlsoRemoved(long workspaceId, long itemId) {
+        return rows.items(workspaceId, List.of(itemId)).stream().findFirst().map(row -> row.ref(workspaceId));
+    }
+
     /** {@link #find} for many items, keyed by item id; an item that is gone or elsewhere is absent. */
     public Map<Long, ItemRef> findAll(long workspaceId, Collection<Long> itemIds) {
         if (itemIds.isEmpty()) return Map.of();

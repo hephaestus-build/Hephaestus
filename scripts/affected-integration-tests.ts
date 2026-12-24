@@ -29,7 +29,7 @@ import { parseJson } from "./lib/json.ts";
 
 const MAIN = "server/application/src/main/java/";
 const TEST = "server/application/src/test/java/";
-/** Below the 20-minute limit of one integration test task, with room for a slower runner. */
+/** Below the 25-minute limit of one integration shard, with room for a slower runner. */
 export const BUDGET_SECONDS = 15 * 60;
 /** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
 const UNRECORDED_SECONDS = 30;
@@ -173,6 +173,9 @@ function gitGrep(directory: string, patterns: string[], revisions: string[] = []
 
 function repositories(base: string): Map<string, string> {
 	const sources = new Map<string, string>();
+	// In a clone without old file contents, `git grep` would fetch each file of the base in a request of its own.
+	// This diff fetches them together.
+	git("diff", "--shortstat", "--no-renames", base, "HEAD", "--", MAIN);
 	// The Spring Data type decides, not the file name: a query interface has another name, and an
 	// entity or a Spring Security store can end in `Repository`. A source imports the type or names it
 	// in full. Both trees, so that deleting a repository selects the database tests too.

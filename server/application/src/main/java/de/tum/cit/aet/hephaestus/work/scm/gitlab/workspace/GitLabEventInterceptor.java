@@ -54,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
  * written, or after.
  *
  * <p>A failed lookup, in the database or at GitLab, throws and the delivery is redelivered; a route, project or group
- * that does not match is acknowledged unhandled. A delivery that names no registration is held as a dead letter.
+ * that does not match is acknowledged unhandled. A delivery that names no registration is held as a failed event.
  */
 @Component
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)

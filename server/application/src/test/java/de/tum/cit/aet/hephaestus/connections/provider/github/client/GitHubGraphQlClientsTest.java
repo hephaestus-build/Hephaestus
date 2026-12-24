@@ -16,12 +16,13 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
-import java.io.IOException;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
@@ -419,17 +420,23 @@ class GitHubGraphQlClientsTest extends AbstractGitHubCallsTest {
 
     @ParameterizedTest
     @ValueSource(strings = {QUERY, MUTATION})
-    void shouldEndACallToAServerThatNeverAnswers(String document) throws IOException {
+    void shouldEndACallToAServerThatNeverAnswers(String document) throws Exception {
         try (var silent = new MockWebServer()) {
+            silent.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("{\"data\":{}}")
+                    .build());
             silent.start();
             var github = GitHubCallsFixture.over(
                             GitHubCallsFixture.answeredBy(silent.url("/").toString()), "token")
-                    .ofToken("token")
-                    .graphQl(Duration.ofMillis(300), operation -> {});
+                    .ofToken("token");
+            // The first call also starts the network of the JVM, which can take longer than the short limit.
+            run(github.graphQl(LONGEST), QUERY);
 
-            failureOf(github, document);
+            failureOf(github.graphQl(Duration.ofMillis(300), operation -> {}), document);
 
-            assertThat(silent.getRequestCount()).isPositive();
+            assertThat(silent.takeRequest(10, TimeUnit.SECONDS)).isNotNull();
+            assertThat(silent.takeRequest(10, TimeUnit.SECONDS)).isNotNull();
         }
     }
 

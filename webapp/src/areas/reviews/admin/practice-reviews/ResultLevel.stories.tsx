@@ -567,7 +567,7 @@ export const RemoveIncorrectMark = meta.story({
 		const popover = await screen.findByRole("dialog", { name: "Remove the incorrect mark" });
 		await expectSettledVisible(
 			within(popover).getByText(
-				/Feedback that was stopped stays stopped, and nothing is sent again/u,
+				/withdrawn comments get their original words back, and feedback that was never sent can go out/u,
 			),
 		);
 		const reason = within(popover).getByRole("textbox", { name: "Reason" });

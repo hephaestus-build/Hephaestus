@@ -21,7 +21,7 @@ import org.springframework.web.context.WebApplicationContext;
 /**
  * Pins that {@code platform.security.SecurityHeaders} is actually applied on the live security chain.
  * {@code SecurityHeaders.apply} is the single source of truth wired into the resource-server, the
- * oauth2Login and the lockdown chains — but nothing asserted the headers reach the wire, so dropping
+ * oauth2Login and the host chains — but nothing asserted the headers reach the wire, so dropping
  * {@code .apply()} from a chain or a Spring-default change would have been caught only by inspection.
  * Asserted against the public {@code GET /identity-providers} so no auth/CSRF is needed.
  */

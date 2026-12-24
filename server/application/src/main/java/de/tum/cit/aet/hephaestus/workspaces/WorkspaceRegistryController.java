@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -45,6 +47,7 @@ public class WorkspaceRegistryController {
     private final WorkspaceQueryService workspaceQueryService;
     private final WorkspaceProperties workspaceProperties;
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/providers")
     @Operation(
             summary = "List available workspace creation providers",
@@ -66,6 +69,7 @@ public class WorkspaceRegistryController {
         return ResponseEntity.ok(workspaceQueryService.findAccessibleWorkspaceListItems());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(summary = "Create a new workspace")
     @ApiResponse(
@@ -80,7 +84,8 @@ public class WorkspaceRegistryController {
             content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
     @ApiResponse(
             responseCode = "400",
-            description = "The request is not valid. The answer names each field to correct.",
+            description =
+                    "The request is not valid. `errors` names each field to correct, or `detail` gives the reason.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",

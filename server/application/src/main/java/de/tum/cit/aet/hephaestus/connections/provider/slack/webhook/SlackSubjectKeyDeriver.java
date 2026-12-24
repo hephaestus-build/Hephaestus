@@ -27,8 +27,9 @@ public class SlackSubjectKeyDeriver {
     private static final String PLACEHOLDER = "?";
     private static final String SUBJECT_PREFIX = "slack.";
 
-    /** The notices that a team removed the app or that its token ended. */
-    private static final Set<String> REMOVALS = Set.of("app_uninstalled", "tokens_revoked");
+    /** The notices that a team removed the app, that its token ended, or that it deleted a channel. */
+    private static final Set<String> REMOVALS =
+            Set.of("app_uninstalled", "tokens_revoked", "channel_deleted", "group_deleted");
 
     /** The delivery key of a body, also of one that is no JSON. */
     public String deriveDedupKey(byte[] body) {
@@ -45,8 +46,15 @@ public class SlackSubjectKeyDeriver {
         return new VerifiedEvent(
                 subjectFor(root),
                 team.isEmpty() ? null : new Team(PersonSourceNamespace.SLACK_URL, team),
-                REMOVALS.contains(eventType(root.path("event"))),
+                onlyRemoves(root.path("event")),
                 source(root.path("event")));
+    }
+
+    /** A removal of the app, or a deletion. None of their handlers asks Slack anything. */
+    private static boolean onlyRemoves(JsonNode event) {
+        return REMOVALS.contains(eventType(event))
+                || ("message".equals(event.path("type").asString(""))
+                        && "message_deleted".equals(event.path("subtype").asString("")));
     }
 
     /** The message that the event brings, edits or deletes. */

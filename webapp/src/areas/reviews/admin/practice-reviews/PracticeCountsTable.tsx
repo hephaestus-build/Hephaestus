@@ -106,14 +106,14 @@ const { minimumResults, neverAppliesShare, oftenUndecidedShare } = PRACTICE_MARK
 /** How each column's count is reached, for its (i). */
 const COLUMN_INFO = {
 	results:
-		"Every observation the reviews recorded about this practice in the range: met, not met, does not apply and could not determine.",
+		"Every observation about this practice in the range from operational reviews, such as scans, and from reviews of your teams: met, not met, does not apply and could not determine.",
 	notMet:
 		"The observations of this practice whose outcome was not met, out of all its observations.",
 	doesNotApply: `The observations where the practice did not apply to the work, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(neverAppliesShare * 100)}% or more do not apply is marked "${PRACTICE_MARKER_DEFS.NEVER_APPLIES.label}".`,
 	couldNotDetermine: `The observations where the review could not decide, out of all its observations. From ${minimumResults} observations, a practice where ${Math.round(oftenUndecidedShare * 100)}% or more could not be determined is marked "${PRACTICE_MARKER_DEFS.OFTEN_UNDECIDED.label}".`,
 	markedIncorrect: `The observations an admin marked incorrect, out of all its observations. They keep their outcome too. ${MARKED_INCORRECT.note}`,
 	feedbackDelivered:
-		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted.",
+		"The feedback about this practice that reached the developer, out of all the feedback composed about it in the range: delivered, waiting, withheld, rejected or failed. A piece replaced by a newer one is not counted, and in a practice's row neither is feedback from personal reviews.",
 } as const;
 
 export type PracticeSort = "ATTENTION" | "BUSIEST";
@@ -218,9 +218,10 @@ export function PracticeCountsTable({ state, practices, filter }: PracticeCounts
 					<EmptyMedia variant="icon">
 						<ScanSearchIcon />
 					</EmptyMedia>
-					<EmptyTitle>No practice was checked in this range</EmptyTitle>
+					<EmptyTitle>No practice figures in this range</EmptyTitle>
 					<EmptyDescription>
-						Practices appear here once a review records an observation or feedback about them.
+						Practices appear here once an operational review, such as a scan, or a review of your
+						team records an observation about them. Personal reviews are not counted.
 					</EmptyDescription>
 				</EmptyHeader>
 			</Empty>

@@ -9,8 +9,8 @@ import static de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages.string;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.time.Duration;
 import java.util.Map;
@@ -55,7 +55,7 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
         }
         """;
 
-    private final GitHubGraphQlClientProvider github;
+    private final GitHubCalls github;
 
     @Override
     public IntegrationKind kind() {
@@ -67,7 +67,7 @@ class GitHubWorkMarkerReader implements WorkMarkerReader {
         var path = target.repositoryPath().split("/", -1);
         long repositoryId = target.repositoryId();
         if (path.length != 2) throw new ReadFailure("no-binding");
-        var client = github.afterRestore(workspaceId, connection.fencingToken(), REQUEST_TIMEOUT);
+        var client = github.afterRestore(workspaceId, connection.fencingToken()).graphQl(REQUEST_TIMEOUT);
         var variables = Map.<String, @Nullable Object>of("owner", path[0], "name", path[1], "number", target.number());
         String comments = GITHUB_WORK.formatted(
                 "... on Issue {" + GITHUB_COMMENTS + "} ... on PullRequest {" + GITHUB_COMMENTS + "}");

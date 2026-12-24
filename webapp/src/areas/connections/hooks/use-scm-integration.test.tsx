@@ -144,10 +144,10 @@ it("has Get started read the workspace setup and its provider again after GitLab
 	const { result } = renderHook(() => useScmIntegration("gitlab-workspace"), {
 		wrapper: Providers,
 	});
-	await waitFor(() => expect(result.current.gitLabDisconnectProps).toBeDefined());
+	await waitFor(() => expect(result.current.disconnectProps).toBeDefined());
 
 	act(() => {
-		const props = result.current.gitLabDisconnectProps;
+		const props = result.current.disconnectProps;
 		props?.onDisconnect(props.target);
 	});
 

@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
  * <p>The workspace is resolved from the subscription id in the (HMAC-covered) body, never from the subject. The
  * receiver verified the delivery against the route it was posted to ({@link ProviderEvent#ROUTE}), and
  * {@link OutlineAccess#forDelivery} drops it if that subscription registered another route.
- * Throwing propagates to the consumer's poison handler rather than being swallowed.
+ * Throwing propagates to the consumer's error handler rather than being swallowed.
  */
 @Component
 @ConditionalOnServerRole

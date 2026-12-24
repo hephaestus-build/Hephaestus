@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.operations.release;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RecentSignInExempt;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
@@ -32,6 +34,7 @@ public class ReleaseAdminController {
         return response(service.status());
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping("/checks")
     @AuditExempt(reason = "refreshes an in-memory read of public release metadata; changes no configuration")
     @Operation(summary = "Check GitHub for a newer release now", operationId = "adminCheckRelease")

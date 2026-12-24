@@ -23,7 +23,6 @@ export type {
 	OpenQuestion,
 	Outcome,
 	PreparedContext,
-	Previous,
 	Problem,
 	Reason,
 	ReviewLead,
@@ -44,7 +43,12 @@ export interface Evidence {
 	record: (name: string) => Promise<{ status: "FOUND"; text: string } | { status: "ABSENT" }>;
 	citeRecord: (name: string, startLine: number, endLine?: number) => Promise<Citation>;
 }
-export type PracticeScriptContext = PracticeInputs & {
+/** The inputs that a script gets. The host passes each by name, so a new wire field stays with the host. */
+export type DeclaredInputs = Pick<
+	PracticeInputs,
+	"contractVersion" | "kind" | "item" | "about" | "practice" | "scope" | "review"
+>;
+export type PracticeScriptContext = DeclaredInputs & {
 	evidence: Evidence;
 	now: string;
 	abortSignal: AbortSignal;

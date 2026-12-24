@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.result.ResultHistoryRepository;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
@@ -23,12 +22,11 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * A team review's result never reaches a review of another team, or of no team, through the rows they share: reuse, a
- * review item's result, the scan report's previous result, an assignment's history, the item trace and the baseline
+ * review item's result, the scan report's previous result, the item trace and the baseline
  * (ADR 0167 decision 3; REVIEWS-CONTRACT rule 2). Each case keeps its control: reviews without a team read as before.
  */
 class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
@@ -38,9 +36,6 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultRepository results;
-
-    @Autowired
-    private ResultHistoryRepository history;
 
     @Autowired
     private ItemTraceRepository traces;
@@ -118,23 +113,15 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldGiveAnAssignmentOnlyTheHistoryOfItsTeam() {
-        Result ofNoTeam = ended(data.result(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
-        Result ofTeam = teamResult(teamA);
-
-        assertThat(assignmentHistory(reader(null), ofTeam)).containsExactly(ofNoTeam.getId());
-        assertThat(assignmentHistory(reader(teamB), ofTeam)).isEmpty();
-        assertThat(assignmentHistory(reader(teamA), ofTeam)).containsExactly(ofTeam.getId());
-    }
-
-    @Test
     void shouldLeaveTeamReviewsOutOfTheItemTrace() {
-        Result ofNoTeam = ended(data.result(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
+        Result ofNoTeam =
+                ended(data.operationalResult(scm, ResultOutcome.MET, hourAgo().minusSeconds(60)));
         Result ofTeam = teamResult(teamA);
         long ws = scm.workspace().getId();
         long item = scm.item().getId();
 
-        assertThat(results.findOutsideTeamReviews(ws, item))
+        assertThat(results.findOfItemForStaff(
+                        ws, item, TeamContent.NONE.teamsParameter(), TeamContent.NONE.endedReviewsParameter()))
                 .extracting(Result::getId)
                 .containsExactly(ofNoTeam.getId());
         assertThat(traces.reviewsForItem(
@@ -224,20 +211,6 @@ class TeamBoundaryIntegrationTest extends BaseIntegrationTest {
 
     private List<UUID> previous(Review reader, long item) {
         return results.findCurrentWithoutPersonFor(scm.workspace().getId(), List.of(item), reader.getId()).stream()
-                .map(Result::getId)
-                .toList();
-    }
-
-    private List<UUID> assignmentHistory(Review reader, Result of) {
-        return history
-                .forAssignment(
-                        of.getWorkspaceId(),
-                        reader.getId(),
-                        of.getItemId(),
-                        of.getPracticeId(),
-                        of.getDeveloperId(),
-                        PageRequest.of(0, 20))
-                .stream()
                 .map(Result::getId)
                 .toList();
     }

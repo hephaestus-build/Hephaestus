@@ -742,9 +742,7 @@ class GitLabTokenLifecycleIntegrationTest extends AbstractWorkspaceIntegrationTe
     }
 
     private HttpGraphQlClient graphQl(long workspace, AtomicReference<String> body) {
-        return gitlab(HttpStatus.OK, body::get)
-                .ofWorkspace(workspace)
-                .graphQl(Duration.ofSeconds(5), GitLabCallsFixture.NO_DOCUMENTS);
+        return gitlab(HttpStatus.OK, body::get).ofWorkspace(workspace).graphQl(Duration.ofSeconds(5));
     }
 
     private List<@Nullable String> audits(Connection connection, String eventType) {

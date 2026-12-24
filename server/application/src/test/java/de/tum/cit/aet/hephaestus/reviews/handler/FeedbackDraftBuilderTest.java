@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEvidence;
@@ -68,6 +69,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         piece.destination() == FeedbackDestination.ON_WORK,
                         null),
                 List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
+                Set.of(),
                 List.of(),
                 Map.of());
         var draft = drafts.getFirst();
@@ -99,6 +101,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 piece.destination() == FeedbackDestination.ON_WORK,
                                 null),
                         List.of(),
+                        Set.of(),
                         List.of(),
                         Map.of()))
                 .isInstanceOf(AdmissionConflictException.class);
@@ -126,6 +129,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 piece.destination() == FeedbackDestination.ON_WORK,
                                 null),
                         List.of(new AdmittedResultSnapshot(id, candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of()))
                 .isInstanceOf(AdmissionConflictException.class);
@@ -169,6 +173,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                         candidate,
                                         List.of(new AdmittedProblemSnapshot(problemId, mock(ProblemCandidate.class)))),
                                 new AdmittedResultSnapshot(quietId, candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of(
                                 new ComposedFeedback.Anchor(problemId, 0),
@@ -210,6 +215,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                                 piece.destination() == FeedbackDestination.ON_WORK,
                                 null),
                         List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -254,6 +260,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                 job,
                 new FeedbackPackage(List.of(current), List.of(piece), false, null),
                 List.of(new AdmittedResultSnapshot(current, candidate, List.of())),
+                Set.of(),
                 List.of(earlier),
                 Map.of());
 
@@ -296,6 +303,7 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         job,
                         request,
                         List.of(new AdmittedResultSnapshot(resultId, candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -368,20 +376,85 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                     List.of(resultId), List.of(piece), destination == FeedbackDestination.ON_WORK, null);
         };
         assertThat(FeedbackDraftBuilder.build(
-                        job, request.apply("Keep the failure cause."), admitted, List.of(), anchors))
+                        job, request.apply("Keep the failure cause."), admitted, Set.of(resultId), List.of(), anchors))
                 .hasSize(1);
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
-                        job, request.apply("Ask @octocat about the cause."), admitted, List.of(), anchors))
+                        job,
+                        request.apply("Ask @octocat about the cause."),
+                        admitted,
+                        Set.of(resultId),
+                        List.of(),
+                        anchors))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.destination()).isEqualTo(destination);
                     assertThat(refused.rule()).isEqualTo("MENTION");
                     assertThat(refused.field()).isEqualTo(expectedField);
                 });
         assertThatThrownBy(() -> FeedbackDraftBuilder.build(
-                        job, request.apply("13 of 17 handlers drop the cause."), admitted, List.of(), anchors))
+                        job,
+                        request.apply("13 of 17 handlers drop the cause."),
+                        admitted,
+                        Set.of(resultId),
+                        List.of(),
+                        anchors))
                 .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
                     assertThat(refused.rule()).isEqualTo("COUNT");
                     assertThat(refused.field()).isEqualTo(expectedField);
                 });
+    }
+
+    /**
+     * A link on the work must come from a quote that may be shown there. A private result's quote supplies it only to
+     * private feedback: on the work it would show what a private result found.
+     */
+    @ParameterizedTest
+    @CsvSource({
+        "ON_WORK, true, true",
+        "ON_WORK, false, false",
+        "CONVERSATION, false, true",
+    })
+    void shouldTakeALinkOnTheWorkOnlyFromAPublicResult(
+            FeedbackDestination destination, boolean quotedInPublic, boolean accepted) {
+        var job = RuntimeReviewTestData.job();
+        UUID spoken = UUID.randomUUID(), quoting = UUID.randomUUID();
+        var silent = mock(ResultCandidate.class);
+        lenient().when(silent.developerId()).thenReturn(5L);
+        lenient().when(silent.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
+        var citation = mock(EvidenceCitation.class);
+        lenient().when(citation.quote()).thenReturn("See https://internal.example/run/7");
+        var linking = mock(ResultCandidate.class);
+        lenient().when(linking.evidence()).thenReturn(new ResultEvidence(List.of(citation), null, null, List.of()));
+        boolean onWork = destination == FeedbackDestination.ON_WORK;
+        var piece = new ComposedFeedback(
+                destination,
+                List.of(spoken),
+                "See https://internal.example/run/7 for the cause.",
+                List.of(),
+                null,
+                new FeedbackCompositionTrace(
+                        List.of(new FeedbackCompositionTrace.CopySupport(
+                                onWork ? FeedbackCopyKind.SUMMARY : FeedbackCopyKind.CHAT_TURN,
+                                0,
+                                List.of(new FeedbackCompositionTrace.Support(spoken, null)))),
+                        List.of(),
+                        null,
+                        null),
+                null);
+        ThrowingCallable build = () -> FeedbackDraftBuilder.build(
+                job,
+                new FeedbackPackage(List.of(spoken), List.of(piece), onWork, null),
+                List.of(
+                        new AdmittedResultSnapshot(spoken, silent, List.of()),
+                        new AdmittedResultSnapshot(quoting, linking, List.of())),
+                quotedInPublic ? Set.of(spoken, quoting) : Set.of(spoken),
+                List.of(),
+                Map.of());
+
+        if (accepted) assertThatCode(build).doesNotThrowAnyException();
+        else
+            assertThatThrownBy(build)
+                    .isInstanceOfSatisfying(
+                            FeedbackTextRefusedException.class,
+                            refused -> assertThat(refused.rule()).isEqualTo("LINK"));
     }
 }

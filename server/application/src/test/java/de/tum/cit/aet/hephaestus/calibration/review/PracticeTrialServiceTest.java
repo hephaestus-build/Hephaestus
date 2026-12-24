@@ -11,24 +11,22 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.LabelDTO;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
-import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
+import de.tum.cit.aet.hephaestus.practices.spi.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRefusal;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.Trial;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.TrialItem;
-import de.tum.cit.aet.hephaestus.reviews.review.TrialReads.TrialPractice;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.Trial;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialItem;
+import de.tum.cit.aet.hephaestus.reviews.review.TrialReviews.TrialPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
@@ -36,7 +34,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemCaptureProblemAdvice;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
@@ -46,7 +43,6 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ContentAudienceGuard;
-import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -73,33 +69,28 @@ class PracticeTrialServiceTest {
     private static final ItemCaptureProblemAdvice ADVICE = new ItemCaptureProblemAdvice(new SimpleMeterRegistry());
 
     private final ProductItemQuery items = mock(ProductItemQuery.class);
-    private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final ReviewService reviews = mock(ReviewService.class);
     private final TrialTargets targets = mock(TrialTargets.class);
-    private final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
-    private final TrialReads trials = mock(TrialReads.class);
-    private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
+    private final PracticeVersions versions = mock(PracticeVersions.class);
+    private final TrialReviews trials = mock(TrialReviews.class);
+    private final TrialSuppression suppression = mock(TrialSuppression.class);
     private final PracticeTrialService service = serviceWith(targets);
 
     private PracticeTrialService serviceWith(TrialTargets trialTargets) {
         return new PracticeTrialService(
                 items,
-                drafts,
                 versions,
                 reviews,
                 trials,
                 mock(WorkspaceAdminAssurance.class),
                 trialTargets,
-                preferences,
-                mock(PersonProcessingSuppression.class),
+                suppression,
                 JsonMapper.builder().build());
     }
 
     @BeforeEach
     void setUp() {
-        var practice = new Practice();
-        practice.setId(7L);
-        when(drafts.find(WORKSPACE, "cup-return")).thenReturn(Optional.of(practice));
+        when(versions.practiceId(WORKSPACE, "cup-return")).thenReturn(Optional.of(7L));
         when(items.require(WORKSPACE, ITEM))
                 .thenReturn(new ItemRef(WORKSPACE, ITEM, new ItemKind("team.board"), 9L, null, null));
     }
@@ -129,30 +120,37 @@ class PracticeTrialServiceTest {
         assertThat(loaded.withheldReason()).isNull();
         var order = inOrder(trials, versions);
         order.verify(trials).practices(WORKSPACE, TRIAL);
-        order.verify(versions).findByIdAndWorkspaceId(11L, WORKSPACE);
+        order.verify(versions).find(WORKSPACE, 11L);
         order.verify(trials).items(WORKSPACE, TRIAL);
         verify(targets, never()).readEndedVersion(WORKSPACE, trial);
     }
 
     @Test
-    void shouldRecheckTheAccountChoiceAndAudienceWhenBuildingTheClientResponse() {
+    void shouldRecheckTheErasureAndAudienceWhenBuildingTheClientResponse() {
         var trial = individualWorkTrial();
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial));
         givenPracticeVersion();
-        var detail = JsonNodeFactory.instance.objectNode().put("developerId", REQUESTER);
+        long person = REQUESTER + 1;
+        var detail = JsonNodeFactory.instance.objectNode().put("developerId", person);
         when(trials.items(WORKSPACE, TRIAL)).thenReturn(List.of(new TrialItem(ReviewItemState.TRIED, null, detail)));
-        when(items.find(WORKSPACE, ITEM))
+        when(items.findAlsoRemoved(WORKSPACE, ITEM))
                 .thenReturn(
                         Optional.of(new ItemRef(WORKSPACE, ITEM, new ItemKind("scm.pull_request"), 9L, null, null)));
-        when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.CLOUD));
         var loaded = service.get(WORKSPACE, TRIAL, REQUESTER);
         assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
                 .isTrue();
 
-        when(preferences.forDeveloper(REQUESTER)).thenReturn(new MemberAiPreferences.Decision(AiChoice.IN_HOUSE_ONLY));
+        // An erasure of the person began after the load, and has not cleared the report yet.
+        when(suppression.isAccountSuppressed(person)).thenReturn(true);
         var restricted = service.forClient(WORKSPACE, loaded, REQUESTER);
         assertThat(restricted.mayReadDetail()).isFalse();
         assertThat(restricted.trial().outcomeRemoved()).isTrue();
+
+        // An erasure of a person whom only the report still names.
+        when(suppression.isAccountSuppressed(person)).thenReturn(false);
+        when(suppression.isTrialSuppressed(TRIAL)).thenReturn(true);
+        assertThat(service.forClient(WORKSPACE, loaded, REQUESTER).mayReadDetail())
+                .isFalse();
 
         // The review disappears after the access check and before the audience read.
         when(trials.find(WORKSPACE, TRIAL)).thenReturn(Optional.of(trial)).thenReturn(Optional.empty());
@@ -226,14 +224,11 @@ class PracticeTrialServiceTest {
     }
 
     private void givenPracticeVersion() {
-        var version =
-                TestEntities.practiceVersion(11L, 1, JsonNodeFactory.instance.objectNode(), "v6:" + "0".repeat(64));
-        var practice = version.getPractice();
-        practice.setSlug("cup-return");
-        practice.setCurrentVersion(version);
+        var version = new PracticeVersions.VersionFacts(
+                11L, 1, "cup-return", PracticeState.DRAFT, true, JsonNodeFactory.instance.objectNode());
         when(trials.practices(WORKSPACE, TRIAL))
                 .thenReturn(List.of(new TrialPractice(7L, 11L), new TrialPractice(8L, 12L)));
-        when(versions.findByIdAndWorkspaceId(11L, WORKSPACE)).thenReturn(Optional.of(version));
+        when(versions.find(WORKSPACE, 11L)).thenReturn(Optional.of(version));
     }
 
     /** The team item source refuses every pin with ITEM_REMOVED, so a version that ended in between reads as ended. */

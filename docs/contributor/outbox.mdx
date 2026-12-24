@@ -123,12 +123,31 @@ It sets `write_started_at` in its own short transaction.
 It refuses when another claim took the action, when an erasure deleted it, or when less than 60 seconds of the lease are left.
 The provider call must end within those 60 seconds.
 If the lease check refuses, the adapter must not call the provider and returns `Abandoned`.
+
+The same transaction first asks the adapter whether the source still permits the write (`ActionAdapter.sourceIsCurrent`).
+There is no default answer, so an adapter without a decision does not compile.
+An adapter that needs no check returns true and gives the reason in its comment.
+The attempt reads the provider before this point, so a check at its start does not replace this one.
+The check locks the row that can withdraw the write, where the table names one, until the start commits.
+
+| Kind | The write starts only while |
+|---|---|
+| `FILE_ISSUE` | the report still waits for this hand-over, and its reporter still allows the public issue and the mention that it carries (locks the report) |
+| `PUBLISH_REPORT` | its reporter still allows a public issue (locks the report; the proof of the create; a refusal gets a comment) |
+| `REVIEW_COMMAND_REPLY` | the workspace still monitors the work, through the connection that the reply was queued under (locks the connection) |
+| `EMAIL` | the notice still sends to the address of the composed email (the proof of the write, no lock) |
+| `SLACK_JOIN`, `SLACK_CONSENT` | the channel setup or its activation is still the current one (locks the channel) |
+| `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
+| `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
+| `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
+| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
+
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.
 For a Slack post, the same transaction checks Silent Mode after the source check.
 It checks the remaining lease again before it sets the write marker.
 After that transaction commits, the gateway calls Slack without another settings read.
-If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`.
+If the source check refuses, the executor ends the action as `CANCELLED` with `WITHDRAWN`, whatever the adapter returns.
 A Slack 429 defers the action so the next attempt checks its source again.
 No provider call runs inside a transaction ([Transactions and side effects](./transactions.mdx)).
 
@@ -185,11 +204,14 @@ A feedback owns the actions whose idempotency keys start with `feedback:<feedbac
 `FeedbackSendQueue` enqueues the sends in the transaction that changes the feedback, under the feedback's row lock.
 A new send cancels only pending sends of that feedback.
 A correction waits for proof of its own feedback's uncertain write. It can remove feedback while another write on the same target waits for proof.
-**Check delivery** is available in the feedback drawer when a queued removal still waits for proof of its own write. The check replaces that removal, runs ahead of pending posts and edits, and queues the removal again after proof.
+**Check delivery** is available in the feedback drawer when a queued removal or readback still waits for proof of its own write. The check replaces that send and runs ahead of pending posts and edits. After proof, the removal is queued again.
 While a send runs, `queue` refuses a new send with 409. A caller that sees a running send leaves the correction to it.
 
 When a send ends, its `ended` hook decides, under the feedback's lock, whether the send owes a correction, and queues it.
 So a decision or a mark that commits while the send runs is never lost.
+The hook also settles the feedback's uncertain write when each copy that the write started has a receipt or is proved absent.
+Thus, a send that stores its last receipt and then loses its lease, fails, or ends unproven after a restore does not hold the lane.
+A write with an unknown copy keeps the lane. **Check delivery** is available for it while no check of it is in progress.
 
 The copies keep their own write fences.
 A send calls `beginWrite` before it fences a copy.

@@ -54,7 +54,6 @@ import org.springframework.security.config.ObjectPostProcessor;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.http.SessionCreationPolicy;
 import org.springframework.security.core.Authentication;
-import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClient;
 import org.springframework.security.oauth2.client.OAuth2AuthorizedClientService;
 import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient;
@@ -70,6 +69,7 @@ import org.springframework.security.oauth2.client.userinfo.OAuth2UserRequest;
 import org.springframework.security.oauth2.client.userinfo.OAuth2UserService;
 import org.springframework.security.oauth2.client.web.DefaultOAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestCustomizers;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
 import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestResolver;
 import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.core.DelegatingOAuth2TokenValidator;
@@ -218,26 +218,24 @@ public class AuthSecurityConfig {
                 .get(LoginProviderClientRegistrationRepository.PINNED_PROVIDER));
     }
 
-    /** Spring normally retains the tokens after the callback. Linking gives the app no ongoing access. */
-    static OAuth2AuthorizedClientService loginClients(ClientRegistrationRepository registrations) {
-        var clients = new InMemoryOAuth2AuthorizedClientService(registrations);
+    /**
+     * Spring keeps the provider's tokens after the callback. Nothing reads them: a sign-in or a link gives Hephaestus no
+     * ongoing access at the provider, so no tokens stay.
+     */
+    static OAuth2AuthorizedClientService discardedLoginClients() {
         return new OAuth2AuthorizedClientService() {
             @Override
             @SuppressWarnings("TypeParameterUnusedInFormals") // Spring declares this return type on
             // OAuth2AuthorizedClientService.
             public <T extends OAuth2AuthorizedClient> @Nullable T loadAuthorizedClient(String id, String name) {
-                return clients.loadAuthorizedClient(id, name);
+                return null;
             }
 
             @Override
-            public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal) {
-                if (!isPinned(client.getClientRegistration())) clients.saveAuthorizedClient(client, principal);
-            }
+            public void saveAuthorizedClient(OAuth2AuthorizedClient client, Authentication principal) {}
 
             @Override
-            public void removeAuthorizedClient(String id, String name) {
-                clients.removeAuthorizedClient(id, name);
-            }
+            public void removeAuthorizedClient(String id, String name) {}
         };
     }
 
@@ -369,7 +367,7 @@ public class AuthSecurityConfig {
                 .csrf(csrf -> csrf.disable())
                 .authorizeHttpRequests(req -> req.anyRequest().permitAll()) // oauth2Login handles the actual auth
                 .oauth2Login(oauth -> {
-                    oauth.authorizedClientService(loginClients(clientRegistrationRepository));
+                    oauth.authorizedClientService(discardedLoginClients());
                     oauth.tokenEndpoint(token -> token.accessTokenResponseClient(guardedTokenClient()));
                     // Explicit loginPage: the SPA owns the login UI, and without this Spring Security's
                     // OAuth2LoginConfigurer ENUMERATES the ClientRegistrationRepository at config time to build
@@ -411,9 +409,9 @@ public class AuthSecurityConfig {
 
         // Same header set as the resource-server chain — this chain serves /auth/error to the SPA.
         securityHeaders.apply(http);
-        // Rate-limit GET /oauth2/authorization/* (keyed by client IP). The filter no-ops on the
-        // other paths this chain matches.
-        http.addFilterBefore(authRateLimitFilter, AuthorizationFilter.class);
+        // Two filters of oauth2Login answer the sign-in start and the return from the provider, so the limit comes
+        // first.
+        http.addFilterBefore(authRateLimitFilter, OAuth2AuthorizationRequestRedirectFilter.class);
         return http.build();
     }
 

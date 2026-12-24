@@ -2,14 +2,18 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
+import de.tum.cit.aet.hephaestus.accounts.auth.OAuthLoginPaths;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.HostScope;
 import de.tum.cit.aet.hephaestus.accounts.auth.ratelimit.AuthRateLimitFilter;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import jakarta.servlet.http.Cookie;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.stream.IntStream;
@@ -22,6 +26,8 @@ import org.springframework.security.authentication.AnonymousAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.oauth2.client.web.OAuth2AuthorizationRequestRedirectFilter;
+import org.springframework.security.oauth2.client.web.OAuth2LoginAuthenticationFilter;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
@@ -34,6 +40,10 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private List<SecurityFilterChain> filterChains;
+
+    @Autowired
+    @Qualifier("hostSecurityFilterChain")
+    private SecurityFilterChain hostChain;
 
     @Autowired
     private AuthProperties authProperties;
@@ -122,20 +132,144 @@ class SecurityFilterChainRuntimeIntegrationTest extends BaseIntegrationTest {
                 .anyMatch(route -> route.startsWith("POST /api/workspaces/"));
     }
 
-    private boolean allows(RequestMethod method, String path, Authentication token) {
+    /**
+     * The authorization rules of the host API, written out: also a path that no controller serves yet, so a later route
+     * never starts open.
+     */
+    @Test
+    void shouldAdmitOnlyTheListedCallersToEachPathOfTheHostApi() {
+        String submit = HostScope.SUBMIT.value();
+        String readFeedback = HostScope.READ_FEEDBACK.value();
+        Map<String, Authentication> callers = Map.of(
+                "anonymous",
+                new AnonymousAuthenticationToken(
+                        "test", "anonymous", List.of(new SimpleGrantedAuthority("ROLE_ANONYMOUS"))),
+                "no scope",
+                new PreAuthenticatedAuthenticationToken("host", null, List.of()),
+                submit,
+                new PreAuthenticatedAuthenticationToken(
+                        "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + submit))),
+                readFeedback,
+                new PreAuthenticatedAuthenticationToken(
+                        "host", null, List.of(new SimpleGrantedAuthority("SCOPE_" + readFeedback))));
+        String workspace = "/api/workspaces/probe/host";
+        String team = workspace + "/teams/probe";
+        Map<String, Set<String>> listed = Map.ofEntries(
+                Map.entry("POST /api/host/pairings", callers.keySet()),
+                Map.entry("POST /api/host/pairings/probe/session", callers.keySet()),
+                Map.entry("POST /api/host/session/refresh", callers.keySet()),
+                Map.entry("POST /api/host/session/logout", callers.keySet()),
+                Map.entry("GET /api/host/teams", Set.of(submit)),
+                Map.entry("HEAD /api/host/teams", Set.of(submit)),
+                Map.entry("GET " + team, Set.of(submit)),
+                Map.entry("HEAD " + team, Set.of(submit)),
+                Map.entry("POST " + team + "/previews", Set.of(submit)),
+                Map.entry("POST " + team + "/submissions", Set.of(submit)),
+                Map.entry("POST " + team + "/reviews", Set.of(submit)),
+                Map.entry("GET " + team + "/latest-review", Set.of(readFeedback)),
+                Map.entry("HEAD " + team + "/latest-review", Set.of(readFeedback)),
+                Map.entry("GET " + team + "/reviews/probe", Set.of(readFeedback)),
+                Map.entry("HEAD " + team + "/reviews/probe", Set.of(readFeedback)));
+        var admitted = new HashMap<String, Set<String>>();
+        for (String path : List.of(
+                "/api/host",
+                "/api/host/pairings",
+                "/api/host/pairings/probe",
+                "/api/host/pairings/probe/session",
+                "/api/host/pairings/probe/session/unlisted",
+                "/api/host/session",
+                "/api/host/session/refresh",
+                "/api/host/session/logout",
+                "/api/host/session/unlisted",
+                "/api/host/teams",
+                "/api/host/teams/probe",
+                "/api/host/unlisted",
+                workspace,
+                workspace + "/teams",
+                workspace + "/unlisted",
+                team,
+                team + "/previews",
+                team + "/submissions",
+                team + "/latest-review",
+                team + "/reviews",
+                team + "/reviews/probe",
+                team + "/reviews/probe/unlisted",
+                team + "/unlisted")) {
+            for (var method : RequestMethod.values()) {
+                assertThat(chainOf(request(method, path)))
+                        .as("%s %s", method, path)
+                        .isSameAs(hostChain);
+                callers.forEach((caller, token) -> {
+                    if (allows(method, path, token)) {
+                        admitted.computeIfAbsent(method + " " + path, route -> new HashSet<>())
+                                .add(caller);
+                    }
+                });
+            }
+        }
+        assertThat(admitted).isEqualTo(listed);
+    }
+
+    @Test
+    void shouldHoldTheRateLimitFilterOnEveryChainThatServesADeclaredBudget() {
+        var unlimited = new ArrayList<String>();
+        var checked = new HashSet<String>();
+        handlers.getHandlerMethods().forEach((mapping, handler) -> {
+            if (!handler.hasMethodAnnotation(RateLimited.class)) return;
+            for (String pattern : mapping.getPatternValues()) {
+                String path = pattern.replaceAll("\\{[^}]+}", "budget-probe");
+                for (RequestMethod method : mapping.getMethodsCondition().getMethods()) {
+                    checked.add(pattern);
+                    if (chainOf(request(method, path)).getFilters().stream()
+                            .noneMatch(AuthRateLimitFilter.class::isInstance)) {
+                        unlimited.add(method + " " + pattern);
+                    }
+                }
+            }
+        });
+        assertThat(unlimited).isEmpty();
+        assertThat(checked).contains("/api/oauth/callback/{kind}", "/api/host/pairings", "/api/auth/login");
+    }
+
+    @Test
+    void shouldLimitASignInBeforeAFilterAnswersIt() {
+        var filters = chainOf(request(RequestMethod.GET, OAuthLoginPaths.AUTHORIZATION + "/github"))
+                .getFilters();
+        assertThat(chainOf(request(RequestMethod.GET, OAuthLoginPaths.CALLBACK + "/github"))
+                        .getFilters())
+                .isEqualTo(filters);
+
+        assertThat(filters.stream()
+                        .filter(filter -> filter instanceof AuthRateLimitFilter
+                                || filter instanceof OAuth2AuthorizationRequestRedirectFilter
+                                || filter instanceof OAuth2LoginAuthenticationFilter)
+                        .map(Object::getClass))
+                .containsExactly(
+                        AuthRateLimitFilter.class,
+                        OAuth2AuthorizationRequestRedirectFilter.class,
+                        OAuth2LoginAuthenticationFilter.class);
+    }
+
+    private static MockHttpServletRequest request(RequestMethod method, String path) {
         var request = new MockHttpServletRequest(method.name(), path);
         request.setServletPath(path);
-        var authorization =
-                filterChains.stream()
-                        .filter(chain -> chain.matches(request))
-                        .findFirst()
-                        .orElseThrow()
-                        .getFilters()
-                        .stream()
-                        .filter(AuthorizationFilter.class::isInstance)
-                        .map(AuthorizationFilter.class::cast)
-                        .findFirst()
-                        .orElseThrow();
+        return request;
+    }
+
+    private SecurityFilterChain chainOf(MockHttpServletRequest request) {
+        return filterChains.stream()
+                .filter(chain -> chain.matches(request))
+                .findFirst()
+                .orElseThrow();
+    }
+
+    private boolean allows(RequestMethod method, String path, Authentication token) {
+        var request = request(method, path);
+        var authorization = chainOf(request).getFilters().stream()
+                .filter(AuthorizationFilter.class::isInstance)
+                .map(AuthorizationFilter.class::cast)
+                .findFirst()
+                .orElseThrow();
         var result = authorization.getAuthorizationManager().authorize(() -> token, request);
         return result == null || result.isGranted();
     }

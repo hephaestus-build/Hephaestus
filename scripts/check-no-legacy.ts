@@ -32,6 +32,26 @@ function retiredNames(file: string, source: string): Finding[] {
 	);
 }
 
+/** Text that names what an earlier release called a failed event: records, notes for operators, and moved types. */
+const formerNames =
+	/^(?:(?:CHANGELOG|MIGRATION)\.md$|\.changeset\/|\.migration\/|docs\/decisions\/|scripts\/verticals\/homes\.json$)/u;
+
+/** The former name of a failed event, also as an identifier, in a path, or broken over two lines of a comment. */
+function formerFailedEvent(file: string, source: string): Finding[] {
+	if (formerNames.test(file)) {
+		return [];
+	}
+	const lines = source.split("\n");
+	return [...source.matchAll(/dead[\s*/#._-]*letter/giu)].flatMap(({ index }) => {
+		const line = source.slice(0, index).split("\n").length;
+		const text = lines[line - 1]?.trim() ?? "";
+		// The glossary row names the word to avoid.
+		return text.startsWith("| **Failed event** |")
+			? []
+			: [{ rule: "failed-event", file, line, text }];
+	});
+}
+
 function redirectOnlyRoute(
 	file: string,
 	source: string,
@@ -153,7 +173,7 @@ function javaRedirects(
 
 /** Find obsolete paths, not authentication, current landing pages, the renamed-slug redirect or provider schema directives. */
 export function findings(file: string, source: string, files: readonly string[] = []): Finding[] {
-	const result: Finding[] = retiredNames(file, source);
+	const result: Finding[] = [...retiredNames(file, source), ...formerFailedEvent(file, source)];
 	if (fixtures.test(file) || /^(?:webapp|extension)\/src\/api\//u.test(file)) {
 		return result;
 	}
@@ -298,6 +318,11 @@ if (import.meta.main) {
 		console.error(errors.join("\n"));
 		if (errors.some((error) => error.includes(": retired-name: "))) {
 			console.error(`retired-name: ${RETIRED_NAME_MESSAGE}`);
+		}
+		if (errors.some((error) => error.includes(": failed-event: "))) {
+			console.error(
+				"failed-event: Write failed event for an event that Hephaestus stopped trying to handle.",
+			);
 		}
 		process.exitCode = 1;
 	} else {

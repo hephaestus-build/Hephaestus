@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmVersion;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.util.ArrayList;
@@ -76,7 +75,6 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     // Names the placement of a range copy, so readback never mistakes it for an end-line copy written before ranges.
     static final String RANGE_PLACEMENT = "<!-- hephaestus-gitlab-placement=line-range -->";
 
-    private final GitLabGraphQlClientProvider gitLabProvider;
     private final GitLabCalls gitlab;
     private final GitLabNotesApi http;
     private final GitLabDiffVersionReader diffVersions;
@@ -85,14 +83,12 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
     private final ScmFeedbackFormatter formatter;
 
     public GitLabLineNoteWriter(
-            GitLabGraphQlClientProvider gitLabProvider,
             GitLabCalls gitlab,
             GitLabNotesApi http,
             OutboundEgressGuard egressGuard,
             ScmFeedbackTargetResolver targets,
             GitLabDiffVersionReader diffVersions,
             ScmFeedbackFormatter formatter) {
-        this.gitLabProvider = gitLabProvider;
         this.gitlab = gitlab;
         this.http = http;
         this.egressGuard = egressGuard;
@@ -119,7 +115,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
             if (reviewed == null) return LiveHead.READ_FAILED;
             var mr = GitLabMrResolver.parseSubjectExternalId(targets.subject(target, kind()));
             var reviewedRequest = "gid://gitlab/MergeRequest/" + targets.nativeId(target, kind());
-            var client = gitLabProvider.forScope(workspace, GRAPHQL_TIMEOUT);
+            var client = gitlab.ofWorkspace(workspace).graphQl(GRAPHQL_TIMEOUT);
             var head = readLiveHead(client, mr, reviewedRequest, reviewed, false);
             if (head == LiveHead.REPLACED)
                 log.info(
@@ -564,8 +560,7 @@ public class GitLabLineNoteWriter implements LineNoteWriter {
         try {
             String cursor = null;
             for (int page = 1; ; page++) {
-                ClientGraphQlResponse response = gitLabProvider
-                        .forReads(access, GRAPHQL_TIMEOUT)
+                ClientGraphQlResponse response = access.graphQl(GRAPHQL_TIMEOUT)
                         .documentName("GetMergeRequestDiscussions")
                         .variable("fullPath", mr.projectPath())
                         .variable("iid", String.valueOf(mr.iid()))

@@ -35,4 +35,11 @@ public record CreateWorkspaceLlmConnectionRequestDTO(
         Boolean enabled,
 
         @Nullable @Schema(description = "Admin-declared connection platform; null when not declared")
-        LlmConnectionPlatform connectionPlatform) {}
+        LlmConnectionPlatform connectionPlatform) {
+    @Override
+    public String toString() {
+        return "CreateWorkspaceLlmConnectionRequestDTO[slug=" + slug + ", displayName=" + displayName + ", baseUrl="
+                + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode + ", apiKey=***, enabled="
+                + enabled + ", connectionPlatform=" + connectionPlatform + "]";
+    }
+}

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -41,10 +42,11 @@ class WorkPlaceDrafts {
             ReviewJob job,
             FeedbackPackage request,
             List<AdmittedResultSnapshot> rows,
+            Set<UUID> publicResults,
             Map<ComposedFeedback.Anchor, FeedbackAnchor> anchors,
             @Nullable List<PersonCopyIdentity> historyPeople) {
         var read = composition.readForPreparation(job, rows);
-        var built = FeedbackDraftBuilder.build(job, request, rows, read.support(), anchors);
+        var built = FeedbackDraftBuilder.build(job, request, rows, publicResults, read.support(), anchors);
         // Only the handoff and the public history were available to the composer.
         var drafts = built.stream()
                 .map(draft -> draft.withCopiedPeople(historyPeople))

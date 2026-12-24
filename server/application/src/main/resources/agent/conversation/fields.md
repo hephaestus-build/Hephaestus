@@ -191,6 +191,9 @@ messages of each. Each message has `sentAt` and `byYou`; a thread's `truncated` 
 and the file's `truncated` means older threads were. Treat it as collaboration context, not something to quote back
 casually or police in public.
 
+A message that reads `A message that Hephaestus may not read.` has no `sentAt` and no `byYou`. Do not quote it, and do not
+guess who wrote it or what it said. Do not say that a reply is missing from a thread that has one.
+
 ## inputs/context/outline_docs.json
 
 `documents` holds up to 15 of the team's Outline documents, ranked against the developer's current message, with titles, authors, a

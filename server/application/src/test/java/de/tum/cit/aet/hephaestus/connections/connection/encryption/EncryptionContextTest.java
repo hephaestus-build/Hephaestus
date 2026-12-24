@@ -16,7 +16,7 @@ import org.junit.jupiter.api.Test;
 class EncryptionContextTest extends BaseUnitTest {
 
     private static byte[] aad(long ws, IntegrationKind kind, String associatedData, String column) {
-        return new EncryptionContext(ws, kind, associatedData, column).toAad();
+        return new EncryptionContext(ws, kind.name(), associatedData, column).toAad();
     }
 
     @Test
@@ -64,7 +64,7 @@ class EncryptionContextTest extends BaseUnitTest {
 
     @Test
     void rejectsFieldExceedingU16LengthLimit() {
-        EncryptionContext oversized = new EncryptionContext(1L, IntegrationKind.GITHUB, "inst", "c".repeat(70_000));
+        EncryptionContext oversized = new EncryptionContext(1L, "GITHUB", "inst", "c".repeat(70_000));
         assertThatThrownBy(oversized::toAad)
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("u16 length limit");

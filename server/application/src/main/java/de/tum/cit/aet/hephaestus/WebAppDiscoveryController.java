@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Hidden;
 import java.time.Clock;
@@ -50,6 +51,7 @@ class WebAppDiscoveryController {
 
     record InstanceMetadata(String apexOrigin, String version) {}
 
+    @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping(value = "/.well-known/hephaestus.json", produces = MediaType.APPLICATION_JSON_VALUE)
     @PreAuthorize("permitAll()")
     ResponseEntity<InstanceMetadata> instanceMetadata() {
@@ -60,6 +62,7 @@ class WebAppDiscoveryController {
      * The contact names the operator of this deployment, so without one there is no file: a report about an
      * installation goes to whoever runs it. Only a single https origin gets a {@code Canonical} line. The expiry stays under a year, as RFC 9116 § 2.5.5 recommends.
      */
+    @RateLimitExempt(reason = "answers a document from memory")
     @GetMapping(value = "/.well-known/security.txt", produces = MediaType.TEXT_PLAIN_VALUE)
     @PreAuthorize("permitAll()")
     ResponseEntity<String> securityTxt() {

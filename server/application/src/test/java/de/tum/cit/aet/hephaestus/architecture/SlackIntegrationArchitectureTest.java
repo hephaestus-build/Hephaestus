@@ -55,12 +55,12 @@ class SlackIntegrationArchitectureTest extends HephaestusArchitectureTest {
     /**
      * Each query that reads a channel to lock it, with the classes that may call it because they take the workspace first
      * or wait for nothing that a purge waits for. The settlement of a consent announcement ({@code SlackChannelActivation})
-     * locks the channel under its outbox action, as a workspace erasure does. The webhook receiver
-     * ({@code SlackMentorHandoff}) takes it as its last lock. This rule does not see an update of a channel, which
-     * locks it too, or a new locking query.
+     * and the start of a join ({@code SlackJoinAdapter}) lock the channel under their outbox action, as a workspace
+     * erasure does. The webhook receiver ({@code SlackMentorHandoff}) takes it as its last lock. This rule does not see
+     * an update of a channel, which locks it too, or a new locking query.
      */
     private static final Map<String, Set<String>> CHANNEL_LOCKS = Map.of(
-            "findForUpdate", Set.of("SlackChannelLocks", "SlackChannelActivation"),
+            "findForUpdate", Set.of("SlackChannelLocks", "SlackChannelActivation", "SlackJoinAdapter"),
             "holdForWrite", Set.of("SlackIngestService", "SlackMentorHandoff"),
             "lockByWorkspaceId", Set.of("SlackDataEraser"));
 
