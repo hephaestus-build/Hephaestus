@@ -37,7 +37,7 @@ public class CommentRemoval {
      * Locks this feedback and each feedback with a copy that the removal is about, in id order. A mark locks its
      * feedback in the same order.
      */
-    void lock(long workspaceId, UUID feedbackId, long developerId) {
+    public void lock(long workspaceId, UUID feedbackId, long developerId) {
         Stream.concat(
                         Stream.of(feedbackId),
                         about(workspaceId, feedbackId, developerId).stream().map(FeedbackCopy::getFeedbackId))
@@ -50,7 +50,7 @@ public class CommentRemoval {
      * Asks for the removal. The caller holds the locks of {@link #lock}. A second request tries a removal again that the
      * provider did not confirm, and changes nothing else.
      */
-    void ask(long workspaceId, UUID feedbackId, long developerId) {
+    public void ask(long workspaceId, UUID feedbackId, long developerId) {
         var asked = about(workspaceId, feedbackId, developerId);
         asked.stream()
                 .map(FeedbackCopy::getFeedbackId)

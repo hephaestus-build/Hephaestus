@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyCollection;
 import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
@@ -66,9 +65,11 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
+import de.tum.cit.aet.hephaestus.work.registry.ItemSourceRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
@@ -204,10 +205,8 @@ public abstract class AbstractFeedbackDeliveryIntegrationTest extends AbstractFe
 
     /** A sender whose target resolver does not find the work any more. */
     protected Sender newSenderWithoutTarget() {
-        var targets = mock(FeedbackTargetResolver.class);
-        doThrow(mock(FeedbackTargetResolver.TargetUnavailable.class))
-                .when(targets)
-                .resolveExisting(any());
+        var targets = new FeedbackTargetResolver(
+                mock(FeedbackBasisRepository.class), mock(FeedbackReviews.class), new ItemSourceRegistry(List.of()));
         return newSender(provider, mock(SilentModeQuery.class), mock(FeedbackOwnCopyEditor.class), targets);
     }
 

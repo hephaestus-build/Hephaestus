@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -101,20 +102,17 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
      * trace names each copy's exact support. A copy that it does not name rests on every basis of its feedback.
      */
     String SUPPORT_OF_COPY = """
-        (SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
-           FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
-             jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced,
-             jsonb_array_elements(traced.value -> 'basedOn') based
-          WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-            AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position
+        (WITH traced AS (SELECT named.value -> 'basedOn' AS based_on
+             FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
+               jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') named
+            WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
+              AND named.value ->> 'kind' = c.kind AND (named.value ->> 'position')::int = c.position)
+         SELECT (based.value ->> 'resultId')::uuid AS result_id, (based.value ->> 'problemId')::uuid AS problem_id
+           FROM traced, jsonb_array_elements(traced.based_on) based
          UNION ALL
          SELECT b.result_id, b.problem_id FROM feedback_basis b
           WHERE b.workspace_id = c.workspace_id AND b.feedback_id = c.feedback_id
-            AND NOT EXISTS (SELECT 1
-              FROM feedback f JOIN review r ON r.id = f.review_id AND r.workspace_id = f.workspace_id,
-                jsonb_array_elements(r.checks -> 'feedbackComposition' -> (f.id::text) -> 'copies') traced
-             WHERE f.id = c.feedback_id AND f.workspace_id = c.workspace_id
-               AND traced.value ->> 'kind' = c.kind AND (traced.value ->> 'position')::int = c.position))
+            AND NOT EXISTS (SELECT 1 FROM traced))
         """;
 
     /** The results that copy {@code c} rests on. */
@@ -139,15 +137,18 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
         return incorrectCopyIdsOf(workspaceId, List.of(feedbackId));
     }
 
-    /** The copies of this feedback that may not stand on the work: on a result marked incorrect, or asked to be removed. */
     @Query(
-            value = "SELECT c.id FROM feedback_copy c"
-                    + " WHERE c.workspace_id = :workspaceId AND c.feedback_id = :feedbackId"
-                    + " AND (c.removal_asked_at IS NOT NULL OR"
-                    + RESTS_ON_INCORRECT_RESULT
-                    + ")",
+            value = "SELECT c.id FROM feedback_copy c WHERE c.workspace_id = :workspaceId"
+                    + " AND c.feedback_id = :feedbackId AND c.removal_asked_at IS NOT NULL",
             nativeQuery = true)
-    Set<UUID> copyIdsToRemove(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+    Set<UUID> removalAskedCopyIds(@Param("workspaceId") long workspaceId, @Param("feedbackId") UUID feedbackId);
+
+    /** The copies of this feedback that may not stand on the work: on a result marked incorrect, or asked to be removed. */
+    default Set<UUID> copyIdsToRemove(long workspaceId, UUID feedbackId) {
+        var ids = new HashSet<>(incorrectCopyIds(workspaceId, feedbackId));
+        ids.addAll(removalAskedCopyIds(workspaceId, feedbackId));
+        return ids;
+    }
 
     /** Whether the developer asked to remove this copy, read again because the answer can commit while a send runs. */
     boolean existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(UUID id, long workspaceId);
