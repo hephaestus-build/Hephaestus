@@ -160,8 +160,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
 
     /**
      * A check-in is written only by {@code CheckIns}, after it binds the owner from the principal and holds the
-     * account's record write fence, as a personal goal is. The goal Forget, which runs in the owner's Forget, only
-     * deletes the check-ins about the goal.
+     * account's record write fence, as a personal goal is. A goal Forget, by the
+     * owner or by a restore that forgets the goal again, only deletes the check-ins about the goal.
      */
     @Test
     void shouldAdmitCheckInWritesUnderTheAccountLifecycleFence() {

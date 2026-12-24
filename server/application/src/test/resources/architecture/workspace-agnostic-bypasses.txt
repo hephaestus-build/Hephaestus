@@ -1,7 +1,5 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
-de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController
-de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)
@@ -629,6 +627,8 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpir
 de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()
