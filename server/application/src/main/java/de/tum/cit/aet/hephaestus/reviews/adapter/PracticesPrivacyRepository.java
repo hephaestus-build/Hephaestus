@@ -61,14 +61,9 @@ interface PracticesPrivacyRepository extends Repository<Result, UUID> {
     @Query(value = "SELECT id FROM review WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceReviews(long ws);
 
-    /** Locks the workspace's results in id order, the order every advice redaction takes them in. */
+    /** Locks the workspace's results in id order, the order every deletion of results takes them in. */
     @Query(value = "SELECT id FROM result WHERE workspace_id=:ws ORDER BY id FOR UPDATE", nativeQuery = true)
     List<UUID> lockWorkspaceResults(long ws);
-
-    /** Deletes the workspace's advice; its revisions and sources go with it (ON DELETE CASCADE). */
-    @Modifying
-    @Query(value = "DELETE FROM practice_advice WHERE workspace_id=:ws", nativeQuery = true)
-    int deleteWorkspaceAdvice(long ws);
 
     @Query(
             value = "SELECT EXISTS(SELECT 1 FROM team_advice_revision WHERE workspace_id=:ws AND text IS NOT NULL)",

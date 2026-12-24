@@ -281,10 +281,13 @@ These limits apply:
 - A commit without a link to the person keeps their email, message and file list.
   On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
   Hephaestus asks only while it has no record of the people who contributed to the commit.
+  After an erasure removed the author, one answer of GitHub is enough.
   On GitLab, they stay.
 - One commit can hold the person more than once, for example as its author and as a co-author.
-  An entry that has an email but no link to the person can stay.
-  This happens when an entry with another role or another email has the link.
+  If the erasure removes the author, it also removes a committer with the same email, and the other way round.
+  This also applies when a later sync, push or capture brings that email.
+  A committer or author who is linked to another person stays.
+  An entry without a link to the person can stay if it is a co-author or has another email.
 - The name or email of the person in the message of another person's commit stays.
   The exception is a person whom Hephaestus stored as a co-author.
   If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.

@@ -643,7 +643,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldCompleteAnErasureAdmittedBeforeTheAdviceStoresWereAdded() {
+    void shouldCompleteAnErasureAdmittedBeforeALiveStoreWasAdded() {
         var admin = new Account("Rolling upgrade erasure operator");
         admin.setAppRole(Account.AppRole.APP_ADMIN);
         long adminId = Objects.requireNonNull(accounts.saveAndFlush(admin).getId());
@@ -653,11 +653,10 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID id = preview.request().getId();
         personData.requestErasure(id, adminId, true, false);
 
-        // An older replica had the same scope and admission hold, with no advice keys in its inventory.
+        // An older replica had the same scope and admission hold, with no keys of these stores in its inventory.
         var oldSelection =
                 mapper.readValue(Objects.requireNonNull(preview.request().getSelectionsJson()), ObjectNode.class);
-        oldSelection.remove(List.of(
-                "practice_advice", "practice_advice_revision", "practice_advice_source", "practice_advice_receipt"));
+        oldSelection.remove(List.of("team_advice_revision", "team_message"));
         jdbc.update("UPDATE person_data_request SET selections_json=? WHERE id=?", oldSelection.toString(), id);
 
         personData.run(id);
@@ -1617,7 +1616,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO feedback_decision(id, workspace_id, feedback_id, action, actor_account_id, reason, note,
                 content_digest)
-            VALUES (?, ?, ?, 'REJECT', ?, 'Decider reason words', 'Decider note words', ?)
+            VALUES (?, ?, ?, 'WITHDRAW', ?, 'Decider reason words', 'Decider note words', ?)
             """, decision, result.getWorkspaceId(), feedback.getId(), deciderId, "a".repeat(64));
 
         var preview = personData.preview(operatorId, deciderId, List.of());
@@ -1641,9 +1640,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("actor_account_id", null)
                 .containsEntry("reason", "Erased administrator text")
                 .containsEntry("note", null)
-                .containsEntry("action", "REJECT")
+                .containsEntry("action", "WITHDRAW")
                 .containsEntry("content_digest", "a".repeat(64));
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='WITHDRAW' WHERE id=?", decision))
+        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
                 .as("a history row still refuses an edit that is not the privacy redaction")
                 .hasMessageContaining("feedback history is append-only");
         assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))
@@ -2645,6 +2644,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 targetId,
                 administratorId,
                 ADMIN_BROWSER);
+        // An approval that the upgrade marked, without a check.
+        String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
+        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2731,6 +2733,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
                         .contains("Practice guidance for developer " + target.getId()));
+        assertThat(export.path("stores").path("feedback"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(onWork.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
@@ -2902,15 +2909,13 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(receipt.getSelectionsJson()).isNull();
         Map<String, Long> completed = PersonDataStoreReceipt.counts(mapper, receipt.getCompletedJson());
         Map<String, Long> expectedReceipts = new TreeMap<>(counts);
-        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and
-        // the copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
-        // of its review item or feedback already removed it. The result step's cascade already removed the advice
-        // sources, and the
-        // mentor request step's cascade the reply coverage. The team keeps the captured work of a submitted version.
+        // Retained controls report no removal. Earlier owner steps already cleared the decision and resolver, and the
+        // copies' erasure already deleted the recorded attempt inputs. A copied identity goes last, and the erasure
+        // of its review item or feedback already removed it. The mentor request step's cascade already removed the
+        // reply coverage. The team keeps the captured work of a submitted version.
         for (String store : List.of(
                 "review_item_copied_identity",
                 "feedback_copied_identity",
-                "practice_advice_source",
                 "identity_restriction",
                 "privacy_journal",
                 "git_repository_history",

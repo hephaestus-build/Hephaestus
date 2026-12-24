@@ -8,29 +8,35 @@ const meta = preview.meta({
 	parameters: { layout: "centered" },
 	tags: ["autodocs"],
 	args: { size: 32 },
-	argTypes: { size: { control: { type: "range", min: 12, max: 80, step: 2 } } },
+	argTypes: { size: { control: { type: "range", min: 12, max: 96, step: 2 } } },
 });
 
+/** Beside its name, the mark is decoration. */
 export const Default = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("img")).not.toBeInTheDocument();
 	},
 });
 
-export const LightAndDark = meta.story({
+/** From the smallest size to the largest, on both grounds. */
+export const Sizes = meta.story({
 	render: () => (
-		<div className="grid overflow-hidden rounded-2xl border sm:grid-cols-2">
-			<div className="flex size-48 items-center justify-center bg-background text-muted-foreground">
-				<HephaestusMark size={112} pad={4} />
-			</div>
+		<div className="grid overflow-hidden rounded-2xl border">
 			{/* The palette comes from a wrapper, not the theme global, so one page shows both. */}
-			<div className="dark flex size-48 items-center justify-center bg-background text-muted-foreground">
-				<HephaestusMark size={112} pad={4} />
-			</div>
+			{["", "dark"].map((theme) => (
+				<div key={theme} className={theme}>
+					<div className="flex items-end gap-6 bg-background p-8">
+						{[14, 16, 20, 24, 32, 40, 48, 64].map((size) => (
+							<HephaestusMark key={size} size={size} />
+						))}
+					</div>
+				</div>
+			))}
 		</div>
 	),
 });
 
+/** The mark stands alone, so it has a name. */
 export const Informative = meta.story({
 	args: { label: "Ask Hephaestus" },
 	play: async ({ canvas }) => {
@@ -38,6 +44,7 @@ export const Informative = meta.story({
 	},
 });
 
+/** It moves twice when the work starts and then rests. With reduced motion it is still. */
 export const WorkStates = meta.story({
 	args: { size: 48 },
 	render: ({ size }) => (
@@ -48,11 +55,8 @@ export const WorkStates = meta.story({
 		</div>
 	),
 	play: async ({ canvas }) => {
-		const rest = canvas.getByRole("img", { name: "Rest" });
-		const working = canvas.getByRole("img", { name: "Working" });
-		const quiet = canvas.getByRole("img", { name: "Quiet" });
-		await expect(rest).toHaveAttribute("data-state", "rest");
-		await expect(working.querySelector("circle")).toHaveAttribute("r", "1.6");
-		await expect(quiet.querySelector("circle")).toHaveStyle({ visibility: "hidden" });
+		await expect(canvas.getByRole("img", { name: "Rest" })).toHaveStyle({ opacity: "1" });
+		await expect(canvas.getByRole("img", { name: "Working" })).toHaveStyle({ opacity: "1" });
+		await expect(canvas.getByRole("img", { name: "Quiet" })).toHaveStyle({ opacity: "0.55" });
 	},
 });

@@ -12,7 +12,7 @@ export interface LauncherApi<E = unknown> {
 		...children: unknown[]
 	) => E;
 	readonly AutoLayout: unknown;
-	readonly SVG: unknown;
+	readonly Image: unknown;
 	readonly Text: unknown;
 	/** Called on the widget API too, the same rule as `h`. */
 	readonly useWidgetId: (this: LauncherApi<E>) => string;
@@ -46,7 +46,7 @@ export function launcherCard<E>(
 	mark: string,
 	open: (widgetId: string) => Promise<void>,
 ): () => E {
-	const { AutoLayout, SVG, Text } = widget;
+	const { AutoLayout, Image, Text } = widget;
 	return function LauncherCard() {
 		const widgetId = widget.useWidgetId();
 		return widget.h(
@@ -67,7 +67,7 @@ export function launcherCard<E>(
 					await open(widgetId);
 				},
 			},
-			widget.h(SVG, { src: mark, width: 40, height: 40 }),
+			widget.h(Image, { src: mark, width: 40, height: 40 }),
 			widget.h(
 				AutoLayout,
 				{ direction: "vertical", spacing: 4 },

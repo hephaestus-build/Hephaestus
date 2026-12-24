@@ -7,7 +7,6 @@ de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent is an entity
 de.tum.cit.aet.hephaestus.accounts.auth.provider.LoginProvider is an entity
 de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataRequest is an entity
 de.tum.cit.aet.hephaestus.delivery.action.AgentAction is an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge is an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.Conversation is an entity
@@ -63,7 +62,6 @@ de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository is an entity
 
 # Columns of a managed row. Publish a record with the values, or the ID.
 de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent$Id is a part of an entity
-de.tum.cit.aet.hephaestus.mentor.conversation.BasisAdviceEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.mentor.conversation.BasisSourceEdge$Key is a part of an entity
 de.tum.cit.aet.hephaestus.work.activity.ActivityAutomation$Id is a part of an entity

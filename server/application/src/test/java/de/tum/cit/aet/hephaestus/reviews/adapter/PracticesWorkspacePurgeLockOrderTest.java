@@ -30,7 +30,6 @@ class PracticesWorkspacePurgeLockOrderTest {
         order.verify(rows).lockWorkspaceReviews(WORKSPACE);
         order.verify(rows).lockWorkspaceResults(WORKSPACE);
         order.verify(erasure).requireWorkspaceAcknowledged(WORKSPACE);
-        order.verify(rows).deleteWorkspaceAdvice(WORKSPACE);
         order.verify(erasure).deleteWorkspaceFeedback(WORKSPACE);
         order.verify(rows).deleteWorkspaceResults(WORKSPACE);
     }

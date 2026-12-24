@@ -1246,7 +1246,7 @@ export const zFeedbackCopySummary = z.object({
 	state: zFeedbackCardCopyState,
 });
 
-export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
+export const zFeedbackDecisionAction = z.enum(["WITHDRAW", "RESTORE"]);
 
 export const zFeedbackDecisionReason = z.enum([
 	"INCORRECT",

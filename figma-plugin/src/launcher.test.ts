@@ -44,7 +44,7 @@ function recordingApi(widgetId: string) {
 			children,
 		}),
 		AutoLayout: "AutoLayout",
-		SVG: "SVG",
+		Image: "Image",
 		Text: "Text",
 		useWidgetId: () => widgetId,
 		useSyncedState: () => assert.fail("The card keeps no synced state."),
@@ -73,7 +73,7 @@ function texts(child: unknown): string[] {
 await test("the card says what it does and keeps no state on the board", async () => {
 	const { api, read } = recordingApi("12:34");
 	const opened: string[] = [];
-	const render = launcherCard(api, "<svg/>", async (id) => {
+	const render = launcherCard(api, "data:image/png;base64,", async (id) => {
 		opened.push(id);
 	});
 
@@ -83,7 +83,7 @@ await test("the card says what it does and keeps no state on the board", async (
 		"Get feedback from Hephaestus",
 		"Opens Hephaestus for this section",
 	]);
-	assert.deepEqual(read, new Set(["h", "AutoLayout", "SVG", "Text", "useWidgetId"]));
+	assert.deepEqual(read, new Set(["h", "AutoLayout", "Image", "Text", "useWidgetId"]));
 	const onClick: unknown = card.props?.onClick;
 	assert.ok(typeof onClick === "function");
 	await Reflect.apply(onClick, undefined, []);
