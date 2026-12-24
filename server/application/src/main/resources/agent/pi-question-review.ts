@@ -272,6 +272,8 @@ const CODE_MARKS = [
 	["*", "\uE000"],
 	["_", "\uE001"],
 	["[", "\uE002"],
+	[".", "\uE003"],
+	["/", "\uE004"],
 ] as const;
 
 function onOneLine(text: string): string {

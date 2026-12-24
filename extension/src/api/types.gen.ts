@@ -252,11 +252,15 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	events: number;
 	/**
+	 * What the shared-model budget is: a limit, no limit, or no choice yet.
+	 */
+	instanceBudgetChoice: LlmBudgetChoice;
+	/**
 	 * Whether shared-model spend is within the instance cap, has reached it, or cannot be confirmed because shared-model rates are missing or usage measurements are unverified.
 	 */
 	instanceBudgetVerdict: LlmBudgetVerdict;
 	/**
-	 * Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null = uncapped. Yours to set.
+	 * Monthly cap in USD on this workspace's spend on shared (instance) models — the money this instance pays for; null when the budget has no amount, as instanceBudgetChoice says. Yours to set.
 	 */
 	instanceMonthlyBudgetUsd?: number;
 	/**
@@ -272,6 +276,10 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	instanceUnmeasured: LlmUnmeasuredUsage;
 	/**
+	 * What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.
+	 */
+	ownProviderBudgetChoice: LlmBudgetChoice;
+	/**
 	 * The same verdict for the workspace's own-provider spend against its own cap.
 	 */
 	ownProviderBudgetVerdict: LlmBudgetVerdict;
@@ -280,7 +288,7 @@ export type AdminWorkspaceLlmUsage = {
 	 */
 	ownProviderInUse: boolean;
 	/**
-	 * The workspace's own cap in USD on its own-provider spend; null = uncapped. Read-only here — it governs the workspace's money, so only its own admins may change it.
+	 * The workspace's own cap in USD on its own-provider spend; null when the budget has no amount, as ownProviderBudgetChoice says. Read-only here — it governs the workspace's money, so only its own admins may change it.
 	 */
 	ownProviderMonthlyBudgetUsd?: number;
 	/**
@@ -4083,6 +4091,11 @@ export type LlmApiProtocol = "anthropic-messages" | "openai-completions" | "open
 
 export type LlmAuthMode = "BEARER" | "API_KEY";
 
+/**
+ * What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.
+ */
+export type LlmBudgetChoice = "NOT_CHOSEN" | "LIMIT" | "NO_LIMIT" | "NO_LIMIT_NOT_CHOSEN_BY_PERSON";
+
 export type LlmBudgetVerdict = "WITHIN" | "EXHAUSTED" | "UNVERIFIABLE";
 
 /**
@@ -4827,6 +4840,20 @@ export type NarrowResearchReservedDays = {
 	keep: Array<ResearchDays>;
 	reserved: ResearchDays;
 	workspaceId: string;
+};
+
+/**
+ * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
+ */
+export type NewWorkspaceBudget = {
+	/**
+	 * LIMIT: a new workspace starts with this amount. NO_LIMIT: it starts with no limit, as a person's choice. NOT_CHOSEN: no default is set, so nobody has chosen the budget of a new workspace yet. Never NO_LIMIT_NOT_CHOSEN_BY_PERSON.
+	 */
+	choice: LlmBudgetChoice;
+	/**
+	 * The monthly amount in USD; null when choice is not LIMIT
+	 */
+	monthlyBudgetUsd?: number;
 };
 
 /**
@@ -8028,6 +8055,11 @@ export type ReviewHealth = {
 export type ReviewHealthCode =
 	| "QUEUE_STALLED"
 	| "QUEUE_HELD_FOR_BUDGET"
+	| "REVIEWS_OFF"
+	| "AUTOMATIC_REVIEWS_OFF"
+	| "NO_MODEL"
+	| "UNOFFERED_CAPABILITIES"
+	| "UNCAPTURABLE_READS"
 	| "DELIVERY_PAUSED"
 	| "FEEDBACK_OFF"
 	| "NOTHING_IN_SCOPE";
@@ -8035,6 +8067,7 @@ export type ReviewHealthCode =
 export type ReviewHealthEvidence =
 	| QueueStallEvidence
 	| QueueBudgetEvidence
+	| StoppedPracticesEvidence
 	| DeliveryEvidence
 	| FeedbackModeEvidence
 	| ScopeEvidence;
@@ -9221,6 +9254,17 @@ export type StopRestoreChecksRequest = {
 	heldSince: string;
 };
 
+export type StoppedPracticesEvidence = {
+	/**
+	 * How many practices the problem stops, of those that Hephaestus reviews
+	 */
+	practicesStopped: number;
+	/**
+	 * The slugs of the first 20 of them
+	 */
+	slugs: Array<string>;
+};
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */
@@ -9245,151 +9289,6 @@ export type SupportResources = {
 };
 
 export type SupportResourcesSource = "WORKSPACE" | "INSTANCE";
-
-/**
- * A share as the person who made it sees it: to whom, until when, and how often it was read.
- */
-export type SupportShare = {
-	createdAt: string;
-	expiresAt: string;
-	id: string;
-	includesText: boolean;
-	lastReadAt?: string;
-	readCount: number;
-	recipient: SupportShareRecipient;
-	revokedAt?: string;
-	state: SupportShareState;
-	turnId: string;
-	/**
-	 * The slug of the workspace of the shared turn
-	 */
-	workspaceSlug: string;
-};
-
-/**
- * One message of a shared turn, exactly as the person saw it when they shared it.
- */
-export type SupportShareMessage = {
-	/**
-	 * QUESTION: the person wrote it. ANSWER: Hephaestus wrote it.
-	 */
-	author: SupportShareMessageAuthor;
-	createdAt: string;
-	entryId: string;
-	text: string;
-};
-
-export type SupportShareMessageAuthor = "QUESTION" | "ANSWER";
-
-/**
- * Exactly what the recipient will read, before the person shares it.
- */
-export type SupportSharePreview = {
-	/**
-	 * The messages that the share shows. Empty when the person shares only diagnostics.
-	 */
-	messages: Array<SupportShareMessage>;
-	/**
-	 * The instance admins who can receive the share
-	 */
-	recipients: Array<SupportShareRecipient>;
-	/**
-	 * Confirms these exact messages when the person shares. Absent without messages.
-	 */
-	textDigest?: string;
-	turn: SupportShareTurn;
-	/**
-	 * How many days the recipient can read the share
-	 */
-	validForDays: number;
-};
-
-export type SupportSharePreviewRequest = {
-	/**
-	 * Whether the share shows the turn's messages, or only its diagnostics
-	 */
-	includeText: boolean;
-};
-
-/**
- * A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
- * else about them.
- */
-export type SupportShareReceived = {
-	createdAt: string;
-	expiresAt: string;
-	id: string;
-	includesText: boolean;
-	/**
-	 * The shared messages. Empty in the list, without text, or when the text is withheld.
-	 */
-	messages: Array<SupportShareMessage>;
-	/**
-	 * The person who shared the turn
-	 */
-	sharedBy: string;
-	/**
-	 * True when the person shared text that was deleted or changed since. The share then shows no text.
-	 */
-	textWithheld: boolean;
-	/**
-	 * The turn's diagnostics. Absent in the list, and when the turn no longer exists.
-	 */
-	turn?: SupportShareTurn;
-	workspaceSlug: string;
-};
-
-/**
- * An instance admin who can receive a support share.
- */
-export type SupportShareRecipient = {
-	accountId: string;
-	displayName: string;
-};
-
-export type SupportShareRequest = {
-	includeText: boolean;
-	/**
-	 * The instance admin who can read the share
-	 */
-	recipientAccountId: string;
-	/**
-	 * The preview's text digest; required when the share includes text
-	 */
-	textDigest?: string;
-};
-
-export type SupportShareState = "ACTIVE" | "EXPIRED" | "REVOKED";
-
-/**
- * The diagnostics of one conversation turn. It holds no text.
- */
-export type SupportShareTurn = {
-	attempt: number;
-	/**
-	 * The kind of the last model call that failed, as the LLM proxy names it
-	 */
-	failedCall?: string;
-	/**
-	 * The status that the provider answered the failed call with
-	 */
-	failedCallStatus?: number;
-	/**
-	 * Why the turn failed, as a closed kind. Absent unless the turn failed.
-	 */
-	failureReason?: ConversationTurnFailureReason;
-	finishedAt?: string;
-	queuedAt: string;
-	/**
-	 * The run that executed the turn: the key of its server logs
-	 */
-	runId: string;
-	startedAt?: string;
-	status: ConversationTurnStatus;
-	surface: ConversationTurnSurface;
-	turnId: string;
-	workspaceSlug: string;
-};
 
 export type SyncFreshness = "NEVER" | "UNKNOWN" | "FRESH" | "STALE" | "VERY_STALE";
 
@@ -10376,13 +10275,17 @@ export type UpdateInstanceLlmSettingsRequest = {
 };
 
 /**
- * Set or clear a monthly LLM budget cap
+ * Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Both together, or neither, answers 422 budget-choice-required and changes nothing.
  */
 export type UpdateLlmBudgetRequest = {
 	/**
-	 * Cap in USD; 0 pauses the affected work immediately, null removes the cap. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget caps spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget caps the workspace's spend on its own connected provider. The two are never added together.
+	 * Limit in USD; 0 pauses the affected work immediately. Leave it out when unlimited is true. The purse it governs is the one the path names, and only that one: /admin/workspaces/{workspaceSlug}/llm/budget limits spend on shared (instance) models, /workspaces/{workspaceSlug}/llm/budget limits the workspace's spend on its own connected provider, and /admin/llm/new-workspace-budget sets the shared-model budget that each new workspace starts with. The two purses are never added together.
 	 */
 	monthlyBudgetUsd?: number;
+	/**
+	 * true chooses no limit, and then monthlyBudgetUsd must be absent. false or absent needs an amount.
+	 */
+	unlimited?: boolean;
 };
 
 /**
@@ -11662,11 +11565,15 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	fx?: FxRateInfo;
 	/**
+	 * What the shared-model budget is: a limit, no limit, or no choice yet.
+	 */
+	instanceBudgetChoice: LlmBudgetChoice;
+	/**
 	 * Whether host-funded (shared-model) spend is within its cap, has reached it, or cannot be confirmed because shared-model rates are missing or usage measurements are unverified.
 	 */
 	instanceBudgetVerdict: LlmBudgetVerdict;
 	/**
-	 * Monthly cap in USD on spend the host pays for (shared models); null = uncapped. Set by instance admins only — a workspace admin can see it but not change it.
+	 * Monthly cap in USD on spend the host pays for (shared models); null when the budget has no amount, as instanceBudgetChoice says. Set by instance admins only — a workspace admin can see it but not change it.
 	 */
 	instanceMonthlyBudgetUsd?: number;
 	/**
@@ -11686,6 +11593,10 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	month: string;
 	/**
+	 * What the budget of the workspace's own provider is: a limit, no limit, or no choice yet.
+	 */
+	ownProviderBudgetChoice: LlmBudgetChoice;
+	/**
 	 * The same verdict for spend on this workspace's own provider, against its own cap.
 	 */
 	ownProviderBudgetVerdict: LlmBudgetVerdict;
@@ -11694,7 +11605,7 @@ export type WorkspaceLlmUsageReport = {
 	 */
 	ownProviderInUse: boolean;
 	/**
-	 * Monthly cap in USD on spend this workspace pays for through its own connected provider; null = uncapped. Set by this workspace's own admins.
+	 * Monthly cap in USD on spend this workspace pays for through its own connected provider; null when the budget has no amount, as ownProviderBudgetChoice says. Set by this workspace's own admins.
 	 */
 	ownProviderMonthlyBudgetUsd?: number;
 	/**
@@ -13221,6 +13132,103 @@ export type AdminUpdateLlmModelSharingResponses = {
 
 export type AdminUpdateLlmModelSharingResponse =
 	AdminUpdateLlmModelSharingResponses[keyof AdminUpdateLlmModelSharingResponses];
+
+export type AdminClearNewWorkspaceLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminClearNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminClearNewWorkspaceLlmBudgetError =
+	AdminClearNewWorkspaceLlmBudgetErrors[keyof AdminClearNewWorkspaceLlmBudgetErrors];
+
+export type AdminClearNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * The default after the change
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminClearNewWorkspaceLlmBudgetResponse =
+	AdminClearNewWorkspaceLlmBudgetResponses[keyof AdminClearNewWorkspaceLlmBudgetResponses];
+
+export type AdminGetNewWorkspaceLlmBudgetData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminGetNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminGetNewWorkspaceLlmBudgetError =
+	AdminGetNewWorkspaceLlmBudgetErrors[keyof AdminGetNewWorkspaceLlmBudgetErrors];
+
+export type AdminGetNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * OK
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminGetNewWorkspaceLlmBudgetResponse =
+	AdminGetNewWorkspaceLlmBudgetResponses[keyof AdminGetNewWorkspaceLlmBudgetResponses];
+
+export type AdminUpdateNewWorkspaceLlmBudgetData = {
+	body: UpdateLlmBudgetRequest;
+	path?: never;
+	query?: never;
+	url: "/admin/llm/new-workspace-budget";
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetErrors = {
+	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetError =
+	AdminUpdateNewWorkspaceLlmBudgetErrors[keyof AdminUpdateNewWorkspaceLlmBudgetErrors];
+
+export type AdminUpdateNewWorkspaceLlmBudgetResponses = {
+	/**
+	 * The default after the change
+	 */
+	200: NewWorkspaceBudget;
+};
+
+export type AdminUpdateNewWorkspaceLlmBudgetResponse =
+	AdminUpdateNewWorkspaceLlmBudgetResponses[keyof AdminUpdateNewWorkspaceLlmBudgetResponses];
 
 export type AdminGetPersonalAiSettingsData = {
 	body?: never;
@@ -15637,68 +15645,6 @@ export type AdminUpdateSilentModeResponses = {
 export type AdminUpdateSilentModeResponse =
 	AdminUpdateSilentModeResponses[keyof AdminUpdateSilentModeResponses];
 
-export type ListReceivedSupportSharesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/admin/support-shares";
-};
-
-export type ListReceivedSupportSharesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListReceivedSupportSharesError =
-	ListReceivedSupportSharesErrors[keyof ListReceivedSupportSharesErrors];
-
-export type ListReceivedSupportSharesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<SupportShareReceived>;
-};
-
-export type ListReceivedSupportSharesResponse =
-	ListReceivedSupportSharesResponses[keyof ListReceivedSupportSharesResponses];
-
-export type ReadSupportShareData = {
-	body?: never;
-	path: {
-		shareId: string;
-	};
-	query?: never;
-	url: "/admin/support-shares/{shareId}";
-};
-
-export type ReadSupportShareErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ReadSupportShareError = ReadSupportShareErrors[keyof ReadSupportShareErrors];
-
-export type ReadSupportShareResponses = {
-	/**
-	 * OK
-	 */
-	200: SupportShareReceived;
-};
-
-export type ReadSupportShareResponse = ReadSupportShareResponses[keyof ReadSupportShareResponses];
-
 export type AdminListUsersData = {
 	body?: never;
 	path?: never;
@@ -15869,6 +15815,10 @@ export type AdminUpdateWorkspaceLlmBudgetData = {
 
 export type AdminUpdateWorkspaceLlmBudgetErrors = {
 	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -15883,7 +15833,7 @@ export type AdminUpdateWorkspaceLlmBudgetError =
 
 export type AdminUpdateWorkspaceLlmBudgetResponses = {
 	/**
-	 * Cap updated
+	 * Budget chosen
 	 */
 	204: void;
 };
@@ -19014,69 +18964,6 @@ export type GetSlackUserPreferencesResponses = {
 
 export type GetSlackUserPreferencesResponse =
 	GetSlackUserPreferencesResponses[keyof GetSlackUserPreferencesResponses];
-
-export type ListOwnSupportSharesData = {
-	body?: never;
-	path?: never;
-	query?: never;
-	url: "/user/support-shares";
-};
-
-export type ListOwnSupportSharesErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type ListOwnSupportSharesError =
-	ListOwnSupportSharesErrors[keyof ListOwnSupportSharesErrors];
-
-export type ListOwnSupportSharesResponses = {
-	/**
-	 * OK
-	 */
-	200: Array<SupportShare>;
-};
-
-export type ListOwnSupportSharesResponse =
-	ListOwnSupportSharesResponses[keyof ListOwnSupportSharesResponses];
-
-export type RevokeSupportShareData = {
-	body?: never;
-	path: {
-		shareId: string;
-	};
-	query?: never;
-	url: "/user/support-shares/{shareId}";
-};
-
-export type RevokeSupportShareErrors = {
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type RevokeSupportShareError = RevokeSupportShareErrors[keyof RevokeSupportShareErrors];
-
-export type RevokeSupportShareResponses = {
-	/**
-	 * OK
-	 */
-	200: SupportShare;
-};
-
-export type RevokeSupportShareResponse =
-	RevokeSupportShareResponses[keyof RevokeSupportShareResponses];
 
 export type ResolveWorkAcrossWorkspacesData = {
 	body?: never;
@@ -22549,6 +22436,10 @@ export type UpdateWorkspaceLlmBudgetData = {
 
 export type UpdateWorkspaceLlmBudgetErrors = {
 	/**
+	 * The body has neither an amount nor unlimited: true, or both (budget-choice-required)
+	 */
+	422: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -22563,7 +22454,7 @@ export type UpdateWorkspaceLlmBudgetError =
 
 export type UpdateWorkspaceLlmBudgetResponses = {
 	/**
-	 * Cap updated
+	 * Budget chosen
 	 */
 	204: void;
 };
@@ -29880,86 +29771,6 @@ export type UpdateWorkspaceSupportResourcesResponses = {
 
 export type UpdateWorkspaceSupportResourcesResponse =
 	UpdateWorkspaceSupportResourcesResponses[keyof UpdateWorkspaceSupportResourcesResponses];
-
-export type CreateSupportShareData = {
-	body: SupportShareRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		turnId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}";
-};
-
-export type CreateSupportShareErrors = {
-	/**
-	 * The messages changed after the preview
-	 */
-	409: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type CreateSupportShareError = CreateSupportShareErrors[keyof CreateSupportShareErrors];
-
-export type CreateSupportShareResponses = {
-	/**
-	 * The share
-	 */
-	201: SupportShare;
-};
-
-export type CreateSupportShareResponse =
-	CreateSupportShareResponses[keyof CreateSupportShareResponses];
-
-export type PreviewSupportShareData = {
-	body: SupportSharePreviewRequest;
-	path: {
-		/**
-		 * Workspace slug
-		 */
-		workspaceSlug: string;
-		turnId: string;
-	};
-	query?: never;
-	url: "/workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview";
-};
-
-export type PreviewSupportShareErrors = {
-	/**
-	 * The turn is not one of yours
-	 */
-	404: ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"4XX": ProblemDetail;
-	/**
-	 * A problem. Its type names the kind.
-	 */
-	"5XX": ProblemDetail;
-};
-
-export type PreviewSupportShareError = PreviewSupportShareErrors[keyof PreviewSupportShareErrors];
-
-export type PreviewSupportShareResponses = {
-	/**
-	 * The preview
-	 */
-	200: SupportSharePreview;
-};
-
-export type PreviewSupportShareResponse =
-	PreviewSupportShareResponses[keyof PreviewSupportShareResponses];
 
 export type GetWorkspaceSyncProgressData = {
 	body?: never;

@@ -25,8 +25,8 @@ export default defineContentScript({
 		};
 		browser.runtime.onMessage.addListener(onAccess);
 		ctx.onInvalidated(() => browser.runtime.onMessage.removeListener(onAccess));
-		// The provider renders and replaces its content without navigating, so every structural change —
-		// and every changed link address — asks again whether the report's slot exists and still holds it — once per frame, however many
+		// The provider renders and replaces its content without navigating, so every structural change
+		// asks again whether the report's slot exists and still holds it — once per frame, however many
 		// changes arrived. `sync` returns at once when nothing moved, including after our own insertion.
 		let scheduled = false;
 		const schedule = () => {
@@ -50,13 +50,7 @@ export default defineContentScript({
 			controller.pageChanged(records);
 			schedule();
 		});
-		// A list may reuse a row for other work by changing only its title link's address.
-		observer.observe(document.body, {
-			childList: true,
-			subtree: true,
-			attributes: true,
-			attributeFilter: ["href"],
-		});
+		observer.observe(document.body, { childList: true, subtree: true });
 		ctx.onInvalidated(() => {
 			observer.disconnect();
 		});

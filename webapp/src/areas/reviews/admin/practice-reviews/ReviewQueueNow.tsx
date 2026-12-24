@@ -72,7 +72,7 @@ const QUEUE_ITEM_DEFS: Record<QueueItemState, StatusDef & { short: string }> = {
 		short: "On hold",
 		icon: PauseIcon,
 		badgeVariant: "destructive",
-		description: "The monthly AI budget is used up, so this review waits for it.",
+		description: "The monthly AI budget is used up or not chosen yet, so this review waits for it.",
 	},
 };
 
@@ -134,7 +134,7 @@ const QUEUE_INFO: readonly InfoLine[] = [
 	},
 	{
 		term: "On hold for budget",
-		text: "counts reviews that wait now because the monthly AI budget is used up. A hold is red. The count opens them.",
+		text: "counts reviews that wait now because the monthly AI budget is used up or not chosen yet. A hold is red. The count opens them.",
 	},
 	{
 		term: "Oldest wait",

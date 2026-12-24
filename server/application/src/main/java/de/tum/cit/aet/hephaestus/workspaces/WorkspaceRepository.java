@@ -130,13 +130,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Serialize the before-snapshot and update so concurrent admin changes cannot revert fields or misstate the audit trail. */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
 
     /** Check the stored status in the locking query even when the caller already loaded this workspace. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("""
         SELECT w FROM Workspace w WHERE w.id = :workspaceId
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
@@ -149,7 +147,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
@@ -160,7 +157,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
     Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 

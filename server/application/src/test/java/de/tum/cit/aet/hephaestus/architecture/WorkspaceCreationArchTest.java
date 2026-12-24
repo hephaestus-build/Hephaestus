@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
 import de.tum.cit.aet.hephaestus.workspaces.events.WorkspaceCreatedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.NewWorkspaceBudget;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -79,7 +80,7 @@ class WorkspaceCreationArchTest extends HephaestusArchitectureTest {
 
     static class Creates {
         Workspace workspace() {
-            return Workspace.create("slug", "Name", "account", AccountType.ORG);
+            return Workspace.create("slug", "Name", "account", AccountType.ORG, NewWorkspaceBudget.NOT_SET);
         }
     }
 

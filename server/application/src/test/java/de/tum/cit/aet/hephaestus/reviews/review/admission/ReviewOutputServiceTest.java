@@ -2365,15 +2365,44 @@ class ReviewOutputServiceTest extends BaseUnitTest {
     void shouldOfferACorrectionForAParserRefusalThatACorrectionCanAnswer() {
         pr50Capture(SourceCompleteness.COMPLETE);
         var request = pr50ErrorHandling(List.of(searched(PR50_HEAD)), candidate -> {
-            ((ObjectNode) candidate.path("problems").get(0).path("basis")).put("head", 3);
+            var problems = (ArrayNode) candidate.path("problems");
+            ((ObjectNode) problems.get(0).path("basis")).put("head", 3);
+            var second = ((ObjectNode) problems.get(0)).deepCopy();
+            ((ObjectNode) second.path("basis")).put("head", 5);
+            problems.add(second);
             return candidate;
         });
 
-        assertThat(service.check(job, request)).singleElement().satisfies(refused -> {
-            assertThat(refused.reason()).isEqualTo(CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE);
-            assertThat(refused.message()).contains("its basis names citation 3, and it has 1");
-        });
+        // One refusal names every basis out of range, so one correction can fix them all.
+        assertThat(service.check(job, request))
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.BASIS_CITATION_OUT_OF_RANGE,
+                        "problem 0: its basis names citation 3, and it has 1;"
+                                + " problem 1: its basis names citation 5, and it has 1"));
         verifyNoInteractions(membership, results);
+    }
+
+    /** The store refuses a longer detail, and with it the whole stage. The check still gives the correction all of it. */
+    @Test
+    void shouldStoreNoMoreOfALongRefusalThanTheStoreKeeps() {
+        teamPractice();
+        captureOf(TEAM_ELEMENTS, List.of());
+        var message = "The cited lines context/snapshot/main.txt:1-2 are not within exactly one element; ".repeat(20);
+        doThrow(new CandidateEvidenceVerifier.Unverified(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, message, null))
+                .when(verifier)
+                .verifyCandidate(eq(attemptEvidence), any(), any(), any(), any());
+        var request = boardNotMet("The row names no impact", """
+                {"type":"duty","criterionQuote":"at least one specifically named impact","event":0,
+                 "explanation":"The row holds a heading only"}""", "{}");
+
+        assertThat(service.check(job, request))
+                .containsExactly(
+                        new ReviewOutputService.Refused(CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, message));
+
+        prepare(job, request).record(job);
+        assertWithheldAs(
+                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                message.substring(0, ReviewAssignmentStore.MAX_WITHHOLDING_DETAIL - 1) + "…");
     }
 
     /** The duty differs from the pinned criteria by one word: one correction, and still no admission without it. */

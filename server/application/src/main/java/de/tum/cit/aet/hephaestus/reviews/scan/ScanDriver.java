@@ -212,6 +212,11 @@ public class ScanDriver {
         boolean permits;
         try {
             permits = budget.permits(state, selected);
+        } catch (ScanBudgetNotChosenException unchosen) {
+            // The scan waits as a held review job does: a later tick asks again, until the scan's deadline.
+            log.debug("Scan {} waits: nobody has chosen the monthly budget that pays for it", review.id());
+            starts.requeue(review.workspaceId(), review.id());
+            return;
         } catch (ScanUsageUnverifiableException unverifiable) {
             close(state, ReviewStatus.PARTIAL, ReviewStopReason.USAGE_UNVERIFIABLE);
             return;

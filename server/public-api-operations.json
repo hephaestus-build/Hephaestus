@@ -8,6 +8,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "DELETE /admin/login-providers/{registrationId}",
 		"access": "internal"
 	},
@@ -57,10 +61,6 @@
 	},
 	{
 		"operation": "DELETE /user/sessions/{sessionId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /user/support-shares/{shareId}",
 		"access": "internal"
 	},
 	{
@@ -319,6 +319,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/llm/new-workspace-budget",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/llm/personal",
 		"access": "internal"
 	},
@@ -434,14 +438,6 @@
 			"webapp",
 			"operator"
 		]
-	},
-	{
-		"operation": "GET /admin/support-shares",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /admin/support-shares/{shareId}",
-		"access": "internal"
 	},
 	{
 		"operation": "GET /admin/users",
@@ -629,10 +625,6 @@
 	},
 	{
 		"operation": "GET /user/slack/preferences",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /user/support-shares",
 		"access": "internal"
 	},
 	{
@@ -1901,14 +1893,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}",
-		"access": "internal"
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/support-shares/turns/{turnId}/preview",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/team-projects/{teamProjectId}/decisions",
 		"access": "internal"
 	},
@@ -1933,6 +1917,10 @@
 	},
 	{
 		"operation": "PUT /admin/llm/models/{id}/sharing",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /admin/llm/new-workspace-budget",
 		"access": "internal"
 	},
 	{

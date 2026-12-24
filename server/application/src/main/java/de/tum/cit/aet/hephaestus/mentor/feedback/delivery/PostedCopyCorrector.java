@@ -166,34 +166,37 @@ public class PostedCopyCorrector {
         if (!copy.getId().equals(receipt.copyId())
                 || (receipt.externalRef() != null && !Objects.equals(copy.getExternalRef(), receipt.externalRef())))
             throw new IllegalArgumentException("Correction must address the original copy.");
-        if (receipt.kind() == CopyUpdateKind.EDITED || receipt.kind() == CopyUpdateKind.GONE) {
-            transactions.correction(
-                    copy.getWorkspaceId(),
-                    copy.getFeedbackId(),
-                    owner,
-                    copy.getId(),
-                    remove || receipt.kind() == CopyUpdateKind.GONE
-                            ? FeedbackCopyState.RETRACTED.name()
-                            : FeedbackCopyState.POSTED.name());
-            if (!remove && receipt.kind() == CopyUpdateKind.GONE)
+        switch (receipt.kind()) {
+            case EDITED, GONE -> {
+                transactions.correction(
+                        copy.getWorkspaceId(),
+                        copy.getFeedbackId(),
+                        owner,
+                        copy.getId(),
+                        remove || receipt.kind() == CopyUpdateKind.GONE
+                                ? FeedbackCopyState.RETRACTED.name()
+                                : FeedbackCopyState.POSTED.name());
+                if (!remove && receipt.kind() == CopyUpdateKind.GONE)
+                    transactions.correctionError(
+                            copy.getWorkspaceId(),
+                            copy.getFeedbackId(),
+                            owner,
+                            copy.getId(),
+                            null,
+                            "The provider copy no longer exists, so it stays retracted.");
+            }
+            case WRITTEN_BY_ANOTHER_ACCOUNT ->
+                transactions.writtenByAnotherAccount(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
+            case UNSUPPORTED -> unsupported(copy, owner);
+            case LIMITED, TRANSIENT ->
                 transactions.correctionError(
                         copy.getWorkspaceId(),
                         copy.getFeedbackId(),
                         owner,
                         copy.getId(),
-                        null,
-                        "The provider copy no longer exists, so it stays retracted.");
-        } else if (receipt.kind() == CopyUpdateKind.WRITTEN_BY_ANOTHER_ACCOUNT)
-            transactions.writtenByAnotherAccount(copy.getWorkspaceId(), copy.getFeedbackId(), owner, copy.getId());
-        else if (receipt.kind() == CopyUpdateKind.UNSUPPORTED) unsupported(copy, owner);
-        else
-            transactions.correctionError(
-                    copy.getWorkspaceId(),
-                    copy.getFeedbackId(),
-                    owner,
-                    copy.getId(),
-                    FeedbackCopyReadback.TRANSIENT,
-                    " Provider correction is not confirmed.");
+                        FeedbackCopyReadback.TRANSIENT,
+                        " Provider correction is not confirmed.");
+        }
     }
 
     private void unsupported(FeedbackCopy copy, ActionAttempt owner) {

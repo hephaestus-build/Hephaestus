@@ -51,6 +51,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import io.micrometer.tracing.Tracer;
+import java.lang.reflect.Method;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
@@ -61,6 +62,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -82,9 +84,13 @@ import org.springframework.boot.webmvc.autoconfigure.DispatcherServletAutoConfig
 import org.springframework.boot.webmvc.autoconfigure.WebMvcAutoConfiguration;
 import org.springframework.context.ApplicationContext;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.context.annotation.Import;
+import org.springframework.core.annotation.AnnotatedElementUtils;
+import org.springframework.core.type.classreading.MetadataReader;
 import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 import org.springframework.web.method.support.HandlerMethodArgumentResolver;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
@@ -411,6 +417,36 @@ class SandboxTokenOutOfTurnIntegrationTest extends BaseIntegrationTest {
                     .as("%s %s of the sandbox's own run", route[0], route[1])
                     .isNotEqualTo(404);
         }
+    }
+
+    /** A run endpoint that a controller adds joins {@link #RUN_ROUTES}, or this fails. */
+    @Test
+    void shouldProbeEveryRunEndpointThatAControllerMaps() throws ClassNotFoundException {
+        String prefix = "/internal/agent/runs/{runId}/";
+        // The scanner's own check has no bean factory, so it leaves out each controller with
+        // @ConditionalOnAgentRuntime.
+        var scanner = new ClassPathScanningCandidateComponentProvider(false) {
+            @Override
+            protected boolean isCandidateComponent(MetadataReader reader) {
+                return reader.getAnnotationMetadata().isAnnotated(RestController.class.getName());
+            }
+        };
+        Set<String> mapped = new TreeSet<>();
+        for (var candidate : scanner.findCandidateComponents("de.tum.cit.aet.hephaestus")) {
+            Class<?> controller = Class.forName(Objects.requireNonNull(candidate.getBeanClassName()));
+            var root = AnnotatedElementUtils.findMergedAnnotation(controller, RequestMapping.class);
+            String base = root == null || root.path().length == 0 ? "" : root.path()[0];
+            for (Method handler : controller.getDeclaredMethods()) {
+                var mapping = AnnotatedElementUtils.findMergedAnnotation(handler, RequestMapping.class);
+                if (mapping == null) continue;
+                String path = base + (mapping.path().length == 0 ? "" : mapping.path()[0]);
+                if (!path.startsWith(prefix)) continue;
+                for (var method : mapping.method()) mapped.add(method + " " + path.substring(prefix.length()));
+            }
+        }
+
+        assertThat(RUN_ROUTES.stream().map(route -> route[0] + " " + route[1].replace("tools/read", "tools/{name}")))
+                .containsExactlyInAnyOrderElementsOf(mapped);
     }
 
     private static String body(String[] route) {
