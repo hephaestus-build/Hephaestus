@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.PublicProofs;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.RepositoryReads;
 import jakarta.persistence.EntityManager;
@@ -72,7 +72,7 @@ public class RepositoryObservationStore implements Observations {
     public record Result(boolean applied, @Nullable Repository repository) {}
 
     private final RepositoryObservationQueries queries;
-    private final RepositoryMonitorSources monitors;
+    private final PublicProofs publicProofs;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -82,11 +82,11 @@ public class RepositoryObservationStore implements Observations {
 
     RepositoryObservationStore(
             RepositoryObservationQueries queries,
-            RepositoryMonitorSources monitors,
+            PublicProofs publicProofs,
             ObjectMapper mapper,
             ApplicationEventPublisher events) {
         this.queries = queries;
-        this.monitors = monitors;
+        this.publicProofs = publicProofs;
         this.mapper = mapper;
         this.events = events;
     }
@@ -213,10 +213,10 @@ public class RepositoryObservationStore implements Observations {
 
     /** Ends the running turns of each workspace for which this write ends the proof that the repository is public. */
     private long endingPublicTurns(long providerId, long nativeId, LongSupplier write) {
-        var before = monitors.workspacesWithPublicProof(providerId, nativeId);
+        var before = publicProofs.workspacesWithPublicProof(providerId, nativeId);
         long result = write.getAsLong();
         if (before.isEmpty()) return result;
-        var after = Set.copyOf(monitors.workspacesWithPublicProof(providerId, nativeId));
+        var after = Set.copyOf(publicProofs.workspacesWithPublicProof(providerId, nativeId));
         before.stream()
                 .filter(workspaceId -> !after.contains(workspaceId))
                 .forEach(workspaceId -> events.publishEvent(new AgentContextChangedEvent(workspaceId)));
