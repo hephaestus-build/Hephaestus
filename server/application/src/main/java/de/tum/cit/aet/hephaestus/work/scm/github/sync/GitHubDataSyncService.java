@@ -383,6 +383,7 @@ public class GitHubDataSyncService {
                     prPass);
             SyncResult issueResult = issuePass.result();
             SyncResult prResult = prPass.result();
+            if (prResult.isCompleted()) pullRequestSyncService.readUnknownCounts(scopeId, repository);
             if (!issueResult.isCompleted() || !prResult.isCompleted()) {
                 log.info(
                         "Kept a watermark of an incomplete sync: scopeId={}, repoId={}, issueStatus={}, prStatus={}",

@@ -423,9 +423,11 @@ public class PullRequestContentSource {
         putInstant(result, "created_at", pullRequest.getCreatedAt());
         putInstant(result, "closed_at", pullRequest.getClosedAt());
         putInstant(result, "merged_at", pullRequest.getMergedAt());
-        result.put("additions", pullRequest.getAdditions());
-        result.put("deletions", pullRequest.getDeletions());
-        result.put("changed_files", pullRequest.getChangedFiles());
+        if (pullRequest.countsKnown()) {
+            result.put("additions", pullRequest.getAdditions());
+            result.put("deletions", pullRequest.getDeletions());
+            result.put("changed_files", pullRequest.getChangedFiles());
+        }
         if (pullRequest.getAuthor() != null) {
             result.put("author", pullRequest.getAuthor().getLogin());
             result.put("author_id", pullRequest.getAuthor().getNativeId());

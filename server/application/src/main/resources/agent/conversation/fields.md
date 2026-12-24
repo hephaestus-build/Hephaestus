@@ -49,6 +49,7 @@ The developer's own pull requests and issues, most recently active first. `pullR
 repository, url, state, `createdAt`, `updatedAt`, `mergedAt`, `closedAt`, additions and deletions, branch, and the
 `resource` of its stored detail (the same one `merge_readiness.json` gives). `issues[]` gives the same dates, labels
 and the `resource` of the issue's detail: body, comments, sub-issues, blockers and the pull requests that close it.
+Absent additions and deletions are not known, not zero.
 This is metadata, not the code: use it to match "my X change" to a real pull request or issue and to name and date it.
 
 An issue detail's `commentsStatus` is `COMPLETE` when the stored comments cover a known provider count,
@@ -65,6 +66,7 @@ The detail gives `requestedReviewers` (with `awaitingVerdict`), `requestedTeams`
 and up to 50 changed `files` with their line counts, but no code. `filesCoverage` says whether the file list can be
 complete; `NOT_CAPTURED` means the files are unknown, not that none changed. A thread's `diffHunk` is the code its
 first comment was written on. `state`, `isMerged`, `mergedAt` and `mergedBy` are the stored record.
+An absent `isMerged`, `commitsOnProvider` or `changedFilesOnProvider` is not known: do not read it as `false` or zero.
 
 Each carries the provider's merge state (`mergeable`, `mergeStateStatus`), its approval state (`reviewDecision`),
 head checks (`checks`; `checksFor` only says whether they ran on the current head), and each reviewer's latest

@@ -525,10 +525,8 @@ public class GitHubPullRequestReviewCommentProcessor {
         pr.setDraft(dto.isDraft());
         pr.setMerged(dto.isMerged());
         pr.setLocked(dto.locked());
-        pr.setAdditions(dto.additions());
-        pr.setDeletions(dto.deletions());
-        pr.setChangedFiles(dto.changedFiles());
-        pr.setCommits(dto.commits());
+        // The payload of a review comment has no counts: PullRequest#countsKnown stays false until a sync or an event
+        // of the pull request brings them.
         pr.setCommentsCount(dto.commentsCount());
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());
