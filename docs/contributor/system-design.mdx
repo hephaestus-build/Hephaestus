@@ -190,6 +190,12 @@ This order is where the server goes ([#7479](https://github.com/hephaestus-build
 If the test is red, use the contract of a lower module. If the lower module needs the higher one, declare an interface in the lower module, and implement it in the higher one.
 After a rename, change the name in the line. Remove a line that has no use. `vp run gate:architecture-debt` refuses more uses of one module by another than the base has.
 
+The same lists hold the uses of the tables of other modules.
+`ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
+
+A new write to a table of another module is refused in both directions. A new read of a table follows the rules for a class. A new foreign key to a table of a higher module is refused.
+If the test is red for a table, call the module that owns it, and let that module read or write its own rows.
+
 If a changed line of the map gives code to a module, the gate does not compare the uses by and of this module.
 To give code back to the module of the package around it, write that module in the line. If you only delete the line, the gate refuses the uses that appear.
 

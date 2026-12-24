@@ -25,10 +25,6 @@ void test("the uses of one module by another cannot grow", () => {
 	);
 	assert.match(problems(`${list}Mentor New x1`).join(","), /from 3 to 4/u);
 	assert.match(problems("Practices Practice x1").join(","), /Practices grew from 0 to 1/u);
-	assert.match(
-		problems("Mentor Told x1\nMentor feedback writes x1").join(","),
-		/Mentor \(writes\) grew from 0 to 1/u,
-	);
 });
 
 void test("only the change that closes a module lists the uses of it", () => {
@@ -54,4 +50,25 @@ void test("a changed line hides no growth between modules that received no code"
 	assert.equal(problems(uses, `${map}mentor.told\tPractices\n`).length, 1);
 	assert.equal(problems(uses, map, `${map}reviews.told\tMentor\n`).length, 1);
 	assert.equal(problems(uses, map, `${map}mentor.told\tReviews\n`).length, 1);
+});
+
+void test("only the change that first counts the uses of tables lists them", () => {
+	const withTables = (source: string, before: string) =>
+		borderProblems(
+			{ map, lists: new Map([["reviews.txt", source]]) },
+			{
+				map,
+				lists: new Map([
+					["reviews.txt", list],
+					["practices.txt", before],
+				]),
+			},
+		);
+	const uses = `${list}Mentor feedback writes x1`;
+	assert.deepEqual(withTables(uses, ""), []);
+	assert.match(withTables(`${uses}\nMentor New x1`, "").join(","), /Mentor grew from 3 to 4/u);
+	assert.match(
+		withTables(uses, "Reviews observation reads x1").join(","),
+		/Mentor \(writes\) grew from 0 to 1/u,
+	);
 });

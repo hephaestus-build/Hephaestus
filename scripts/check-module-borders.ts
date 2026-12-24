@@ -70,14 +70,18 @@ export function borderProblems(now: Side, base: Side): string[] {
 			.filter(([name, module]) => moduleOf(before, name) !== module)
 			.map(([, module]) => module.toLowerCase()),
 	);
+	// The change that first counts the uses of tables lists the ones that exist, as the change that closes a module does.
+	const countsTables = [...base.lists.values()].some((source) =>
+		[...sums(source).keys()].some((uses) => uses.includes(" ")),
+	);
 	for (const [file, source] of now.lists) {
 		const previous = sums(base.lists.get(file) ?? "");
 		if (received.has(path.parse(file).name)) {
 			continue;
 		}
 		for (const [uses, count] of sums(source)) {
-			const other = uses.split(" ")[0] ?? "";
-			if (received.has(other.toLowerCase())) {
+			const [other = "", kind] = uses.split(" ");
+			if (received.has(other.toLowerCase()) || (kind !== undefined && !countsTables)) {
 				continue;
 			}
 			const permitted = previous.get(uses) ?? 0;
