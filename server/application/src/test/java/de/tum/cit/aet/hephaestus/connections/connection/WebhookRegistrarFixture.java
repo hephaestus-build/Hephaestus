@@ -20,7 +20,6 @@ import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLocks;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts.ProviderAccount;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
@@ -96,7 +95,7 @@ public final class WebhookRegistrarFixture {
     private final ConnectionResources named = mock();
     private final WorkspaceProviderAccounts accounts = mock();
     private final WorkspaceSummaryQuery workspaces = mock();
-    private final RepositoryMonitorSources monitors = mock();
+    private final ConnectedRepositories repositories = mock();
     private final ConnectionProblemService recorder = mock();
     private final Clock clock = mock();
     private long version;
@@ -117,7 +116,7 @@ public final class WebhookRegistrarFixture {
         lenient()
                 .when(accounts.providerAccount(ref.workspaceId()))
                 .thenAnswer(call -> Optional.ofNullable(accountLogin).map(login -> new ProviderAccount(login, null)));
-        lenient().when(monitors.monitoredNativeIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
+        lenient().when(repositories.followedIds(ref.workspaceId())).thenAnswer(call -> Set.copyOf(monitored));
         lenient().when(clock.instant()).thenAnswer(call -> time);
         recordProblems();
     }
@@ -166,7 +165,7 @@ public final class WebhookRegistrarFixture {
     public WebhookRegistrar registrar() {
         if (registrar == null) {
             registrar = new WebhookRegistrar(
-                    connections, named, registrations, accounts, workspaces, monitors, recorder, locks, clock);
+                    connections, named, registrations, accounts, workspaces, repositories, recorder, locks, clock);
         }
         return registrar;
     }

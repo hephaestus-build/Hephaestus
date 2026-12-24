@@ -14,7 +14,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup.Plan;
 import de.tum.cit.aet.hephaestus.platform.errors.PublicAddressNotConfirmedException;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.time.Clock;
@@ -63,7 +62,7 @@ public class WebhookRegistrar {
     private final ProviderResourceRegistrations registrations;
     private final WorkspaceProviderAccounts accounts;
     private final WorkspaceSummaryQuery workspaces;
-    private final RepositoryMonitorSources monitors;
+    private final ConnectedRepositories repositories;
     private final ConnectionProblemService problems;
     private final ClusterLock locks;
     private final Clock clock;
@@ -264,7 +263,7 @@ public class WebhookRegistrar {
                                 .map(WorkspaceProviderAccounts.ProviderAccount::accountLogin)
                                 .orElse(null)
                         : null,
-                source ? monitors.monitoredNativeIds(ref.workspaceId()) : Set.of(),
+                source ? repositories.followedIds(ref.workspaceId()) : Set.of(),
                 registrations.hooks(ref.workspaceId(), ref.connectionId()));
     }
 
