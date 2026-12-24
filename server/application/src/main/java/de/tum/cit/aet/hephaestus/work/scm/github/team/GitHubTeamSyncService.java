@@ -690,6 +690,12 @@ public class GitHubTeamSyncService {
         return new Edges<>(allRepoEdges, rest.status());
     }
 
+    private static boolean isPageOf(GHTeam team, ClientGraphQlResponse page) {
+        Integer teamId = team.getDatabaseId();
+        return GitHubListedPage.belongsTo(
+                page, "organization.team.databaseId", teamId == null ? null : teamId.longValue());
+    }
+
     /**
      * Fetches all remaining team member edges (with roles) using pagination.
      *
@@ -752,9 +758,7 @@ public class GitHubTeamSyncService {
             }
 
             // The follow-up query resolves a slug, which may now identify a different team.
-            Integer pageTeamId =
-                    graphQlResponse.field("organization.team.databaseId").getValue();
-            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+            if (!isPageOf(team, graphQlResponse)) {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
 
@@ -861,9 +865,7 @@ public class GitHubTeamSyncService {
             }
 
             // The follow-up query resolves a slug, which may now identify a different team.
-            Integer pageTeamId =
-                    graphQlResponse.field("organization.team.databaseId").getValue();
-            if (pageTeamId == null || !pageTeamId.equals(team.getDatabaseId())) {
+            if (!isPageOf(team, graphQlResponse)) {
                 return new Edges<>(List.of(), Listing.TEAM_CHANGED);
             }
 

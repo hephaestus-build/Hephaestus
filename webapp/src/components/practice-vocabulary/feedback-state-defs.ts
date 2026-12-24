@@ -64,7 +64,7 @@ export const FEEDBACK_STATE_DEFS: Record<FeedbackState, FeedbackStateDef> = {
 		icon: CircleSlashIcon,
 		badgeVariant: "outline",
 		description:
-			"The practice’s review settings changed after this was written, so it closed unresolved.",
+			"Closed without being resolved: you disagreed with it, or the practice’s review settings changed after it was written.",
 	},
 	withdrawn: {
 		label: "Withdrawn",

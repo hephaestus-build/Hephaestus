@@ -1130,6 +1130,25 @@ export const zEvidenceCitation = z.object({
 });
 
 /**
+ * Where a piece of evidence is, without its words.
+ */
+export const zEvidencePlace = z.object({
+	endLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+	path: z.string().nullable(),
+	side: zCitationSide.nullable(),
+	sourceKind: z.string(),
+	startLine: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.nullable(),
+});
+
+/**
  * Acknowledgement returned when a data export is requested.
  */
 export const zExportCreated = z.object({
@@ -1181,10 +1200,8 @@ export const zFeedbackCardCopyState = z.enum([
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export const zFeedbackCheckFacts = z.object({
-	admittedRolloutRevision: z.string(),
 	approvalCurrent: z.boolean(),
 	currentVersion: z.boolean(),
-	evaluatedRolloutRevision: z.string(),
 	evidenceAllowed: z.boolean(),
 	inScope: z.boolean(),
 	incorrectBasis: z.boolean(),
@@ -1193,7 +1210,7 @@ export const zFeedbackCheckFacts = z.object({
 
 export const zFeedbackCheckStage = z.enum(["COMPOSITION", "AUTOMATIC", "APPROVED", "EGRESS"]);
 
-export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED"]);
+export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"]);
 
 export const zFeedbackCopyCounts = z.object({
 	failed: z
@@ -1316,6 +1333,27 @@ export const zFeedbackModeAssignment = z.object({
 	workCopyEnabled: z.boolean(),
 	workCopyInEffect: z.boolean(),
 });
+
+export const zFeedbackOfResultsCopyState = z.enum([
+	"WAITING",
+	"UNKNOWN",
+	"POSTED",
+	"NOT_POSTED",
+	"REMOVED",
+]);
+
+export const zFeedbackOfResultsKind = z.enum(["SUMMARY", "LINE_NOTE", "FILE_NOTE"]);
+
+export const zFeedbackOfResultsState = z.enum([
+	"AWAITING_APPROVAL",
+	"READY",
+	"DELIVERED",
+	"UNCONFIRMED",
+	"WITHHELD",
+	"REJECTED",
+	"REPLACED",
+	"FAILED",
+]);
 
 /**
  * Extensible enum: a client accepts a value that the examples do not name.
@@ -5747,6 +5785,37 @@ export const zReviewTiming = z.object({
 	waitingLong: z.int(),
 });
 
+export const zReviewTraceComment = z.object({
+	kind: zFeedbackOfResultsKind,
+	postedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	state: zFeedbackOfResultsCopyState,
+	url: z.string().nullable(),
+});
+
+export const zReviewTraceFeedbackOnPracticePage = z.object({
+	id: z.uuid(),
+	resultIds: z.array(z.uuid()),
+});
+
+/**
+ * Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.
+ */
+export const zReviewTraceFeedbackOnWork = z.object({
+	comments: z.array(zReviewTraceComment),
+	deliveredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	id: z.uuid(),
+	resultIds: z.array(z.uuid()),
+	state: zFeedbackOfResultsState,
+	text: z.string().nullable(),
+	textHidden: z.boolean(),
+});
+
+export const zReviewTraceFeedback = z.object({
+	loaded: z.boolean(),
+	onPracticePage: z.array(zReviewTraceFeedbackOnPracticePage),
+	onWork: z.array(zReviewTraceFeedbackOnWork),
+});
+
 export const zReviewVersionKind = z.enum([
 	"REPOSITORY_COMMIT",
 	"SUBMITTED_VERSION",
@@ -6387,6 +6456,25 @@ export const zReusedScanReportItem = z.object({
 	sourceReviewId: z.uuid(),
 	status: z.enum(["REUSED"]),
 	summary: z.string().nullable(),
+});
+
+export const zReviewTraceResult = z.object({
+	anchors: z.array(zReviewAnchor),
+	evidenceHidden: z.boolean(),
+	id: z.uuid(),
+	item: zItemRef,
+	outcome: zResultOutcome,
+	places: z.array(zEvidencePlace),
+	practiceSlug: z.string(),
+	problems: z.array(zProblemSummary),
+	recordedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	severity: zSeverity.nullable(),
+	summary: z.string().nullable(),
+});
+
+export const zReviewTraceResults = z.object({
+	shown: z.array(zReviewTraceResult),
+	total: z.int(),
 });
 
 export const zSlackChannelConsentTarget = z.enum(["ACTIVE", "PAUSED", "REVOKED"]);
@@ -8245,6 +8333,34 @@ export const zReviewDetail = z.object({
 	versionKind: zReviewVersionKind,
 });
 
+export const zReviewTraceContent = z.object({
+	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
+	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	feedback: zReviewTraceFeedback,
+	item: zItemRef,
+	itemVersion: z.string().nullable(),
+	model: z.string().nullable(),
+	origin: zReviewOrigin,
+	practices: z.array(zReviewPractice),
+	results: zReviewTraceResults,
+	runtime: zReviewRuntime.nullable(),
+	startedBy: zItemEvent.nullable(),
+	stopReason: zReviewStopReason.nullable(),
+	usage: zReviewUsage,
+});
+
+/**
+ * One review from the event that started it to the comments on the work, as staff may read it.
+ */
+export const zReviewTrace = z.object({
+	audience: zReviewAudienceKind,
+	content: zReviewTraceContent.nullable(),
+	contentState: zReviewContentState,
+	day: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
+});
+
 /**
  * Information about a user from the git provider
  */
@@ -8876,7 +8992,6 @@ export const zPracticeReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
-	revision: z.string(),
 	scopeSummary: zPracticeReviewScopeSummary,
 	workCopyEnabled: z.boolean(),
 });

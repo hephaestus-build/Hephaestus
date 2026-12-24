@@ -148,7 +148,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(row("mentor_attempt", attempt))
                 .containsEntry("state", "ENDED")
                 .containsEntry("end_reason", "REQUEST_EXPIRED");
-        assertThat(feedback(review)).containsExactly("WITHHELD:DEADLINE_PASSED");
+        assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThat(lines(review)).containsExactly("REVIEW_FEEDBACK NOT_COMPOSED " + review.request());
     }
 
@@ -173,7 +173,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "ATTEMPTS_EXHAUSTED")
                 .containsEntry("post_outcome", "NOT_RUN");
         assertThat(row("mentor_attempt", spent)).containsEntry("end_reason", "ATTEMPTS_EXHAUSTED");
-        assertThat(feedback(exhausted)).containsExactly("WITHHELD:ATTEMPTS_EXHAUSTED");
+        assertThat(feedback(exhausted)).containsExactly("SILENT:ATTEMPTS_EXHAUSTED");
         assertThat(lines(exhausted)).hasSize(1);
         assertThat(reclaimed).singleElement().satisfies(lease -> {
             assertThat(lease.attemptId()).isEqualTo(left);
@@ -231,7 +231,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
                     .containsEntry("end_reason", reason)
                     .containsEntry("post_outcome", "NOT_RUN");
             assertThat(row("mentor_attempt", attempt)).containsEntry("end_reason", reason);
-            assertThat(feedback(review)).containsExactly("WITHHELD:" + reason);
+            assertThat(feedback(review)).containsExactly("SILENT:" + reason);
             assertThat(lines(review)).hasSize(1);
         }
     }
@@ -311,7 +311,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isZero();
 
         assertThat(row("mentor_request", review.request())).isEqualTo(settled);
-        assertThat(feedback(review)).containsExactly("WITHHELD:DEADLINE_PASSED");
+        assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThat(lines(review)).hasSize(1);
     }
 
@@ -529,7 +529,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
         });
 
         assertThat(attempts.control(team, MentorRequest.Kind.REVIEW, LIMIT)).isOne();
-        assertThat(feedback(review)).containsExactly("WITHHELD:DEADLINE_PASSED");
+        assertThat(feedback(review)).containsExactly("SILENT:DEADLINE_PASSED");
         assertThat(lines(review)).hasSize(1);
     }
 
@@ -841,7 +841,7 @@ class MentorTeamRuntimeIntegrationTest extends BaseIntegrationTest {
 
     private List<@Nullable String> feedback(Review review) {
         return owner.queryForList(
-                "SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = ?",
+                "SELECT state || ':' || coalesce(reason, 'null') FROM review_feedback WHERE review_id = ?",
                 String.class,
                 review.review());
     }

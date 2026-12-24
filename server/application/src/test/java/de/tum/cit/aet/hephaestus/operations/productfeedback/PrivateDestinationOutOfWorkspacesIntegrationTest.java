@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.Repositor
 import de.tum.cit.aet.hephaestus.operations.productfeedback.FilingDTOs.UpdateProductFeedbackDestinationsDTO;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
+import de.tum.cit.aet.hephaestus.testconfig.SqlStatementCounter;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -54,6 +55,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryExcludedFromWorkspacesEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeFilter;
 import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -66,6 +68,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -151,6 +154,12 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     @Autowired
     private RepositoryToMonitorRepository monitorRows;
+
+    @Autowired
+    private RepositoryMonitorQuery monitorQuery;
+
+    @Autowired
+    private SqlStatementCounter statements;
 
     @Autowired
     private ApplicationEventPublisher events;
@@ -322,6 +331,22 @@ class PrivateDestinationOutOfWorkspacesIntegrationTest extends BaseIntegrationTe
 
     private static RepositoryExcludedFromWorkspacesEvent excluded(long nativeId) {
         return new RepositoryExcludedFromWorkspacesEvent(IntegrationKind.GITHUB, "https://github.com", nativeId);
+    }
+
+    @Test
+    void shouldFindEveryWorkspaceThatMonitorsARepositoryInOneRead() {
+        Workspace elsewhere = workspaces.save(WorkspaceTestFixtures.activeWorkspace("monitors-another-repository"));
+        monitorRows.save(WorkspaceTestFixtures.repositoryMonitor(elsewhere, PUBLIC, PUBLIC_ID));
+
+        var found = statements.measure(() -> monitorQuery.workspacesMonitoring(PRIVATE_ID));
+
+        assertThat(found.value())
+                .isEqualTo(Stream.of(workspace.getId(), otherWorkspace.getId())
+                        .sorted()
+                        .toList());
+        assertThat(found.sql())
+                .filteredOn(sql -> sql.contains("repository_to_monitor"))
+                .hasSize(1);
     }
 
     @Test

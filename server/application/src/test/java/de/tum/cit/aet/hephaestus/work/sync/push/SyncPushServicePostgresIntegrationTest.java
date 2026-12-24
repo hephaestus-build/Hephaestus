@@ -170,8 +170,8 @@ class SyncPushServicePostgresIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldTellOpenPagesThatTheCredentialOfAnActiveConnectionWasReplaced() {
-        transactions.executeWithoutResult(tx -> events.publishEvent(
-                new ConnectionCredentialsReplacedEvent(connection.getId(), workspace.getId(), IntegrationKind.GITHUB)));
+        transactions.executeWithoutResult(tx -> events.publishEvent(new ConnectionCredentialsReplacedEvent(
+                connection.getId(), workspace.getId(), IntegrationKind.GITHUB, null)));
         await().atMost(Duration.ofSeconds(5))
                 .untilAsserted(() -> assertThat(originStream.getResponse().getContentAsString())
                         .contains("\"scope\":\"connection\"")
