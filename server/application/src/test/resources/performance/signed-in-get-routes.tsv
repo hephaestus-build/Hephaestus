@@ -100,6 +100,7 @@ getReviewOverview	/workspaces/{workspaceSlug}/practices/reviews/overview
 getReviewProblem	/workspaces/{workspaceSlug}/practices/reviews/problems/{problemId}
 getReviewQueue	/workspaces/{workspaceSlug}/practices/reviews/queue
 getReviewResult	/workspaces/{workspaceSlug}/practices/reviews/results/{resultId}
+getReviewTrace	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/trace
 getReviewTiming	/workspaces/{workspaceSlug}/practices/reviews/timing
 getReviewReport	/workspaces/{scanWorkspaceSlug}/practices/reviews/{scanId}/report
 getSlackScopes	/workspaces/{workspaceSlug}/slack/scopes

@@ -102,6 +102,8 @@ EmailStatusDTO.waitingForRetry  # emails that wait for another try
 ErasedNamespaceResultDTO.erasedConnections  # connections of one purged workspace
 EvidenceCitationDTO.endLine
 EvidenceCitationDTO.startLine
+EvidencePlaceDTO.endLine
+EvidencePlaceDTO.startLine
 ExportCreatedDTO.id  # identifier
 ExportStatusDTO.id  # identifier
 ExternalDeliveryDTO.workspaceId  # identifier
@@ -408,6 +410,7 @@ ReviewTimingDTO.waitingLong
 ReviewTimingStageDTO.count
 ReviewTimingStageDTO.medianSeconds
 ReviewTimingStageDTO.p90Seconds
+ReviewTraceResultsDTO.total
 ReviewUsageAttemptDTO.attempt
 ReviewUsageAttemptDTO.cacheReadTokens
 ReviewUsageAttemptDTO.cacheWriteTokens

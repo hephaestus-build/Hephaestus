@@ -522,6 +522,21 @@ A research dataset uses the first two rows too ([ADR 0141](https://github.com/he
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 Add a new private reason to the mapping in the change that adds the reason.
 
+### The trace of a review
+
+`getReviewTrace` answers for one review: the event, each planned practice, the results, the feedback and the comments on the work.
+`ReviewTraceService` reads the stored rows and stores nothing.
+
+- For a personal review, staff read only the audience, the state and the UTC day.
+  The same holds for a team review that the reader may not read.
+  It also holds for a submitted version that is not available.
+- A result whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
+- The trace never holds how a person reacted to feedback, and no sign that they did.
+  Feedback for a practice page shows only that it was prepared. Feedback in a conversation is absent.
+- The mentor owns feedback and answers through `FeedbackOfResults`.
+  If this read fails, `feedback.loaded` is false and the rest still shows.
+- `startedBy` is null and `origin` is `EVENT` when the event is deleted. Then nobody knows what started the review.
+
 ## Team work and AI models
 
 A review is team work when its audience is `TEAM` or one of its items is a team item.
