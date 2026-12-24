@@ -465,9 +465,6 @@ de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint is a class
 de.tum.cit.aet.hephaestus.work.evidence.StrictJson is a class
 de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextPaths is a class
 de.tum.cit.aet.hephaestus.work.sync.CronSchedules is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmEventIdentity is a class
-de.tum.cit.aet.hephaestus.work.scm.events.ScmEventPayload is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor is a class
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants is a class
 de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages is a class

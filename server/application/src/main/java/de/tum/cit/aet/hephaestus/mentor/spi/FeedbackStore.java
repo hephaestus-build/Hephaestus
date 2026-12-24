@@ -20,8 +20,8 @@ public interface FeedbackStore {
         }
     }
 
-    /** The plan's response cutoff and the practice-page occurrences it could use at preparation. */
-    record PageAnswerWindow(Instant asOf, Set<UUID> occurrenceIds) {
+    /** The practice-page occurrences that a composition could use: the ones that its person had not answered. */
+    record PageAnswerWindow(Set<UUID> occurrenceIds) {
         public PageAnswerWindow {
             occurrenceIds = Set.copyOf(occurrenceIds);
         }

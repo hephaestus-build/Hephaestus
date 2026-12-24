@@ -386,6 +386,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 true,
                 false,
                 null,
+                null,
                 "create",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2#note_4406174",
                 "2026-01-31 19:03:37 +0100",
@@ -406,6 +407,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 "MergeRequest",
                 false,
                 false,
+                null,
                 null,
                 "create",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2#note_4406174",
@@ -434,6 +436,7 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 system,
                 internal,
                 position,
+                null,
                 action,
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5#note_4406174",
                 "2026-01-31 19:03:37 +0100",
@@ -475,7 +478,8 @@ class GitLabNoteEventHandlerTest extends BaseUnitTest {
                 "2026-01-31 19:03:56 +0100",
                 null,
                 90001L,
-                246765L);
+                246765L,
+                null);
     }
 
     private GitLabWebhookUser createUser() {

@@ -24,6 +24,10 @@ query GetProjectIssues($fullPath: ID!, $first: Int!, $after: String, $updatedAft
                 milestone {
                     id
                     iid
+                    title
+                    state
+                    webPath
+                    groupMilestone
                 }
                 author {
                     ...GitLabUserFields

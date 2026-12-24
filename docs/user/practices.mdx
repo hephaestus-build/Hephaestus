@@ -121,6 +121,10 @@ If the checks never finish, or the push has none, no review starts for this even
 Add **Opened** or **New commits pushed** if the practice must always run.
 Only GitHub reports checks. On GitLab, a practice that needs them is not reviewed.
 
+**Review submitted** starts a review when a person reviews the work.
+On GitLab, only a comment that starts a discussion on a line of the diff does this.
+An approval does not, because GitLab does not say which commit the person approved.
+
 **About** selects whose work an observation is about: **Author**, **Reviewer**, **Assignee**, or **Whoever merged it**.
 Choose **The work** when the observation is about no developer.
 If the role has no person, or more than one possible person, the practice is withheld for that work.

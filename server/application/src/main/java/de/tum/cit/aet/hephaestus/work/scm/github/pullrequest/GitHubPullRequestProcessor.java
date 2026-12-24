@@ -243,8 +243,16 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
                 new PullRequestWriter.Merge(
                         dto.isMerged(), dto.mergedAt(), mergedBy != null ? mergedBy.getId() : null, null),
                 new PullRequestWriter.Revision(headRefName, baseRefName, headRefOid, baseRefOid),
-                new PullRequestWriter.Counts(
-                        dto.commentsCount(), dto.commits(), dto.additions(), dto.deletions(), dto.changedFiles()),
+                // The pull request in a review thread's payload has no counts. Read as zeros, they would replace the
+                // stored ones, and the next whole payload would report the stored head as new.
+                dto.commits() == 0
+                        ? PullRequestWriter.Counts.OMITTED
+                        : new PullRequestWriter.Counts(
+                                dto.commentsCount(),
+                                dto.commits(),
+                                dto.additions(),
+                                dto.deletions(),
+                                dto.changedFiles()),
                 new PullRequestWriter.Readiness(dto.reviewDecision(), dto.mergeStateStatus(), dto.isMergeable()),
                 now);
         var result = writer.writeStableNumber(change);
@@ -487,7 +495,10 @@ public class GitHubPullRequestProcessor extends BaseGitHubProcessor {
         if (oldPr.getCommits() != newPr.getCommits()) {
             changedFields.add("commits");
         }
-        if (!Objects.equals(oldPr.getHeadRefOid(), newPr.getHeadRefOid())) {
+        // A comment or a review can store the pull request first, without its counts. The first payload that has them
+        // reports the head as new, also if a review already named it: only now is the work whole.
+        if (!Objects.equals(oldPr.getHeadRefOid(), newPr.getHeadRefOid())
+                || (oldPr.getCommits() == 0 && newPr.getCommits() > 0)) {
             changedFields.add("headRefOid");
         }
 

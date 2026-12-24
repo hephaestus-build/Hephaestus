@@ -23,7 +23,7 @@ public interface ActivityScmFacts {
     /** A member of the workspace by login, including one hidden from workspace activity. */
     Optional<User> member(long workspaceId, String login, long providerId);
 
-    List<Team> organizationTeams(String organization, long providerId);
+    List<Team> organizationTeams(long organizationId);
 
     /**
      * Who resolved a review thread, who opened its pull request, and in which repository; empty when the mirror has no

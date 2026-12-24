@@ -341,7 +341,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -514,9 +514,10 @@ export default defineConfig({
 					...docsGates,
 					...loadGates,
 					"gate:load-syntax",
-					"gate:alerts",
 				],
 			}),
+			// The alert rule cases take minutes on every core, so a change runs them only when it reaches them.
+			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([
 				...webappGates,

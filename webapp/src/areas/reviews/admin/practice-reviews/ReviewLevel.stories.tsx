@@ -14,6 +14,7 @@ import {
 	UTC_DAY_TITLE,
 	WITHHELD_CONTENT,
 } from "@/areas/reviews/vocabulary/review-content-state";
+import { nothingPostedSentence } from "@/areas/reviews/vocabulary/withholding-defs";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
@@ -465,6 +466,47 @@ export const FeedbackCountsOpenTheirFeedback = meta.story({
 			await expect(opened.search).toMatchObject({ reviewId, state });
 			await expect(link.parentElement?.querySelector("svg[aria-hidden]")).not.toBeNull();
 		}
+	},
+});
+
+const onlyWithheld: ReviewDetail = {
+	...reviewDetailCompleted,
+	feedback: {
+		ready: 0,
+		delivered: 0,
+		unconfirmed: 0,
+		withheld: 1,
+		rejected: 0,
+		replaced: 0,
+		failed: 0,
+	},
+};
+
+/** All of the review's feedback for the work was withheld, so one line under the counts says why. */
+export const NothingPostedOnTheWork = meta.story({
+	args: {
+		review: ready(onlyWithheld),
+		nothingPosted: nothingPostedSentence([{ state: "WITHHELD", stopReason: "WORK_COPY_OFF" }]),
+	},
+	play: async () => {
+		const feedback = factValue(await settledDrawerPanel(), "Feedback");
+		await expect(feedback).toHaveTextContent("1 withheld");
+		await expect(feedback).toHaveTextContent(
+			"Nothing was posted on the work. Posting on the work is off here, so no copy went to the work.",
+		);
+	},
+});
+
+/** A reason that can be private to a person stays unnamed, also in this line. */
+export const NothingPostedForAReasonNotShown = meta.story({
+	args: {
+		review: ready(onlyWithheld),
+		nothingPosted: nothingPostedSentence([{ state: "WITHHELD", stopReason: "NOT_SENT_AGAIN" }]),
+	},
+	play: async () => {
+		await expect(factValue(await settledDrawerPanel(), "Feedback")).toHaveTextContent(
+			"Nothing was posted on the work. Hephaestus does not show the reason here.",
+		);
 	},
 });
 

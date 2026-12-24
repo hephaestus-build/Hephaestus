@@ -65,10 +65,10 @@ class ConnectionListIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("the credential is only compared with null")
                 .doesNotContainPattern("credentials_encrypted(?! is null)");
         assertThat(plans.fullScans(reads)).isEmpty();
-        assertThat(plans.indexScans(reads)).singleElement().satisfies(scan -> {
-            assertThat(scan.index()).isEqualTo("uq_connection_workspace_provider_team");
-            assertThat(scan.condition()).contains("workspace_id");
-        });
+        // Two unique indexes hold the workspace. On a table this small, the planner can take either one.
+        assertThat(plans.indexScans(reads))
+                .singleElement()
+                .satisfies(scan -> assertThat(scan.condition()).contains("workspace_id"));
     }
 
     private SqlStatementCounter.Measurement<?> list(Workspace workspace, List<Long> expected) {

@@ -12,7 +12,9 @@ import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -20,6 +22,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -31,7 +34,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -46,6 +52,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.stream.IntStream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -84,6 +91,9 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private UserRepository userRepository;
 
     @Mock
+    private GitLabUserService userService;
+
+    @Mock
     private ErasedScmPeople erased;
 
     @Mock
@@ -100,6 +110,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
     private GitLabCommitMergeRequestLinker linker;
     private Repository repository;
+    private GitLabProjectAdmission.ProjectRead read;
 
     @BeforeEach
     void setUp() {
@@ -108,18 +119,32 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         lenient().when(graphQlClientProvider.getRateLimitRemaining(anyLong())).thenReturn(100);
 
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         linker = new GitLabCommitMergeRequestLinker(
                 commitRepository,
-                commitContributorRepository,
-                userRepository,
-                erased,
+                new GitLabCommitAuthors(
+                        commitRepository,
+                        commitContributorRepository,
+                        userRepository,
+                        userService,
+                        erased,
+                        eventPublisher,
+                        clock),
                 graphQlClientProvider,
                 responseHandler,
                 gitLabProperties,
-                eventPublisher,
                 mock(),
                 new PassThroughTransactionTemplate(),
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                new ItemEventLedgerProperties(
+                        Duration.ofHours(1),
+                        Duration.ofDays(9),
+                        1,
+                        Duration.ofDays(30),
+                        Duration.ZERO,
+                        Duration.ofMinutes(10),
+                        Duration.ZERO,
+                        Duration.ofMinutes(60)),
+                clock,
                 projectAdmission);
 
         repository = new Repository();
@@ -129,7 +154,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
         provider.setId(2L);
         provider.setType(IdentityProviderType.GITLAB);
         repository.setProviderId(Objects.requireNonNull(provider.getId()));
-        GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        read = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
     }
 
     @Test
@@ -262,24 +287,28 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
-    void nestedPaginationAbort_skipsMrWithoutPartialLinks() {
+    void shouldLinkNothingOfAMergeRequestUntilGitLabServesAllItsCommits() {
         ClientGraphQlResponse outerPage = mockMrsPage(
                 List.of(mrNode(11, List.of("head-1"), true, "nested-cursor-1")), new GitLabPageInfo(false, null));
         ClientGraphQlResponse nestedInvalid = mock(ClientGraphQlResponse.class);
-        HttpGraphQlClient client = mockClient();
-        mockSequentialExecute(client, outerPage, nestedInvalid);
-        // Outer page handled as CONTINUE; nested page handled as ABORT.
+        ClientGraphQlResponse nestedPage =
+                mockNestedMrCommitsPage(11, List.of("tail-1"), new GitLabPageInfo(false, null));
+        mockSequentialExecute(mockClient(), outerPage, nestedInvalid, outerPage, nestedPage);
+        var served = new HandleResult(HandleResult.Action.CONTINUE, null);
         when(responseHandler.handle(any(), anyString(), any()))
-                .thenReturn(
-                        new HandleResult(HandleResult.Action.CONTINUE, null),
-                        new HandleResult(HandleResult.Action.ABORT, null));
+                .thenReturn(served, new HandleResult(HandleResult.Action.ABORT, null), served, served);
 
-        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+        SyncResult failed = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        // Outer sync itself completed; just the one MR was skipped.
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
-        assertThat(result.count()).isZero();
+        // A warning holds the watermark, so the next sync reads the merge request again.
+        assertThat(failed.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        assertThat(failed.count()).isZero();
         verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), anyLong(), any());
+
+        SyncResult later = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(later.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        verify(commitRepository).linkPullRequestToCommits(REPO_ID, mergeRequestId(11), List.of("head-1", "tail-1"));
     }
 
     @Test
@@ -308,7 +337,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isEqualTo(1);
         verify(commitRepository, never()).linkPullRequestToCommits(anyLong(), eq(mergeRequestId(9)), any());
     }
@@ -327,7 +356,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
 
-        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
         assertThat(result.count()).isEqualTo(1);
     }
 
@@ -509,6 +538,34 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreTheAuthorWhenGitLabNamesSomebodyWithoutARow() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        var reported = new GitLabUserLookup("gid://gitlab/User/1", "former", "Former", null, null, null, false);
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenReturn(Map.of(1L, reported));
+        User stored = new User();
+        stored.setId(901L);
+        when(userService.findOrCreateUser(reported, 2L)).thenReturn(stored);
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(commitRepository).bulkUpdateAuthorIdByEmail("former@example.com", REPO_ID, 901L);
+    }
+
+    @Test
+    void shouldReportAnErrorWhenGitLabDoesNotAnswerForAnAuthorWithoutARow() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenThrow(new GitLabSyncException("no answer"));
+
+        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+    }
+
+    @Test
     void shouldStoreTheCommitAuthorsWhenTheTokenIsRenewedDuringTheListing() {
         Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "dev@example.com", "devlogin")));
         HttpGraphQlClient client = mockClient();
@@ -553,6 +610,86 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
 
         assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
         verify(eventPublisher, never()).publishEvent(any(ScmDomainEvent.CommitAuthorsReconciled.class));
+    }
+
+    @Test
+    void shouldAskOnlyForTheMergeRequestsWhoseCommitsNeedAnAuthor() {
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(
+                        REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9)), UPDATED_AFTER.toInstant()))
+                .thenReturn(List.of("500"));
+        // A merged one without a new link, whose commits a full read would ask for once more.
+        Map<String, Object> merged = mrNode(500, List.of("sha-1"), false, null);
+        merged.put("state", "merged");
+        HttpGraphQlClient client = mockClient();
+        GraphQlClient.RequestSpec requestSpec =
+                mockSequentialExecute(client, mockMrsPage(List.of(merged), new GitLabPageInfo(false, null)));
+
+        SyncResult result = linker.linkUnlinkedAuthors(SCOPE_ID, repository, UPDATED_AFTER, read);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED);
+        verify(requestSpec).variable("iids", List.of("500"));
+        verify(requestSpec, times(1)).execute();
+    }
+
+    @Test
+    void shouldAskForAtMostAHundredMergeRequestsInOneQuery() {
+        var iids = IntStream.rangeClosed(1, 101).mapToObj(Integer::toString).toList();
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
+                .thenReturn(iids);
+        HttpGraphQlClient client = mockClient();
+        var empty = new GitLabPageInfo(false, null);
+        GraphQlClient.RequestSpec requestSpec =
+                mockSequentialExecute(client, mockMrsPage(List.of(), empty), mockMrsPage(List.of(), empty));
+
+        linker.linkUnlinkedAuthors(SCOPE_ID, repository, UPDATED_AFTER, read);
+
+        verify(requestSpec).variable("iids", iids.subList(0, 100));
+        verify(requestSpec).variable("iids", List.of("101"));
+    }
+
+    @Test
+    void shouldAskForTheNextHundredAndReportTheMergeRequestThatItSkipped() {
+        var iids = IntStream.rangeClosed(1, 101).mapToObj(Integer::toString).toList();
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
+                .thenReturn(iids);
+        when(commitRepository.linkPullRequestToCommits(REPO_ID, mergeRequestId(9), List.of("first")))
+                .thenThrow(new DataIntegrityViolationException("fixture link refused"));
+        var last = new GitLabPageInfo(false, null);
+        GraphQlClient.RequestSpec requestSpec = mockSequentialExecute(
+                mockClient(),
+                mockMrsPage(List.of(mrNode(9, List.of("first"), false, null)), last),
+                mockMrsPage(List.of(), last));
+
+        SyncResult result = linker.linkUnlinkedAuthors(SCOPE_ID, repository, UPDATED_AFTER, read);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.COMPLETED_WITH_WARNINGS);
+        verify(requestSpec).variable("iids", List.of("101"));
+    }
+
+    @Test
+    void shouldAskNothingWhenEachCommitHasItsAuthor() {
+        when(commitRepository.findMergeRequestsWithUnlinkedAuthors(eq(REPO_ID), any(), any()))
+                .thenReturn(List.of());
+
+        linker.linkUnlinkedAuthors(SCOPE_ID, repository, UPDATED_AFTER, read);
+
+        verifyNoInteractions(graphQlClientProvider);
+    }
+
+    @Test
+    void shouldStoreNoAuthorWhenTheTokenIsRenewedWhileGitLabNamesThem() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        var start = GitLabAdmissionTestFixtures.permit(projectAdmission, SCOPE_ID, repository, 7L);
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenAnswer(call -> {
+            GitLabAdmissionTestFixtures.renew(projectAdmission, start);
+            return Map.of(1L, new GitLabUserLookup("gid://gitlab/User/1", "former", "Former", null, null, null, false));
+        });
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(userService, never()).findOrCreateUser(any(GitLabUserLookup.class), any());
     }
 
     @Test

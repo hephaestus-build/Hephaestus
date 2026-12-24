@@ -1,10 +1,15 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 
 import { problemType } from "@/lib/problem-detail";
 import { server } from "@/mocks/server";
-import { ROUTE_RENDER_WAIT, loadRouteCode, renderRouteAt } from "@/test/router-harness";
+import {
+	ROUTE_RENDER_WAIT,
+	loadRouteCode,
+	renderRouteAt,
+	testQueryClient,
+} from "@/test/router-harness";
 
 const REQUEST_ID = "8a1f6c3e-2b47-4d55-9f0e-1c2d3e4f5a6b";
 const CLIENT_CALLBACK =
@@ -38,7 +43,7 @@ function captureNavigation(): string[] {
 	return assigned;
 }
 
-function serveRequest(passkeyRequired = false) {
+function serveRequest(passkeyRequired = false, refusal?: string) {
 	server.use(
 		http.get(`*/mcp/oauth/requests/${REQUEST_ID}`, () =>
 			HttpResponse.json({
@@ -51,6 +56,7 @@ function serveRequest(passkeyRequired = false) {
 				workspaceName: "Acme",
 				scopes: ["practices:read"],
 				passkeyRequired,
+				refusal,
 			}),
 		),
 	);
@@ -230,6 +236,30 @@ describe("the MCP consent route", () => {
 		await screen.findByText("Your passkey did not confirm", undefined, ROUTE_RENDER_WAIT);
 		expect(received).toStrictEqual(["verification-options"]);
 		expect(assigned).toStrictEqual([]);
+	});
+
+	it("keeps Allow focusable when a refusal arrives after a closed passkey prompt", async () => {
+		serveRequest(true);
+		servePasskeyStepUp([]);
+		stubPasskeyPrompt().mockRejectedValueOnce(new DOMException("closed", "NotAllowedError"));
+		const queryClient = testQueryClient();
+		renderRouteAt(`/mcp/authorize?request=${REQUEST_ID}`, queryClient);
+		const allow = await screen.findByRole(
+			"button",
+			{ name: "Confirm with passkey and allow" },
+			ROUTE_RENDER_WAIT,
+		);
+		allow.focus();
+		fireEvent.click(allow);
+		await screen.findByText("Your passkey did not confirm", undefined, ROUTE_RENDER_WAIT);
+
+		serveRequest(true, "NOT_ADMIN");
+		await act(async () => queryClient.invalidateQueries());
+		await screen.findByText("You cannot allow this client", undefined, ROUTE_RENDER_WAIT);
+		expect(screen.getByRole("button", { name: "Allow" })).toBe(allow);
+		expect(allow.getAttribute("aria-disabled")).toBe("true");
+		expect(allow.hasAttribute("disabled")).toBe(false);
+		expect(document.activeElement).toBe(allow);
 	});
 
 	it("names the server's refusal when the approval fails after the passkey confirmed", async () => {

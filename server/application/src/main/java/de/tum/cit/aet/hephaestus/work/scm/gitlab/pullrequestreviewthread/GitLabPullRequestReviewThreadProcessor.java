@@ -17,6 +17,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -198,11 +199,18 @@ public class GitLabPullRequestReviewThreadProcessor {
      * lock, as its other writers do.
      *
      * @param requestedAt when the read asked GitLab for its first page
+     * @param read the threads found, asked for only under the merge request's lock and once the read is accepted. It may
+     *     write users, and a merge request sync writes them after the same lock.
      * @return whether the read was recorded
      */
     @Transactional
     public boolean applyDiscussionRead(
-            Repository repository, int iid, long nativeId, Instant requestedAt, List<ThreadData> read, Long scopeId) {
+            Repository repository,
+            int iid,
+            long nativeId,
+            Instant requestedAt,
+            Supplier<List<ThreadData>> read,
+            Long scopeId) {
         PullRequest pr = pullRequestRepository
                 .findForUpdateByRepositoryIdAndNumber(repository.getId(), iid)
                 .orElse(null);
@@ -216,7 +224,7 @@ public class GitLabPullRequestReviewThreadProcessor {
             return false;
         }
         pr.setDiscussionsObservedAt(requestedAt);
-        for (ThreadData data : read) {
+        for (ThreadData data : read.get()) {
             Stored stored = stored(data.discussionGlobalId(), pr, providerId);
             PullRequestReviewThread thread = stored.thread();
             if (thread != null) {

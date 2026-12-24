@@ -213,7 +213,8 @@ public final class FeedbackDraftBuilder {
                             : new FeedbackDraft.Page(
                                     piece.page().title(),
                                     piece.page().body(),
-                                    piece.page().nextStep()),
+                                    piece.page().nextStep(),
+                                    historyById.keySet()),
                     job.composerModel(),
                     null,
                     null));

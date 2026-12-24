@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -28,6 +29,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.util.Map;
 import java.util.Optional;
 import org.jspecify.annotations.Nullable;
@@ -91,7 +93,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 threadProcessor,
                 reviewCommentProcessor,
                 reviewCommentRepository,
-                reviewReconciler);
+                reviewReconciler,
+                new SimpleMeterRegistry());
 
         Repository repository = new Repository();
         repository.setId(REPO_ID);
@@ -120,8 +123,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 .findOrCreateCommentedReview(
                         eq(pullRequest),
                         eq(author),
-                        eq("gid://gitlab/Discussion/" + DISCUSSION_ID),
-                        any(),
+                        argThat(discussion -> discussion.globalId().equals("gid://gitlab/Discussion/" + DISCUSSION_ID)),
                         eq(PROVIDER_ID),
                         eq(context));
         verify(gitLabUserService, never()).findOrCreateUser(any(GitLabWebhookUser.class), anyLong());
@@ -192,7 +194,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
         when(gitLabUserService.findOrCreateUser(any(GitLabWebhookUser.class), anyLong()))
                 .thenReturn(author);
         PullRequestReview review = new PullRequestReview();
-        when(reviewReconciler.findOrCreateCommentedReview(any(), eq(author), any(), any(), any(), any()))
+        when(reviewReconciler.findOrCreateCommentedReview(any(), eq(author), any(), any(), any()))
                 .thenReturn(review);
 
         processor.processDiffNote(event(AUTHOR_NATIVE_ID, AUTHOR_NATIVE_ID, null), context);
@@ -280,6 +282,7 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 false,
                 false,
                 Map.of("new_path", "src/auth.ts", "old_path", "src/auth.ts", "new_line", 12),
+                null,
                 "update",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/merge_requests/2#note_" + NOTE_ID,
                 "2026-01-31 19:03:56 +0100",
@@ -303,7 +306,8 @@ class GitLabDiffNoteWebhookProcessorTest extends BaseUnitTest {
                 "2026-01-31 19:03:56 +0100",
                 null,
                 parentAuthorId,
-                246765L);
+                246765L,
+                null);
         return new GitLabNoteEventDTO(
                 "note",
                 "note",

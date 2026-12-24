@@ -141,4 +141,9 @@ Decision 10 now has one current claim for each practice, item, developer and set
 - Deleting a setup ends its lineage's open claims as `SETUP_REMOVED`.
 - Standing, the practice page and the admin lists read the no-setup lineage only.
 
-Enforced by: `uk_result_current` on the four columns, the triggers `result_lineage` and `review_setup_ends_lineage`, `LineageCurrentResultsIntegrationTest` and `LineageCurrentResultsMigrationTest`.
+Enforced by: `uk_result_current` on the four columns, the triggers `result_lineage` and `review_setup_ends_lineage`, `LineageCurrentResultsIntegrationTest`, `StoredTransitionQualificationTest` and `StoredRefusalDatabaseTest`.
+
+## Update — 2026-12-23: a migration test goes with the upgrade floor
+
+`LineageCurrentResultsMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
+Its checks of the current triggers are now in `StoredTransitionQualificationTest` and `StoredRefusalDatabaseTest`. No other decision or confirmation changes.

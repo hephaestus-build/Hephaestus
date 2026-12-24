@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -93,18 +94,18 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       <em>empty</em> upstream listing is refused whenever the mirror still holds live rows of that
  *       class. The two readings of that combination are "every issue in the project was deleted since
  *       the last sync" and "something about this listing is wrong (permission scope-out, a feature flag
- *       GitLab has not told us about, a vendor bug)". The first is rare and self-heals on the next
- *       sync; the second is not, and being wrong costs the whole project. So the sweep declines and
+ *       GitLab has not told us about, a vendor bug)". The first is rare. To be wrong
+ *       about the second costs the whole project. So the sweep declines and
  *       reports degraded rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
  * <p>The cost of both guards is bounded and known: a project whose issues really were all deleted keeps
  * its phantom rows until a human notices. That is the cheaper failure.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
+ * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
- * ({@code deleted_at = NULL}), a project wrongly swept heals itself on the next ordinary sync — the
- * property that makes acting on inference tolerable at all.
+ * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so an
+ * item of a wrongly swept project that nobody touches can stay hidden.
  */
 @Service
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
@@ -123,6 +124,7 @@ public class GitLabDeletionSweepService {
     private final SyncTargetProvider syncTargetProvider;
     private final GitLabNoteReconciliationService noteReconciliation;
     private final Counter unverifiedNoteParents;
+    private final Counter skippedSweeps;
     private final IssueRepository issueRepository;
     private final RepositoryRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
@@ -148,6 +150,12 @@ public class GitLabDeletionSweepService {
         this.admission = admission;
         this.unverifiedNoteParents = Counter.builder(GitLabMetrics.GITLAB_NOTE_RECONCILIATION_UNVERIFIED)
                 .description("GitLab issues and merge requests whose note deletions a sweep could not check")
+                .register(meters);
+        // Registered at start, so that the first skipped sweep is an increase for the alert.
+        this.skippedSweeps = Counter.builder(ScmMetrics.DELETION_SWEEPS_SKIPPED)
+                .description(
+                        "Deletion sweeps of one entity kind of one repository that deleted nothing for want of proof")
+                .tag("provider", "gitlab")
                 .register(meters);
         this.syncTargetProvider = syncTargetProvider;
         this.noteReconciliation = noteReconciliation;
@@ -447,6 +455,8 @@ public class GitLabDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
+                // A cancel is an order, not a listing that could not be proven.
+                if (!expected && !"cancelled".equals(listing.reason())) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "gitlab")
@@ -471,12 +481,19 @@ public class GitLabDeletionSweepService {
             if (tombstoned == null) {
                 if (!admission.current(read)) return SweepOutcome.NOTHING;
                 skipped = true;
-                log.warn(
-                        "Skipped GitLab deletion sweep, deleted nothing: reason={}, entity={}, projectPath={}, scopeId={}",
-                        admission.renewed(start).equals(read) ? "repositoryNotThisScopes" : "tokenRenewed",
-                        entity.plural,
-                        safeProjectPath,
-                        scopeId);
+                skippedSweeps.increment();
+                String reason = admission.renewed(start).equals(read) ? "repositoryNotThisScopes" : "tokenRenewed";
+                log.atWarn()
+                        .addKeyValue("event.name", "integration.deletion_sweep.skipped")
+                        .addKeyValue("integration.kind", "gitlab")
+                        .addKeyValue("reason", reason)
+                        .log(
+                                "Skipped GitLab deletion sweep, deleted nothing: reason={}, entity={}, projectPath={},"
+                                        + " scopeId={}",
+                                reason,
+                                entity.plural,
+                                safeProjectPath,
+                                scopeId);
                 continue;
             }
             if (entity == SweptEntity.ISSUE) {

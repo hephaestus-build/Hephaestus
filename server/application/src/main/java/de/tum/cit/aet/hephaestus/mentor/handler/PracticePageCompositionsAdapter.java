@@ -75,6 +75,11 @@ import tools.jackson.databind.node.ObjectNode;
 class PracticePageCompositionsAdapter implements PracticePageCompositions {
     static final String TOOL = "write_practice_page";
 
+    /** The most characters of a card's body, and of its next step. The prompt asks for half of each. */
+    static final int BODY = 1200;
+
+    static final int NEXT_STEP = 600;
+
     private static final String SYSTEM = """
             You are the person's mentor. You write the private feedback on their practice page after a review of their \
             own work. Only this person reads it.
@@ -87,7 +92,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
             `privateHistory` shows that you already said the same.
 
             Base each decision only on that practice's results and problems, by their ids. Write in plain, kind, direct \
-            language, in the second person.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS);
+            language, in the second person. Aim for at most %d characters in a body and %d in a next step. Do not repeat \
+            the title or the next step in the body.""".formatted(PracticePageCards.MIN_DISTINCT_ITEMS, BODY / 2, NEXT_STEP / 2);
 
     private static final String DESCRIPTION =
             "Decide the practice page: one decision for each practice in the results, a card or a withholding.";
@@ -183,7 +189,7 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                             built -> new AttemptCopyReceipts.LateCopies(built.copies()))
                     .check();
         } catch (FeedbackTextRefusedException e) {
-            return refused(CheckRefusal.TEXT_REFUSED, message(e));
+            return refused(CheckRefusal.TEXT_REFUSED, e.correction());
         } catch (AdmissionConflictException e) {
             return refused(CheckRefusal.ADMISSION_CONFLICT, message(e));
         } catch (EvidenceReceipts.CopyUnavailableException e) {
@@ -345,6 +351,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         } catch (IllegalArgumentException tooLong) {
             return "the title, body or next step is too long";
         }
+        if (body.length() > BODY || nextStep.length() > NEXT_STEP)
+            return "the body has at most " + BODY + " characters and the next step " + NEXT_STEP
+                    + "; keep the evidence and remove repetition";
         // Preparation stores the three as one text, and a longer one would fail the commit of the work's feedback too.
         if (!PracticePageCards.fits(title, body, nextStep))
             return "the title, body and next step are too long together";
@@ -543,8 +552,8 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
                 .putObject("items")
                 .put("type", "string");
         properties.putObject("title").put("type", "string").put("maxLength", 255);
-        properties.putObject("body").put("type", "string").put("maxLength", 8000);
-        properties.putObject("nextStep").put("type", "string").put("maxLength", 2000);
+        properties.putObject("body").put("type", "string").put("maxLength", BODY);
+        properties.putObject("nextStep").put("type", "string").put("maxLength", NEXT_STEP);
         return schema.toString();
     }
 

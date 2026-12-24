@@ -720,9 +720,9 @@ class ConversationWorkContextIntegrationTest extends AbstractWorkspaceIntegratio
         Team team = new Team();
         team.setNativeId(nativeIds.incrementAndGet());
         team.setProviderId(Objects.requireNonNull(instance.getId()));
+        team.setOrganizationMissingSince(Instant.now());
         team.setName("Hidden work");
         team.setSlug("hidden-work-" + team.getNativeId());
-        team.setOrganization("context");
         team.setHtmlUrl(INSTANCE + "/groups/context/hidden-work");
         team.setPrivacy(Team.Privacy.VISIBLE);
         WorkspaceTeamRepositorySettings settings =

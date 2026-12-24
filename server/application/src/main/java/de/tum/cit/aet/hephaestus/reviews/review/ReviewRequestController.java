@@ -44,7 +44,8 @@ public class ReviewRequestController {
                     + " review-refused: review.refused.no-practice, review.refused.workspace-inactive,"
                     + " review.refused.practices-disabled, review.refused.requested-reviews-disabled,"
                     + " review.refused.practices-not-eligible, review.refused.out-of-review-scope,"
-                    + " review.refused.bot-work or review.refused.own-ai-choice. work-unreadable:"
+                    + " review.refused.bot-work, review.refused.commit-author-unknown,"
+                    + " review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable:"
                     + " work-unreadable.item-removed, work-unreadable.item-not-visible,"
                     + " work-unreadable.version-unavailable, work-unreadable.source-too-large or"
                     + " work-unreadable.unreadable-file-kind. Accept codes that the client does not know",

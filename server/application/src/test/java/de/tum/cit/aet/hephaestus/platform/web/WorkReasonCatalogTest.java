@@ -5,7 +5,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
-import de.tum.cit.aet.hephaestus.mentor.contact.ContactPolicy;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.feedback.thread.FeedbackThreadStopReason;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt;
@@ -63,17 +62,6 @@ class WorkReasonCatalogTest {
                 FeedbackProducerReason.TEAM_AI_NOT_PERMITTED,
                 FeedbackProducerReason.EVENT_MISMATCH);
 
-        // An allowed route or a wait with a retry time does not end the work.
-        var endings = EnumSet.complementOf(EnumSet.of(
-                ContactPolicy.Reason.ELIGIBLE,
-                ContactPolicy.Reason.SLACK_REPLY,
-                ContactPolicy.Reason.BEFORE_SLOT,
-                ContactPolicy.Reason.OUTSIDE_ACTIVE_HOURS,
-                ContactPolicy.Reason.IDLE_ONLY,
-                ContactPolicy.Reason.ANSWER_DELAY,
-                ContactPolicy.Reason.QUIET_HOURS,
-                ContactPolicy.Reason.NOTIFICATION_SPACING));
-        for (var ending : endings) registered.add(WorkReason.valueOf(ending.name()));
         assertThat(registered).isEqualTo(EnumSet.allOf(WorkReason.class));
     }
 
@@ -84,7 +72,6 @@ class WorkReasonCatalogTest {
     @Test
     void shouldKeepRefusalsFailuresAndUnknownEffectsDistinct() {
         assertThat(WorkReason.TEAM_AI_NOT_PERMITTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
-        assertThat(WorkReason.DUPLICATE.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.DIVERTED.conclusion()).isEqualTo(Conclusion.WITHHELD);
         assertThat(WorkReason.PREPARATION_FAILED.conclusion()).isEqualTo(Conclusion.FAILED);
         assertThat(ConversationTurn.FailureReason.UNKNOWN.workReason().conclusion())

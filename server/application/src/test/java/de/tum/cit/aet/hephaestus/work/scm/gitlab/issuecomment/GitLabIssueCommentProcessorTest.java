@@ -740,6 +740,7 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                 false,
                 false,
                 null,
+                null,
                 "update",
                 "https://gitlab.lrz.de/hephaestustest/demo-repository/-/issues/5#note_" + NOTE_ID,
                 "2026-01-31 19:03:37 +0100",
@@ -769,7 +770,8 @@ class GitLabIssueCommentProcessorTest extends BaseUnitTest {
                     "2026-01-31 19:03:56 +0100",
                     null,
                     parentAuthorId,
-                    246765L);
+                    246765L,
+                    null);
             return new GitLabNoteEventDTO("note", "note", actor, project, note, null, parent);
         }
         var parent = new EmbeddedIssue(

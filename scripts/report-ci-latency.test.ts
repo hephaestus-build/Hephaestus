@@ -37,7 +37,7 @@ function queueTimelinePage(nodes: unknown[], hasPreviousPage: boolean, startCurs
 
 void test("a cancelled browser sibling does not turn a unit failure into a queue-tier catch", () => {
 	const failedJobs = failedJobNames([
-		{ name: "Test (unit) / App Server: Unit and architecture", conclusion: "failure" },
+		{ name: "Server tests / Unit", conclusion: "failure" },
 		{ name: "Browser tests / Webapp", conclusion: "cancelled" },
 	]);
 	assert.equal(queueTierFailures([{ conclusion: "failure", failedJobs }]).queueTierFailed, 0);
@@ -93,12 +93,6 @@ void test("the pull-request cohort is the server fast tier", () => {
 	// A docs-only run has no server suites; ci:full adds the queue tier.
 	assert.equal(isFastTier([{ name: "Quality / Tooling and Docs / Gates" }]), false);
 	assert.equal(isFastTier([unit, review, { name: "Browser tests / Webapp" }]), false);
-	// The name of the job in an earlier run.
-	assert.equal(
-		isFastTier([{ name: "Test (review) / App Server: Integration (review)" }]),
-		true,
-		"a run from before the job was renamed",
-	);
 });
 
 void test("a stacked layer's server run is not in the fast-tier cohort", () => {
@@ -214,9 +208,9 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 			conclusion: "failure",
 			failedJobs: ["Browser tests / Extension", "CI Status Gate"],
 		},
-		{ conclusion: "failure", failedJobs: ["Build / App Server: PostgreSQL drills"] },
+		{ conclusion: "failure", failedJobs: ["Build / PostgreSQL drills"] },
 		// A fast-tier failure, and a hung prerequisite, are not the queue tier's catch.
-		{ conclusion: "failure", failedJobs: ["Security / Dependencies, secrets, and policy"] },
+		{ conclusion: "failure", failedJobs: ["Security / Dependencies, secrets and policy"] },
 		{ conclusion: "failure", failedJobs: ["Detect changes", "CI Status Gate"] },
 		// The queue regrouped this one.
 		{ conclusion: "cancelled", failedJobs: [] },
@@ -234,9 +228,9 @@ void test("the revert criterion counts groups a queue-tier job failed, apart fro
 	];
 	assert.equal(queueTierFailures(enough).queueTierShare, 2 / 20);
 	// A same-repository pull request leaves the numbered shards and the database tests to its merge group,
-	// so the merge group's failure of one of them is the queue tier's catch. A named shard is not numbered.
+	// so the merge group's failure of one of them is the queue tier's catch. `review` is not numbered.
 	for (const [name, queue] of [
-		["Test (providers) / App Server: Integration (providers)", 0],
+		["Server tests / Integration (review)", 0],
 		["Server tests / Integration (3 of 8)", 1],
 		["Build / Database migrations", 1],
 	] as const) {
@@ -269,75 +263,29 @@ void test("native worker failures survive fail-fast cancellation; regrouping and
 });
 
 const verificationJobs = [
-	"Test / App Server: Unit and architecture",
+	"Server tests / Unit",
+	"Server tests / Architecture",
+	"Server tests / Integration (review)",
+	...["1", "2", "3", "4", "5", "6", "7", "8"].map(
+		(shard) => `Server tests / Integration (${shard} of 8)`,
+	),
 	"Quality / Webapp",
-	"Quality / Webapp: Stories",
-	"Build / Webapp: E2E",
-	"Build / App Server: Database",
-	"Build / App Server: Generated artifacts",
-];
-function integration(...shards: string[]) {
-	return shards.map((shard) => `Test / App Server: Integration (${shard})`);
-}
+	"Quality / Webapp stories",
+	"Browser tests / Webapp",
+	"Build / Database migrations",
+	"Build / Generated API",
+].map((name) => ({ name }));
 
 void test("lightweight runs cannot make full verification's latency budget pass", () => {
-	for (const shards of [
-		["review", "1", "2", "3", "4", "5", "6", "7", "8"],
-		["providers", "runtime-and-startup", "practices-and-agent", "application", "review"],
-		["providers", "runtime-and-startup", "practices-and-agent", "application"],
-		["providers", "runtime-and-startup", "application"],
-		["providers-and-startup", "application"],
-	]) {
-		const names = [...verificationJobs, ...integration(...shards)];
-		for (const webappName of ["Quality / Webapp", "Quality / Webapp / Gates"]) {
-			const jobs = names.map((name) => ({ name: name === "Quality / Webapp" ? webappName : name }));
-			assert.equal(isFullVerification(jobs), true, shards.join(","));
-			for (const { name } of jobs) {
-				// Each layout without its newest shard is the historical layout before it.
-				const historical =
-					(shards.length === 5 && name === "Test / App Server: Integration (review)") ||
-					(shards.length === 4 && name === "Test / App Server: Integration (practices-and-agent)");
-				assert.equal(isFullVerification(jobs.filter((job) => job.name !== name)), historical, name);
-			}
-		}
+	assert.equal(isFullVerification([...verificationJobs, { name: "Quality / Server" }]), true);
+	for (const { name } of verificationJobs) {
+		assert.equal(
+			isFullVerification(verificationJobs.filter((job) => job.name !== name)),
+			false,
+			name,
+		);
 	}
-	assert.equal(isFullVerification([{ name: "Quality / Tooling and Docs" }]), false);
-	const current = [
-		...verificationJobs,
-		...integration("review", "1", "2", "3", "4", "5", "6", "7", "8"),
-	].map((name) => ({
-		name:
-			name === "Test / App Server: Unit and architecture"
-				? "Test (unit) / App Server: Unit and architecture"
-				: name.replace(
-						/^Test \/ App Server: Integration \((?<shard>[^)]+)\)$/u,
-						"Test ($<shard>) / App Server: Integration ($<shard>)",
-					),
-	}));
-	assert.equal(isFullVerification(current), true);
-});
-
-void test("only a complete integration shard layout counts as full verification", () => {
-	for (const shards of [
-		["providers", "application", "unexpected"],
-		["providers-and-startup", "providers", "application"],
-		["providers-and-startup", "application", "runtime-and-startup"],
-		["providers", "runtime-and-startup", "application", "unexpected"],
-		["providers", "runtime-and-startup", "practices-and-agent", "application", "unexpected"],
-		[
-			"providers",
-			"runtime-and-startup",
-			"practices-and-agent",
-			"application",
-			"review",
-			"unexpected",
-		],
-		["review", "1", "2", "3", "4", "5", "6", "7"],
-		["review", "1", "2", "3", "4", "5", "6", "7", "8", "9"],
-	]) {
-		const jobs = [...verificationJobs, ...integration(...shards)].map((name) => ({ name }));
-		assert.equal(isFullVerification(jobs), false, shards.join(","));
-	}
+	assert.equal(isFullVerification([{ name: "Quality / Tooling and docs" }]), false);
 });
 
 void test("the target constrains both the median and tail, and insufficient data is not success", () => {

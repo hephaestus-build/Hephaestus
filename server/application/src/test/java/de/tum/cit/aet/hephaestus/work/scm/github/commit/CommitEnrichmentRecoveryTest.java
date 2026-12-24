@@ -170,6 +170,7 @@ class CommitEnrichmentRecoveryTest extends BaseUnitTest {
     void shouldRecoverAfterRefusedAuthorBatches() {
         var service = new CommitAuthorEnrichmentService(
                 commitRepository,
+                mock(CommitContributorRepository.class),
                 identityResolutions,
                 authorResolver,
                 provider,

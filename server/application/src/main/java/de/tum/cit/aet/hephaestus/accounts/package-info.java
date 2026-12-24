@@ -3,6 +3,7 @@
         displayName = "Accounts",
         allowedDependencies = {
             "platform::cache",
+            "platform::counts",
             "platform::errors",
             "platform::evaluation",
             "platform::http",

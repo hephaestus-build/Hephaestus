@@ -239,7 +239,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
             settled++;
             // A review whose work was stored ends answered: the outage ended only its page.
             exhausted.ended(new ReviewScope.Personal(account), Objects.requireNonNull(settlement.reason()));
-            if (writable && rules != null) rules.settled(row, state);
+            // A review writes nothing for the person here: it only reports that the work gets nothing more.
+            if (rules != null && (writable || kind == MentorRequest.Kind.REVIEW)) rules.settled(row, state);
         }
         return settled;
     }

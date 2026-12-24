@@ -199,6 +199,26 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             """, nativeQuery = true)
     boolean existsActiveLinkOfActiveAccount(@Param("providerId") long providerId);
 
+    /**
+     * How many active accounts hold an enabled link in the provider's namespace and none in the namespaces of
+     * {@code otherProviderIds}.
+     */
+    @Query(value = """
+            SELECT count(*) FROM account a
+            WHERE a.status = 'ACTIVE'
+              AND EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL AND i.provider_id = :providerId
+              )
+              AND NOT EXISTS (
+                SELECT FROM identity i
+                WHERE i.account_id = a.id AND i.disabled_at IS NULL
+                  AND i.provider_id = ANY(CAST(:otherProviderIds AS bigint[]))
+              )
+            """, nativeQuery = true)
+    long countActiveAccountsLinkedOnlyTo(
+            @Param("providerId") long providerId, @Param("otherProviderIds") Long[] otherProviderIds);
+
     /** Whether the account holds the exact active link; it takes no lock, because the account row guards an unlink. */
     @Query(value = """
             SELECT EXISTS (

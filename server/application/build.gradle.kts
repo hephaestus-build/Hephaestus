@@ -578,9 +578,6 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
-            // TestContextKeyReporter names each test context for the shards. For that, it scans
-            // every test class in each JVM.
-            systemProperty("hephaestus.test.context-keys", "true")
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms

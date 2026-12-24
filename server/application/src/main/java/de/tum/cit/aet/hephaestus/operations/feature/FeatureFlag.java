@@ -1,8 +1,9 @@
 package de.tum.cit.aet.hephaestus.operations.feature;
 
 /**
- * Canonical registry of the operational feature flags. Each one is a Spring Boot configuration property under
- * {@code hephaestus.features.flags.<key>}.
+ * The operational feature flags that {@link FeatureFlagService} serves to the web app. Each one is a Spring Boot
+ * configuration property under {@code hephaestus.features.flags.<key>}. {@code browser-fault-reports} is a flag of the
+ * same group that {@code WebAppIndex} reads itself.
  * <p>
  * <strong>Adding a new flag:</strong>
  * <ol>

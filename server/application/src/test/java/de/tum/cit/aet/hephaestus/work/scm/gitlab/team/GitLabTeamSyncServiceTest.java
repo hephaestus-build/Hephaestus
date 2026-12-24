@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaborator;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository;
@@ -34,7 +35,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupMemberResponse;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
@@ -141,14 +141,16 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @ValueSource(strings = "gid://gitlab/Group/8")
     void shouldStoreNoTeamWhenAnotherOrNoGroupAnswersOnThePath(@Nullable String answeredId) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(organizationLinkService.connectedOrganization(7L, PROVIDER_ID))
+                .thenReturn(Optional.of(new Organization()));
         when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         when(groupId.getValue()).thenReturn(answeredId);
         ClientResponseField group = mock(ClientResponseField.class);
         lenient()
-                .when(group.toEntity(GitLabGroupResponse.class))
-                .thenReturn(new GitLabGroupResponse(
-                        "gid://gitlab/Group/8", ROOT, "Another", null, "https://gitlab.com/" + ROOT, null, null, null));
+                .when(group.toEntity(GitLabDescendantGroupResponse.class))
+                .thenReturn(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/8", ROOT, "Another", null, "https://gitlab.com/" + ROOT, null, null));
         lenient().when(response.field("group")).thenReturn(group);
         ClientResponseField subgroups = mock(ClientResponseField.class);
         lenient()
@@ -174,20 +176,21 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     @ValueSource(booleans = {true, false})
     void shouldRemoveAnUnlistedTeamOnlyWhileThePathIsStillThatOfTheGroup(boolean stillThePath) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(organizationLinkService.connectedOrganization(7L, PROVIDER_ID)).thenReturn(Optional.of(course()));
         when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         ClientResponseField group = mock(ClientResponseField.class);
-        when(group.toEntity(GitLabGroupResponse.class))
-                .thenReturn(new GitLabGroupResponse(
-                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null, null));
+        when(group.toEntity(GitLabDescendantGroupResponse.class))
+                .thenReturn(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null));
         when(response.field("group")).thenReturn(group);
         ClientResponseField subgroups = mock(ClientResponseField.class);
         when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
         when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
-        when(teamProcessor.processRoot(any(), anyString(), anyLong())).thenReturn(team);
         Team unlisted = new Team();
         unlisted.setNativeId(9L);
-        when(teamRepository.findAllByOrganizationIgnoreCaseAndProviderId(ROOT, PROVIDER_ID))
+        unlisted.setProviderId(PROVIDER_ID);
+        when(teamRepository.findAllByOrganizationIdAndProviderId(5L, PROVIDER_ID))
                 .thenAnswer(invocation -> {
                     if (!stillThePath) {
                         // Another group got the path at this moment, so the listed teams can be its teams.
@@ -200,6 +203,13 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
 
         verify(teamProcessor, times(stillThePath ? 1 : 0)).delete(9L, PROVIDER_ID);
+    }
+
+    private static Organization course() {
+        Organization course = new Organization();
+        course.setId(5L);
+        course.setProviderId(PROVIDER_ID);
+        return course;
     }
 
     /** The client asks each read several times during an outage, so a pass over every team would wait for each of them. */
@@ -257,14 +267,14 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     /** The connected group is a team, and GitLab lists {@code count} teams below it, from {@code team-101} on. */
     private void listSubteams(int count) {
         when(organizationLinkService.connectedGroupId(anyLong())).thenReturn(Optional.of(7L));
+        when(organizationLinkService.connectedOrganization(7L, PROVIDER_ID)).thenReturn(Optional.of(course()));
         when(graphQlClientProvider.forScope(anyLong(), any())).thenReturn(client);
         when(client.documentName(anyString())).thenReturn(request);
         ClientResponseField group = mock(ClientResponseField.class);
-        when(group.toEntity(GitLabGroupResponse.class))
-                .thenReturn(new GitLabGroupResponse(
-                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null, null));
+        when(group.toEntity(GitLabDescendantGroupResponse.class))
+                .thenReturn(new GitLabDescendantGroupResponse(
+                        "gid://gitlab/Group/7", ROOT, "Course", null, "https://gitlab.com/" + ROOT, null, null));
         when(response.field("group")).thenReturn(group);
-        when(teamProcessor.processRoot(any(), anyString(), anyLong())).thenReturn(team);
         ClientResponseField subgroups = mock(ClientResponseField.class);
         when(subgroups.toEntityList(GitLabDescendantGroupResponse.class))
                 .thenReturn(LongStream.rangeClosed(101, 100 + count)
@@ -273,20 +283,12 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                                 ROOT + "/team-" + id,
                                 "Team",
                                 null,
-                                null,
+                                "https://gitlab.com/" + ROOT + "/team-" + id,
                                 "private",
                                 new GitLabDescendantGroupResponse.ParentRef("gid://gitlab/Group/7", ROOT)))
                         .toList());
         when(response.field("group.descendantGroups.nodes")).thenReturn(subgroups);
         when(response.field("group.descendantGroups.pageInfo")).thenReturn(pageInfo);
-        when(teamProcessor.process(any(), anyString(), anyLong())).thenAnswer(call -> {
-            GitLabDescendantGroupResponse listed = call.getArgument(0);
-            long id = Long.parseLong(listed.id().replaceFirst(".*/", ""));
-            var subteam = new Team();
-            subteam.setId(1000 + id);
-            subteam.setNativeId(id);
-            return subteam;
-        });
     }
 
     /** GitLab is down for the members of each group whose path {@code answers} refuses, and names no member otherwise. */

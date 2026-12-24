@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.scm.github.organization;
 
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.github.organization.dto.GitHubOrganizationEventDTO;
 import java.util.Objects;
 import org.jspecify.annotations.Nullable;
@@ -29,9 +30,11 @@ public class GitHubOrganizationProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitHubOrganizationProcessor.class);
 
     private final OrganizationRepository organizationRepository;
+    private final TeamRepository teamRepository;
 
-    public GitHubOrganizationProcessor(OrganizationRepository organizationRepository) {
+    public GitHubOrganizationProcessor(OrganizationRepository organizationRepository, TeamRepository teamRepository) {
         this.organizationRepository = organizationRepository;
+        this.teamRepository = teamRepository;
     }
 
     /** Memberships use the stored id of the organization on this provider. A membership event cannot create it. */
@@ -123,7 +126,7 @@ public class GitHubOrganizationProcessor {
     }
 
     /**
-     * Delete an organization by its native ID and provider.
+     * Delete an organization by its native ID and provider, with its teams.
      * <p>
      * @param nativeId   the provider's native numeric ID of the organization
      * @param providerId the FK ID of the IdentityProvider entity
@@ -136,6 +139,8 @@ public class GitHubOrganizationProcessor {
         }
 
         organizationRepository.findByNativeIdAndProviderId(nativeId, providerId).ifPresent(org -> {
+            teamRepository.deleteAll(teamRepository.findAllByOrganizationIdAndProviderId(
+                    Objects.requireNonNull(org.getId()), providerId));
             organizationRepository.delete(org);
             log.info("Deleted organization: nativeId={}", nativeId);
         });

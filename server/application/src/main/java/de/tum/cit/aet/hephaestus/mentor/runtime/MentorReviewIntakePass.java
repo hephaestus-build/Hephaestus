@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorEvent.Reason;
+import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -57,6 +58,7 @@ public class MentorReviewIntakePass {
     private final WorkspaceLocks workspaces;
     private final MentorTeamOwnerRepository teamOwners;
     private final MentorReviewSignals signals;
+    private final OnWorkFeedback onWork;
 
     /**
      * The accounts after {@code after}, in id order, with a sealed review that waits for intake or a live review
@@ -133,16 +135,27 @@ public class MentorReviewIntakePass {
             @Nullable Reason refused = ownerRefused != null ? ownerRefused : unopenable(event);
             // Only a request's insert checks the review's key: take it only for an event that may open one.
             if (refused == null && !reviews.tryHoldKey(event.getWorkspaceId(), event.getReviewId())) continue;
-            taken++;
             if (refused == null) refused = refusal(scope, event);
+            // While a person's review runs, its end would find no decision and leave a comment without its answer. A
+            // team's review never posts on the work.
+            boolean reports = refused != null && scope instanceof ReviewScope.Personal;
+            if (reports && running(event)) continue;
+            taken++;
             if (refused == null) {
                 open(scope, event.getId());
             } else if (!leave(scope, event.getId(), refused)) {
                 continue;
             }
+            if (reports) onWork.decided(event.getWorkspaceId(), event.getReviewId());
             signals.eventTaken(event, refused);
         }
         return taken;
+    }
+
+    private boolean running(MentorReviewRepository.Pending event) {
+        return onWork.status(event.getWorkspaceId(), event.getReviewId())
+                .filter(status -> !status.isTerminal())
+                .isPresent();
     }
 
     /** Records on the event why it opens nothing. */

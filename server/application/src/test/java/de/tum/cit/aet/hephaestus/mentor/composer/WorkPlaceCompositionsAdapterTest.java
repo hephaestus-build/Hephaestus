@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.mentor.context.providers.PublicHistoryContentSo
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.ComposedFeedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.handler.AdmittedResultProjectionService;
-import de.tum.cit.aet.hephaestus.mentor.handler.FeedbackCompositionService;
 import de.tum.cit.aet.hephaestus.mentor.handler.composition.FeedbackCompositionInputs;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository;
 import de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRow;
@@ -106,7 +105,6 @@ class WorkPlaceCompositionsAdapterTest {
     private final PublicHistoryContentSource history = mock(PublicHistoryContentSource.class);
     private final AdmittedResultQuery admitted = mock(AdmittedResultQuery.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
-    private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
     private final FeedbackHistoryQuery publication = mock(FeedbackHistoryQuery.class);
     private final FeedbackRepair repairs = mock(FeedbackRepair.class);
     private final TransactionTemplate transactions = new TransactionTemplate() {
@@ -123,7 +121,7 @@ class WorkPlaceCompositionsAdapterTest {
             receipts,
             admitted,
             projection,
-            new WorkPlaceDrafts(composition, publication, repairs),
+            new WorkPlaceDrafts(publication, repairs),
             transactions,
             MAPPER,
             Clock.systemUTC());
@@ -188,7 +186,7 @@ class WorkPlaceCompositionsAdapterTest {
         assertThat(check).isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
         verify(jobs, times(1)).databaseClock();
         verify(projection, times(2)).answeredProblems(any(), eq(rows), eq(CUTOFF));
-        verify(composition, never()).readForPreparation(any(), any());
+        verify(projection, never()).anchors(eq(rows), any(byte[].class));
     }
 
     @Test
@@ -208,6 +206,50 @@ class WorkPlaceCompositionsAdapterTest {
         assertThat(adapter.answer(job, answer)).isSameAs(answer);
         var quiet = new ReviewOnWork.ComposedReview(null, List.of(), List.of());
         assertThat(adapter.answer(job, quiet)).isSameAs(quiet);
+    }
+
+    /**
+     * A newer review measured one of two practices again. The gate withholds a whole package that cites the replaced
+     * result, so the session does not offer it and the other result keeps its comment.
+     */
+    @Test
+    void shouldNotOfferAResultThatEndedAfterTheSeal() throws IOException {
+        sealedPullRequest(Set.of());
+        ended(Set.of(HANDLES_ERRORS));
+
+        assertThat(open(adapter.prompt(SEALED)).toolParameters())
+                .doesNotContain(HANDLES_ERRORS.toString())
+                .contains(DESCRIBES_CHANGES.toString());
+    }
+
+    /** A result that ends while the model writes refuses the draft that cites it, and the model may correct the draft. */
+    @Test
+    void shouldAskAgainForADraftThatCitesAResultThatEndedMeanwhile() throws IOException {
+        sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        ended(Set.of(HANDLES_ERRORS));
+
+        assertThat(adapter.call(
+                        PlaceKind.WORK_PLACE,
+                        SEALED,
+                        prompt,
+                        prompt.toolName(),
+                        raisingBoth().toString()))
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.correctable()).isTrue());
+    }
+
+    @Test
+    void shouldSayNothingWhenEveryResultWithAProblemEndedAfterTheSeal() throws IOException {
+        sealedPullRequest(Set.of());
+        ended(Set.of(HANDLES_ERRORS, DESCRIBES_CHANGES));
+
+        assertThat(adapter.prompt(SEALED)).contains(new WorkPlaceCompositions.Session.Quiet(List.of()));
+    }
+
+    private void ended(Set<UUID> results) {
+        when(admitted.ended(eq(WORKSPACE), any())).thenReturn(results);
     }
 
     /** The same draft passes the session's own check when no point was answered: only the answer refuses it. */
@@ -232,11 +274,7 @@ class WorkPlaceCompositionsAdapterTest {
      */
     @Test
     void shouldMakeTheReviewQuietWhenEveryPointWasAnswered() throws IOException {
-        var rows = sealedPullRequest(Set.of(DROPPED_FAILURE, NO_REASON));
-        var read = mock(FeedbackCompositionService.Read.class);
-        when(read.support()).thenReturn(List.of());
-        when(read.copies()).thenReturn(List.of());
-        when(composition.readForPreparation(any(), eq(rows))).thenReturn(read);
+        sealedPullRequest(Set.of(DROPPED_FAILURE, NO_REASON));
 
         var session = adapter.prompt(SEALED).orElseThrow();
 
@@ -266,7 +304,7 @@ class WorkPlaceCompositionsAdapterTest {
         assertThat(adapter.prompt(SEALED)).isEmpty();
 
         verify(projection).answeredProblems(any(), eq(rows), eq(CUTOFF));
-        verify(composition, never()).readForPreparation(any(), any());
+        verify(projection, never()).anchors(eq(rows), any(byte[].class));
     }
 
     @Test
@@ -302,7 +340,35 @@ class WorkPlaceCompositionsAdapterTest {
         verify(repairs, never()).prepare(any(), any(), any());
         when(repairs.check(any(), any(), any())).thenThrow(new IllegalArgumentException("Human edit"));
         assertThat(adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), arguments))
-                .isInstanceOf(WorkPlaceCompositions.Check.Refused.class);
+                .isInstanceOfSatisfying(
+                        WorkPlaceCompositions.Check.Refused.class,
+                        refused -> assertThat(refused.correctable()).isFalse());
+    }
+
+    /**
+     * An answer that repeats itself or the last summary passes the check: the advice names what repeats, and the drafts
+     * are the ones that stand without it.
+     */
+    @Test
+    void shouldAcceptAnAnswerThatRepeatsAndSayWhatRepeats() throws IOException {
+        var rows = sealedPullRequest(Set.of());
+        var prompt = open(adapter.prompt(SEALED));
+        allowDraft(rows);
+        var draft = (ObjectNode) raisingBoth();
+        String summary = draft.path("summary").path("body").asString();
+
+        assertThat(adviceOn(prompt, draft)).noneMatch(line -> line.contains("last one on this work"));
+
+        when(publication.repeatsLastSummary(WORKSPACE, 1L, DEVELOPER, summary)).thenReturn(true);
+        assertThat(adviceOn(prompt, draft)).anyMatch(line -> line.contains("last one on this work"));
+    }
+
+    private List<String> adviceOn(WorkPlaceCompositions.Prompt prompt, JsonNode draft) {
+        var check = adapter.call(PlaceKind.WORK_PLACE, SEALED, prompt, prompt.toolName(), draft.toString());
+        assertThat(check).isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+        var checked = (WorkPlaceCompositions.Check.Checked) check;
+        assertThat(checked.drafts()).isNotEmpty();
+        return checked.advice();
     }
 
     @Test
@@ -326,7 +392,7 @@ class WorkPlaceCompositionsAdapterTest {
 
     @Test
     void shouldCheckSupportAnchorsAndTextBeforeOfferingAnEditForRepair() throws IOException {
-        sealedPullRequest(Set.of());
+        var rows = sealedPullRequest(Set.of());
         var prompt = open(adapter.prompt(SEALED));
         var target = snapshot().history().feedback().getFirst().id().toString();
         var draft = MAPPER.readTree(correction(target));
@@ -346,7 +412,7 @@ class WorkPlaceCompositionsAdapterTest {
                                     .isEqualTo(WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID));
         }
         verifyNoInteractions(repairs);
-        verify(composition, never()).readForPreparation(any(), any());
+        verify(projection, never()).anchors(eq(rows), any(byte[].class));
     }
 
     @ParameterizedTest
@@ -372,10 +438,6 @@ class WorkPlaceCompositionsAdapterTest {
     // ---------------------------------------------------------------- fixtures
 
     private void allowDraft(List<AdmittedResultSnapshot> rows) {
-        var read = mock(FeedbackCompositionService.Read.class);
-        when(read.support()).thenReturn(List.of());
-        when(read.copies()).thenReturn(List.of());
-        when(composition.readForPreparation(any(), eq(rows))).thenReturn(read);
         when(projection.anchors(eq(rows), any(byte[].class)))
                 .thenReturn(Map.of(
                         new ComposedFeedback.Anchor(DROPPED_FAILURE, 0),
@@ -425,6 +487,7 @@ class WorkPlaceCompositionsAdapterTest {
         var scoped = WorkPlaceScope.of(input).orElseThrow();
         var row = mock(WorkPlaceHandoffRow.class);
         when(row.getJobId()).thenReturn(JOB);
+        when(row.getWorkspaceId()).thenReturn(WORKSPACE);
         when(row.getPayload()).thenReturn(scoped.payload());
         when(row.getPayloadDigest()).thenReturn(scoped.digest());
         when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
@@ -590,6 +653,29 @@ class WorkPlaceCompositionsAdapterTest {
         assertThat(WorkPlaceCompositionsAdapter.preparationRefusal(
                         new EvidenceReceipts.CopyUnavailableException("gone")))
                 .isEqualTo(WorkPlaceCompositions.CheckRefusal.COPY_UNAVAILABLE);
+    }
+
+    /**
+     * A refused text is asked for again. One that edits an earlier comment is not: without {@code editOf} the next answer
+     * would post a new comment beside it.
+     */
+    @Test
+    void shouldLetTheMentorCorrectARefusedTextButNotARefusedEdit() {
+        var text = MAPPER.createObjectNode().put("summary", "Ask @someone.");
+        var errors = List.of("The summary has a mention");
+
+        assertThat(WorkPlaceComposer.refused(text, WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, errors)
+                        .correctable())
+                .isTrue();
+        assertThat(WorkPlaceComposer.refused(text, WorkPlaceCompositions.CheckRefusal.PUBLIC_HISTORY_CHANGED, errors)
+                        .correctable())
+                .isFalse();
+        assertThat(WorkPlaceComposer.refused(
+                                text.put("editOf", "an earlier comment"),
+                                WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                                errors)
+                        .correctable())
+                .isFalse();
     }
 
     /** An unresolved delivery names the refusal even when another piece's history also changed. */
