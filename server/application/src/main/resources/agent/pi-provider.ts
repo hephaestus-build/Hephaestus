@@ -283,10 +283,6 @@ export function registerHephaestusProvider(
 	const known = candidate?.api === "anthropic-messages" ? candidate : undefined;
 	const thinkingLevelMap = native ? known?.thinkingLevelMap : setting.thinkingLevelMap;
 	const compat = known?.compat;
-	const supportsTemperature =
-		compat !== undefined && "supportsTemperature" in compat
-			? (compat.supportsTemperature ?? false)
-			: false;
 	const model: RegisteredModel = {
 		id: config.modelId,
 		name: config.modelId,
@@ -296,7 +292,6 @@ export function registerHephaestusProvider(
 			? {
 					compat: {
 						...compat,
-						supportsTemperature,
 						// The gateway permits client tools and a top-level system prompt. SDK tool discovery
 						// and in-band system updates require a different provider surface.
 						supportsMidConvoEffort: false,
