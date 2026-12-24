@@ -642,7 +642,7 @@ The [repository review guide](/user/repository-reviews) describes how to run one
 ## Diagram map
 
 Each architecture diagram answers one question.
-Every structural view uses one legend. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains it.
+A structural view has a legend, or the text before it explains the lines. [Documentation guide § Structural maps in HyLiMo](./documentation-guide.mdx#structural-maps-in-hylimo) explains the notation.
 
 | Question | View | Page |
 | --- | --- | --- |
@@ -650,6 +650,7 @@ Every structural view uses one legend. [Documentation guide § Structural maps i
 | What runs, and what may each part reach? | Containers and trust boundaries | [Containers and trust boundaries](#containers-and-trust-boundaries) |
 | Where does each part run on a cluster, and who deploys and runs it? | Deployment | [Helm chart reference](/admin/helm-chart#where-each-part-runs-on-a-managed-cluster) |
 | Which part of the server owns which work? | Components of the server | [Components of the server](#components-of-the-server) |
+| Which part of Connections has which responsibility? | Components of Connections | [Connections](./connections.mdx#the-five-parts) |
 | Where can a review stop, and why? | Review stages | [Practice review pipeline](./practice-review-pipeline.mdx) |
 | Who calls whom during one review? | Review sequence | [Practice review pipeline](./practice-review-pipeline.mdx#one-review-from-event-to-feedback) |
 | How does one answer reach the app or Slack? | Turn sequence | [Conversation](#conversation) |
