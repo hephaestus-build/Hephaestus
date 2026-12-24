@@ -535,17 +535,6 @@ public class PracticesPersonDataCatalog
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
                                 -175),
-                        new CopyingPersonDataStore(
-                                jdbc,
-                                mapper,
-                                bindings,
-                                "result_mark",
-                                "result_mark",
-                                "t.result_id IN(" + RESULT_IDS + ")",
-                                "id,workspace_id,result_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
-                                "id,workspace_id",
-                                "",
-                                -170),
                         // Lineage compares two results; it goes with either one.
                         new CopyingPersonDataStore(
                                 jdbc,
@@ -636,6 +625,26 @@ public class PracticesPersonDataCatalog
                                 return selection.rows().size();
                             }
                         },
+                        // Deleting a result deletes its marks (ON DELETE CASCADE) in the same commit. A mark step that
+                        // ran before the result step would commit on its own, and the result would stand without its
+                        // mark until the result step commits.
+                        new CopyingPersonDataStore(
+                                jdbc,
+                                mapper,
+                                bindings,
+                                "result_mark",
+                                "result_mark",
+                                "t.result_id IN(" + RESULT_IDS + ")",
+                                "id,workspace_id,result_id,kind,reason,created_by_id,created_at,removed_by_id,removed_at,removal_reason",
+                                "id,workspace_id",
+                                "",
+                                -149) {
+                            @Override
+                            public long erase(PersonDataSelection selection, PersonScope frozenScope) {
+                                super.erase(selection, frozenScope);
+                                return selection.rows().size();
+                            }
+                        },
                         // A result of migrated history has no copy record, so nothing tells whose words it
                         // holds. In each workspace where the person was active, its text goes and its facts stay:
                         // practice and version, item and version, developer, outcome, severity, dates and end reason.
@@ -658,6 +667,8 @@ public class PracticesPersonDataCatalog
                             @Override
                             public long erase(PersonDataSelection selection, PersonScope frozenScope) {
                                 if (selection.rows().isEmpty()) return 0;
+                                // First the results, in id order: a mark's writer also locks the result first.
+                                byWorkspace(selection).forEach(lateFeedback::lockResults);
                                 var keys = Map.of(
                                         "keys",
                                         mapper.writeValueAsString(selection.rows().stream()

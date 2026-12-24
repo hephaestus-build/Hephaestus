@@ -360,14 +360,26 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
     }
 
     /**
-     * Locks the open results of the item in id order, before a writer that holds the item ends some of them. The order in
+     * Locks the open results of the items in id order, before a writer that holds the items ends some of them. The order in
      * which an update meets its rows is not the id order in which a text's writer shares them.
      */
     @Query(
-            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId"
-                    + " AND r.ended_at IS NULL ORDER BY r.id FOR NO KEY UPDATE",
+            value =
+                    "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=ANY(CAST(:itemIds AS bigint[]))"
+                            + " AND r.ended_at IS NULL ORDER BY r.id FOR NO KEY UPDATE",
             nativeQuery = true)
-    List<UUID> lockOpenInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
+    List<UUID> lockOpenInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemIds") Long... itemIds);
+
+    /**
+     * Locks every result of the item in id order, before an item review writes a newer one. That can give an identity to
+     * a problem of an ended result ({@link ProblemLineageWriter}), and {@code touch_problem_parent} then changes the
+     * result.
+     */
+    @Query(
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId"
+                    + " ORDER BY r.id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<UUID> lockOfItemInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Share-locks the team's results, and those of the problems, in id order, until the transaction ends. */
     @Query(

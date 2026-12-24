@@ -20,14 +20,18 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyCleanupCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.model.EvidenceSources;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultPresentation;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.FeedbackTestMarkers;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
+import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import java.sql.Timestamp;
 import java.time.Duration;
 import java.time.Instant;
@@ -88,6 +92,15 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultRepository results;
+
+    @Autowired
+    private Results holds;
+
+    @Autowired
+    private ResultMarkService marks;
+
+    @Autowired
+    private MeetingTransactions meetings;
 
     @Autowired
     private ResultPresentation presentation;
@@ -163,6 +176,59 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("reason", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("removal_reason", PracticesPersonDataCatalog.ERASED_TEXT)
                 .containsEntry("kind", "INCORRECT");
+    }
+
+    /** Each step commits on its own, so a writer can hold a result between two steps. It still learns of the mark. */
+    @Test
+    void shouldKeepTheMarkOfAResultUntilTheResultIsDeleted() {
+        var result = data.result(scenario, ResultOutcome.NOT_MET, Instant.now().minus(Duration.ofHours(1)));
+        data.mark(result, ResultMarkKind.INCORRECT, developerId());
+        var frozen = select(person());
+
+        for (var store : inOrder()) {
+            erase(store, frozen, person());
+            assertThat(held(result))
+                    .as("after the step %s", store.store())
+                    .isIn(new Results.Held.MarkedIncorrect(), new Results.Held.Deleted());
+        }
+
+        assertThat(held(result)).isEqualTo(new Results.Held.Deleted());
+    }
+
+    /**
+     * The removal of a mark holds the result, and then changes the mark. A step that changed the mark first would hold
+     * what the removal waits for, and wait for the result. The result has no problem, because a change of a problem
+     * locks its result by itself ({@code touch_problem_parent}).
+     */
+    @Test
+    void shouldClearTheTextOfAResultWhoseMarkIsBeingRemoved() {
+        var migrated = migrated(otherDeveloper, ResultOutcome.MET);
+        UUID mark = data.mark(migrated, ResultMarkKind.INCORRECT, developerId()).getId();
+        var frozen = select(person());
+        var texts = inOrder().stream()
+                .filter(store -> store.store().equals("migrated_result_text"))
+                .findFirst()
+                .orElseThrow();
+
+        var outcome = meetings.meet(
+                Tx.stopping(
+                        () -> transactions.execute(status -> {
+                            jdbc.queryForList("SELECT id FROM result WHERE id=? FOR NO KEY UPDATE", migrated.getId());
+                            return marks.remove(
+                                    migrated.getWorkspaceId(),
+                                    migrated.getId(),
+                                    mark,
+                                    developerId(),
+                                    "The reviewer withdrew the mark.");
+                        }),
+                        "FOR NO KEY UPDATE"),
+                Tx.running(() -> erase(texts, frozen, person())));
+
+        assertThat(outcome.secondWaited()).isTrue();
+        assertThat(summary(migrated)).isEqualTo(PracticesPersonDataCatalog.ERASED_TEXT);
+        assertThat(jdbc.queryForMap("SELECT reason,removal_reason FROM result_mark WHERE id=?", mark))
+                .containsEntry("reason", PracticesPersonDataCatalog.ERASED_TEXT)
+                .containsEntry("removal_reason", PracticesPersonDataCatalog.ERASED_TEXT);
     }
 
     @Test
@@ -704,10 +770,24 @@ class MigratedResultErasureIntegrationTest extends BaseIntegrationTest {
 
     /** Erases each store in its order and in its own transaction, as the request's steps do. */
     private void eraseInOrder(Map<String, PersonDataSelection> frozen, PersonScope person) {
-        practices.contributors().stream()
+        inOrder().forEach(store -> erase(store, frozen, person));
+    }
+
+    private List<PersonDataContributor> inOrder() {
+        return practices.contributors().stream()
                 .sorted(Comparator.comparingInt(PersonDataContributor::getOrder))
-                .forEach(store -> transactions.execute(
-                        status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)));
+                .toList();
+    }
+
+    private long erase(PersonDataContributor store, Map<String, PersonDataSelection> frozen, PersonScope person) {
+        return Objects.requireNonNull(transactions.<Long>execute(
+                status -> store.erase(Objects.requireNonNull(frozen.get(store.store())), person)));
+    }
+
+    private Results.Held held(Result result) {
+        var held = transactions.<Map<UUID, Results.Held>>execute(
+                status -> holds.hold(result.getWorkspaceId(), List.of(result.getId())));
+        return Objects.requireNonNull(Objects.requireNonNull(held).get(result.getId()));
     }
 
     private long count(String sql, Object argument) {

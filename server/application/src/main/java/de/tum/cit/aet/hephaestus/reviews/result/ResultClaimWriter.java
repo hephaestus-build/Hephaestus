@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.CapturedTextProbe;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProblemCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
@@ -49,6 +50,9 @@ public class ResultClaimWriter {
 
     public Result write(long ws, Review review, ResultCandidate c, Instant at, CapturedTextProbe captured) {
         itemLocks.lock(ws, c.itemId());
+        // Only an item review writes lineage, which can change an ended result too. A scan claims many files one after
+        // another, so their ended results would come in no id order, and retention deletes such results.
+        if (review.getKind() == ReviewKind.ITEM) results.lockOfItemInIdOrder(ws, c.itemId());
         var reviewId = review.getId();
         var result = Result.builder()
                 .id(UUID.randomUUID())
