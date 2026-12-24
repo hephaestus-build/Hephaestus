@@ -56,6 +56,7 @@ class PersonDataScopeResolver {
                 resolved.conversationIds(),
                 resolved.outlineDocumentIds(),
                 resolved.scmArtifactIds(),
-                derivedJobs);
+                derivedJobs,
+                resolved.names());
     }
 }

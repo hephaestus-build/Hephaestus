@@ -214,8 +214,8 @@ public class Workspace {
     private @Nullable Instant namespaceErasedAt;
 
     /**
-     * When a person erasure found the namespace still in use and left its erasure to this workspace's purge. Cleared
-     * when the namespace is erased.
+     * When a person erasure found the namespace still in use and left its erasure to this workspace's purge, or when the
+     * workspace was bound to the account of a person who was erased before. Cleared when the namespace is erased.
      */
     @Column(name = "namespace_erasure_pending_at")
     private @Nullable Instant namespaceErasurePendingAt;

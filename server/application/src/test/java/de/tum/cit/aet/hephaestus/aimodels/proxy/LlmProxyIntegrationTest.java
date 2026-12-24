@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -322,7 +323,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     .body("{}")
                     .build());
             ConnectionRef ref = probeModel(upstream, protocol, byo);
-            var capacity = admittingPermits();
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var policy = probePolicy();
             var proxy = proxyService(
                     guardedClient(),
@@ -518,7 +519,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 proxyService(
                         guardedClient(),
                         liveBudgetService,
-                        admittingPermits(),
+                        LlmCallPermitsTestFixtures.admitting(),
                         new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                         policy,
                         health),
@@ -704,7 +705,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                     guardedClient(),
                     liveBudgetService,
                     new ProxyParts(
-                            admittingPermits(),
+                            LlmCallPermitsTestFixtures.admitting(),
                             new ConversationCallProperties(Duration.ofMinutes(5), Duration.ofMinutes(2)),
                             policy,
                             new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults())),
@@ -914,7 +915,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
                             .claimSubject(AgentRunRef.INSTANCE_SCOPE, subject.key(), Set.of(AgentRunKind.DRAFT_REPORT))
                             .orElseThrow();
                 }));
-                var proxy = proxyService(guardedClient(), uncapped(), admittingPermits());
+                var proxy = proxyService(guardedClient(), uncapped(), LlmCallPermitsTestFixtures.admitting());
                 var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
                 request.setRemoteAddr("127.0.0.1");
                 request.setAttribute(SandboxGatewayConnector.PEER_ATTRIBUTE, "127.0.0.1");
@@ -1815,12 +1816,16 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
 
-            assertThat(callChat(proxyService(guardedClient(), capOf("0.004173"), admittingPermits()), job))
+            assertThat(callChat(
+                            proxyService(guardedClient(), capOf("0.004173"), LlmCallPermitsTestFixtures.admitting()),
+                            job))
                     .isEqualTo(429);
             assertThat(upstream.getRequestCount()).isZero();
             assertThat(calls(job)).isEmpty();
 
-            assertThat(callChat(proxyService(guardedClient(), capOf("0.004174"), admittingPermits()), job))
+            assertThat(callChat(
+                            proxyService(guardedClient(), capOf("0.004174"), LlmCallPermitsTestFixtures.admitting()),
+                            job))
                     .isEqualTo(200);
             assertThat(upstream.getRequestCount()).isEqualTo(1);
         }
@@ -1829,7 +1834,7 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     // The worker role is off here; supply the ledger's production transaction boundary explicitly.
 
     private LlmProxyService proxyService(WebClient client) {
-        return proxyService(client, uncapped(), admittingPermits());
+        return proxyService(client, uncapped(), LlmCallPermitsTestFixtures.admitting());
     }
 
     // One dollar, at the one dollar per million input tokens that reviewJob freezes.
@@ -1923,7 +1928,8 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.setDispatcher(alwaysOneDollar());
             upstream.start();
-            var service = proxyService(guardedClient(), capOf(Integer.toString(capUsd)), admittingPermits());
+            var service = proxyService(
+                    guardedClient(), capOf(Integer.toString(capUsd)), LlmCallPermitsTestFixtures.admitting());
             List<ReviewJob> jobs = new ArrayList<>();
             for (int attempt = 0; attempt < attempts; attempt++) {
                 jobs.add(reviewJob(upstream.url("/v1").toString()));
@@ -1957,15 +1963,14 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             job.setInput(new ReviewJobInput(
                     1, List.of(new ReviewAssignmentId(review, 7, 1), new ReviewAssignmentId(review, 3, 1))));
             jobRepository.saveAndFlush(job);
-            var capacity = mock(LlmCallPermits.class);
-            when(capacity.learning()).thenReturn(mock(LlmPoolLearning.class));
-            var permit = mock(LlmCallPermits.Permit.class);
-            when(permit.revoked()).thenReturn(Mono.never());
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var queued = new AtomicReference<LlmCallPermits.@Nullable Caller>();
-            when(capacity.acquire(anyLong(), any(), any(), any(), any())).thenAnswer(wait -> {
-                queued.set(wait.getArgument(2));
-                return permit;
-            });
+            doAnswer(wait -> {
+                        queued.set(wait.getArgument(2));
+                        return LlmCallPermitsTestFixtures.permit();
+                    })
+                    .when(capacity)
+                    .acquire(anyLong(), any(), any(), any(), any());
 
             assertThat(callChat(proxyService(guardedClient(), capOf("100"), capacity), job, practiceHeader("3")))
                     .isEqualTo(200);
@@ -1981,37 +1986,26 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
             upstream.start();
             ReviewJob waiting = reviewJob(upstream.url("/v1").toString());
             ReviewJob spender = reviewJob(upstream.url("/v1").toString());
-            var capacity = mock(LlmCallPermits.class);
-            when(capacity.learning()).thenReturn(mock(LlmPoolLearning.class));
-            var permit = mock(LlmCallPermits.Permit.class);
-            when(permit.revoked()).thenReturn(Mono.never());
+            var capacity = LlmCallPermitsTestFixtures.admitting();
             var service = proxyService(guardedClient(), capOf("1"), capacity);
-            when(capacity.acquire(anyLong(), any(), any(), any(), any())).thenAnswer(wait -> {
-                LlmCallPermits.Caller caller = wait.getArgument(2);
-                if (caller.sourceId().equals(waiting.getId())) {
-                    try (var other = Executors.newVirtualThreadPerTaskExecutor()) {
-                        assertThat(other.submit(() -> callChat(service, spender))
-                                        .get())
-                                .isEqualTo(200);
-                    }
-                }
-                return permit;
-            });
+            doAnswer(wait -> {
+                        LlmCallPermits.Caller caller = wait.getArgument(2);
+                        if (caller.sourceId().equals(waiting.getId())) {
+                            try (var other = Executors.newVirtualThreadPerTaskExecutor()) {
+                                assertThat(other.submit(() -> callChat(service, spender))
+                                                .get())
+                                        .isEqualTo(200);
+                            }
+                        }
+                        return LlmCallPermitsTestFixtures.permit();
+                    })
+                    .when(capacity)
+                    .acquire(anyLong(), any(), any(), any(), any());
 
             assertThat(callChat(service, waiting)).isEqualTo(429);
 
             assertThat(upstream.getRequestCount()).isEqualTo(1);
         }
-    }
-
-    /** A pool that admits every call, as a model is always in a pool. */
-    private static LlmCallPermits admittingPermits() {
-        var permits = mock(LlmCallPermits.class);
-        when(permits.learning()).thenReturn(mock(LlmPoolLearning.class));
-        var permit = mock(LlmCallPermits.Permit.class);
-        when(permit.revoked()).thenReturn(Mono.never());
-        when(permits.acquire(anyLong(), any(), any(), any(), any())).thenReturn(permit);
-        return permits;
     }
 
     private LlmProxyService proxyService(WebClient client, LlmBudgetService budgetService, LlmCallPermits capacity) {

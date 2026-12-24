@@ -3,10 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.oauth;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
 import de.tum.cit.aet.hephaestus.accounts.auth.PeopleRegistryService;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
@@ -413,8 +410,7 @@ class SignInContinuityIntegrationTest extends RealAuthIntegrationTest {
             @Autowired EntityManager entityManager) {
         register("git", LoginProvider.ProviderType.GITLAB);
         long synced = syncMember("git");
-        var allowlist = mock(AuthProperties.class);
-        when(allowlist.bootstrapAdmins()).thenReturn(List.of("git:" + SUBJECT));
+        var allowlist = AuthPropertiesFixture.withBootstrap(List.of("git:" + SUBJECT), "");
         var bootstrapping = new AccountProvisioningService(
                 accounts,
                 identities,
