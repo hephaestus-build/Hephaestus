@@ -16,6 +16,7 @@ A workspace has one address: `<host>/w/<short name>`. The chart refuses the remo
 **Before the upgrade,** delete the value from `site.yaml`. With the pull-based deployment, delete it from `/etc/hephaestus/chart.yaml`.
 The installer of earlier releases wrote the value into each new `site.yaml`, so look for it on every host.
 The running release also accepts a file without it, and then has no workspace hosts.
+The pull-based deployment applies the file at its next run, so prepare the redirects below before you delete a value that was `true`.
 
 **If the value was `false`,** do nothing more.
 
@@ -55,6 +56,7 @@ On one host with k3s, do these steps:
          filters:
            - type: RequestRedirect
              requestRedirect:
+               scheme: https
                hostname: hephaestus.example.com
                path:
                  type: ReplacePrefixMatch

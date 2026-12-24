@@ -55,19 +55,19 @@ The installer has two more options, and each of them has rules, tests and docume
 4. **The slug rules stay.** A slug has 3 to 51 lowercase ASCII letters, digits and single hyphens.
    It starts and ends with a letter or a digit.
    The reserved names stay reserved.
-   A renamed workspace keeps its old slug, which redirects to the new one.
+   A renamed workspace keeps its old slug, which redirects its signed-in members to the new one.
    A used slug never names another workspace.
 5. **The theme cookie is host-only.** The web app writes `hephaestus-theme` without `Domain`, so only the instance host receives it.
    The docs site keeps its own choice in the browser's local storage.
 6. **A non-member gets the answer of an unknown workspace.** A signed-in account that is not a member gets the same `404` and problem body as for an unknown workspace.
-   A signed-out request gets `401` before the lookup.
+   A signed-out request gets `401` before the lookup, except for a read that is public.
    A member who lacks the role for an action gets `403`.
    Creating a workspace still says that a slug is taken.
 
 ## Consequences
 
 - Good: a workspace has one address, and an instance needs no wildcard record, wildcard certificate or DNS credential.
-- Good: no filter answers a request before Spring Security.
+- Good: no filter reads the host name of a request to answer it before Spring Security.
 - Bad: a link to `<slug>.<host>` stops working on an instance that had the hosts on, until the operator adds a redirect.
 - Bad: a project has no public address of its own.
 
@@ -77,9 +77,8 @@ The installer has two more options, and each of them has rules, tests and docume
 - `scripts/kubernetes-chart-render-web.test.ts` checks that the chart renders one route, for the instance host only.
 - `WorkspaceQueryServiceTest` checks the hosts that a link in model-written text may use.
 - `WorkspaceSubdomainDatabaseTest` rejects a used slug for another workspace, also after a rename or a deletion.
+- `use-workspace-switcher.test.tsx` checks that a workspace switch changes the route of the app.
 - `WorkspaceSlugRenameIntegrationTest` redirects an old slug to the current one, and rejects a slug in another workspace's history.
-
-No test enforces that a workspace switch is a route change.
 
 ## Revisit trigger
 
