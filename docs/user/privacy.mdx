@@ -175,13 +175,11 @@ A private review of a board that you captured also follows your choice. It does 
 [Your AI choice in User settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
 
 When an AI feature runs, Hephaestus sends the relevant code, discussion, documents, conversation history, and observation evidence to the AI provider.
+For a private review, it sends the text of the board that you captured, with the notes that other people wrote on it.
 A self-hosted instance can send these requests to an outside provider.
 A provider may process, keep, or review the data under its agreement with your organization.
 Your AI choice does not set a retention period or a training policy.
 Ask your workspace admin which provider your workspace uses and on what terms.
-
-For a private review of a board that you captured, the AI provider of the workspace gets the text of the board.
-This includes the notes that other people wrote on it.
 
 Earlier feedback about another developer can quote you.
 If you choose **No AI** later, Hephaestus does not set that feedback aside only because it quotes you.
@@ -323,7 +321,7 @@ Other data follows its source:
   The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
 - **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
 - **Outline documents:** while their collection and connection stay active.
-- **Boards that you captured for a private review:** 90 days, or until you delete the board from a connected editor. Nobody can read the observations of its reviews after that, and Hephaestus soon deletes them too.
+- **Boards that you captured for a private review:** 90 days, or until you delete the board from a connected editor. Nobody can read the observations of its reviews after that, and Hephaestus soon deletes them too. A technical record of a review run can hold text of the board. It stays on the server for up to 24 hours after the run, also when you delete the board.
 - **Memberships:** until account deletion, workspace removal, or erasure.
 - **Product feedback reports:** no expiry by age. Public copies on GitHub can remain.
 

@@ -81,7 +81,7 @@ The server does not start if a source has a use that is neither decided nor list
 - **Fields.** The text of the board's elements, in list order, with the kind of each element. A field says if the member sent the whole page or a part of it. The capture leaves out the authors of the notes, the title and the link to the source.
 - **Processor.** The AI model that the workspace assigned. The member's own AI choice limits the model. The workspace must also permit AI on shared work.
 - **Audience.** Only the member reads the results, and only while they are a member of the workspace. Staff see that a review ran, without its content.
-- **Retention.** The captured version ends 90 days after its capture. The member can delete the board at any time before that. An hourly job then deletes the results of its reviews.
+- **Retention.** The captured version ends 90 days after its capture. The member can delete the board at any time before that. An hourly job then deletes the results of its reviews. The debug transcript of a run can hold text of the board. It stays on the server disk for up to 24 hours. A delete does not end it earlier.
 - **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they capture.
 - **Notice.** The preview tells the member about other people's notes. Its answer has a text for the editor. The editor must show it before the member sends the board. The text says that the board can contain other people's notes. It also says that these notes go to the AI model of the workspace.
 

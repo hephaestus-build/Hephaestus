@@ -271,6 +271,7 @@ The rules for team work do not change.
    The member can delete the work earlier, with all its versions, also after they left the workspace.
    From then on nobody can read the results of its reviews, and an hourly job deletes them.
    A review that runs at that time stores no result.
+   The debug transcript of a run can hold text of the work. It keeps its own limit of 24 hours, so it can outlive the delete by that time.
    Erasure of the member and purge of the workspace delete the work, its versions and the reviews' results.
 8. **A limit for each member.** The stored content of one member is at most 20 MiB over all workspaces.
    A capture over the limit is refused. The refusal names the delete.
