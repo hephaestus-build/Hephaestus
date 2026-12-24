@@ -48,7 +48,7 @@ export const Closed = meta.story({
 	args: { open: false },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(args.onOpenChange).toHaveBeenCalledWith(true);
+		await expect(args.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });
 

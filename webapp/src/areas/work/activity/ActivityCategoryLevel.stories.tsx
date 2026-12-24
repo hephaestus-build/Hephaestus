@@ -79,7 +79,7 @@ export const Default = meta.story({
 		await expect(panel.getByText("Last 30 days · Ada Lovelace")).toBeVisible();
 		await expect(panel.getByRole("figure")).toHaveAccessibleName(/reviewed\. Busiest week/u);
 		await userEvent.click(panel.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });
 

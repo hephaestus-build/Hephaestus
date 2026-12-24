@@ -468,6 +468,9 @@ describe("Activity", () => {
 
 	it("shows the whole range as text in one read, and copies exactly that", async () => {
 		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
 			http.get("*/workspaces/acme/activity/me/work/list", ({ request }) => {
 				record(request);
 				return HttpResponse.json(workList([1, 2, 3, 4].map(workItem)));
@@ -567,6 +570,9 @@ describe("Activity", () => {
 
 	it("copies nothing from a range that holds too much, and asks for a shorter one", async () => {
 		server.use(
+			http.get("*/workspaces/acme/activity/me/work", () =>
+				HttpResponse.json({ content: [workItem(1)] }),
+			),
 			http.get("*/workspaces/acme/activity/me/work/list", () =>
 				HttpResponse.json({ ...workList([]), tooLong: true }),
 			),

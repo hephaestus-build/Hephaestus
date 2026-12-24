@@ -299,12 +299,14 @@ describe("a row's own record, Track and Trace", () => {
 		);
 		const next = await traceSheet();
 		expect(showToggle(next, "Times").getAttribute("aria-pressed")).toBe("false");
-		// Opening every step does not move the mark.
-		const mark = startedAt(next);
-		assert(mark !== undefined);
-		await userEvent.click(within(next).getByRole("button", { name: "Expand all" }));
-		await within(next).findByRole("button", { name: "Collapse all" });
-		expect(startedAt(next)).toBe(mark);
+	});
+
+	it("keeps the mark where it started when every step opens", async () => {
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
+		const sheet = await traceSheet();
+		await userEvent.click(within(sheet).getByRole("button", { name: "Expand all" }));
+		await within(sheet).findByRole("button", { name: "Collapse all" });
+		expect(startedAt(sheet)).toBe("review");
 	});
 
 	it("tracks a result from its row, and traces a piece of feedback from its own", async () => {

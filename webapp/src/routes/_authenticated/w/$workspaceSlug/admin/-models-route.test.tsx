@@ -629,7 +629,7 @@ it("resets model drafts on workspace navigation while a previous workspace save 
 	expect(timeoutInput(row("Practice reviews")).value).toBe("1,200");
 });
 
-it("opens the purpose a link names, drops the name from the address when the reader closes it, and ignores an unknown one", async () => {
+it("opens the purpose a link names, and drops the name from the address when the reader closes it", async () => {
 	mockModelsRoute([binding("PRACTICE_REVIEW", 20)]);
 	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=CONVERSATION");
 	const conversations = await screen.findByRole(
@@ -645,9 +645,12 @@ it("opens the purpose a link names, drops the name from the address when the rea
 	fireEvent.click(conversations);
 	await waitFor(() => expect(router.state.location.searchStr).toBe(""));
 	expect(conversations.getAttribute("aria-expanded")).toBe("false");
+});
 
-	await act(async () => router.history.push("/w/acme/admin/models?purpose=SOMETHING_ELSE"));
-	await waitFor(() => expect(router.state.status).toBe("idle"));
+it("ignores a purpose the page does not have", async () => {
+	mockModelsRoute([binding("PRACTICE_REVIEW", 20)]);
+	const { router } = renderRouteAtWithRouter("/w/acme/admin/models?purpose=SOMETHING_ELSE");
+	await screen.findByRole("button", { name: /^Ask Hephaestus/u }, ROUTE_RENDER_WAIT);
 	expect(router.state.location.search.purpose).toBeUndefined();
 	expect(
 		within(screen.getByRole("main")).queryAllByRole("button", { expanded: true }),

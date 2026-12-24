@@ -86,7 +86,7 @@ export const Default = meta.story({
 		await userEvent.click(canvas.getByRole("radio", { name: "All time" }));
 		await expect(args.onPeriodChange).toHaveBeenCalledWith({ kind: "preset", preset: "all" });
 		await userEvent.click(canvas.getByRole("button", { name: "Copy as text" }));
-		await expect(copy.onOpenChange).toHaveBeenCalledWith(true);
+		await expect(copy.onOpenChange).toHaveBeenCalledWith(true, expect.anything());
 	},
 });
 
