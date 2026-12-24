@@ -23,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.List;
@@ -246,8 +247,19 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                 .contains(shownOnWork)
                 .doesNotContain(restsOnTeam);
 
+        var ofPerson = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, shown.getRecordedAt());
+        // A private board review names no person and is always requested. This row differs from ofPerson only
+        // in the kind of version, so only the audience condition of the query can leave it out.
+        var ofPrivateBoard = data.result(data.onOtherWork(scm), ResultOutcome.NOT_MET, shown.getRecordedAt());
+        rows.audience(ofPrivateBoard.getReviewId(), "SUBMITTED_VERSION", ReviewAudience.PERSONAL, null);
         jdbc.sql("UPDATE review SET origin = 'EVENT', requested_by_id = NULL WHERE id IN (:ids)")
-                .param("ids", List.of(shown.getReviewId(), ofTeam.getReviewId()))
+                .param(
+                        "ids",
+                        List.of(
+                                shown.getReviewId(),
+                                ofTeam.getReviewId(),
+                                ofPerson.getReviewId(),
+                                ofPrivateBoard.getReviewId()))
                 .update();
         assertThat(results.findLaterOpportunities(
                         ws,
@@ -256,8 +268,8 @@ class TeamReviewFeedbackReadersIntegrationTest extends BaseIntegrationTest {
                         Instant.EPOCH,
                         Instant.now().plusSeconds(60)))
                 .extracting(Result::getId)
-                .contains(shown.getId())
-                .doesNotContain(ofTeam.getId());
+                .contains(shown.getId(), ofPerson.getId())
+                .doesNotContain(ofTeam.getId(), ofPrivateBoard.getId());
     }
 
     @Test
