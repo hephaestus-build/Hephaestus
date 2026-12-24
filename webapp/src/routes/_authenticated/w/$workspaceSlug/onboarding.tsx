@@ -67,7 +67,8 @@ function submissionOf(tracked: readonly [Tracked, ...Tracked[]]): OnboardingSubm
 	if (latest.mutation.isPending) {
 		return { status: "saving", action: latest.action };
 	}
-	if (latest.mutation.isError) {
+	// The answer is saved and only its recovery record waits, so the page shows it as saved.
+	if (latest.mutation.isError && !isProblemType(latest.mutation.error, "journal-pending")) {
 		return {
 			status: "error",
 			action: latest.action,
@@ -107,7 +108,7 @@ function OnboardingRoute() {
 			void queryClient.invalidateQueries({ queryKey: practiceProfileOverviewQueryScope() });
 		},
 		onError: (error) => {
-			// The answer is saved and only its recovery record waits, so every page reads it again.
+			// The response has no saved answer in this case, so every page reads it again.
 			if (isProblemType(error, "journal-pending")) {
 				void queryClient.invalidateQueries({ queryKey: getAccountAiChoiceQueryKey({}) });
 				void queryClient.invalidateQueries({ queryKey: memberOnboardingQueryScope() });

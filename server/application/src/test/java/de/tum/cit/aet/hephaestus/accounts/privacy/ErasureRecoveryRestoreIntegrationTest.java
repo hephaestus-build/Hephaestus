@@ -1573,17 +1573,26 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         long refused = member();
         long answeredLater = member();
         long firstAnswer = member();
+        long refusedBefore = member();
         // Only an active account chooses how Hephaestus may use AI.
-        jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?, ?)", refused, answeredLater, firstAnswer);
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?, ?, ?)",
+                refused,
+                answeredLater,
+                firstAnswer,
+                refusedBefore);
         Instant backedUpAt = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
         Instant laterAnswer = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
         restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
         restoreAiChoice(answeredLater, AiChoice.CLOUD, backedUpAt);
+        restoreAiChoice(refusedBefore, AiChoice.NO_AI, backedUpAt);
         long mark = journalMark();
         directory.setAiChoice(refused, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-24");
         directory.setAiChoice(answeredLater, AiChoice.NO_AI, "2026-12-23");
         directory.setAiChoice(firstAnswer, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(refusedBefore, AiChoice.CLOUD, "2026-12-23");
+        directory.setAiChoice(refusedBefore, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         Instant refusedAt = directory.find(refused).orElseThrow().aiChoiceAt();
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
@@ -1592,6 +1601,7 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         restoreJournal(mark);
         restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
         restoreAiChoice(answeredLater, AiChoice.CLOUD, laterAnswer);
+        restoreAiChoice(refusedBefore, AiChoice.NO_AI, backedUpAt);
         jdbc.update(
                 "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL, ai_choice_wording = NULL WHERE id = ?",
                 firstAnswer);
@@ -1610,6 +1620,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(directory.find(firstAnswer).orElseThrow().aiChoice())
                 .as("a first answer, which the restored account does not hold")
                 .isEqualTo(AiChoice.IN_HOUSE_ONLY);
+        assertThat(directory.find(refusedBefore).orElseThrow())
+                .as("a fact never permits more than the restored database does")
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.NO_AI, backedUpAt);
     }
 
     /** No fact names a withdrawn confirmation, so a recovery asks each person again. */

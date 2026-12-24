@@ -172,11 +172,19 @@ describe("workspace member onboarding route", () => {
 				);
 			}),
 		);
-		renderRouteAtWithRouter("/w/acme/onboarding");
+		const { queryClient } = renderRouteAtWithRouter("/w/acme/onboarding");
 		fireEvent.click(await screen.findByRole("radio", { name: /^No AI /u }, ROUTE_RENDER_WAIT));
 		fireEvent.click(screen.getByRole("button", { name: "Save AI choice" }));
-		await screen.findByText("We are still saving its recovery record.");
+		await waitFor(() =>
+			expect(
+				queryClient.getQueryData<WorkspaceOnboarding>(
+					getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } }),
+				)?.aiChoice,
+			).toBe("NO_AI"),
+		);
 		await waitFor(() => expect(disabled("Save AI choice")).toBe(true));
+		expect(screen.queryByText("We could not save your AI choice")).toBeNull();
+		expect(screen.queryByText("We are still saving its recovery record.")).toBeNull();
 
 		// Going back to the earlier answer is a change, so it is sent.
 		server.use(

@@ -122,8 +122,8 @@ export interface MemberAiChoiceDef extends StatusDef {
 
 /**
  * The version of the words that a person reads when they make their AI choice: the definitions below,
- * and the text around the cards in User settings (`AiChoiceSection`) and on a workspace's setup page
- * (`WorkspaceOnboardingPage`). Each saved choice carries it, so the release that published this
+ * the cards (`AiChoiceCards`), and the text around them in User settings (`AiChoiceSection`) and on a
+ * workspace's setup page (`WorkspaceOnboardingPage`). Each saved choice carries it, so the release that published this
  * version shows what the person saw. Change any of those words, and this becomes the date of the
  * change.
  */

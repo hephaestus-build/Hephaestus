@@ -222,6 +222,7 @@ Rules for these kinds:
   Then AI stays off for the person until they choose again.
   `wording` is the version of the wording that the person saw. Leave it out if you do not have it.
   A choice that permits more is not a fact. After the restore, the person must make it again.
+  A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
   `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
@@ -429,7 +430,7 @@ What each fact does:
 - A consent withdrawal withdraws research participation again.
   It changes nothing when the person granted it again after the withdrawal.
 - A narrower AI choice counts again from its original time.
-  A later choice that the restored database holds stays.
+  A later choice that the restored database holds stays. A choice that permits less stays too.
 - An erased account is erased again as its deletion did, with no administrator.
   If the person has a delivered copy, the erasure waits for an administrator to remove it, and startup continues.
   The hold stops further processing of the person's data.
