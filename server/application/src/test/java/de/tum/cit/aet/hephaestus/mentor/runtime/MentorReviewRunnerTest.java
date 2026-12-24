@@ -529,6 +529,7 @@ class MentorReviewRunnerTest {
         "STATUS_413, true, TOO_LONG",
         "RESPONSE_TOO_LARGE, false, ANSWER_INVALID",
         "RESPONSE_UNREADABLE, false, ANSWER_INVALID",
+        "NO_ANSWER, false, TIMED_OUT",
         "STATUS_400, true, PROVIDER_REFUSED"
     })
     void shouldCommitTheWorkWhenOnlyThePageCallIsRefused(String reason, boolean ended, ReviewOutcome page) {
@@ -550,6 +551,12 @@ class MentorReviewRunnerTest {
                         .counter()
                         .count())
                 .isOne();
+        assertThat(meters.get(MentorMetrics.PROVIDER_UNAVAILABLE)
+                        .tag("owner", "person")
+                        .counter()
+                        .count())
+                .as("a call that the provider did not answer is a sign of its outage on the last claim too")
+                .isEqualTo(reason.equals("NO_ANSWER") ? 1 : 0);
     }
 
     /**

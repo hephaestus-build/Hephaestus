@@ -59,6 +59,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -465,6 +466,23 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
                 .flatMap(proof -> Stream.of(FeedbackDestination.PRACTICE_PAGE, FeedbackDestination.CONVERSATION)
                         .map(destination -> new PrivateFeedbackHistory.Route(proof.getPracticeId(), destination)))
                 .toList();
+    }
+
+    /**
+     * A card that waited unread for months counts from the day that the person read it. One that was prepared and read
+     * before the start does not count, and neither does an old card that is still unread.
+     */
+    @Test
+    void shouldReadAnOldPrivatePieceThatWasDeliveredSinceTheStart() {
+        var since = AT.plus(Duration.ofDays(90));
+        var readLately = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since);
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, since.minusSeconds(1));
+        piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, since);
+
+        assertThat(history.privateForDeveloper(workspace.getId(), developerId, since, 10))
+                .extracting(FeedbackHistoryEntry::feedbackId)
+                .containsExactly(readLately.getId());
     }
 
     @Test

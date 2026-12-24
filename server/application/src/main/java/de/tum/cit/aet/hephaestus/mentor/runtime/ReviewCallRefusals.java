@@ -103,6 +103,7 @@ public final class ReviewCallRefusals {
             Function<ReviewOutcome, CommitResult> commit) {
         var page = outcome(answer);
         counts.increment(pageCount(page));
+        if (outage(answer)) counts.increment(unavailable(call.scope()));
         var result = commit.apply(page);
         MentorAttempt.@Nullable EndReason end = end(result);
         log(

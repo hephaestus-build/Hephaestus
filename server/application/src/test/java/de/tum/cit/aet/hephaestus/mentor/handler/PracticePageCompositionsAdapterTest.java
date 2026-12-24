@@ -55,7 +55,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -431,36 +430,27 @@ class PracticePageCompositionsAdapterTest {
 
     /**
      * The first practice had a card or a raised note lately, so this review's note is about the second one. After a card,
-     * one new piece of work is all that the practice's support holds. The time counts from when the person saw the
-     * feedback, or from its preparation while a card is unread. A note that still waits holds nothing back.
+     * one new piece of work is all that the practice's support holds. A note that still waits holds nothing back.
      */
     @ParameterizedTest
     @CsvSource({
-        "CONVERSATION, DELIVERED, 15, 2, true",
-        "CONVERSATION, DELIVERED, 20, 15, false",
-        "CONVERSATION, READY, 3, , false",
-        "PRACTICE_PAGE, DELIVERED, 15, 2, true",
-        "PRACTICE_PAGE, READY, 3, , true",
-        "PRACTICE_PAGE, READY, 15, , false"
+        "CONVERSATION, DELIVERED, true",
+        "CONVERSATION, READY, false",
+        "PRACTICE_PAGE, DELIVERED, true",
+        "PRACTICE_PAGE, READY, true"
     })
     void shouldLeaveNoNoteAboutAPracticeThatHadPrivateFeedbackLately(
-            FeedbackDestination destination,
-            FeedbackState state,
-            int preparedDaysAgo,
-            @Nullable Integer seenDaysAgo,
-            boolean lately) {
+            FeedbackDestination destination, FeedbackState state, boolean lately) {
         var rows = results(2);
         seenOnce(rows, ConversationDecision.ADMIT);
         var raised = mock(FeedbackHistoryEntry.class);
         when(raised.destination()).thenReturn(destination);
         when(raised.state()).thenReturn(state);
-        when(raised.createdAt()).thenReturn(AT.minus(Duration.ofDays(preparedDaysAgo)));
-        when(raised.deliveredAt()).thenReturn(seenDaysAgo == null ? null : AT.minus(Duration.ofDays(seenDaysAgo)));
         when(raised.practiceSlugs()).thenReturn(List.of("practice-1"));
         when(history.privateForDeveloper(
                         eq(review.workspaceId()),
                         eq(ACCOUNT),
-                        eq(AT.minus(PracticePageCompositionsAdapter.NOTE_PAUSE.multipliedBy(2))),
+                        eq(AT.minus(PracticePageCompositionsAdapter.NOTE_PAUSE)),
                         anyInt()))
                 .thenReturn(List.of(raised));
 

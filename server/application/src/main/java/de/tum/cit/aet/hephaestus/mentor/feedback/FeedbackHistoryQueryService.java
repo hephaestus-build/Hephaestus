@@ -87,17 +87,24 @@ public class FeedbackHistoryQueryService implements FeedbackHistoryQuery {
         if (!memberships.isActiveVisibleMember(workspaceId, developerAccountId)) return List.of();
         return readOwn(
                 workspaceId,
-                ownSince(workspaceId, developerAccountId, since)
-                        .and((row, query, cb) -> cb.notEqual(row.get("destination"), FeedbackDestination.ON_WORK)),
+                own(workspaceId, developerAccountId)
+                        .and((row, query, cb) -> cb.and(
+                                cb.notEqual(row.get("destination"), FeedbackDestination.ON_WORK),
+                                cb.or(
+                                        cb.greaterThanOrEqualTo(row.get("createdAt"), since),
+                                        cb.greaterThanOrEqualTo(row.get("deliveredAt"), since)))),
                 developerAccountId,
                 limit);
     }
 
     private static Specification<Feedback> ownSince(long workspaceId, long developerAccountId, Instant since) {
+        return own(workspaceId, developerAccountId)
+                .and((row, query, cb) -> cb.greaterThanOrEqualTo(row.get("createdAt"), since));
+    }
+
+    private static Specification<Feedback> own(long workspaceId, long developerAccountId) {
         return (row, query, cb) -> cb.and(
-                cb.equal(row.get("workspaceId"), workspaceId),
-                cb.equal(row.get("developerId"), developerAccountId),
-                cb.greaterThanOrEqualTo(row.get("createdAt"), since));
+                cb.equal(row.get("workspaceId"), workspaceId), cb.equal(row.get("developerId"), developerAccountId));
     }
 
     @Override

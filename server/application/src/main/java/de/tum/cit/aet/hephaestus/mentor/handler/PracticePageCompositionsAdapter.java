@@ -302,13 +302,9 @@ class PracticePageCompositionsAdapter implements PracticePageCompositions {
         single.retainAll(own.practices().keySet());
         if (single.isEmpty() || admitted.isEmpty()) return Optional.empty();
         // A card counts too: after one, a single new piece of work is all that its practice's support holds.
-        // A note waits for at most as long as the pause lasts, so one that was raised within it can be twice as old.
-        var since = cutoff.minus(NOTE_PAUSE);
-        history.privateForDeveloper(job.workspaceId(), accountId, since.minus(NOTE_PAUSE), PIECES_READ).stream()
+        history.privateForDeveloper(job.workspaceId(), accountId, cutoff.minus(NOTE_PAUSE), PIECES_READ).stream()
                 .filter(entry ->
                         entry.state() != FeedbackState.READY || entry.destination() != FeedbackDestination.CONVERSATION)
-                .filter(entry -> !Objects.requireNonNullElse(entry.deliveredAt(), entry.createdAt())
-                        .isBefore(since))
                 .forEach(entry -> single.removeAll(entry.practiceSlugs()));
         return own.practices().entrySet().stream()
                 .filter(practice -> single.contains(practice.getKey()))

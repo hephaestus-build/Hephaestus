@@ -643,10 +643,11 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * An outage spends no claim: the request stays live through more failed claims than it has, and the first claim that
-     * the provider answers decides the review.
+     * the provider answers decides the review. A server error is not one of these cases: a few of them pause the
+     * connection, so a later claim makes no call.
      */
     @ParameterizedTest
-    @ValueSource(ints = {503, 429, 408})
+    @ValueSource(ints = {429, 408})
     void shouldWaitOutAnOutageThatIsLongerThanItsClaims(int status) {
         int outage = MentorAttempt.MAX_CLAIMS + 1;
         for (int claim = 1; claim <= outage; claim++) {
@@ -676,7 +677,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * A provider that accepts no connection bills nothing: the request waits, and none of its calls keeps a cost bound
-     * that the workspace's monthly budget would count.
+     * that the workspace's monthly budget would count. After three failures the connection pauses, so the later claim
+     * makes no call at all.
      */
     @Test
     void shouldHoldNoBudgetWhileTheProviderCannotBeReached() throws Exception {
@@ -690,7 +692,7 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
             assertThat(control()).isZero();
         }
 
-        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS + 1).allSatisfy(call -> {
+        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS).allSatisfy(call -> {
             assertThat(call).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
             assertThat((BigDecimal) call.get("cost_usd")).isZero();
         });

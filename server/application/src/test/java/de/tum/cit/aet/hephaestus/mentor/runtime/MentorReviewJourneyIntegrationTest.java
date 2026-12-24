@@ -134,6 +134,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -1068,15 +1070,27 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    /** Moves the seal, its event and its work-place handoff three hours back. */
+    /**
+     * Moves the seal, its event and its work-place handoff three hours back. No role of the server may change a sealed
+     * review, so the administrator writes without triggers.
+     */
     private void sealedThreeHoursAgo(ClaimedReview review) {
-        owner.update("UPDATE review SET sealed_at = sealed_at - interval '3 hours' WHERE id = ?", review.reviewId());
-        owner.update(
-                "UPDATE mentor_event SET occurred_at = occurred_at - interval '3 hours' WHERE review_id = ?",
-                review.reviewId());
-        owner.update(
-                "UPDATE work_place_handoff SET expires_at = expires_at - interval '3 hours' WHERE review_id = ?",
-                review.reviewId());
+        var administrator = PostgreSQLTestContainer.administrator();
+        var session = new JdbcTemplate(new DriverManagerDataSource(
+                administrator.jdbcUrl(), administrator.username(), administrator.password()));
+        String schema = jdbc.queryForObject("SELECT current_schema()", String.class);
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(session.getDataSource())))
+                .executeWithoutResult(status -> {
+                    session.execute("SET LOCAL session_replication_role = replica");
+                    session.execute("SET LOCAL search_path TO " + schema);
+                    for (String back : List.of(
+                            "UPDATE review SET sealed_at = sealed_at - interval '3 hours' WHERE id = ?",
+                            "UPDATE mentor_event SET occurred_at = occurred_at - interval '3 hours'"
+                                    + " WHERE review_id = ?",
+                            "UPDATE work_place_handoff SET expires_at = expires_at - interval '3 hours'"
+                                    + " WHERE review_id = ?"))
+                        assertThat(session.update(back, review.reviewId())).isPositive();
+                });
     }
 
     /**
