@@ -280,7 +280,7 @@ class GitLabProjectSyncServiceTest extends BaseUnitTest {
                         .build()))
                 .build();
         var access = mock(GitLabCalls.Access.class);
-        when(graphQlClientProvider.forReads(eq(access), any()))
+        when(access.graphQl(any()))
                 .thenReturn(HttpGraphQlClient.builder(webClient)
                         .documentSource(
                                 name -> Mono.just("query { project(fullPath: \"course/project\") { id fullPath } }"))

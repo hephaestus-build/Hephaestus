@@ -40,9 +40,9 @@ await test("generated scan alternatives convert nested dates and preserve nullab
 		assert.ok(
 			generated !== null &&
 				typeof generated === "object" &&
-				"listScanReportItemsResponseTransformer" in generated,
+				"listReviewReportItemsResponseTransformer" in generated,
 		);
-		const { listScanReportItemsResponseTransformer: transform } = generated;
+		const { listReviewReportItemsResponseTransformer: transform } = generated;
 		assert.ok(isTransformer(transform));
 		const at = "2026-10-14T12:00:00Z";
 		for (const status of ["JUDGED", "REUSED", "WITHHELD", "LISTED", "NOT_REVIEWED"]) {

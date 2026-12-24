@@ -189,8 +189,10 @@ export const SubmitRejected = meta.story({
 	args: { candidates: [], onSubmit: rejectedSubmit },
 	play: async ({ args }) => {
 		const dialog = within(await screen.findByRole("dialog"));
-		await userEvent.type(dialog.getByLabelText(/paste a channel link or id/iu), "C0974LJBPBK");
-		await userEvent.click(dialog.getByRole("button", { name: /^add channel$/iu }));
+		await userEvent.type(
+			dialog.getByLabelText(/paste a channel link or id/iu),
+			"C0974LJBPBK{Enter}",
+		);
 
 		await waitFor(async () => {
 			await expect(rejectedSubmit.mock.settledResults).toStrictEqual([

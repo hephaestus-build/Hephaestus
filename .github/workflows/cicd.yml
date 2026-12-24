@@ -507,6 +507,7 @@ jobs:
               # `serverDocs` in scripts/check-affected.ts.
               - 'docs/admin/dsms/personal-data-map.mdx'
               - 'docs/admin/upgrade.mdx'
+              - 'docs/admin/webhook-ingestion-operations.mdx'
               - 'docs/contributor/api-error-handling.mdx'
               - 'docs/contributor/system-design.mdx'
               - 'docs/user/integrations.mdx'
@@ -611,6 +612,8 @@ jobs:
               - 'MIGRATION.md'
               - '.migration/**'
               - 'commitlint.config.ts'
+              # The title policy test compares the module scopes with the server's modules.
+              - 'server/application/src/main/java/de/tum/cit/aet/hephaestus/*/package-info.java'
               - '**/AGENTS.md'
               - '**/CLAUDE.md'
               - '.claude/**'
@@ -764,15 +767,44 @@ jobs:
               - 'android/**'
             ios:
               - 'ios/**'
-            # gate:client-generators judges the spec with these templates and this script.
+            # gate:client-generators judges the spec with these templates and this script. The rest is what
+            # the job runs with. ci-windows-selection.test.ts derives the scripts and actions that must be here.
             client-generators:
               - 'server/openapi.yaml'
               - 'server/public-api-operations.json'
               - 'scripts/client-generators/**'
-              - 'scripts/check-client-generators.ts'
               - 'scripts/check-api-compatibility.ts'
+              - 'scripts/check-client-generators.test.ts'
+              - 'scripts/check-client-generators.ts'
+              - 'scripts/ci-tool.ts'
               - 'scripts/lib/api-operation-classification.ts'
+              - 'scripts/lib/artifact-http.ts'
+              - 'scripts/lib/env.ts'
+              - 'scripts/lib/git-environment.ts'
+              - 'scripts/lib/json.ts'
+              - 'scripts/lib/pinned-binary.ts'
+              - 'scripts/lib/previous-release.ts'
+              - 'scripts/lib/process.ts'
+              - 'scripts/lib/push-gates.ts'
+              - 'scripts/lib/release-asset.ts'
+              - 'scripts/lib/release-headings.ts'
+              - 'scripts/lib/release-version.ts'
+              - 'scripts/lib/upgrade-floor.ts'
+              - 'scripts/plan-release.ts'
+              - 'scripts/lib/ci-tool-*.ts'
               - '.github/ci-tools/openapi-generator-cli.json'
+              - '.java-version'
+              - 'server/gradlew'
+              - 'server/gradle/wrapper/**'
+              - 'package.json'
+              - 'pnpm-lock.yaml'
+              - 'pnpm-workspace.yaml'
+              - 'vite.config.ts'
+              - '.github/actions/setup-toolchain/**'
+              - '.github/actions/setup-caches/**'
+              - '.github/actions/setup-ci-tool/**'
+              - '.github/actions/docker-hub-mirror/**'
+              - '.github/actions/pinned-images/**'
               - '.github/workflows/ci-quality-gates.yml'
             # The generated clients and their generator configuration: a hand edit or a generator bump
             # must meet the same drift check a server change does.
@@ -1068,6 +1100,7 @@ jobs:
             # The scan's runner preparation and the server's own scans change no image, so they build
             # and scan the App Server image, the largest scan, without marking the other images changed.
             image-scan:
+              - 'scripts/download-scan-databases.ts'
               - 'scripts/prepare-image-scan-runner.ts'
               - 'scripts/lib/runner-disk.ts'
               - 'scripts/scan-built-image.ts'
@@ -1256,7 +1289,9 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
 
-  # One prerequisite scan on every event; advisory preparation and upstream scans stay independent.
+  # One scan on every event. The gate requires it, and so does every job that publishes: `Docker`, what
+  # follows it, and `Visual-review`. The other legs run beside it, so they get no secret and no right to
+  # write (ci-cd.mdx § Network access in a merge group).
   Security:
     uses: ./.github/workflows/ci-security-scan.yml
     needs: [detect-changes]
@@ -1398,9 +1433,8 @@ jobs:
 
   Quality:
     uses: ./.github/workflows/ci-quality-gates.yml
-    needs: [detect-changes, Security]
+    needs: [detect-changes]
     if: |
-      !cancelled() && needs.detect-changes.result == 'success' && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' && (
         needs.detect-changes.outputs.any-code == 'true' ||
@@ -1410,7 +1444,6 @@ jobs:
         needs.detect-changes.outputs.unfiltered == 'true'
       )
     permissions:
-      checks: write
       contents: read
       packages: read
     with:
@@ -1422,7 +1455,7 @@ jobs:
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
-      client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}
       android_changed: ${{ (needs.detect-changes.outputs.android == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       # Neither Swift job uses the shared toolchain. Reserve macOS for changes to the iOS app.
       ios_changed: ${{ needs.detect-changes.outputs.ios }}
@@ -1461,9 +1494,8 @@ jobs:
   # bot's pin bump in ci-kubernetes.yml, which carries no changeset and starts the Kubernetes legs.
   server-package:
     name: Server package
-    needs: [detect-changes, Security]
+    needs: [detect-changes]
     if: |
-      !cancelled() && needs.detect-changes.result == 'success' && (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (needs.detect-changes.outputs.light-tier != 'true' || needs.detect-changes.outputs.server-tests == 'true') &&
       needs.detect-changes.outputs.queue-images-complete != 'true' && (
         needs.detect-changes.outputs.unfiltered == 'true' ||
@@ -1508,19 +1540,25 @@ jobs:
       - uses: ./.github/actions/setup-caches
         if: steps.reuse.outputs.artifact-id == ''
       # The server packages the built web app (ADR 0100): this is the one build of the web app that ships.
-      - name: Build the web app
+      # The production classes do not read it, so they compile beside it. Only the package step below reads both.
+      - name: Compile the server and build the web app
         if: steps.reuse.outputs.artifact-id == ''
         run: |
           set -euo pipefail
-          vp run build:webapp
+          (cd server && exec ./gradlew :application:compileJava -PcompileAnalysis=false) &
+          compile=$!
+          web=0
+          vp run build:webapp || web=$?
+          wait "$compile"
+          [ "$web" = 0 ]
           # The shipped web app carries no source map (ADR 0071).
           if find webapp/dist -name '*.map' | grep .; then exit 1; fi
       - name: Package the server
         if: steps.reuse.outputs.artifact-id == ''
         working-directory: server
-        # The suites wait for these classes. The test analysis does not change them, so it runs in
-        # the server quality leg instead of here.
-        run: ./gradlew :application:bootJar :application:testClasses -PtestAnalysis=false
+        # The suites wait for these classes. The analysis does not change them, so it runs in the
+        # server quality leg instead of here.
+        run: ./gradlew :application:bootJar :application:testClasses -PcompileAnalysis=false
       - name: Validate the packaged server
         working-directory: server
         run: |
@@ -1557,7 +1595,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
       packages: read
     with:
       postgres_base_sha: ${{ github.event.pull_request.base.sha || needs.detect-changes.outputs.merge-group-base || github.sha }}
@@ -1577,17 +1614,15 @@ jobs:
   Test:
     name: Server tests
     uses: ./.github/workflows/ci-tests.yml
-    needs: [detect-changes, server-package, Security]
+    needs: [detect-changes, server-package]
     if: |
       !cancelled() && needs.detect-changes.result == 'success' && needs.server-package.result != 'failure' &&
-      (needs.Security.result == 'success' || needs.Security.result == 'skipped') &&
       (github.event_name != 'push' || needs.detect-changes.outputs.version-bump == 'true') &&
       needs.detect-changes.outputs.should_skip != 'true' &&
       needs.detect-changes.outputs.server-tests == 'true'
     permissions:
       contents: read
       actions: read
-      checks: write
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
       application_server_changed: ${{ needs.detect-changes.outputs.server-tests }}
@@ -1611,7 +1646,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
       packages: read
     with:
       should_skip: ${{ needs.detect-changes.outputs.should_skip }}
@@ -2142,6 +2176,33 @@ jobs:
             fi
           fi
 
+          # In a merge group, a selected stage that skipped is a missing verdict. Without this check, one wrong
+          # condition would let a group merge without its tests. Each line names a stage and the outputs that select it.
+          if [[ "$MERGE_GROUP" == true ]]; then
+            require() {
+              local stage="$1" result
+              shift
+              [[ " $* " == *" true "* ]] || return 0
+              result=$(jq -r --arg stage "$stage" '.[$stage].result // "missing"' <<< "$NEEDS")
+              [[ "$result" == success ]] && return 0
+              echo "::error::This merge group selects $stage, which must succeed; it was '$result'."
+              echo "status=failure" >> "$GITHUB_OUTPUT"
+              exit 1
+            }
+            require Security "${{ needs.detect-changes.outputs.any-code }}" "${{ needs.detect-changes.outputs.security-config }}" "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Quality "${{ needs.detect-changes.outputs.any-code }}" "${{ needs.detect-changes.outputs.android }}" "${{ needs.detect-changes.outputs.ios }}" "${{ needs.detect-changes.outputs.quality-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require workflow-lint "${{ needs.detect-changes.outputs.ci-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require feedback-eval "${{ needs.detect-changes.outputs.feedback-eval }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require server-package "${{ needs.detect-changes.outputs.server-tests }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.all-images }}" "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}"
+            require Build "${{ needs.detect-changes.outputs.server }}" "${{ needs.detect-changes.outputs.api-clients }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.postgres-drill }}" "${{ needs.detect-changes.outputs.build-config }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Test "${{ needs.detect-changes.outputs.server-tests }}"
+            require Browser-tests "${{ needs.detect-changes.outputs.e2e }}" "${{ needs.detect-changes.outputs.extension-e2e }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require vulnerability-database "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.release-preflight }}" "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
+            require upstream-images "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.release-preflight }}" "${{ needs.detect-changes.outputs.unfiltered }}"
+            require Docker "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
+            require Kubernetes "${{ needs.detect-changes.outputs.kubernetes }}"
+          fi
+
           # Unknown or missing results must not produce a passing verdict.
           if ! jq -e 'type == "object" and length > 0 and all(.[]; type == "object" and (.result == "success" or .result == "skipped"))' <<< "$NEEDS" > /dev/null; then
             echo "Every job this gate needs must have succeeded or been skipped, and at least one has no such result."
@@ -2316,8 +2377,7 @@ jobs:
   # starts when that leg ends. `always()` is required: without a status function, GitHub adds
   # `success()`, which is false after a failed leg. `CI Status Gate` still runs after the cancel and
   # fails. These jobs are not in its `needs`: they only end the run early and are not part of the verdict.
-  # Pull requests keep independent legs running after failure; the shared Security prerequisite
-  # blocks dependent work on every event. docs/contributor/ci-cd.mdx § Fail fast in the merge queue.
+  # Pull requests keep independent legs running after failure. docs/contributor/ci-cd.mdx § Fail fast in the merge queue.
   fail-fast-vulnerability-database:
     name: Stop the merge group early
     needs: [vulnerability-database]

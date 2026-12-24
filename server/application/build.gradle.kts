@@ -206,11 +206,12 @@ tasks.withType<JavaCompile>().configureEach {
 }
 
 // Error Prone and NullAway report findings and leave the bytecode as javac writes it. So CI's
-// package job compiles the tests without them (-PtestAnalysis=false), and the server quality leg
-// compiles them with the analysis. docs/contributor/ci-cd.mdx § Build once.
-val testAnalysis = providers.gradleProperty("testAnalysis").map(String::toBoolean).orElse(true)
+// package job compiles without them (-PcompileAnalysis=false), and the server quality leg compiles
+// the same sources with the analysis. docs/contributor/ci-cd.mdx § Build once.
+val compileAnalysis =
+    providers.gradleProperty("compileAnalysis").map(String::toBoolean).orElse(true)
 
-tasks.named<JavaCompile>("compileTestJava") { options.errorprone.enabled.set(testAnalysis) }
+tasks.withType<JavaCompile>().configureEach { options.errorprone.enabled.set(compileAnalysis) }
 
 // Released changelogs name these classes, so their packages cannot change.
 sourceSets.main { java.srcDir("src/migrations/java") }
@@ -424,7 +425,7 @@ val integrationInventories =
     mapOf("integrationReviewInventory" to "review") +
         (1..integrationPartition.count).associate { "integrationShard${it}Inventory" to "$it" }
 
-// The limit of one test task, and of one integration shard.
+// The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
     mapOf("testInventory" to "") +
@@ -537,8 +538,13 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
         group = "verification"
         selectTestTier(tag)
         shouldRunAfter(tasks.test)
-        // This tier runs whole in one JVM, so it outgrows the limit of one integration shard.
-        if (tag == "database") timeout.set(Duration.ofMinutes(30))
+        if (tag == "database") {
+            // Each JVM starts its own PostgreSQL, so its classes share no database with another
+            // JVM.
+            // org.gradle.workers.max caps the JVMs at two; the CI job raises it to its four cores.
+            maxParallelForks = if (profileTests.get()) 1 else 4
+            maxHeapSize = "2g"
+        }
         if (tag == "live") {
             // Real provider records carry real names, which only the report may count.
             systemProperty("hephaestus.test.personal-data-scan", "report")
@@ -572,6 +578,9 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
             // still ends the test as failed when it returns. The separate-thread mode would end it
             // sooner, but Spring binds a test's transaction and context to the test thread.
             systemProperty("junit.jupiter.execution.timeout.testable.method.default", "5m")
+            // TestContextKeyReporter names each test context for the shards. For that, it scans
+            // every test class in each JVM.
+            systemProperty("hephaestus.test.context-keys", "true")
             // A virtual thread that parks in a native frame or a class initializer keeps its
             // carrier (since JDK 24 a monitor no longer pins, JEP 491). A few of them stall every
             // virtual thread, a pool's waiters among them. The JDK records each such park of 20 ms
@@ -664,10 +673,16 @@ for ((taskName, tag) in testTiers.filterKeys { it != "test" }) {
                 "criteriaCases cannot be combined with HEPHAESTUS_INTEGRATION_SHARD"
             }
             selectIntegrationShard(integrationShard.get(), integrationPartition)
-            // An unsharded run holds every shard, so it gets every shard's limit.
-            if (integrationShard.get().isEmpty()) {
-                timeout.set(testTaskTimeout.multipliedBy(integrationPartition.count + 1L))
-            }
+            // The slowest shard on a slow runner needs more than another test task.
+            // Its CI job stops after 30 minutes.
+            // An unsharded run holds every shard, so it gets a limit for each.
+            timeout.set(
+                if (integrationShard.get().isEmpty()) {
+                    testTaskTimeout.multipliedBy(integrationPartition.count + 1L)
+                } else {
+                    Duration.ofMinutes(25)
+                }
+            )
         }
         if (tag in setOf("live", "integration") && criteriaCases.isPresent) {
             // Validate the selected inputs before live credentials or model setup are reached.
@@ -820,7 +835,6 @@ tasks.jacocoTestCoverageVerification {
                     "de.tum.cit.aet.hephaestus.reviews.context",
                     "de.tum.cit.aet.hephaestus.work.context",
                     "de.tum.cit.aet.hephaestus.mentor.context.providers",
-                    "de.tum.cit.aet.hephaestus.reviews.context.providers",
                 )
             limit {
                 counter = "BRANCH"

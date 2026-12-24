@@ -408,6 +408,29 @@ class ResearchDisclosureIntegrationTest extends BaseIntegrationTest {
                 .doesNotContain(released.keys().get(participant));
     }
 
+    /** The row names no participant, so a refusal could concern a person who gave no consent, or outlive a removal. */
+    @Test
+    void shouldExportAPracticeWithARefusedObservationWithoutTheRefusal() {
+        long workspace = Objects.requireNonNull(course.workspace().getId());
+        decide(Objects.requireNonNull(course.account().getId()), true, at.minus(10, ChronoUnit.DAYS));
+        var result = data.result(course, ResultOutcome.MET, at);
+        // The first practice's result puts this review in the export. Only the second practice had a refusal.
+        data.withheldAtCreation(course, result);
+        var review = result.getReviewId();
+        assertThat(jdbc.update("""
+                        UPDATE review_practice SET status = 'DONE'
+                        WHERE workspace_id = ? AND review_id = ? AND status = 'QUEUED'
+                        """, workspace, review)).isOne();
+        assertThat(jdbc.update("""
+                        UPDATE review_item SET reason = 'met_on_incomplete_capture'
+                        WHERE workspace_id = ? AND review_id = ? AND state = 'WITHHELD'
+                        """, workspace, review)).isOne();
+
+        assertThat(snapshot(workspace).rows().reviewPractices())
+                .hasSize(2)
+                .allSatisfy(row -> assertThat(row.reason()).isNull());
+    }
+
     @Test
     void shouldKeepTheParticipantsResultWithoutLabellingTheOtherPersonsChoice() {
         long participant = Objects.requireNonNull(course.account().getId());

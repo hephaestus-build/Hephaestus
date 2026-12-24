@@ -522,10 +522,12 @@ public class MembershipService {
                     workspace.getWorkspaceSlug(), "You cannot manage this role in this workspace.");
     }
 
+    /** An owner whose account is not active cannot act as one, so they do not count as another owner. */
     private void requireNotLastOwner(Workspace workspace, Membership member) {
         if (member.getLeftAt() == null
                 && member.getRole() == Membership.WorkspaceRole.OWNER
-                && memberships.countByWorkspace_IdAndRole(workspace.getId(), Membership.WorkspaceRole.OWNER) <= 1)
+                && memberships.findOwnerAccountIds(workspace.getId()).stream()
+                        .allMatch(owner -> owner.equals(member.getAccountId())))
             throw new LastOwnerRemovalException(workspace.getDisplayName());
     }
 

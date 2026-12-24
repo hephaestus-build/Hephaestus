@@ -40,7 +40,7 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
         var selected = new EnumMap<IntegrationKind, SummaryRow>(IntegrationKind.class);
-        var rows = connectionRepository.findSummaryRows(workspaceId);
+        var rows = connectionRepository.findSummaryRows(workspaceId, tools.readableKinds());
         for (var row : rows) {
             selected.merge(row.kind(), row, BinaryOperator.maxBy(SHOWN_FIRST));
         }
@@ -106,11 +106,11 @@ public class ConnectionCatalog {
                     row.problems().stream().anyMatch(problem -> problem.type().stopsSync());
             return stopped ? IntegrationNoActionReason.PROBLEM : null;
         }
+        boolean source = kind.family() == IntegrationFamily.SCM;
+        // The way back can need less than a new workspace: a token needs no app of the provider.
+        if (source && row != null && connectable.reconnects(kind, row.managedAtProvider())) return null;
         if (!offered) return IntegrationNoActionReason.NOT_ENABLED;
-        boolean reconnects = row != null && connectable.reconnects(kind);
-        return kind.family() == IntegrationFamily.SCM && !reconnects
-                ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE
-                : null;
+        return source ? IntegrationNoActionReason.CHOSEN_WITH_WORKSPACE : null;
     }
 
     private static IntegrationNextAction nextAction(IntegrationKind kind, @Nullable SummaryRow row) {
@@ -120,7 +120,7 @@ public class ConnectionCatalog {
 
     @Transactional(readOnly = true)
     public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
-        return connectionRepository.findSummaryRows(workspaceId).stream()
+        return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
                 .map(row -> ConnectionSummaryDTO.from(row, problem(workspaceId, row.problem())))
                 .toList();
     }

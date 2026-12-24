@@ -22,6 +22,7 @@ It leaves out the text of participants and models, source code, credentials, and
 A dataset also leaves out a **Disagree**, which only the participant sees.
 Feedback that an answer or a personal setting held back has the reason `NOT_SENT_AGAIN`, the same as some feedback that no person held back.
 A practice that a personal setting held back has the reason `ROLE_UNAVAILABLE`, the same as a practice with no eligible person.
+A `DONE` practice has no reason, also when Hephaestus refused its observation. Do not read a missing observation as a practice that found nothing.
 The research consent does not name disagreements, so do not collect them in another way.
 
 ## Export a dataset

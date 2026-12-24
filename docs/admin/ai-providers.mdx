@@ -48,6 +48,7 @@ To move to another endpoint, add a connection, test it, point the assignments to
 Hephaestus never infers a price, because rates differ by contract and region.
 For a model without per-token charges, choose **No metered API cost** and give the reason.
 If a call reports tokens for a rate that you left empty, the whole call has no price.
+To add a missing cache rate later, see [Unpriced and unmeasured usage](./ai-providers.mdx#missing-prices-and-unverified-measurements).
 Reasoning tokens count as output tokens and have no rate of their own.
 
 **Operated by** sets the tier that members see.
@@ -271,6 +272,12 @@ Every 15 minutes, Hephaestus recalculates verified calls that have no cost:
 - A shared model had no price when the call started: the current price applies.
 - The price of a shared model lacked a rate that the call used: only that price can give the cost. A new price does not change the call.
 - A model on a workspace's own provider lacked a price or a rate: the current rates of the model apply.
+
+To fill a missing cache rate of a shared model:
+
+1. In the row of the model, under **Price**, select **Cache rates missing** or **Cache rates**. The dialog lists each current and past price that lacks a cache rate.
+2. Enter **Cache read (USD)**, **Cache write (USD)**, or both, as the provider billed them at the time. You cannot change a saved cache rate.
+3. Select **Save rates**. Hephaestus recalculates the verified calls of that price that have no cost.
 
 A later rate never changes a saved cost, and it cannot repair an unverified measurement.
 The budget permits work again when all costs are known or bounded and the next call fits.

@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798049681205-1" author="hephaestus">
+        <comment>pg_partman starts a month at midnight in the session's time zone, and only warns when it skips a table. The zone is the one that the server and its migrations set, which the existing months have. Maintenance that did not complete now raises an error.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.maintain_auth_event_partitions() RETURNS void
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp SET timezone = 'Europe/Berlin'
+    AS $$
+DECLARE
+    started timestamptz := clock_timestamp();
+BEGIN
+    PERFORM partman.run_maintenance(p_parent_table := 'public.auth_event');
+    IF NOT EXISTS (SELECT 1 FROM partman.part_config
+                   WHERE parent_table = 'public.auth_event' AND maintenance_last_run >= started) THEN
+        RAISE EXCEPTION 'pg_partman did not complete the maintenance of public.auth_event'
+            USING HINT = 'The message of pg_partman before this error names the cause.';
+    END IF;
+END
+$$
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.maintain_auth_event_partitions() RETURNS void
+    LANGUAGE sql SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$ SELECT partman.run_maintenance(p_parent_table := 'public.auth_event') $$
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

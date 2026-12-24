@@ -135,7 +135,7 @@ class ReviewReferences {
                 row.getItemVersion(),
                 row.getOccurredAt(),
                 row.getFoundBy(),
-                row.getState(),
+                ItemEventDTO.stateShownToStaff(row.getState(), row.getReason()),
                 ItemEventDTO.shownToStaff(row.getReason()),
                 row.getDecidedAt(),
                 row.getReviewId());

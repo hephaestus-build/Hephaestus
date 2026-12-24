@@ -87,7 +87,7 @@ If you restore an older copy of the Secret later, run `--rename-keys` again.
 | Environment variable | `HEPHAESTUS_INTEGRATION_OUTLINE_STALENESS` | `OUTLINE_REMOVED_DOCUMENT_RETENTION` |
 | Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_CLAIMERS` | `HEPHAESTUS_CONNECTIONS_INBOX_CONCURRENCY` |
 | Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_REPLAY_WINDOW` | `HEPHAESTUS_CONNECTIONS_INBOX_HANDLED_RETENTION` |
-| Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION` | `HEPHAESTUS_CONNECTIONS_INBOX_DEAD_LETTER_RETENTION` |
+| Environment variable | `HEPHAESTUS_INTEGRATION_CONSUMER_DEAD_RETENTION` | `HEPHAESTUS_CONNECTIONS_INBOX_FAILED_EVENT_RETENTION` |
 | Property | `hephaestus.webhook.secret` | `hephaestus.integration.github.webhook-secret` |
 | Property | `hephaestus.webhook.previous-secret` | `hephaestus.integration.github.webhook-secret-previous` |
 | Property | `hephaestus.webhook.previous-secret-until` | `hephaestus.integration.github.webhook-secret-previous-until` |
@@ -103,7 +103,7 @@ If you restore an older copy of the Secret later, run `--rename-keys` again.
 | Property | `hephaestus.integration.oauth.failure-redirect` | `hephaestus.connections.oauth.failure-redirect` |
 | Property | `hephaestus.integration.consumer.claimers` | `hephaestus.connections.inbox.concurrency` |
 | Property | `hephaestus.integration.consumer.replay-window` | `hephaestus.connections.inbox.handled-retention` |
-| Property | `hephaestus.integration.consumer.dead-retention` | `hephaestus.connections.inbox.dead-letter-retention` |
+| Property | `hephaestus.integration.consumer.dead-retention` | `hephaestus.connections.inbox.failed-event-retention` |
 | Property | `hephaestus.integration.consumer.handler-timeout` | `hephaestus.connections.inbox.handler-timeout` |
 | Property | `hephaestus.integration.consumer.poison.max-attempts` | `hephaestus.connections.inbox.retry.max-attempts` |
 | Property | `hephaestus.integration.consumer.poison.base-delay` | `hephaestus.connections.inbox.retry.base-delay` |

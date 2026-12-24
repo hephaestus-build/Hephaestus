@@ -34,7 +34,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.LineNote;
 import de.tum.cit.aet.hephaestus.delivery.spi.LineNoteWriter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkPackage;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -69,7 +68,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     private static final String NOTES = "/api/v4/projects/group%2Fproject/merge_requests/42/notes/";
 
     @Mock
-    private GitLabGraphQlClientProvider gitLabProvider;
+    private GitLabCalls.Access graphQl;
 
     @Mock
     private OutboundEgressGuard egressGuard;
@@ -78,14 +77,15 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     private GitLabDiffVersionReader diffVersions;
 
     private final ScriptedGitLabRest rest = new ScriptedGitLabRest();
-    private final GitLabCalls gitlab = GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest);
+    private GitLabCalls gitlab;
     private GitLabLineNoteWriter channel;
     private HttpGraphQlClient client;
 
     @BeforeEach
     void setUp() {
+        gitlab = GitLabCallsFixture.withGraphQlOf(
+                graphQl, GitLabCallsFixture.answeredBy(1L, SERVER, "glpat-test", rest));
         channel = new GitLabLineNoteWriter(
-                gitLabProvider,
                 gitlab,
                 new GitLabNotesApi(egressGuard),
                 egressGuard,
@@ -102,7 +102,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnEditWhileGitLabLimitsTheChangeOfNotes() {
-        var reader = new GitLabFeedbackCopyReader(gitLabProvider, ScmFeedbackFixtures.resolver(), gitlab);
+        var reader = new GitLabFeedbackCopyReader(ScmFeedbackFixtures.resolver(), gitlab);
         reader.checkEditLimit(target());
         rest.answer(200, Map.of("id", 1));
         rest.answer(200, restNote(5303062, "DiffNote", posted(item("fix", "result:a:0")), 1));
@@ -117,7 +117,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldVerifyEachCopyUsingItsOwnMarker() {
-        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         var a = ScmFeedbackFixtures.workNote(
                 ScmFeedbackFixtures.anchor("src/Foo.java", 10, null),
                 "Quoted <!-- hephaestus-diff-note-ck=wrong -->",
@@ -142,7 +142,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldChooseTheAuthoredOriginalOverAHumanReplyCopyingItsMarker() {
-        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         LineNote wanted = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -160,7 +160,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadACopyPostedWithAnEarlierFooterAsPosted() {
-        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         // As rc.1 posted it: no disclosure marker, and another footer.
         String earlierFooter = posted(expectedCopy)
@@ -180,7 +180,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
 
     @Test
     void shouldReadOnlyTheBotAuthoredCopyWithItsExpectedMarkerAndKey() {
-        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         LineNote expectedCopy = item("fix", "result:a:0");
         stubDiscussions(
                 List.of(discussion(
@@ -199,7 +199,7 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
     // The address and credential are resolved before the copy is fenced, so failing to resolve them requests nothing.
     @Test
     void findPostedIsInconclusiveWhenADiscussionHasMoreNotesThanOneLookupReads() {
-        when(gitLabProvider.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         Map<String, Object> crowded = discussion("gid://gitlab/Discussion/1", List.of());
         crowded.put("notes", Map.of("nodes", List.of(), "pageInfo", Map.of("hasNextPage", true)));
         stubDiscussions(List.of(crowded), BOT);

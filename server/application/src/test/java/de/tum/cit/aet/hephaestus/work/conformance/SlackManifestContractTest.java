@@ -71,8 +71,7 @@ class SlackManifestContractTest extends ReadOnlyManifestContractTest implements 
         when(threads.findConsentedCandidateRow(WORKSPACE, SOURCE)).thenReturn(Optional.of(thread));
         var messages = mock(SlackMessageRepository.class);
         when(messages.countLiveTurns(WORKSPACE, "C1", "1.0")).thenReturn(2L);
-        when(messages.countHumanStandingReadableTurns(WORKSPACE, "T1", "C1", "1.0"))
-                .thenReturn(2L);
+        when(messages.countVisibleTurns(WORKSPACE, "T1", "C1", "1.0")).thenReturn(2L);
         var projection = mock(SlackThreadProjector.class);
         when(projection.threadReadability(WORKSPACE, "C1", "1.0"))
                 .thenReturn(ThreadProjection.ThreadReadability.READABLE);

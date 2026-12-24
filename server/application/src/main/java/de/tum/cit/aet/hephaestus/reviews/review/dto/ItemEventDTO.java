@@ -35,10 +35,17 @@ public record ItemEventDTO(
         UUID reviewId) {
 
     /**
-     * The reason as staff read it. A member's AI choice is private (ADR 0125 decision 1), so it reads as an event that
-     * no practice could review.
+     * The reason as staff read it. A member's AI choice and a consent that is not in place are private (ADR 0125
+     * decision 1), so each reads as an event that no practice could review.
      */
     public static @Nullable ReviewRequestReason shownToStaff(@Nullable ReviewRequestReason stored) {
-        return stored == ReviewRequestReason.MEMBER_AI_DECLINED ? ReviewRequestReason.NO_ACTIVE_PRACTICE : stored;
+        return stored == ReviewRequestReason.MEMBER_AI_DECLINED || stored == ReviewRequestReason.CONSENT_WITHHELD
+                ? ReviewRequestReason.NO_ACTIVE_PRACTICE
+                : stored;
+    }
+
+    /** The state beside that reason. An event without consent waits, but one that no practice could review never does. */
+    public static ItemEventState stateShownToStaff(ItemEventState stored, @Nullable ReviewRequestReason reason) {
+        return reason == ReviewRequestReason.CONSENT_WITHHELD ? ItemEventState.WITHHELD : stored;
     }
 }

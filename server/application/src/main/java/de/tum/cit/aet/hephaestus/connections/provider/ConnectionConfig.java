@@ -37,6 +37,11 @@ public interface ConnectionConfig {
         return null;
     }
 
+    /** The account that a new token for this connection must reach, or null when the settings name none. */
+    default @Nullable String tokenAccountId() {
+        return providerAccountId();
+    }
+
     /** The provider's own ID of the one group that the connection follows, or null for a kind without one. */
     default @Nullable Long connectedGroupId() {
         return null;
@@ -133,8 +138,9 @@ public interface ConnectionConfig {
         }
     }
 
+    /** Where the people of this source have their identity. A tool with one fixed address gives it here. */
     default Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
-        return PersonSourceNamespace.from(kind.name(), configuredUrl());
+        return Optional.ofNullable(configuredUrl()).map(url -> new PersonSourceNamespace(kind.name(), url));
     }
 
     /** The canonical origin of the provider namespace recorded for this connection. */
@@ -142,8 +148,12 @@ public interface ConnectionConfig {
         return sourceNamespace(kind).flatMap(namespace -> ScmOrigin.of(namespace.serverUrl()));
     }
 
-    /** The same source and scope with a new credential. */
-    default ConnectionConfig reconnected() {
+    /**
+     * The same source and scope with a new credential.
+     *
+     * @param confirmed what the check of that credential read
+     */
+    default ConnectionConfig reconnected(ConnectionConfig confirmed) {
         return this;
     }
 

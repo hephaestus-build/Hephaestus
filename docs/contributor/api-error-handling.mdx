@@ -148,13 +148,6 @@ Each heading is the slug at the end of a problem `type`.
 The signed-in account is not the one that the page showed when the person acted. The server changed nothing and counted no attempt.
 Show the page again for the account that is signed in now.
 
-### account-erasure-accepted
-
-The self-service erasure put the account on hold and revoked its sessions.
-It comes only with a 409 response: an instance admin must finish the erasure.
-When the recovery copy is still pending, the server answers 503 with [`journal-pending`](#journal-pending) instead.
-Send the person to the sign-in page with the corresponding notice.
-
 ### account-not-active
 
 The account that sent the request is not active, so it cannot approve an editor's pairing request.
@@ -197,14 +190,6 @@ An editor host's sign-in is missing, unknown or ended, or its account is not act
 A host that gets this answer on any call refreshes its session first.
 It drops its session and pairs again only when the refresh also answers `401`.
 A server failure answers `5xx`, and the host keeps its session.
-
-### llm-call-pool-in-use
-
-A model still uses the call pool.
-
-### llm-call-pool-slug-conflict
-
-Another call pool has this slug.
 
 ### llm-connection-in-use
 
@@ -440,4 +425,4 @@ The sandbox workspace is larger than its byte budget. `workspaceBytes` and `work
 
 ### workspace-owner-required
 
-The change would leave the workspace without an owner: a removal, a demotion, or the leave of its last owner.
+The change would leave the workspace without an owner whose account is active: a removal, a demotion, or the leave of the last such owner.

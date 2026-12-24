@@ -100,8 +100,8 @@ class UpgradeFloorDatabaseTest {
     }
 
     /**
-     * The migrate run mode, as the migration Job starts it. On the command line, the Liquibase credentials outrank the
-     * SPRING_LIQUIBASE_* that the database job exports for its own PostgreSQL.
+     * The migrate run mode, as the migration Job starts it. On the command line, the Liquibase credentials outrank a
+     * contributor's SPRING_LIQUIBASE_*.
      */
     private static int migrate(TestDatabase database) {
         return DatabaseMigration.run(new String[] {

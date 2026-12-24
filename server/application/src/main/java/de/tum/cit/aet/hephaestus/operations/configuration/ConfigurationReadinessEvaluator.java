@@ -46,7 +46,7 @@ public final class ConfigurationReadinessEvaluator {
         add(
                 facts,
                 "runtime.roles",
-                "hephaestus.runtime.*",
+                RuntimeRole.SERVER_PROPERTY,
                 allRoles(),
                 ConfigurationRequirement.REQUIRED,
                 true,

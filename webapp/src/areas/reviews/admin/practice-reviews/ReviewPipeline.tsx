@@ -76,6 +76,8 @@ interface StageDef {
 	total: (overview: ReviewOverview) => ShownSum | null;
 	slots: (overview: ReviewOverview, scope?: OutcomeScope) => OutcomeSlot[];
 	flags?: (overview: ReviewOverview, scope: OutcomeScope) => OutcomeMixProps["flags"];
+	/** What the stage's figures leave out. */
+	note?: string;
 }
 
 const isFinished = (slot: OutcomeSlot) =>
@@ -104,6 +106,7 @@ const STAGES: readonly StageDef[] = [
 		icon: ScanSearchIcon,
 		noun: (count) => (count === 1 ? "observation" : "observations"),
 		perBucket: (bucket) => bucket.results,
+		note: "Observations from personal reviews stay private and are not counted.",
 		total: ({ results }) => results && slotsTotal(resultSlots(results)),
 		slots: ({ results }, scope) =>
 			results
@@ -262,6 +265,7 @@ function StageTile({
 						fill={VOLUME_FILL}
 					/>
 				</OutcomeMix>
+				{stage.note !== undefined && <p className={cn("mt-3", OVERVIEW_TYPE.note)}>{stage.note}</p>}
 			</CardContent>
 		</Card>
 	);

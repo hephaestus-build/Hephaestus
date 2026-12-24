@@ -25,6 +25,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContract;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
 import java.io.Serial;
@@ -120,6 +121,16 @@ public class CandidateEvidenceVerifier {
         }
     }
 
+    /** Whether the characters from {@code start} to before {@code end} include any of a left-out message's marker. */
+    private static boolean touchesLeftOutWords(String text, int start, int end) {
+        for (int marker = text.indexOf(LeftOutWords.MARKER);
+                marker >= 0;
+                marker = text.indexOf(LeftOutWords.MARKER, marker + 1)) {
+            if (marker < end && marker + LeftOutWords.MARKER.length() > start) return true;
+        }
+        return false;
+    }
+
     Candidate verifyCandidate(
             ReviewEvidence files,
             ReviewAssignmentSnapshot assignment,
@@ -182,6 +193,13 @@ public class CandidateEvidenceVerifier {
                 throw new Unverified(
                         CandidateRefusal.QUOTE_UNVERIFIED,
                         "The quote is absent or ambiguous in the captured text",
+                        citation);
+            }
+            // The marker stands where words were left out. It shows nothing about them, so no claim can rest on it.
+            if (captured.leftWordsOut(source) && touchesLeftOutWords(text, start, start + quote.length())) {
+                throw new Unverified(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote includes a message that Hephaestus may not read",
                         citation);
             }
             int firstLine = 1;

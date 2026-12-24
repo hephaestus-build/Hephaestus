@@ -16,7 +16,7 @@ export const adminListLlmCallPoolModelsQueryKey = (
 ) => createQueryKey("adminListLlmCallPoolModels", options, false, ["Admin LLM"]);
 
 /**
- * List every model that can join a pool, with the pool it is in
+ * List every model with the pool it is in
  */
 export const adminListLlmCallPoolModelsOptions = (
 	options?: Options<AdminListLlmCallPoolModelsData>,

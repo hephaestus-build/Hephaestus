@@ -27,9 +27,10 @@ import type {
 	IntegrationCatalogEntry,
 	Workspace,
 } from "@/api/types.gen";
-import type { WorkspaceGitLabDisconnect } from "@/areas/connections/admin/integrations/WorkspaceGitLabDisconnect";
+import type { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import type { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import type { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
+import type { WorkspaceScmDisconnect } from "@/areas/connections/admin/integrations/WorkspaceScmDisconnect";
 import type { WorkspaceScmTokenSettings } from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
 import type { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
 import { SCM_CLASS_KEYS } from "@/areas/connections/admin/integrations/WorkspaceSyncResourcesTable";
@@ -57,11 +58,27 @@ function workspaceScmProvider(
 	if (workspace === undefined || workspace.kind !== undefined) {
 		return scmProviderOf(workspace?.kind);
 	}
-	// A disconnect takes the provider off the workspace. The page still belongs to the group that it had.
-	return scmProviderOf(
-		catalog?.find((entry) => entry.kind === "GITLAB" && entry.connectionState === "DISCONNECTED")
-			?.kind,
-	);
+	// A disconnect takes the provider off the workspace. The page still belongs to the account that it had.
+	const [last] = (catalog ?? [])
+		.filter(
+			(entry) =>
+				entry.connectionState === "DISCONNECTED" && scmProviderOf(entry.kind).kind !== undefined,
+		)
+		.sort((a, b) => (b.connectionId ?? 0) - (a.connectionId ?? 0));
+	return scmProviderOf(last?.kind);
+}
+
+/**
+ * Whether the server stores a GitHub connection, or undefined until a read of this page says so: an earlier read can
+ * predate the connect. The kind of the page waits for the workspace, so it does not name the entry here.
+ */
+function gitHubStored(catalog: {
+	isFetchedAfterMount: boolean;
+	isSuccess: boolean;
+	data: IntegrationCatalogEntry[] | undefined;
+}) {
+	const entries = catalog.isSuccess && catalog.isFetchedAfterMount ? catalog.data : undefined;
+	return entries?.some((e) => e.kind === "GITHUB" && e.connectionState === "ACTIVE");
 }
 
 function readRefused(state: { status: string; error: unknown } | undefined) {
@@ -103,9 +120,13 @@ function useScmCredentialMetadata(
 	};
 }
 
+/** @param confirmsConnect the page opened with the answer to a connect, so it reads the connection again. */
 export function useScmIntegration(
 	workspaceSlug: string,
-	onJobReceived?: ConnectionSyncOptions["onJobReceived"],
+	{
+		onJobReceived,
+		confirmsConnect = false,
+	}: { onJobReceived?: ConnectionSyncOptions["onJobReceived"]; confirmsConnect?: boolean } = {},
 ) {
 	const queryClient = useQueryClient();
 
@@ -116,7 +137,12 @@ export function useScmIntegration(
 		!workspaceQuery.isError || refreshRetryable(workspaceQuery) ? workspaceQuery.data : undefined;
 
 	const catalogQueryOptions = getIntegrationCatalogOptions({ path: { workspaceSlug } });
-	const catalogQuery = useQuery({ ...catalogQueryOptions, refetchInterval: erasingPollInterval });
+	const catalogQuery = useQuery({
+		...catalogQueryOptions,
+		refetchInterval: erasingPollInterval,
+		// The menu reads this list too, and an answer that is still fresh would otherwise stop the read below.
+		refetchOnMount: confirmsConnect ? "always" : true,
+	});
 	useQueryReadRefusal(catalogQueryOptions.queryKey, catalogQuery.isError, catalogQuery.error);
 	// A refused lookup withdraws the connection it last read at once, before its entry is evicted, so
 	// nothing the connection owns stays actionable. An outage keeps it, with the failure in the header.
@@ -128,7 +154,7 @@ export function useScmIntegration(
 	const connectionId = liveConnectionId(entry);
 	const hasConnection = connectionId !== undefined;
 	const isConnectionActive = entry?.connectionState === "ACTIVE";
-	const canReconnectGitLab = entry?.kind === "GITLAB" && entry.nextAction === "RECONNECT";
+	const reconnectsWithToken = entry?.nextAction === "RECONNECT" && !isManagedAtProvider;
 	const cleanupConnectionId = entry?.connectionId;
 
 	const metadata = useScmCredentialMetadata(workspaceSlug, entry);
@@ -278,30 +304,30 @@ export function useScmIntegration(
 			toast.success("Token replaced");
 		},
 	});
-	const reconnectGitLab = useMutation({
+	const reconnectWithToken = useMutation({
 		...createConnectionMutation(),
 		gcTime: 0,
 		onSuccess: async () => {
 			await invalidateConnection();
 			invalidateRepositorySet();
-			toast.success("GitLab reconnected");
+			toast.success(`${label} reconnected`);
 		},
 	});
-	const tokenWrite = canReconnectGitLab ? reconnectGitLab : replaceToken;
+	const tokenWrite = reconnectsWithToken ? reconnectWithToken : replaceToken;
 
-	const gitLabDisconnectProps = useGitLabDisconnect(workspaceSlug, entry, async () => {
+	const disconnectProps = useScmDisconnect(workspaceSlug, entry, async () => {
 		await invalidateConnection();
 		invalidateRepositorySet();
 	});
 
 	const handleReplaceToken = async (accessToken: string) => {
 		try {
-			if (canReconnectGitLab) {
-				await reconnectGitLab.mutateAsync({
+			if (kind !== undefined && reconnectsWithToken) {
+				await reconnectWithToken.mutateAsync({
 					path: { workspaceSlug },
-					body: { kind: "GITLAB", accessToken },
+					body: { kind, accessToken },
 				});
-				reconnectGitLab.reset();
+				reconnectWithToken.reset();
 			} else {
 				if (connectionId == null) {
 					return false;
@@ -324,13 +350,16 @@ export function useScmIntegration(
 		kind,
 		label,
 		isManagedAtProvider,
+		managesInstallation: isManagedAtProvider && kind === "GITHUB" && hasConnection,
 		hasConnection,
 		isConnectionActive,
-		canReconnectGitLab,
+		reconnectsWithToken,
 		isErasing: entry?.noActionReason === "ERASING",
 		problem: metadata.problem,
 		followsGitLabGroup,
-		gitLabDisconnectProps,
+		disconnectProps,
+		gitHubReconnectProps: useGitHubReconnect(workspaceSlug, workspaceData?.accountLogin, entry),
+		connectionStored: gitHubStored(catalogQuery),
 		projectSelectionProps: {
 			selection: selectionFailed ? undefined : selectionQuery.data?.repositorySelection,
 			loading: selectionQuery.isLoading,
@@ -353,7 +382,7 @@ export function useScmIntegration(
 		jobHistoryProps: sync.jobHistoryProps,
 		tokenSettingsProps: {
 			providerLabel: label,
-			reconnect: canReconnectGitLab,
+			reconnectAccount: reconnectsWithToken ? workspaceData?.accountLogin : undefined,
 			...metadata.token,
 			pending: tokenWrite.isPending,
 			error: tokenWrite.error,
@@ -412,40 +441,74 @@ export function useScmIntegration(
 	};
 }
 
-/**
- * The GitLab Disconnect, for an active connection only. A GitHub App workspace is its installation, and a GitHub
- * token connection has no reconnect, so neither offers one.
- */
-function useGitLabDisconnect(
+/** The Disconnect of an active connection. */
+function useScmDisconnect(
 	workspaceSlug: string,
 	entry: IntegrationCatalogEntry | undefined,
 	readAgain: () => Promise<void>,
-): ComponentProps<typeof WorkspaceGitLabDisconnect> | undefined {
+): ComponentProps<typeof WorkspaceScmDisconnect> | undefined {
+	const { kind, label } = scmProviderOf(entry?.kind);
 	const disconnect = useMutation({
 		...disconnectConnectionMutation(),
 		onSuccess: () => {
-			toast.success("GitLab disconnected");
+			toast.success(`${label} disconnected`);
 		},
 		onError: (e) => {
-			toast.error("We could not disconnect GitLab", { description: problemDetailOf(e) });
+			toast.error(`We could not disconnect ${label}`, { description: problemDetailOf(e) });
 		},
 		// After an error too: the connection can have changed or ended, and a second try needs its current version.
 		// The button waits for the read, so the next confirm uses its answer.
 		onSettled: readAgain,
 	});
-	const target =
-		entry?.kind === "GITLAB" && entry.connectionState === "ACTIVE"
-			? disconnectTargetOf(entry)
-			: undefined;
-	if (!target) {
+	const target = entry?.connectionState === "ACTIVE" ? disconnectTargetOf(entry) : undefined;
+	if (kind === undefined || !target) {
 		return undefined;
 	}
+	const gitHubTool = entry?.managedAtProvider === true ? "GITHUB_APP" : "GITHUB_TOKEN";
 	return {
+		tool: kind === "GITLAB" ? "GITLAB" : gitHubTool,
 		target,
 		disconnectEffects: entry?.disconnectEffects,
 		onDisconnect: ({ connectionId: id, etag }) => {
 			disconnect.mutate({ path: { workspaceSlug, id }, headers: { "If-Match": etag } });
 		},
-		isDisconnecting: disconnect.isPending,
+		pending: disconnect.isPending,
+	};
+}
+
+/** The way back to a disconnected app installation. A token connection returns through the token form. */
+function useGitHubReconnect(
+	workspaceSlug: string,
+	account: string | undefined,
+	entry: IntegrationCatalogEntry | undefined,
+): ComponentProps<typeof WorkspaceGitHubReconnect> | undefined {
+	const install = useMutation({
+		...createConnectionMutation(),
+		onSuccess: (result) => {
+			if (result.nextAction?.type !== "REDIRECT") {
+				throw new Error("The answer to connecting GitHub has no page to open.");
+			}
+			window.location.assign(result.nextAction.url);
+		},
+		onError: (e) => {
+			toast.error("We could not reconnect GitHub", { description: problemDetailOf(e) });
+		},
+	});
+	if (
+		account === undefined ||
+		entry?.kind !== "GITHUB" ||
+		!entry.managedAtProvider ||
+		entry.connectionState !== "DISCONNECTED" ||
+		entry.noActionReason === "ERASING"
+	) {
+		return undefined;
+	}
+	return {
+		account,
+		onReconnect:
+			entry.nextAction === "RECONNECT"
+				? () => install.mutate({ path: { workspaceSlug }, body: { kind: "GITHUB" } })
+				: undefined,
+		pending: install.isPending,
 	};
 }

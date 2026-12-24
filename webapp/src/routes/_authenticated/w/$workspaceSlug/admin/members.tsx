@@ -12,10 +12,10 @@ import {
 	getOwnMembershipQueryKey,
 	getUsersWithTeamsQueryKey,
 	listMembershipsQueryKey,
+	listWorkspacesQueryKey,
 	removeMemberMutation,
 	setMemberHiddenMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
 import { ConfirmAccessDialog } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import {
 	assignableWorkspaceRoles,
@@ -32,6 +32,7 @@ import { WorkspaceRemoveMemberDialog } from "@/areas/workspaces/admin/members/Wo
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { useWorkspaceAccess } from "@/hooks/use-workspace-access";
+import { accountName } from "@/lib/account-name";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
 import { getProviderLabel } from "@/lib/provider/provider-labels";
@@ -196,6 +197,8 @@ function AdminMembersContainer() {
 			void queryClient.invalidateQueries({
 				queryKey: getOwnMembershipQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
 			});
+			// The list says whether the reader is a workspace's only owner.
+			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 		onError: (error) => {
 			const stepUp = stepUpChallengeOf(error);
@@ -219,6 +222,8 @@ function AdminMembersContainer() {
 			void queryClient.invalidateQueries({
 				queryKey: getUsersWithTeamsQueryKey({ path: { workspaceSlug: workspaceSlug ?? "" } }),
 			});
+			// The list says whether the reader is a workspace's only owner.
+			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
 		onError: (error, _variables, context) => {
 			const stepUp = stepUpChallengeOf(error);

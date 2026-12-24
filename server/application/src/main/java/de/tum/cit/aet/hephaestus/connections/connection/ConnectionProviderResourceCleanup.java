@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
 import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceOperations;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.ConnectionKey;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.SweepRowFailures;
@@ -11,6 +12,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Objects;
+import java.util.function.Consumer;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -62,22 +64,27 @@ public class ConnectionProviderResourceCleanup {
     /** Records what is still to remove. Each recorded removal has its own wake, and its dispatcher calls the provider. */
     @ApplicationModuleListener(propagation = Propagation.NOT_SUPPORTED)
     public void on(ConnectionProviderResourceCleanupRequested requested) {
-        transactions.executeWithoutResult(status -> {
-            connections
-                    .findByIdAndWorkspaceId(requested.connectionId(), requested.workspaceId())
-                    .filter(connection -> connection.getState() == ConnectionState.DISCONNECTED
-                            && connection.getProviderResourceCleanupRequestedAt() != null)
-                    .ifPresent(connection -> {
-                        adoption.coordinate(connection);
-                        if (connections
-                                .findAndLockLifecycleConnection(connection.getId(), requested.workspaceId())
-                                .isEmpty()) return;
-                        Objects.requireNonNull(entityManager).refresh(connection);
-                        if (connection.getState() == ConnectionState.DISCONNECTED
-                                && connection.getProviderResourceCleanupRequestedAt() != null)
-                            captureIfNeeded(connection);
-                    });
-        });
+        withPendingCleanup(requested.connectionId(), requested.workspaceId(), this::captureIfNeeded);
+    }
+
+    /** Runs {@code step} under the locks of a disconnected connection that still has something to remove. */
+    private void withPendingCleanup(long id, long workspaceId, Consumer<Connection> step) {
+        transactions.executeWithoutResult(status -> connections
+                .findByIdAndWorkspaceId(id, workspaceId)
+                .filter(ConnectionProviderResourceCleanup::isPending)
+                .ifPresent(connection -> {
+                    adoption.coordinate(connection);
+                    if (connections
+                            .findAndLockLifecycleConnection(id, workspaceId)
+                            .isEmpty()) return;
+                    Objects.requireNonNull(entityManager).refresh(connection);
+                    if (isPending(connection)) step.accept(connection);
+                }));
+    }
+
+    private static boolean isPending(Connection connection) {
+        return connection.getState() == ConnectionState.DISCONNECTED
+                && connection.getProviderResourceCleanupRequestedAt() != null;
     }
 
     @ApplicationModuleListener
@@ -100,30 +107,18 @@ public class ConnectionProviderResourceCleanup {
     @SchedulerLock(name = "provider-resource-cleanup-expiry", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void expire() {
         Instant cutoff = clock.instant().minus(WINDOW);
-        for (Connection expired :
-                connections
-                        .findByStateAndProviderResourceCleanupRequestedAtBeforeOrderByProviderResourceCleanupRequestedAtAsc(
-                                ConnectionState.DISCONNECTED, cutoff)) {
-            long workspaceId = expired.getWorkspaceId();
+        for (ConnectionKey expired : connections.findCleanupsRequestedBefore(ConnectionState.DISCONNECTED, cutoff)) {
             try {
-                transactions.executeWithoutResult(status -> {
-                    adoption.coordinate(expired);
-                    connections.acquireLifecycleLock(expired.getId(), workspaceId);
-                    connections
-                            .findByIdAndWorkspaceId(expired.getId(), workspaceId)
-                            .filter(connection -> connection.getState() == ConnectionState.DISCONNECTED)
-                            .filter(connection -> connection.getProviderResourceCleanupRequestedAt() != null
-                                    && connection
-                                            .getProviderResourceCleanupRequestedAt()
-                                            .isBefore(cutoff))
-                            .ifPresent(connection -> {
-                                captureIfNeeded(connection);
-                                releaseFootprint(connection);
-                            });
+                withPendingCleanup(expired.id(), expired.workspaceId(), connection -> {
+                    // A reconnect and a new disconnect while this waited start the time again.
+                    if (!Objects.requireNonNull(connection.getProviderResourceCleanupRequestedAt())
+                            .isBefore(cutoff)) return;
+                    captureIfNeeded(connection);
+                    releaseFootprint(connection);
                 });
             } catch (RuntimeException failure) {
                 SweepRowFailures.skipUnlessTransient(
-                        log, "provider-resource-cleanup-expiry", workspaceId, expired.getId(), failure);
+                        log, "provider-resource-cleanup-expiry", expired.workspaceId(), expired.id(), failure);
             }
         }
     }

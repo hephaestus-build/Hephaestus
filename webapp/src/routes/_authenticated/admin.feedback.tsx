@@ -81,8 +81,11 @@ function AdminProductFeedbackPage() {
 	const { status = "OPEN", page = 0 } = Route.useSearch();
 	const setSearch = useSearchState();
 	const queryClient = useQueryClient();
+	const feedbackOptions = adminListProductFeedbackOptions({
+		query: { status, page, size: PAGE_SIZE },
+	});
 	const feedbackQuery = useQuery({
-		...adminListProductFeedbackOptions({ query: { status, page, size: PAGE_SIZE } }),
+		...feedbackOptions,
 		placeholderData: keepPreviousData,
 		refetchInterval: (query) =>
 			query.state.data?.content.some((report) => isSettling(report.state)) === true
@@ -236,17 +239,22 @@ function AdminProductFeedbackPage() {
 	const onPageChange = (next: number) => {
 		void setSearch((previous) => ({ ...previous, page: pageParam(next) }));
 	};
-	useClampedPage(page, feedbackQuery.data?.totalPages, onPageChange);
+	const isMissingPage = useClampedPage({
+		page,
+		query: feedbackQuery,
+		queryKey: feedbackOptions.queryKey,
+		onPageChange,
+	});
 
 	let state: AdminFeedbackListState;
-	if (feedbackQuery.isPending) {
-		state = { status: "loading" };
-	} else if (feedbackQuery.isError) {
+	if (feedbackQuery.isError) {
 		state = {
 			status: "error",
 			error: feedbackQuery.error,
 			...readRetry(feedbackQuery),
 		};
+	} else if (feedbackQuery.isPending || isMissingPage) {
+		state = { status: "loading" };
 	} else {
 		state = {
 			status: "ready",

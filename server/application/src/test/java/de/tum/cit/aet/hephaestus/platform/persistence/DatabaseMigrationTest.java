@@ -368,9 +368,8 @@ class DatabaseMigrationTest {
     }
 
     private static String[] arguments(TestDatabase database) {
-        // The production profile and only the data source. On the command line, it outranks the SPRING_DATASOURCE_*
-        // and SPRING_LIQUIBASE_* that the database job exports for its own PostgreSQL. The boot smoke covers
-        // DATABASE_*.
+        // The production profile and only the data source. On the command line, it outranks a contributor's
+        // SPRING_DATASOURCE_* and SPRING_LIQUIBASE_*. The boot smoke covers DATABASE_*.
         return new String[] {
             "--spring.profiles.active=prod," + DatabaseMigration.PROFILE,
             "--spring.datasource.url=" + database.jdbcUrl(),

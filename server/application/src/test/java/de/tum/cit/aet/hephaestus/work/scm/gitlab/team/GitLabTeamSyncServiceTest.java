@@ -15,6 +15,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
@@ -98,6 +99,7 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
     private HttpGraphQlClient client;
     private ClientGraphQlResponse response;
     private Team team;
+    private ConnectionFencingToken connection = GRANT.connection();
 
     @BeforeEach
     void setUp() {
@@ -231,6 +233,25 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
         for (int pass = 0; pass < 50; pass++) service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
 
         assertThat(answered).hasSize(8);
+    }
+
+    @Test
+    void shouldReadTheTeamsAgainWhenTheTokenIsRenewedDuringTheMembers() {
+        listSubteams(3);
+        when(teamRepository.findByNativeIdAndProviderId(anyLong(), eq(PROVIDER_ID)))
+                .thenReturn(Optional.of(team));
+        var asked = new ArrayList<String>();
+        answerMembers(path -> {
+            asked.add(path);
+            if (asked.size() == 2) connection = new ConnectionFencingToken(1L, IntegrationKind.GITLAB, 0L, 1L);
+            return true;
+        });
+
+        var result = service.syncTeamsForGroup(GRANT.workspaceId(), ROOT);
+
+        assertThat(result).isEqualTo(new GitLabTeamSyncService.Result(4, true));
+        assertThat(asked.subList(2, asked.size()))
+                .containsExactlyInAnyOrder(ROOT, ROOT + "/team-101", ROOT + "/team-102", ROOT + "/team-103");
     }
 
     /** The connected group is a team, and GitLab lists {@code count} teams below it, from {@code team-101} on. */
@@ -440,7 +461,8 @@ class GitLabTeamSyncServiceTest extends BaseUnitTest {
                 organizationLinkService,
                 new GitLabSyncProperties(Duration.ofSeconds(30), Duration.ofSeconds(60), Duration.ofMillis(1)),
                 collaboratorRepository,
-                SourceWritesFixture.over(new TransactionTemplate(mock(PlatformTransactionManager.class))),
+                SourceWritesFixture.over(
+                        new TransactionTemplate(mock(PlatformTransactionManager.class)), () -> connection),
                 null);
     }
 

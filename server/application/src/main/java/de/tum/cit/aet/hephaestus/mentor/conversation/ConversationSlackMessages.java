@@ -62,14 +62,6 @@ public class ConversationSlackMessages {
             return question.isRedacted();
         }
 
-        /**
-         * Where the reply went once its write started: the DM recorded when its send was admitted, or, for a reply
-         * sent before that was recorded, the conversation's current DM.
-         */
-        public String postedChannelId() {
-            return Objects.requireNonNullElse(question.getSlackPostChannelId(), channelId);
-        }
-
         /** Hephaestus's answer: the last message of the turn. Its Slack post carries the reply. */
         public @Nullable UUID answerId() {
             return messages.isEmpty() ? null : messages.getLast().id();

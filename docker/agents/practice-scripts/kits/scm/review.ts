@@ -5,6 +5,7 @@
 
 import { z } from "zod";
 
+import { LEFT_OUT_MESSAGE } from "../../lib/core/left-out.ts";
 import { captureFailure, type Evidence } from "../../lib/core/practice-script.ts";
 import type { SubIssueSource } from "./issue-classification.ts";
 import { pullRequestChecksRecordSchema } from "./records.ts";
@@ -20,6 +21,7 @@ export interface LinkedWorkItem {
 	how?: "closesOnMerge" | "mentions";
 	/** The provider's address of the issue; a closing candidate can belong to another repository. */
 	url?: string;
+	/** The marker, as `title` is, on a left-out issue. */
 	body: string;
 	createdAt?: string;
 	closedAt?: string;
@@ -27,6 +29,8 @@ export interface LinkedWorkItem {
 	subIssuesCompleted?: number;
 	/** What the counts are of; absent when the item carries no sub-issue counts. */
 	subIssuesSource?: SubIssueSource;
+	/** Hephaestus may not read this issue: its title, text, address and dates are not known. */
+	leftOut?: true;
 }
 
 export interface ReviewComment {
@@ -34,6 +38,7 @@ export interface ReviewComment {
 	/** The `id` of the thread in `review_threads.json` this comment belongs to. */
 	thread?: number;
 	inReplyTo?: number;
+	/** Empty on a left-out comment. */
 	path: string;
 	line?: number;
 	/** LEFT for a line of the base, RIGHT for a line of the head. */
@@ -46,6 +51,8 @@ export interface ReviewComment {
 	/** The text may be a Hephaestus copy or a quote; its authorship is not established. */
 	quotesHephaestusMarker?: boolean;
 	createdAt?: string;
+	/** Hephaestus may not read this comment: its author, time and place in the code are not known. */
+	leftOut?: true;
 	/** The line of `comments.json` that holds the comment's `body`; 0 when it is not known. */
 	recordLine: number;
 }
@@ -56,6 +63,8 @@ export interface GeneralComment {
 	bot: boolean;
 	quotesHephaestusMarker?: boolean;
 	createdAt?: string;
+	/** Hephaestus may not read this comment: its author and time are not known. */
+	leftOut?: true;
 	/** The line of `general_comments.json` that holds the comment's `body`; 0 when it is not known. */
 	recordLine: number;
 }
@@ -108,20 +117,33 @@ const commentSchema = z.object({
 	quotesHephaestusMarker: z.boolean().optional(),
 	createdAt: z.string().optional(),
 	created_at: z.string().optional(),
+	leftOut: z.literal(true).optional(),
 });
+// A left-out record holds the marker and nothing else. A person who writes the same sentence has an author.
+const leftOutSchema = z.strictObject({ body: z.literal(LEFT_OUT_MESSAGE) });
+const markLeftOut = (entry: unknown) =>
+	leftOutSchema.safeParse(entry).success
+		? { body: LEFT_OUT_MESSAGE, path: "", leftOut: true }
+		: entry;
 const reviewCommentsSchema = z.array(
-	commentSchema.extend({
-		id: z.int().nonnegative().optional(),
-		thread: z.int().nonnegative().optional(),
-		in_reply_to: z.int().nonnegative().optional(),
-		path: z.string(),
-		line: z.int().nonnegative().optional(),
-		side: z.enum(["LEFT", "RIGHT"]).optional(),
-		outdated: z.boolean().optional(),
-	}),
+	z.preprocess(
+		markLeftOut,
+		commentSchema.extend({
+			id: z.int().nonnegative().optional(),
+			thread: z.int().nonnegative().optional(),
+			in_reply_to: z.int().nonnegative().optional(),
+			path: z.string(),
+			line: z.int().nonnegative().optional(),
+			side: z.enum(["LEFT", "RIGHT"]).optional(),
+			outdated: z.boolean().optional(),
+		}),
+	),
 );
 const generalCommentsSchema = z
-	.object({ comments: z.array(commentSchema), truncated: z.boolean().optional() })
+	.object({
+		comments: z.array(z.preprocess(markLeftOut, commentSchema)),
+		truncated: z.boolean().optional(),
+	})
 	.transform((record) => {
 		wholeRecord(record, "general_comments.json");
 		return record.comments;
@@ -211,6 +233,12 @@ export async function readLinkedWorkItemCapture(
 			title: item.title ?? "",
 			body: item.body ?? "",
 			url: item.url ?? undefined,
+			// Every other item has a `url` key. A person who writes the marker as a title has one too.
+			...(item.title === LEFT_OUT_MESSAGE &&
+			item.body === LEFT_OUT_MESSAGE &&
+			item.url === undefined
+				? { leftOut: true as const }
+				: {}),
 		})),
 		unresolved: record.data.unresolvedReferences ?? [],
 	};
@@ -268,6 +296,7 @@ export async function readReviewComments(
 			? {}
 			: { quotesHephaestusMarker: comment.quotesHephaestusMarker }),
 		createdAt: comment.created_at ?? comment.createdAt,
+		...(comment.leftOut === true ? { leftOut: true } : {}),
 		recordLine: record.bodyLines[index] ?? 0,
 	}));
 }
@@ -288,6 +317,7 @@ export async function readGeneralComments(
 			? {}
 			: { quotesHephaestusMarker: comment.quotesHephaestusMarker }),
 		createdAt: comment.createdAt ?? comment.created_at,
+		...(comment.leftOut === true ? { leftOut: true } : {}),
 		recordLine: record.bodyLines[index] ?? 0,
 	}));
 }

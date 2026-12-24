@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -14,6 +13,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -23,7 +23,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReceipt;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -51,7 +50,8 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
     private static final String NOTE = "PRRC_1";
     private static final String BOT = "41898282";
 
-    private final GitHubGraphQlClientProvider provider = mock(GitHubGraphQlClientProvider.class);
+    private final GitHubCalls gitHub = mock(GitHubCalls.class);
+    private final GitHubCalls.Access access = mock(GitHubCalls.Access.class);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final List<String> mutations = new ArrayList<>();
     private @Nullable Map<String, Object> thread;
@@ -64,10 +64,11 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        writer = new GitHubThreadResolutionWriter(provider, guard, ScmFeedbackFixtures.resolver());
+        writer = new GitHubThreadResolutionWriter(gitHub, guard, ScmFeedbackFixtures.resolver());
         var client = mock(HttpGraphQlClient.class);
-        lenient().when(provider.forScope(eq(1L), any())).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        lenient().when(access.graphQl(any())).thenReturn(client);
+        lenient().when(access.graphQl(any(), any())).thenReturn(client);
         lenient().when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -157,17 +158,17 @@ class GitHubThreadResolutionTest extends BaseUnitTest {
         var answers = List.of(false, true).iterator();
         var silentNow = EgressGuards.of(answers::next, () -> false);
         var sent = new AtomicInteger();
-        var gitHub = GitHubCallsFixture.over(
+        var silent = GitHubCallsFixture.over(
                         (request, _) -> {
                             sent.incrementAndGet();
                             return Mono.error(new AssertionError("The write must stay here"));
                         },
                         "token")
                 .ofWorkspace(1L);
-        when(provider.forWrites(eq(1L), any(), any()))
-                .thenAnswer(call -> gitHub.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(2)));
+        when(access.graphQl(any(), any()))
+                .thenAnswer(call -> silent.graphQl(Duration.ofSeconds(5), call.<ProviderWriteGuard>getArgument(1)));
 
-        var change = new GitHubThreadResolutionWriter(provider, silentNow, ScmFeedbackFixtures.resolver())
+        var change = new GitHubThreadResolutionWriter(gitHub, silentNow, ScmFeedbackFixtures.resolver())
                 .resolveThread(TARGET, copy(), true, BOT);
 
         assertThat(change.outcome()).isEqualTo(ThreadChange.Outcome.DEFERRED);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.GraphQlWrite;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ReplyRead;
@@ -8,7 +9,6 @@ import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
 import de.tum.cit.aet.hephaestus.delivery.spi.OutboundEgressGateway;
 import de.tum.cit.aet.hephaestus.delivery.spi.ScmCommentReplySink;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerPages;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader.ReadFailure;
 import java.time.Duration;
@@ -27,13 +27,13 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     private static final Duration READ_TIMEOUT = Duration.ofSeconds(15);
     private static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(10);
 
-    private final GitHubGraphQlClientProvider gitHub;
+    private final GitHubCalls gitHub;
     private final GitHubPrNodeIdResolver pullRequestNodes;
     private final OutboundEgressGuard egressGuard;
     private final ScmFeedbackFormatter formatter;
 
     GitHubCommentReplySink(
-            GitHubGraphQlClientProvider gitHub,
+            GitHubCalls gitHub,
             GitHubPrNodeIdResolver pullRequestNodes,
             OutboundEgressGuard egressGuard,
             ScmFeedbackFormatter formatter) {
@@ -70,7 +70,7 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
     public Target read(long workspaceId, String address, String command, String marker) {
         var pr = GitHubSummaryWriter.parseSubjectExternalId(address);
         String subject = pullRequestNodes.resolve(workspaceId, pr.owner(), pr.name(), pr.number());
-        var client = gitHub.forScope(workspaceId, READ_TIMEOUT);
+        var client = gitHub.ofWorkspace(workspaceId).graphQl(READ_TIMEOUT);
         var read = new ReplyRead(marker);
         WorkMarkerPages.pages(
                 after -> {
@@ -92,7 +92,8 @@ public class GitHubCommentReplySink implements ScmCommentReplySink {
         String body = formatter.requestAnswer(workspaceId, itemId, text) + "\n" + marker;
         egressGuard.requireDeliveryAllowed("github.answer-request-comment");
         var write = new GraphQlWrite(egressGuard);
-        var request = gitHub.forWrites(workspaceId, GRAPHQL_TIMEOUT, write)
+        var request = gitHub.ofWorkspace(workspaceId)
+                .graphQl(GRAPHQL_TIMEOUT, write)
                 .documentName("AddPullRequestComment")
                 .variable("subjectId", target.subject())
                 .variable("body", body);

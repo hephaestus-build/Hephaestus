@@ -224,12 +224,6 @@ export function commandList({
 				linkOptions({ to: "/w/$workspaceSlug/admin/practices/review", params, search: {} }),
 			);
 			page(
-				"scans",
-				"Scans",
-				"Administration",
-				linkOptions({ to: "/w/$workspaceSlug/admin/practices/scans", params }),
-			);
-			page(
 				"members",
 				"Members",
 				"Administration",
@@ -364,7 +358,7 @@ export function commandList({
 			"Failed events",
 			group,
 			linkOptions({ to: "/admin/failed-events", search }),
-			["replay", "webhook", "dead letter"],
+			["replay", "webhook", "event"],
 		);
 		page(
 			"instance-settings",

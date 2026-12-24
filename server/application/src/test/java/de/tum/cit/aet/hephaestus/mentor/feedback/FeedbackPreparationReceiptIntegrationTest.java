@@ -425,6 +425,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
                         List.of(snapshot(supportingResult)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -894,7 +895,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(result.getReviewId());
         job.setInput(new ReviewJobInput(result.getItemId(), List.of()));
-        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(result)), List.of(), Map.of())
+        return FeedbackDraftBuilder.build(job, composition, List.of(snapshot(result)), Set.of(), List.of(), Map.of())
                 .getFirst();
     }
 
@@ -1312,7 +1313,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         job.setInput(new ReviewJobInput(itemId, List.of()));
-        return FeedbackDraftBuilder.build(job, composition, admitted, List.of(), Map.of());
+        return FeedbackDraftBuilder.build(job, composition, admitted, Set.of(), List.of(), Map.of());
     }
 
     private Feedback current(UUID id) {
@@ -1914,6 +1915,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         new FeedbackPackage(
                                 List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
                         List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();
@@ -2008,6 +2010,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         false,
                         null),
                 admitted,
+                Set.of(),
                 List.of(),
                 Map.of());
         for (var draft : drafts) store.prepareAll(workspace.getId(), reviewId, List.of(draft));
@@ -2091,6 +2094,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
                         List.of(snapshot(supportingResult)),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();

@@ -132,13 +132,6 @@ public class ClientMetadataResolver {
         return false;
     }
 
-    /** Whether the client can only receive codes on this machine, which the consent page warns about. */
-    public static boolean loopbackOnly(ClientMetadata client) {
-        return client.redirectUris().stream()
-                .map(ClientMetadataResolver::parse)
-                .allMatch(uri -> uri.filter(ClientMetadataResolver::isLoopback).isPresent());
-    }
-
     private static boolean sameButPort(URI registered, URI asked) {
         return registered.getScheme().equals(asked.getScheme())
                 && registered

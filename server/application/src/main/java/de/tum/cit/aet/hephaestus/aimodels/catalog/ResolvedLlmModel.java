@@ -8,7 +8,7 @@ import org.jspecify.annotations.Nullable;
  *
  * <p>Deliberately carries NO credential: a record's generated {@code toString()} covers every
  * component, so an API key here would leak into any log line. The key is resolved live and separately
- * by {@link LlmModelResolver#resolveCredential}.
+ * by {@link LlmModelResolver#resolveProxyCredential}.
  *
  * <p>{@code apiProtocol} is Pi's own {@code api} token, passed through verbatim.
  */

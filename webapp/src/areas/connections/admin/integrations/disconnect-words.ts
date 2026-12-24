@@ -7,7 +7,8 @@ import type { DisconnectEffects } from "@/api/types.gen";
 import { definitionFor } from "@/components/common/status-def";
 import { andList, capitalise } from "@/lib/text";
 
-export type DisconnectTool = "GITHUB" | "GITLAB" | "SLACK" | "OUTLINE";
+/** GitHub is two of them: a disconnect removes the app, but only a person can revoke a token. */
+export type DisconnectTool = "GITHUB_APP" | "GITHUB_TOKEN" | "GITLAB" | "SLACK" | "OUTLINE";
 
 /** The API types these open enums as strings. Its named values type the records, so each one needs words. */
 type ErasedCategory = (typeof DisconnectEffectsErasedSchema)["examples"][number];
@@ -32,14 +33,25 @@ interface ToolWords {
 	quote?: string;
 }
 
+const GITHUB = {
+	name: "GitHub",
+	answerSource: "this feedback",
+	content: "repositories in GitHub with the feedback posted there",
+	results: "this work",
+};
+
 export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
-	GITHUB: {
-		name: "GitHub",
+	GITHUB_APP: {
+		...GITHUB,
+		stops: "Hephaestus stops syncing GitHub and removes its app installation from GitHub.",
+		again:
+			"Install the Hephaestus app on GitHub again. Hephaestus then syncs the work again. Erased results and feedback do not come back.",
+	},
+	GITHUB_TOKEN: {
+		...GITHUB,
 		stops: "Hephaestus stops syncing GitHub.",
-		again: "Hephaestus syncs the work again. Erased results and feedback do not come back.",
-		answerSource: "this feedback",
-		content: "repositories in GitHub with the feedback posted there",
-		results: "this work",
+		again:
+			"Enter a new token and add each repository again. Hephaestus then syncs the work again. Erased results and feedback do not come back.",
 	},
 	GITLAB: {
 		name: "GitLab",
@@ -53,8 +65,7 @@ export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
 	SLACK: {
 		name: "Slack",
 		stops: "Hephaestus stops reading and answering in Slack.",
-		again:
-			"Add and activate each channel again. People must allow the use of their personal context again. Erased results and feedback do not come back.",
+		again: "Add and activate each channel again. Erased results and feedback do not come back.",
 		instead: "To replace only the token, cancel and select Reconnect Slack.",
 		answerSource: "these messages",
 		content: "messages in Slack",

@@ -68,6 +68,13 @@ export default defineMain({
 				// The network mock is a test tool that only route-level stories still load, so it stays out
 				// of the preview runtime chunk and its tooling budget.
 				{ name: "msw", test: /\/node_modules\/(?:msw|@mswjs\/interceptors)\//u },
+				// UI SDK requests the code of a drawer's sheet when the first drawer mounts, and keeps the drawer
+				// hidden until then. The page is still meanwhile, so a play would start and find no drawer. In
+				// one chunk with the drawer, the sheet needs no request of its own.
+				{
+					name: "ui-sdk-popups",
+					test: /\/node_modules\/@ui-sdk\/core\/dist\/(?:components\/drawer|foundation\/popups)\//u,
+				},
 				// Preserve the upstream UI module boundary without recursively merging its shared dependencies.
 				{
 					name: "storybook-components",

@@ -24,8 +24,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * The capacity that the models in it share at one provider endpoint, for example one GPU gateway. Every server counts
  * the calls in flight to its models against one limit, whichever workspace makes them. Every model is in a pool: the
- * database gives each model its own, and an instance admin can move models into a shared one. GLOBAL (not
- * tenant-scoped): the rows hold capacity only, and only the instance admin edits them, also a workspace model's.
+ * database gives each model its own. GLOBAL (not tenant-scoped): the rows hold capacity only, and only the instance
+ * admin reads them, also a workspace model's.
  */
 @Entity
 @Table(
@@ -39,7 +39,7 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor
 @ToString
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
-// Writes only changed columns, so an admin's edit never overwrites the cooldown a server set meanwhile.
+// Writes only changed columns, so a save never overwrites the cooldown a server set meanwhile.
 @DynamicUpdate
 public class LlmCallPool {
 

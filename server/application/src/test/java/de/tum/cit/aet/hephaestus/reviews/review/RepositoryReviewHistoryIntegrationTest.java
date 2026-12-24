@@ -13,6 +13,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewFileCoverageDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewPairStatus;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestedDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewBatchDriver;
 import de.tum.cit.aet.hephaestus.reviews.review.schedule.ReviewScheduler;
@@ -34,6 +35,7 @@ import java.util.Objects;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import org.assertj.core.groups.Tuple;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -70,6 +72,95 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
     private ReviewBatchDriver batches;
 
     @Test
+    void shouldRejectInvalidRequestsAndReplayOnlyTheSameBodyWhenAnAdminRequestsARepositoryReview() throws Exception {
+        var upstream = repository();
+        var other = repository();
+        requestReview(
+                        upstream,
+                        UUID.randomUUID(),
+                        Map.of(
+                                "repositoryItemId",
+                                Long.toString(other.repository().itemId()),
+                                "budgetUsd",
+                                BUDGET.toPlainString()))
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+        assertThat(reviewIds(upstream)).isEmpty();
+        assertThat(reviewIds(other)).isEmpty();
+
+        requestReview(
+                        upstream,
+                        UUID.randomUUID(),
+                        Map.of(
+                                "repositoryItemId",
+                                Long.toString(upstream.repository().itemId())))
+                .expectStatus()
+                .isBadRequest()
+                .expectBody(Void.class);
+        assertThat(reviewIds(upstream)).isEmpty();
+        sandbox.judgeFiles((slug, path) -> Judgement.met());
+        var key = UUID.randomUUID();
+        var item = Long.toString(upstream.repository().itemId());
+        var body = Map.of("repositoryItemId", item, "budgetUsd", BUDGET.toPlainString());
+        var accepted = requestReview(upstream, key, body)
+                .expectStatus()
+                .isAccepted()
+                .expectBody(ReviewRequestedDTO.class)
+                .returnResult();
+        var id = Objects.requireNonNull(accepted.getResponseBody()).reviewId();
+        assertThat(Objects.requireNonNull(accepted.getResponseHeaders().getLocation())
+                        .getPath())
+                .endsWith("/workspaces/" + upstream.workspace().getWorkspaceSlug() + "/practices/reviews/" + id);
+        long workspace = upstream.workspace().getId();
+        assertThat(reviewIds(upstream)).containsExactly(id);
+        var row = jdbc.queryForMap(
+                "SELECT item_id, kind, budget_usd, requested_by_id FROM review WHERE workspace_id = ? AND id = ?",
+                workspace,
+                id);
+        assertThat(row)
+                .containsEntry("item_id", upstream.repository().itemId())
+                .containsEntry("kind", "SCAN")
+                .containsEntry("requested_by_id", accountId(upstream.admin()));
+        assertThat((BigDecimal) row.get("budget_usd")).isEqualByComparingTo(BUDGET);
+
+        requestReview(upstream, key, body)
+                .expectStatus()
+                .isAccepted()
+                .expectBody()
+                .jsonPath("$.reviewId")
+                .isEqualTo(id.toString());
+        assertThat(reviewIds(upstream)).containsExactly(id);
+
+        requestReview(upstream, key, Map.of("repositoryItemId", item, "budgetUsd", "8"))
+                .expectStatus()
+                .isEqualTo(HttpStatus.CONFLICT)
+                .expectBody()
+                .jsonPath("$.reviewId")
+                .isEqualTo(id.toString());
+        assertThat(reviewIds(upstream)).containsExactly(id);
+        awaitClosed(new Scan(workspace, id));
+    }
+
+    private WebTestClient.ResponseSpec requestReview(Upstream upstream, UUID key, Map<String, String> body) {
+        return http.post()
+                .uri(
+                        "/workspaces/{slug}/practices/reviews",
+                        upstream.workspace().getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth(token(upstream.admin())))
+                .header("Idempotency-Key", key.toString())
+                .bodyValue(body)
+                .exchange();
+    }
+
+    private List<@Nullable UUID> reviewIds(Upstream upstream) {
+        return jdbc.queryForList(
+                "SELECT id FROM review WHERE workspace_id = ?",
+                UUID.class,
+                upstream.workspace().getId());
+    }
+
+    @Test
     void shouldJudgeOneCommitAlikeInOneHistoryWhenTheRecurringCheckAndARequestReviewIt() throws Exception {
         var upstream = repository();
         sandbox.judgeFiles((slug, path) -> path.equals(UTIL) ? Judgement.notMet(SUMMARY) : Judgement.met());
@@ -98,6 +189,7 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(scheduledFindings)
                 .containsExactly(tuple(FILES, SUMMARY, UTIL, "class Util {}"))
                 .isEqualTo(sarifResults(requested));
+        // Two separate histories would pass every comparison above.
         assertThat(baseline(requested)).as("the request continues the history").isEqualTo(scheduled.id());
 
         assertThat(history(upstream))
@@ -183,6 +275,14 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         assertThat(outside.itemVersion()).isNull();
         assertThat(outside.practices()).isEmpty();
         assertThat(outside.results()).isNull();
+        assertThat(history(upstream))
+                .as("the list names the team's review to an admin outside the team, without what it reviewed")
+                .singleElement()
+                .satisfies(row -> {
+                    assertThat(row.id()).isEqualTo(reviewed.id());
+                    assertThat(row.contentState()).isEqualTo(ReviewContentState.HIDDEN);
+                    assertThat(row.itemVersion()).isNull();
+                });
         for (String content : contentOf(reviewed)) refused(upstream.admin(), upstream, content, HttpStatus.NOT_FOUND);
 
         String teamReviews = "/team-projects/" + team + "/reviews";
@@ -323,9 +423,9 @@ class RepositoryReviewHistoryIntegrationTest extends ScanEndToEndFixtures {
         return "/practices/reviews/" + scan.id();
     }
 
-    /** Every admin route that returns what the review found. */
+    /** The admin routes that refuse a reader who may not see what the review found. The list and the detail hide it. */
     private static List<String> contentOf(Scan scan) {
-        String report = "/practices/scans/" + scan.id() + "/report";
+        String report = "/practices/reviews/" + scan.id() + "/report";
         return List.of(review(scan) + "/coverage", report, report + "/items", report + "/problems", report + "/sarif");
     }
 

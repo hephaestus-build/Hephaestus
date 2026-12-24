@@ -116,7 +116,11 @@ class GitHubOAuthCallbackIntegrationTest extends AbstractWorkspaceIntegrationTes
                         .queryParam("installation_id", installationId)
                         .queryParam("setup_action", "install"));
 
-        assertThat(location).hasPath("/integrations").hasParameter("status", "success");
+        assertThat(location)
+                .hasPath("/integrations")
+                .hasParameter("status", "success")
+                .hasParameter("kind", "GITHUB")
+                .hasParameter("workspaceSlug", workspace.getWorkspaceSlug());
         Connection connection = connectionRepository
                 .findActive(workspace.getId(), IntegrationKind.GITHUB)
                 .orElseThrow();

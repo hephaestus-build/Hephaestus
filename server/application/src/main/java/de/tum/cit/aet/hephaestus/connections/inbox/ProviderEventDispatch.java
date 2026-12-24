@@ -78,7 +78,7 @@ public class ProviderEventDispatch {
         @Override
         public boolean isTooLateToRespond() {
             requireCurrent();
-            // After an outage of this length the event would be a dead letter.
+            // After an outage of this length the event would be a failed event.
             var limit = inbox.properties.retry().transientWindow();
             // Only a replay makes an event younger than its receipt, so most events need no query.
             if (stored.receivedAt().plus(limit).isAfter(Instant.now())) return false;
@@ -169,7 +169,7 @@ public class ProviderEventDispatch {
                 erased.stream().filter(row -> row.getId() == context.eventId()).findFirst();
         if (current.isEmpty()) return;
         var row = current.get();
-        if (!"LEASED".equals(row.getState()) || row.getLeaseEpoch() != context.leaseEpoch()) {
+        if (row.getState() != ProviderEventState.LEASED || row.getLeaseEpoch() != context.leaseEpoch()) {
             throw rejected(context, new ProviderEventFenceException(ProviderEventFenceException.Reason.LEASE_LOST));
         }
         // DELETE locked and returned the same lease in this transaction. It remains fenced through commit.

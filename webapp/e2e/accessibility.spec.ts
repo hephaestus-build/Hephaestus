@@ -72,7 +72,6 @@ const SIGNED_IN: Surface[] = [
 	{ name: "Review problems", path: "/w/e2e/admin/practices/reviews/problems" },
 	{ name: "Review results", path: "/w/e2e/admin/practices/reviews/results" },
 	{ name: "Review feedback", path: "/w/e2e/admin/practices/reviews/feedback" },
-	{ name: "Scans", path: "/w/e2e/admin/practices/scans" },
 	{ name: "AI models", path: "/w/e2e/admin/models" },
 	{ name: "AI usage", path: "/w/e2e/admin/usage" },
 	{ name: "Integrations", path: "/w/e2e/admin/integrations" },

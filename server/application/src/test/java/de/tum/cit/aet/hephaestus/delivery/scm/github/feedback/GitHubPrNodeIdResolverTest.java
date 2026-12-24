@@ -9,9 +9,9 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
@@ -29,7 +29,10 @@ import reactor.core.publisher.Mono;
 class GitHubPrNodeIdResolverTest extends BaseUnitTest {
 
     @Mock
-    private GitHubGraphQlClientProvider gitHubProvider;
+    private GitHubCalls gitHub;
+
+    @Mock
+    private GitHubCalls.Access access;
 
     @Mock
     private HttpGraphQlClient client;
@@ -41,8 +44,9 @@ class GitHubPrNodeIdResolverTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        resolver = new GitHubPrNodeIdResolver(gitHubProvider);
-        when(gitHubProvider.forScope(eq(1L), any())).thenReturn(client);
+        resolver = new GitHubPrNodeIdResolver(gitHub);
+        when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(access.graphQl(any())).thenReturn(client);
         when(client.documentName(any())).thenReturn(spec);
         when(spec.variable(any(), any())).thenReturn(spec);
     }

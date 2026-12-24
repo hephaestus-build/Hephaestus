@@ -419,7 +419,7 @@ public class OpenAPIConfiguration {
                 "minPeople")) {
             members.put(number, new IntegerSchema().format("int64"));
         }
-        for (String id : List.of("scanId", "activeScanId")) {
+        for (String id : List.of("reviewId", "activeReviewId")) {
             members.put(id, new StringSchema().format("uuid"));
         }
         members.put(
@@ -785,7 +785,8 @@ public class OpenAPIConfiguration {
         Schema<?> identity = openApi.getComponents().getSchemas().get("ProviderIdentityRef");
         if (identity == null || identity.getProperties() == null) return;
         Schema<String> provider = new StringSchema();
-        provider.setEnum(
+        NamedEnumModelConverter.openWireSchema(
+                provider,
                 Stream.of(IntegrationKind.values()).map(IntegrationKind::name).toList());
         identity.addProperty("provider", provider);
     }

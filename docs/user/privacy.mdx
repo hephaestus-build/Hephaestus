@@ -31,10 +31,10 @@ If the notice or the contact is missing, ask the organization that runs your ins
   It does not show a count of 1 to 4 developers.
   A bar with such a part shows only its total.
   Members can still sometimes tell how your work went. [Small counts](./practices-across-the-workspace.mdx#small-counts) says when.
-- **Workspace admins** see observations and problems from operational reviews, such as scans.
+- **Workspace admins** see observations and problems from operational reviews, such as repository reviews.
   The **Observations** and **Problems** tabs and the review trace leave out personal reviews, even for workspace owners.
   Personal reviews still show in the **Reviews** tab and in the details of a piece of work.
-  Both count the observations by outcome for each practice.
+  Neither shows how the observations of a personal review came out, and the **Overview** figures leave these observations out.
   Feedback details leave out the personal observations behind a piece of feedback.
   They name you for feedback on the work, but not for feedback on a practice page.
   Admins see team findings only while they belong to the team.
@@ -44,6 +44,10 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Each result still shows the work it is about, and GitHub or GitLab shows who wrote that work.
   Feedback on the work names you, as the work itself does.
   Hephaestus posts it only when a workspace admin has turned on work copies.
+  An admin can try a practice on your work, to improve the practice.
+  Only that admin reads what the trial found, with its reasons and the lines it cites.
+  A trial is not feedback for you and adds no observation about you. If you choose **No AI**, nobody can try a practice on your pull requests, merge requests or issues.
+  If the admin reads the trial in an AI client, that client sends the result to its own model provider.
 - **Your answers to feedback are yours.**
   Hephaestus does not tell workspace admins whether you disagreed, marked feedback addressed or not applicable, or rated it.
   It does not show them your notes.
@@ -72,7 +76,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   Hephaestus keeps a protected link to each participant, so that the research team can remove their data.
   Closing the dataset removes that link from the live records. A recorded removal or account deletion removes yours earlier.
   A restricted recovery record, which a restore needs, keeps a copy of the link for longer.
-- **Scan reports** quote repository files, and a quote can contain a name.
+- **Reports of repository reviews** quote repository files, and a quote can contain a name.
   An instance admin can export one from a workspace that they open as an admin.
 - **Instance admins who are not members** can open any workspace as a workspace admin, never as its owner. Hephaestus records that they did.
   The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
@@ -300,6 +304,7 @@ What Hephaestus says about you stays for 400 days, unless your operator sets ano
 - **Feedback** stays for 400 days after delivery. If Hephaestus never delivered it, the period starts when Hephaestus wrote it.
   If Hephaestus edits feedback, it keeps all versions until the period ends for the newest version.
   Deletion can take longer while Hephaestus finishes a change or checks what happened to a copy on GitHub or GitLab.
+  After it deletes feedback, Hephaestus keeps the location of each posted comment or Slack reply for one more period. The record has no text of the feedback. A later erasure can then find that copy.
 - **Observations:** 400 days after Hephaestus recorded them. An observation stays while kept feedback cites it or a running review reads it.
 - **Your conversation:** each message and answer, 400 days after it was written, or up to two weeks earlier.
 

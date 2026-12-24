@@ -6,6 +6,7 @@ import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
+import { importClosure } from "./ci-contract-support.ts";
 import { asArray, asString } from "./lib/json.ts";
 
 const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
@@ -105,5 +106,66 @@ void test("Windows inputs and unknown paths also select the PR leg in a mixed ch
 		"new-tool.config.ts",
 	]) {
 		assert.equal(windows(["docs/contributor/ci-cd.mdx", path]), "true", path);
+	}
+});
+
+function generators(event: string, outputs: Record<string, string>) {
+	return evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
+		github: { event_name: event },
+		needs: {
+			"detect-changes": {
+				outputs: {
+					"client-generators": "false",
+					unfiltered: "false",
+					"release-candidate": "false",
+					...outputs,
+				},
+			},
+		},
+	});
+}
+
+void test("a pull request and a merge group run the client generators when an input changes, and a release always does", () => {
+	for (const event of ["pull_request", "merge_group"]) {
+		assert.equal(generators(event, {}), "false", event);
+		for (const selected of ["client-generators", "unfiltered", "release-candidate"]) {
+			assert.equal(generators(event, { [selected]: "true" }), "true", `${event}: ${selected}`);
+		}
+	}
+});
+
+void test("each script and action that the client generator job runs selects it", async () => {
+	const listed = filters.get("client-generators", true);
+	assert.ok(isSeq(listed));
+	const globs = asArray(listed.toJSON(), "generator paths").map((glob) =>
+		asString(glob, "generator path"),
+	);
+	const inputs = new Set<string>();
+	for (const entry of [
+		"scripts/check-client-generators.ts",
+		"scripts/check-client-generators.test.ts",
+		// setup-ci-tool runs this script.
+		"scripts/ci-tool.ts",
+	]) {
+		for (const file of await importClosure(entry)) {
+			inputs.add(file);
+		}
+	}
+	const pending = [String(quality.getIn(["jobs", "client-generators"], true))];
+	for (const source of pending) {
+		for (const { groups } of source.matchAll(/\.\/(?<action>\.github\/actions\/[\w-]+)/gu)) {
+			const file = `${asString(groups?.action, "action path")}/action.yml`;
+			if (!inputs.has(file)) {
+				inputs.add(file);
+				pending.push(await readFile(file, "utf8"));
+			}
+		}
+	}
+	assert.ok(inputs.has(".github/actions/docker-hub-mirror/action.yml"));
+	for (const file of inputs) {
+		assert.ok(
+			globs.some((glob) => minimatch(file, glob, { dot: true })),
+			file,
+		);
 	}
 });

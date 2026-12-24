@@ -23,6 +23,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
+    private IntegrationCatalog tools;
+
+    @Autowired
     private ConnectionProblemService problem;
 
     @Autowired
@@ -69,6 +72,20 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     @Test
+    @DisplayName("an active connection that this server cannot read does not stop the count of the others")
+    void shouldCountTheOthersWhileAConnectionCannotBeRead() {
+        double before = refused();
+        Connection connection = connection();
+        report(connection, false);
+        ConnectionFixtures.storeUnreadable(jdbc, connections, connection.getWorkspaceId(), null);
+        try {
+            assertThat(refused()).isEqualTo(before + 1);
+        } finally {
+            ConnectionFixtures.deleteUnreadable(jdbc, connection.getWorkspaceId());
+        }
+    }
+
+    @Test
     @DisplayName("refused credentials in two workspaces add to one count")
     void shouldAddTheCountsOfAllWorkspaces() {
         double before = refused();
@@ -105,7 +122,7 @@ class ConnectionProblemGaugeIntegrationTest extends AbstractWorkspaceIntegration
     private MeterRegistry gauge() {
         MeterRegistry meters = new SimpleMeterRegistry();
         var gauges = new StoredGauges(meters, Clock.systemUTC());
-        new ConnectionProblemGauge(connections, workspaces, gauges);
+        new ConnectionProblemGauge(connections, workspaces, tools, gauges);
         gauges.sample();
         return meters;
     }

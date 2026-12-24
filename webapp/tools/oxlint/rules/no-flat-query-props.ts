@@ -14,7 +14,6 @@ const existing = new Map<string, readonly string[]>([
 	["areas/ai-models/admin/instance-llm/AdminLlmConnectionsTable.tsx", ["isError"]],
 	["areas/connections/admin/integrations/ProviderResourceCleanups.tsx", ["isReleasing"]],
 	["areas/connections/admin/integrations/WorkspaceConnectionHealthBadge.tsx", ["isSyncing"]],
-	["areas/connections/admin/integrations/WorkspaceGitLabDisconnect.tsx", ["isDisconnecting"]],
 	["areas/connections/admin/integrations/WorkspaceRepositoriesSettings.tsx", ["isRemoving"]],
 	[
 		"areas/connections/admin/integrations/WorkspaceSlackChannelsSettings.tsx",

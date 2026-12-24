@@ -162,13 +162,13 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	RESULT_WITHHELD: "Its candidate observations were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	SUSPECT_LISTING: "The file listing changed too much to trust, so files were not removed.",
-	BUDGET: "The scan’s budget was used up.",
-	USAGE_UNVERIFIABLE: "We could not verify the cost of earlier model calls, so the scan stopped.",
-	DEADLINE: "The scan did not finish before its deadline.",
+	BUDGET: "The review’s budget was used up.",
+	USAGE_UNVERIFIABLE: "We could not verify the cost of earlier model calls, so the review stopped.",
+	DEADLINE: "The review did not finish before its deadline.",
 	CANCELLED: "It was cancelled.",
 	ENUMERATION_FAILED: "Listing the repository’s files failed.",
-	ENUMERATION_LIMIT: "The repository has more files than one scan can list.",
-	NO_SCAN_PRACTICES: "No practice is included in scans.",
+	ENUMERATION_LIMIT: "The repository has more files than one review can list.",
+	NO_SCAN_PRACTICES: "No practice is set up to review repositories.",
 	MODEL_CHANGED: "The assigned AI model changed while it ran.",
 	MODEL_UNAVAILABLE: "The assigned AI model was unavailable.",
 	ERROR: "It stopped on an error.",
@@ -224,6 +224,8 @@ const CANDIDATE_REFUSAL_SENTENCE =
 const REVIEW_WITHHELD_REASON_SENTENCES: Readonly<Record<string, string>> = {
 	...REVIEW_STOP_REASON_SENTENCES,
 	...Object.fromEntries(CANDIDATE_REFUSALS.map((code) => [code, CANDIDATE_REFUSAL_SENTENCE])),
+	// On a personal review the server gives this in place of the refusal.
+	RESULT_WITHHELD: CANDIDATE_REFUSAL_SENTENCE,
 	BOT_AUTHOR: BOT_REVIEW_REFUSAL_SENTENCE,
 	BOT_REVIEWER: BOT_REVIEW_REFUSAL_SENTENCE,
 	ROLE_UNAVAILABLE:
@@ -281,7 +283,7 @@ export const REVIEW_PRACTICE_STATUS_DEFS: StatusDefs<ReviewPracticeStatus> = {
 		label: "Done",
 		icon: CircleCheckIcon,
 		badgeVariant: "success",
-		description: "It recorded its observations.",
+		description: "Its review finished. Hephaestus recorded each observation or refused it.",
 	},
 	WITHHELD: {
 		label: "Withheld",

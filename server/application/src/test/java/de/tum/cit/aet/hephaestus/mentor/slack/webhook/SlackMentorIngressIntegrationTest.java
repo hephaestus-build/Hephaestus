@@ -20,6 +20,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLookup;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorder;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -27,11 +29,13 @@ import de.tum.cit.aet.hephaestus.connections.inbox.EventTraceContext;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals.Arrival;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
+import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventDispatch;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventHandlerResolver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventReceiver.Reception.Stored;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.inbox.StoredEventHandling;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackEventHeaders;
@@ -62,6 +66,7 @@ import io.micrometer.core.instrument.MeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.security.GeneralSecurityException;
 import java.sql.Timestamp;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.HexFormat;
@@ -156,6 +161,12 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Autowired
     private InboxArrivals inboxArrivals;
+
+    @Autowired
+    private ProviderEventDispatch dispatch;
+
+    @Autowired
+    private ConnectionProblemRecorder problems;
 
     @Autowired
     private ConnectionLookup lookup;
@@ -528,6 +539,117 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(deliveries("EvNeverDelete")).isZero();
     }
 
+    /** The mentor hears of the deleted question too: its own copy holds the same words. */
+    @Test
+    void shouldTakeAndHandleOnlyTheDeletionsOfASuspendedWorkspaceWhoseTokenIsRefused() throws Exception {
+        String ts = SlackTs.ofInstant(Instant.now());
+        accept(delivery("EvAsked", message(ts)));
+        for (String channelId : List.of("CKEPT", "CGONE")) {
+            seedChannel(channelId, ConsentState.ACTIVE);
+            new SlackThreadTestSupport(jdbc).seedMessage(workspaceId, TEAM, channelId, ts, null, "private words");
+        }
+        jdbc.update(
+                "UPDATE slack_monitored_channel SET consent_announced_at = now() WHERE workspace_id = ?", workspaceId);
+        accept(channelDelivery("EvWaitsForTheResume", "CGONE", message(SlackTs.ofInstant(Instant.now()))));
+        assertThat(state("EvWaitsForTheResume")).isEqualTo("QUEUED");
+        problems.report(connectionId, workspaceId, ConnectionProblemType.CREDENTIAL_REFUSED, false);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        String later = SlackTs.ofInstant(Instant.now());
+
+        accept(delivery("EvNewWhileSuspended", message(later)));
+        accept(channelDelivery("EvNewInChannel", "CKEPT", message(later)));
+        accept(delivery("EvDmDeleted", deletion(ts)));
+        accept(channelDelivery("EvMessageDeleted", "CKEPT", deletion(ts)));
+        accept(channelEvent("EvChannelDeleted", "channel_deleted", "CGONE"));
+        assertThat(deliveries("EvNewWhileSuspended")).isZero();
+        assertThat(deliveries("EvNewInChannel")).isZero();
+        handleQueued(3);
+
+        var admitted = ArgumentCaptor.forClass(IngressEnvelope.class);
+        verify(mentor, times(2)).admit(admitted.capture());
+        assertThat(admitted.getAllValues())
+                .extracting(IngressEnvelope::kind)
+                .containsExactly(IngressKind.MESSAGE, IngressKind.MESSAGE_DELETED);
+        assertThat(state("EvDmDeleted")).isEqualTo("DONE");
+        assertThat(state("EvMessageDeleted")).isEqualTo("DONE");
+        assertThat(deliveries("EvWaitsForTheResume")).isZero();
+        assertThat(jdbc.queryForList(
+                        "SELECT text FROM slack_message WHERE workspace_id = ? AND text IS NOT NULL",
+                        String.class,
+                        workspaceId))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT consent_state FROM slack_monitored_channel WHERE slack_channel_id = 'CGONE'",
+                        String.class))
+                .isEqualTo("REVOKED");
+    }
+
+    /** The app joined the channel before the suspension. Its join would list the channel that Slack deleted since. */
+    @Test
+    void shouldListNoDeletedChannelWhenTheJoinOfTheAppStillWaits() throws Exception {
+        seedChannel("CREVOKED", ConsentState.REVOKED);
+        for (String channelId : List.of("CNEVERLISTED", "CREVOKED"))
+            accept(channelEvent("EvJoined" + channelId, "member_joined_channel", channelId));
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspaceId);
+        for (String channelId : List.of("CNEVERLISTED", "CREVOKED")) {
+            assertThat(state("EvJoined" + channelId)).isEqualTo("QUEUED");
+            accept(channelEvent("EvDeleted" + channelId, "channel_deleted", channelId));
+        }
+
+        handleQueued(2);
+        jdbc.update("UPDATE workspace SET status = 'ACTIVE' WHERE id = ?", workspaceId);
+        handleQueued(0);
+
+        assertThat(deliveries("EvJoinedCNEVERLISTED")).isZero();
+        assertThat(deliveries("EvJoinedCREVOKED")).isZero();
+        assertThat(jdbc.queryForList(
+                        "SELECT slack_channel_id || ' ' || consent_state FROM slack_monitored_channel"
+                                + " WHERE workspace_id = ?",
+                        String.class,
+                        workspaceId))
+                .containsExactly("CREVOKED REVOKED");
+    }
+
+    /** The deletion finds no channel, because the server that handles the join has not committed it yet. */
+    @Test
+    void shouldEraseAChannelThatIsListedWhileItsDeletionRuns() throws Exception {
+        accept(channelEvent("EvJoined", "member_joined_channel", "CJOINING"));
+        assertThat(StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2)))
+                .isPresent();
+        accept(channelEvent("EvDeleted", "channel_deleted", "CJOINING"));
+        var listing = HeldTransaction.holdIn(transactions, jdbc, () -> {
+            jdbc.queryForList("SELECT id FROM connection WHERE id = ? FOR UPDATE", connectionId);
+            jdbc.queryForList("SELECT id FROM provider_event WHERE id = ? FOR KEY SHARE", rowId("EvJoined"));
+            seedChannel("CJOINING", ConsentState.PENDING);
+        });
+
+        var deleted = CompletableFuture.runAsync(() -> handleQueued(1));
+        listing.commitAfter(deleted, () -> assertThat(deleted).isNotDone());
+        deleted.get(20, TimeUnit.SECONDS);
+
+        assertThat(deliveries("EvJoined")).isZero();
+        assertThat(jdbc.queryForObject(
+                        "SELECT consent_state FROM slack_monitored_channel WHERE slack_channel_id = 'CJOINING'",
+                        String.class))
+                .isEqualTo("REVOKED");
+    }
+
+    /** Claims and handles exactly this many events with the handlers of the application. */
+    private void handleQueued(int count) {
+        for (int handled = 0; handled < count; handled++) {
+            var claimed = StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2))
+                    .orElseThrow();
+            boolean erased = StoredEventHandling.dispatch(
+                    dispatch,
+                    claimed,
+                    resolver.dispatch(claimed.event().subject()).orElseThrow());
+            if (!erased)
+                assertThat(store.complete(claimed.id(), claimed.leaseEpoch())).isTrue();
+        }
+        assertThat(StoredEventHandling.claim(store, resolver, Duration.ofMinutes(2)))
+                .isEmpty();
+    }
+
     private void seedChannel(String channelId, ConsentState state) {
         new SlackThreadTestSupport(jdbc).seedChannel(workspaceId, TEAM, channelId, state.name());
     }
@@ -731,6 +853,14 @@ class SlackMentorIngressIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .header("X-Slack-Signature", "v0=" + HexFormat.of().formatHex(mac.doFinal(body)))
                 .bodyValue(body)
                 .exchange();
+    }
+
+    private byte[] channelEvent(String eventId, String type, String channelId) {
+        return mapper.writeValueAsBytes(
+                mapper.readTree("""
+                {"type":"event_callback","team_id":"%s","event_id":"%s",
+                 "event":{"type":"%s","channel":"%s","user":"UHEPHAESTUS","event_ts":"%s"}}
+                """.formatted(TEAM, eventId, type, channelId, SlackTs.ofInstant(Instant.now()))));
     }
 
     /** The receiver as the webhook pipeline calls it after it verified the signature. */

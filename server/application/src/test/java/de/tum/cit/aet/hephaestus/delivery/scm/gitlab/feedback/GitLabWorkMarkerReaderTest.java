@@ -12,11 +12,11 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectedWorkspaces.Row;
+import de.tum.cit.aet.hephaestus.connections.connection.StoredCredentials;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -73,9 +73,12 @@ class GitLabWorkMarkerReaderTest {
                         Map.of("hasPreviousPage", false),
                         List.of(unthreaded(
                                 "gid://gitlab/Note/12", "gid://gitlab/User/17", "<!-- hephaestus:v1 -->")))));
-        var gitlab = mock(GitLabGraphQlClientProvider.class);
-        when(gitlab.forReads(any(), any())).thenReturn(client);
-        var reader = new GitLabWorkMarkerReader(gitlab, mock(GitLabCalls.class));
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any())).thenReturn(client);
+        var reader = new GitLabWorkMarkerReader(GitLabCallsFixture.withGraphQlOf(
+                graphQl,
+                GitLabCallsFixture.answeredBy(
+                        mock(StoredCredentials.class), call -> Mono.error(new AssertionError("no REST request")))));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
         var target = new WorkMarkerReader.Target("group/project", 123L, 31, false);
         reader.read(9L, connection, target, parts::add);
@@ -109,10 +112,10 @@ class GitLabWorkMarkerReaderTest {
     @ValueSource(booleans = {true, false})
     void shouldReportWhetherAMergeRequestNoteHasALinePosition(boolean onLine) {
         var connection = gitLab(1L, 41L, "https://gitlab.example.test");
-        var gitlab = mock(GitLabGraphQlClientProvider.class);
+        var graphQl = mock(GitLabCalls.Access.class);
         var client = mock(HttpGraphQlClient.class);
         var request = mock(GraphQlClient.RequestSpec.class);
-        when(gitlab.forReads(any(), any())).thenReturn(client);
+        when(graphQl.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             assertThat(call.<String>getArgument(0))
                     .contains("target: mergeRequest(iid: $iid)", "position { oldLine newLine }");
@@ -128,13 +131,14 @@ class GitLabWorkMarkerReaderTest {
         var asked = new ArrayList<String>();
         var credentials = new ConnectedWorkspaces();
         credentials.connect(9L, new Row(connection, new BearerToken("synthetic-token", null)));
-        var reader = new GitLabWorkMarkerReader(gitlab, GitLabCallsFixture.answeredBy(credentials, call -> {
-            asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
-            return Mono.just(ClientResponse.create(HttpStatus.OK)
-                    .header("Content-Type", "application/json")
-                    .body("[]")
-                    .build());
-        }));
+        var reader = new GitLabWorkMarkerReader(GitLabCallsFixture.withGraphQlOf(
+                graphQl, GitLabCallsFixture.answeredBy(credentials, call -> {
+                    asked.add(call.url() + " " + call.headers().getFirst(HttpHeaders.AUTHORIZATION));
+                    return Mono.just(ClientResponse.create(HttpStatus.OK)
+                            .header("Content-Type", "application/json")
+                            .body("[]")
+                            .build());
+                })));
         var parts = new ArrayList<WorkMarkerReader.NativePart>();
 
         reader.read(9L, connection, new WorkMarkerReader.Target("group/project", 123L, 31, true), parts::add);

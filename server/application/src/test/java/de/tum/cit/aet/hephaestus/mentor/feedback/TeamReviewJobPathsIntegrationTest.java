@@ -38,6 +38,7 @@ import java.time.temporal.ChronoUnit;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
@@ -167,6 +168,7 @@ class TeamReviewJobPathsIntegrationTest extends AbstractFeedbackDeliveryIntegrat
                         job,
                         new FeedbackPackage(List.of(supportingResult.getId()), List.of(composed), false, null),
                         List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        Set.of(),
                         List.of(),
                         Map.of())
                 .getFirst();

@@ -11,6 +11,7 @@ import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.FeedbackReadbackFixtures;
@@ -20,7 +21,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.CopyReadback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackAnchor;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.ReplacedGitLabConnection;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -71,15 +71,16 @@ class GitLabFeedbackCopyReaderTest {
     @Test
     void shouldNotReadThePositionsFromAnotherConnection() {
         var connection = new ReplacedGitLabConnection(1L);
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data(note())));
         var reader = new GitLabFeedbackCopyReader(
-                provider,
                 ScmFeedbackFixtures.resolver(),
-                GitLabCallsFixture.over(
-                        connection.credentials(),
-                        () -> connection.recorded(
-                                WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest()))))));
+                GitLabCallsFixture.withGraphQlOf(
+                        graphQl,
+                        GitLabCallsFixture.over(
+                                connection.credentials(),
+                                () -> connection.recorded(
+                                        WebClient.builder().exchangeFunction(request -> Mono.just(answer(rest())))))));
 
         assertThat(reader.read(target(false), List.of(request(COPY, 1, CITED))))
                 .singleElement()
@@ -397,12 +398,12 @@ class GitLabFeedbackCopyReaderTest {
     }
 
     private static GitLabFeedbackCopyReader reader(ObjectNode data, ExchangeFunction rest) {
-        var provider = mock(GitLabGraphQlClientProvider.class);
-        when(provider.forReads(any(), any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
+        var graphQl = mock(GitLabCalls.Access.class);
+        when(graphQl.graphQl(any())).thenReturn(FeedbackReadbackFixtures.client("gitlab", data));
         return new GitLabFeedbackCopyReader(
-                provider,
                 ScmFeedbackFixtures.resolver(),
-                GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest));
+                GitLabCallsFixture.withGraphQlOf(
+                        graphQl, GitLabCallsFixture.answeredBy(1L, SERVER, "synthetic-test-credential", rest)));
     }
 
     private static ObjectNode data(ObjectNode note) {
