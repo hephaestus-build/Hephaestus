@@ -534,12 +534,12 @@ await test("a story with an unknown viewport fails without opening", async () =>
 const overlay = async () => ({ overlay: true });
 const SHARED = "./src/components/ui/dialog.stories.tsx";
 
-const visit = (id: string, file: string, trace: Partial<Trace>) => ({
-	story: { id, size: DEFAULT_SIZE, file } satisfies Story,
+const visit = (id: string, file: string, trace: Partial<Trace>, width = DEFAULT_SIZE.width) => ({
+	story: { id, size: { ...DEFAULT_SIZE, width }, file } satisfies Story,
 	trace: { overlay: false, late: [], leftovers: [], ...trace },
 });
 
-await test("a cold page opens one story for each late script, and each overlay of a shared component", () => {
+await test("a cold page opens one story for each late script, each overlay of a shared component, and the narrowest of each other file", () => {
 	const area = "./src/areas/work/Work.stories.tsx";
 	const chosen = coldStories([
 		visit("b", area, { late: ["/assets/sheet-1.js"] }),
@@ -547,12 +547,17 @@ await test("a cold page opens one story for each late script, and each overlay o
 		visit("c", SHARED, { overlay: true }),
 		visit("d", SHARED, {}),
 		visit("e", area, { overlay: true }),
+		visit("f", area, { overlay: true }, 320),
+		visit("g", area, {}, 200),
+		visit("h", "./src/areas/work/Late.stories.tsx", { overlay: true, late: ["/assets/tip-3.js"] }),
 	]);
 	assert.deepEqual(
 		[...chosen].map(([{ id }, reason]) => [id, reason]),
 		[
 			["a", "loads sheet-1.js, chart-2.js"],
 			["c", "opens an overlay of a shared component"],
+			["h", "loads tip-3.js"],
+			["f", "is the narrowest story of its file that opens an overlay"],
 		],
 	);
 });

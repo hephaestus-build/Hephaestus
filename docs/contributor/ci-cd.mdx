@@ -282,9 +282,11 @@ Some stories thus open again on a cold page, which is a new document, and must p
 
 - For each script that a page loaded after a story started to render, one story that loaded it.
 - Each story in `webapp/src/components/` that opens an overlay, such as a dialog, a menu or a tooltip.
+- In each other story file, the narrowest story that opens an overlay.
 
 The report names each of them with the reason.
-A fault of a first use in another story shows only if that story is the first in its document to use the code.
+A fault of a first use can show only in another story of the file.
+The check misses it, unless that story is the first in its document to use the code.
 
 The job fails if the number of stories that ran is not the number in the index of the built Storybook.
 

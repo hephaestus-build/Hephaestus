@@ -3,7 +3,7 @@
  * do, and fails when a story's play or render throws there. The story tests run the same plays in
  * Vitest, which renders inside React's `act`; this check keeps the two from drifting apart (#5911).
  *
- *   node scripts/check-story-plays.ts <storybook-static> [--concurrency 4] [--only <id-substring>]
+ *   node scripts/check-story-plays.ts <storybook-static> [--concurrency 6] [--only <id-substring>]
  *
  * The check reads each story's size first: the `viewport` global, or the `defaultViewport` parameter,
  * else 1440 × 900, the width Chromatic captures. Each worker keeps one document per size and switches
@@ -13,7 +13,8 @@
  *
  * Code that a page loads on first use runs only once in a document. So some stories open a second time,
  * in a new document, and both attempts must pass: one story for each file that the page loaded after
- * a story began to render, and each story of a shared component that opens an overlay (`coldStories`).
+ * a story began to render, each story of a shared component that opens an overlay, and the narrowest such
+ * story of each other file (`coldStories`).
  *
  * Each story that fails opens once more after the others, alone, in a new browser context. The report
  * shows both attempts. The second one never clears the first.
@@ -914,11 +915,14 @@ export interface Visited {
 /**
  * The stories that also open on a cold page, with the reason. What a cold page can show is code or
  * state that loads late, so there is one story for each script that some page loaded late. A shared
- * component's own stories test how its overlay arrives, so each of them that opens one is cold too.
+ * component's own stories test how its overlay arrives, so each of them that opens one is cold too. In a
+ * product area, the narrowest story of each file that opens an overlay stands for the file, so that
+ * the cold pages stay few.
  */
 export function coldStories(visited: readonly Visited[]): Map<Story, string> {
 	const cold = new Map<Story, string>();
 	const covered = new Set<string>();
+	const narrowest = new Map<string, Story>();
 	for (const { story, trace } of visited.toSorted((a, b) => a.story.id.localeCompare(b.story.id))) {
 		const late = trace.late.filter((script) => !covered.has(script));
 		for (const script of late) {
@@ -929,11 +933,23 @@ export function coldStories(visited: readonly Visited[]): Map<Story, string> {
 		} else if (trace.overlay && story.file.startsWith("./src/components/")) {
 			cold.set(story, SHARED_OVERLAY);
 		}
+		if (trace.overlay && !story.file.startsWith("./src/components/")) {
+			const known = narrowest.get(story.file);
+			if (known === undefined || story.size.width < known.size.width) {
+				narrowest.set(story.file, story);
+			}
+		}
+	}
+	for (const story of narrowest.values()) {
+		if (!cold.has(story)) {
+			cold.set(story, AREA_OVERLAY);
+		}
 	}
 	return cold;
 }
 
 const SHARED_OVERLAY = "opens an overlay of a shared component";
+const AREA_OVERLAY = "is the narrowest story of its file that opens an overlay";
 
 /** Opens a story in a new document, or in the page's open one when `inPlace` allows it. */
 async function openStory(
@@ -1168,7 +1184,7 @@ async function main(args: readonly string[]): Promise<number> {
 	const [staticDir] = args;
 	if (staticDir === undefined) {
 		throw new Error(
-			"usage: node scripts/check-story-plays.ts <storybook-static> [--concurrency 4] [--only <id-substring>]",
+			"usage: node scripts/check-story-plays.ts <storybook-static> [--concurrency 6] [--only <id-substring>]",
 		);
 	}
 	const option = (name: string) => {
@@ -1176,7 +1192,7 @@ async function main(args: readonly string[]): Promise<number> {
 		return index === -1 ? undefined : args[index + 1];
 	};
 	// One page per vCPU of a hosted runner: more pages starve the plays that wait on timers.
-	const concurrency = Number(option("--concurrency") ?? "4");
+	const concurrency = Number(option("--concurrency") ?? "6");
 	const only = option("--only") ?? "";
 	const root = path.resolve(staticDir);
 	const ids = storyIds(readJsonFileSync(path.join(root, "index.json"))).filter((id) =>
