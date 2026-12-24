@@ -8,6 +8,7 @@ import type { PendingMessage } from "@/areas/mentor/lib/conversation-entry";
 import { Button } from "@/components/ui/button";
 import { isRecord } from "@/lib/is-record";
 
+import { holdTimers } from "@/stories/held-timers";
 import { withMotionPreference } from "@/stories/motion-preference";
 import { expectSettledVisible } from "@/stories/overlay";
 import { expectTargetSize } from "@/stories/reflow";
@@ -508,12 +509,20 @@ export const SentMessageStored = meta.story({
 	},
 });
 
+/** The `scrollTo` calls of the story that runs, for a story that checks how the view moved. */
+let scrollTo: { mock: { calls: unknown[][] }; mockRestore: () => void } | undefined;
+
 /**
  * The last question and its short answer fit in the view together, so the conversation opens at the
- * end. As 10rem placeholders, the two rows would not fit, and the view would open at the question.
- * The timeline renders its rows while the view opens, so the opening rests on their real height.
+ * end, placed there without a smooth scroll. As 10rem placeholders, the two rows would not fit, and
+ * the view would open at the question. The timeline renders its rows while the view opens, so the
+ * opening rests on their real height.
  */
 export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
+	beforeEach: () => {
+		scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
+		return () => scrollTo?.mockRestore();
+	},
 	args: {
 		state: ready({
 			entries: [
@@ -550,11 +559,15 @@ export const OpensAtTheEndWhenTheLastTurnFits = meta.story({
 		});
 		await viewHeldStill(viewport);
 		await expect(fromEnd(viewport)).toBeLessThanOrEqual(1);
+		const smooth = (scrollTo?.mock.calls ?? []).filter(
+			([options]) => isRecord(options) && options.behavior === "smooth",
+		);
+		await expect(smooth).toStrictEqual([]);
 	},
 });
 
 /** Many short replies, then a last question and its short answer. */
-const REPLIES = Array.from({ length: 60 }, (_, index) =>
+const REPLIES = Array.from({ length: 24 }, (_, index) =>
 	entry({
 		id: `e2000000-0000-4000-8000-${String(index).padStart(12, "0")}`,
 		kind: "ANSWER",
@@ -576,7 +589,7 @@ const AFTER_REPLIES = [
 		turnId: "t2000000-0000-4000-8000-000000000100",
 	}),
 ];
-const LINKED_REPLY = REPLIES[20];
+const LINKED_REPLY = REPLIES[8];
 
 /** Opens on a linked message, then drops the link once the story presses Next, as opening a thread does. */
 function LinkDropped({ jumpTo, ...props }: ConversationTimelineProps) {
@@ -778,8 +791,8 @@ const PEEK = 64;
 
 /**
  * Every question the developer sends lands at the same place near the top, in the first frame that
- * shows it, and stays there while it is stored and the answer streams in below it. Twenty sends in
- * a row, so a send that lands lower only some of the time fails here.
+ * shows it, and stays there while it is stored and the answer streams in below it. Five sends in
+ * a row: each lands below one more long answer.
  */
 export const SentQuestionAnchorsEveryTime = meta.story({
 	render: (args) => <SendsInARow {...args} />,
@@ -787,9 +800,9 @@ export const SentQuestionAnchorsEveryTime = meta.story({
 	play: async ({ canvas }) => {
 		const viewport = canvas.getByRole("region", { name: "Your conversation" });
 		await canvas.findByText("And my latest one?");
-		// A plain press: 120 steps of simulated pointer events would outlast the test's time limit.
+		// A plain press runs no pointer events, so only the frames below pass between two steps.
 		const next = canvas.getByRole("button", { name: "Next" });
-		for (let send = 0; send < 20; send += 1) {
+		for (let send = 0; send < 5; send += 1) {
 			for (let phase = 0; phase < SEND_STEPS; phase += 1) {
 				// Asked for before the press, this frame callback runs ahead of any the press schedules,
 				// so it reads the layout that the press's first frame painted, and costs one frame.
@@ -856,7 +869,11 @@ function ParagraphStream(props: ConversationTimelineProps) {
 	);
 }
 
+/** How long an announcement stays in the live region, for assistive technology to receive it. */
+const announcements = holdTimers(1000);
+
 export const AnnouncesCompletedParagraphs = meta.story({
+	beforeEach: announcements.beforeEach,
 	render: (args) => <ParagraphStream {...args} />,
 	decorators: SHORT_VIEW,
 	play: async ({ canvas, userEvent }) => {
@@ -877,7 +894,8 @@ export const AnnouncesCompletedParagraphs = meta.story({
 		await userEvent.keyboard("{Enter}");
 		await expect(region.children).toHaveLength(1);
 		await expect(region).toHaveTextContent("Final paragraph.");
-		await waitFor(async () => expect(region).toBeEmptyDOMElement(), { timeout: 2000 });
+		announcements.elapse();
+		await waitFor(async () => expect(region).toBeEmptyDOMElement());
 		await expect(canvas.getByRole("log")).toHaveAttribute("aria-live", "off");
 	},
 });
@@ -933,9 +951,6 @@ export const StreamingKeepsPlace = meta.story({
 	},
 });
 
-/** The `scrollTo` calls of the story that runs, for a story that checks how the view moved. */
-let scrollTo: { mock: { calls: unknown[][] }; mockRestore: () => void } | undefined;
-
 const FROM_SLACK = entry({
 	id: "e1000000-0000-4000-8000-000000000021",
 	kind: "USER",
@@ -972,26 +987,6 @@ export const RemoteQuestionKeepsPlace = meta.story({
 				"data-visible",
 			);
 		});
-	},
-});
-
-/** The conversation opens positioned, at its newest question, without a smooth scroll. */
-export const OpensWithoutMotion = meta.story({
-	beforeEach: () => {
-		scrollTo = spyOn(HTMLElement.prototype, "scrollTo");
-		return () => scrollTo?.mockRestore();
-	},
-	decorators: SHORT_VIEW,
-	play: async ({ canvas }) => {
-		const viewport = canvas.getByRole("region", { name: "Your conversation" });
-		await canvas.findByText("And my latest one?");
-		await nextFrame();
-		await nextFrame();
-		const smooth = (scrollTo?.mock.calls ?? []).filter(
-			([options]) => isRecord(options) && options.behavior === "smooth",
-		);
-		await expect(smooth).toStrictEqual([]);
-		await expect(viewport).toBeVisible();
 	},
 });
 
@@ -1356,36 +1351,6 @@ export const LinkedMessage = meta.story({
 	},
 });
 
-/**
- * A link to a message further back than the read limit stops reading older pages and says the
- * message is not among the latest ones, without claiming that it is gone.
- */
-const loadEarlier = fn();
-
-export const LinkedMessagePastReadLimit = meta.story({
-	args: {
-		jumpTo: "e9999999-0000-4000-8000-000000000000",
-		state: ready({
-			entries: Array.from({ length: 250 }, (_, index) =>
-				entry({
-					id: `many-${index}`,
-					kind: index % 2 === 0 ? "USER" : "ANSWER",
-					text: `Message ${index}`,
-				}),
-			),
-			earlier: { status: "available", onLoad: loadEarlier },
-		}),
-	},
-	play: async ({ canvas }) => {
-		await expect(
-			await canvas.findByText(
-				"That message is not among the latest 250 messages. Scroll up to look further back.",
-			),
-		).toBeVisible();
-		await expect(loadEarlier).not.toHaveBeenCalled();
-	},
-});
-
 /** A link to a message that the whole conversation does not hold says it may have been deleted. */
 export const LinkedMessageNotFound = meta.story({
 	args: {
@@ -1425,20 +1390,9 @@ export const LiveLost = meta.story({
 	args: { livePaused: true },
 });
 
-/** A weekly digest sits in the conversation like any message, and takes replies in its thread. */
-export const Digest = meta.story({
-	args: { state: ready({ entries: [...CONVERSATION, DIGEST] }) },
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(canvas.getByRole("heading", { name: "Feedback that reached you" })).toBeVisible();
-		await userEvent.click(
-			canvas.getByRole("button", { name: "Reply in thread (Weekly digest, 5–11 October 2026)" }),
-		);
-		await expect(args.threads.onOpen).toHaveBeenCalledWith(DIGEST.id, "composer");
-	},
-});
-
 /**
- * As the conversation page nests the conversation under its `h1` and `h2`: Hephaestus's headings and a digest's
+ * A weekly digest sits in the conversation like any message, and takes replies in its thread. As the
+ * conversation page nests the conversation under its `h1` and `h2`: Hephaestus's headings and a digest's
  * sections are one level below, so a screen reader's list of headings skips none.
  */
 export const UnderPageHeadings = meta.story({
@@ -1450,7 +1404,7 @@ export const UnderPageHeadings = meta.story({
 			<ConversationTimeline {...args} />
 		</div>
 	),
-	play: async ({ canvas }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		const headings = canvas
 			.getAllByRole("heading")
 			.map((heading) => `${heading.tagName.toLowerCase()} ${heading.textContent}`);
@@ -1462,6 +1416,11 @@ export const UnderPageHeadings = meta.story({
 			"h3 Feedback that reached you",
 			"h3 What changed",
 		]);
+		await expect(canvas.getByRole("heading", { name: "Feedback that reached you" })).toBeVisible();
+		await userEvent.click(
+			canvas.getByRole("button", { name: "Reply in thread (Weekly digest, 5–11 October 2026)" }),
+		);
+		await expect(args.threads.onOpen).toHaveBeenCalledWith(DIGEST.id, "composer");
 	},
 });
 

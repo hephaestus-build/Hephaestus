@@ -53,7 +53,8 @@ export const EnterChecksAndHides = meta.story({
 	decorators: [withWizardReducer({ step: 1, serverUrl })],
 	play: async ({ args, canvas, userEvent }) => {
 		const token = canvas.getByLabelText("Access token");
-		await userEvent.type(token, " glpat-abc123def456 ");
+		await userEvent.click(token);
+		await userEvent.paste(" glpat-abc123def456 ");
 		const show = canvas.getByRole("button", { name: "Show token" });
 		await userEvent.click(show);
 		await expect(token).toHaveAttribute("type", "text");
@@ -87,7 +88,8 @@ export const EmptyToken = meta.story({
 		await expect(canvas.getByText("Enter an access token")).toBeVisible();
 		await expect(args.onValidate).not.toHaveBeenCalled();
 
-		await userEvent.type(token, "glpat-abc123def456");
+		await userEvent.click(token);
+		await userEvent.paste("glpat-abc123def456");
 		await expect(canvas.queryByText("Enter an access token")).not.toBeInTheDocument();
 	},
 });

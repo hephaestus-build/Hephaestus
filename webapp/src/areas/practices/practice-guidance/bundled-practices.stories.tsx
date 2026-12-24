@@ -121,19 +121,25 @@ const meta = preview.type<{ args: BundledPracticesArgs }>().meta({
 			options: [ALL_GROUPS, ...bundledPracticeGroupNames.map(({ slug }) => slug)],
 		},
 	},
-	// Every picture is named by its alt text: a picture that renders unnamed is a gap in the content.
+});
+
+/** Every picture is named by its alt text: a picture that renders unnamed is a gap in the content. */
+export const Default = meta.story({
 	play: async ({ canvas, args }) => {
-		for (const alt of shownVisualAlts(await groupsLoading, args.group)) {
-			await expect(await canvas.findByRole("img", { name: alt })).toBeVisible();
-		}
-		// The guides' figures too, named by the description their Markdown gives them.
-		for (const picture of canvas.queryAllByRole("img")) {
+		// One query for the whole page: it holds every bundled practice.
+		const pictures = await canvas.findAllByRole("img");
+		const alts = shownVisualAlts(await groupsLoading, args.group);
+		await expect(alts.length).toBeGreaterThan(0);
+		await expect(pictures.map((picture) => picture.getAttribute("aria-label"))).toStrictEqual(
+			expect.arrayContaining(alts),
+		);
+		for (const picture of pictures) {
+			await expect(picture).toBeVisible();
+			// The guides' figures too, named by the description their Markdown gives them.
 			await expect(picture).toHaveAccessibleName();
 		}
 	},
 });
-
-export const Default = meta.story();
 
 export const Dark = meta.story({ globals: { theme: "dark" } });
 

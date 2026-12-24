@@ -96,12 +96,6 @@
 		"removeWhen": "unknown-wire-values.test no longer renders or reads review-events."
 	},
 	{
-		"id": "base>reviews:open-enum-registries.test>FeedbackLevel",
-		"owner": "base",
-		"reason": "A story, test or fixture of the shared base uses FeedbackLevel from reviews.",
-		"removeWhen": "open-enum-registries.test no longer renders or reads FeedbackLevel."
-	},
-	{
 		"id": "base>reviews:open-enum-registries.test>TraceStepFacts",
 		"owner": "base",
 		"reason": "A story, test or fixture of the shared base uses TraceStepFacts from reviews.",
