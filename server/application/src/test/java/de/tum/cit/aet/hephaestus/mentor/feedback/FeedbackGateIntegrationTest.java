@@ -716,6 +716,8 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     void shouldStopOnlyWhatTheChangedReviewSettingIsAbout(String change, String admission, String sending) {
         supportOnWorkFeedback();
         inARepository();
+        // The practice follows the workspace, so that a changed default reaches it.
+        jdbc.update("UPDATE practice SET feedback_mode=NULL WHERE id=?", supportedPracticeId);
         assertThat(check().reason()).isNull();
 
         changeSettings(mapper.readTree(change));
