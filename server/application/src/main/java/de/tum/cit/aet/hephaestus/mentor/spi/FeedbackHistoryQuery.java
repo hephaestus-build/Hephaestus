@@ -48,4 +48,7 @@ public interface FeedbackHistoryQuery {
     /** Why a public piece composed from {@code publicationContext} cannot be prepared now. */
     Optional<FeedbackStopReason> publicationRefusal(
             long workspaceId, long itemId, UUID reviewId, long developerId, @Nullable String publicationContext);
+
+    /** Whether {@code summary} repeats the developer's last summary on the work, so preparation would withhold it. */
+    boolean repeatsLastSummary(long workspaceId, long itemId, long developerId, String summary);
 }
