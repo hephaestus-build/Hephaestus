@@ -13,7 +13,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
-import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExcludedItem;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanListedItem;
@@ -47,16 +46,16 @@ public class ReviewScanStoreService implements ReviewScanStore {
     private final ItemIndexService writer;
     private final ProductItemRepository itemRows;
     private final Clock clock;
-    private final ReviewSnapshotQuery snapshots;
+    private final ReviewSnapshotQueryService snapshots;
     private final ReviewRuntimeQuery runtime;
     private final ReviewItemCustody custodies;
 
     @Override
     @Transactional(readOnly = true)
-    public List<ScanExecutionSnapshot> active(int limit) {
+    public List<ActiveScan> active(int limit) {
         limit(limit);
         return reviews.activeScans(PageRequest.of(0, limit)).stream()
-                .map(this::snapshot)
+                .map(row -> new ActiveScan(row.getWorkspaceId(), row.getReviewId()))
                 .toList();
     }
 
@@ -94,11 +93,14 @@ public class ReviewScanStoreService implements ReviewScanStore {
                         .map(p -> p.getPracticeId())
                         .collect(Collectors.toUnmodifiableSet());
         return new ScanExecutionSnapshot(
-                snapshots.find(review.getWorkspaceId(), review.getId()).orElseThrow(),
+                snapshots
+                        .findAlsoRemoved(review.getWorkspaceId(), review.getId())
+                        .orElseThrow(),
                 review.getStatus(),
                 Objects.requireNonNull(review.getBudgetUsd(), "A scan must have a budget."),
                 review.getCreatedAt(),
                 review.isCancelRequested(),
+                itemRows.activeItem(review.getWorkspaceId(), review.getItemId()).isEmpty(),
                 review.getInventoryReceipt() != null,
                 review.inventoryComplete(),
                 listedPractices,
