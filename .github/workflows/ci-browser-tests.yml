@@ -363,7 +363,7 @@ jobs:
           export E2E_SERVER_JAR="$RUNNER_TEMP/server/${SERVER_JARS[0]##*/}"
           java -jar "$E2E_SERVER_JAR" > "$E2E_SERVER_LOG" 2>&1 &
           export E2E_SERVER_PID=$!
-          timeout 2m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 "$E2E_SERVER_PID" || exit 1; sleep 2; done'
+          timeout 5m bash -c 'until curl --fail --silent http://localhost:8080/readyz >/dev/null; do kill -0 "$E2E_SERVER_PID" || exit 1; sleep 2; done'
           export PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD"
           timeout --kill-after=10s 5m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/restarts/*.test.ts'
       - name: Upload diagnostics
