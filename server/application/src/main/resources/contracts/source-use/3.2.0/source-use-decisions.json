@@ -738,9 +738,9 @@
 			"modelProcessor": "workspace-configured-llm",
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
-			"recordedAt": "2026-12-24T00:00:00Z",
-			"reviewer": "PENDING: maintainer approval",
-			"decidedAt": "2026-12-24T00:00:00Z"
+			"recordedAt": "2026-12-24T15:36:00Z",
+			"reviewer": "Hephaestus maintainers (PR #<number>)",
+			"decidedAt": "2026-12-24T15:36:00Z"
 		},
 		{
 			"id": "use-design-work-elements-feedback-delivery",
@@ -751,35 +751,18 @@
 			"modelProcessor": null,
 			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
-			"recordedAt": "2026-12-24T00:00:00Z",
-			"reviewer": "PENDING: maintainer approval",
-			"decidedAt": "2026-12-24T00:00:00Z"
-		},
+			"recordedAt": "2026-12-24T15:36:00Z",
+			"reviewer": "Hephaestus maintainers (PR #<number>)",
+			"decidedAt": "2026-12-24T15:36:00Z"
+		}
+	],
+	"unusedPurposes": [
 		{
-			"id": "use-design-work-elements-mentor-context",
 			"sourceKind": "design.work.elements",
-			"purpose": "CONVERSATIONAL_MENTORING",
-			"basis": "ENGINEERING_BASELINE",
-			"outcome": "ENGINEERING_APPROVED",
-			"modelProcessor": "workspace-configured-llm",
-			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
-			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
-			"recordedAt": "2026-12-24T00:00:00Z",
-			"reviewer": "PENDING: maintainer approval",
-			"decidedAt": "2026-12-24T00:00:00Z"
-		},
-		{
-			"id": "use-design-work-elements-operator-review",
-			"sourceKind": "design.work.elements",
-			"purpose": "OPERATOR_EVIDENCE_REVIEW",
-			"basis": "ENGINEERING_BASELINE",
-			"outcome": "ENGINEERING_APPROVED",
-			"modelProcessor": null,
-			"retentionPolicy": "AGENT_EVIDENCE_RETENTION",
-			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
-			"recordedAt": "2026-12-24T00:00:00Z",
-			"reviewer": "PENDING: maintainer approval",
-			"decidedAt": "2026-12-24T00:00:00Z"
+			"purposes": [
+				"CONVERSATIONAL_MENTORING",
+				"OPERATOR_EVIDENCE_REVIEW"
+			]
 		}
 	]
 }

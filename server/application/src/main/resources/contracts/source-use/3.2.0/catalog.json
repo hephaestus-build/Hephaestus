@@ -471,9 +471,7 @@
 			"erasurePolicy": "WORKSPACE_AND_PERSON_ERASURE",
 			"useDecisionIds": [
 				"use-design-work-elements-automated-review",
-				"use-design-work-elements-feedback-delivery",
-				"use-design-work-elements-mentor-context",
-				"use-design-work-elements-operator-review"
+				"use-design-work-elements-feedback-delivery"
 			],
 			"supportedAbsenceStates": ["NOT_COLLECTED", "UNAVAILABLE", "REDACTED", "COLLECTION_ERROR"],
 			"citation": {

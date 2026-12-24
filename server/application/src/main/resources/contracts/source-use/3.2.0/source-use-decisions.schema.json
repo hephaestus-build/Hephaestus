@@ -5,7 +5,7 @@
 	"description": "Reviewed governance decisions that permit or deny each explicit product use of an evidence source.",
 	"type": "object",
 	"additionalProperties": false,
-	"required": ["contractVersion", "decisions"],
+	"required": ["contractVersion", "decisions", "unusedPurposes"],
 	"properties": {
 		"contractVersion": {
 			"const": "3.2.0",
@@ -89,6 +89,37 @@
 				"description": "Reviewed decision for one logical source and one product use."
 			},
 			"description": "One purpose-specific governance decision per source use."
+		},
+		"unusedPurposes": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"additionalProperties": false,
+				"required": ["sourceKind", "purposes"],
+				"properties": {
+					"sourceKind": {
+						"type": "string",
+						"pattern": "^[a-z][a-z0-9]*(?:\\.[a-z][a-z0-9-]*)+$",
+						"description": "Logical source that this statement is about."
+					},
+					"purposes": {
+						"type": "array",
+						"minItems": 1,
+						"uniqueItems": true,
+						"items": {
+							"enum": [
+								"AUTOMATED_PRACTICE_REVIEW",
+								"PRACTICE_FEEDBACK_DELIVERY",
+								"CONVERSATIONAL_MENTORING",
+								"OPERATOR_EVIDENCE_REVIEW"
+							]
+						},
+						"description": "Product uses that the source does not have. The runtime refuses each of them."
+					}
+				},
+				"description": "The product uses that one source does not have."
+			},
+			"description": "The source uses with no decision. A use that is neither decided nor listed here stops the start."
 		}
 	}
 }

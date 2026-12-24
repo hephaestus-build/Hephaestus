@@ -531,7 +531,7 @@ The rules are enforced mechanically, in two places:
   It rejects a mirror that pins an identity.
   It rejects a lossy derivation that claims completeness.
   It rejects required capture quality that the source can never report.
-  It rejects a source whose use decisions do not cover every product purpose.
+  It rejects a source with a product purpose that has no use decision and that `unusedPurposes` does not list for the source.
   It rejects a decision whose retention or erasure policy disagrees with its source.
 
 ## Prior art

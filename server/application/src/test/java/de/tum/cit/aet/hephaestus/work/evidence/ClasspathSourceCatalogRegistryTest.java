@@ -10,6 +10,7 @@ import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
@@ -50,7 +51,8 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
     /**
      * A workspace admin who is a member of a team reads the team's results on the admin routes, which read sources for
      * operator evidence review, and reads as a member (ADR 0165, ADR 0167 amendment of 2026-12-06). That holds while
-     * every source permits both purposes alike; a source that differs needs its own decision for those routes.
+     * every source permits both purposes alike; a source that differs needs its own decision for those routes. The
+     * captured work of one member differs: no admin route shows its results, also not to the member (ADR 0165).
      */
     @Test
     void shouldPermitOperatorEvidenceReviewWherePracticeFeedbackDeliveryIsPermitted() {
@@ -65,6 +67,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 instants.add(decidedAt.isAfter(decision.recordedAt()) ? decidedAt : decision.recordedAt());
             }
         var delivered = new HashSet<SourceKind>();
+        var ownWork = new SourceKind("design.work.elements");
         for (var instant : instants) {
             var registry = new ClasspathSourceCatalogRegistry(mapper, Clock.fixed(instant, ZoneOffset.UTC));
             for (var source : sources) {
@@ -73,7 +76,7 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 if (delivery) delivered.add(source.kind());
                 assertThat(registry.isSourceUsePermitted(source.kind(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                         .as("%s at %s", source.kind(), instant)
-                        .isEqualTo(delivery);
+                        .isEqualTo(delivery && !source.kind().equals(ownWork));
             }
         }
         assertThat(delivered)
@@ -139,6 +142,30 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         var incomplete = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
         ((ArrayNode) incomplete.path("decisions")).remove(0);
         assertThatThrownBy(() -> registry(catalog, incomplete)).hasMessageContaining("match the catalog exactly");
+    }
+
+    @Test
+    void shouldRefuseEachUseThatTheSourceStatesItDoesNotHave() {
+        var registry = new ClasspathSourceCatalogRegistry(
+                mapper, Clock.fixed(Instant.parse("2100-01-01T00:00:00Z"), ZoneOffset.UTC));
+        var permitted = Arrays.stream(SourceUsePurpose.values())
+                .filter(purpose -> registry.isSourceUsePermitted(new SourceKind("design.work.elements"), purpose));
+        assertThat(permitted)
+                .containsExactlyInAnyOrder(
+                        SourceUsePurpose.AUTOMATED_PRACTICE_REVIEW, SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY);
+    }
+
+    @Test
+    void shouldNotStartWhenAPurposeIsNeitherDecidedNorStatedAsUnused() throws IOException {
+        var document = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
+        var purposes = (ArrayNode) document.path("unusedPurposes").get(0).path("purposes");
+        purposes.remove(0);
+        assertThatThrownBy(() -> registry(read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE), document))
+                .hasMessageContaining("Each product purpose needs")
+                .hasMessageContaining("design.work.elements");
+        purposes.add("CONVERSATIONAL_MENTORING").add("AUTOMATED_PRACTICE_REVIEW");
+        assertThatThrownBy(() -> registry(read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE), document))
+                .hasMessageContaining("both decided and unused");
     }
 
     @Test

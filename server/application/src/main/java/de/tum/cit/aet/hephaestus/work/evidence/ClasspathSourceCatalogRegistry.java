@@ -66,8 +66,9 @@ public final class ClasspathSourceCatalogRegistry {
         this.catalog = checkVersion(mapper.readValue(catalogBytes, SourceCatalog.class));
         this.catalogDigest = sha256(catalogBytes);
         byte[] decisionBytes = readBytes(decisionsResource);
-        this.useDecisions = decisions(mapper.readValue(decisionBytes, UseDecisions.class));
-        validateUseDecisions(catalog, useDecisions);
+        var decisionDocument = mapper.readValue(decisionBytes, UseDecisions.class);
+        this.useDecisions = decisions(decisionDocument);
+        validateUseDecisions(catalog, useDecisions, decisionDocument.unusedPurposes());
         var currentCatalog = mapper.readTree(catalogBytes);
         var currentDecisions = mapper.readTree(decisionBytes);
         this.earlierSources = EARLIER_VERSIONS.stream()
@@ -181,21 +182,34 @@ public final class ClasspathSourceCatalogRegistry {
         return Map.copyOf(decisions);
     }
 
-    private record UseDecisions(SourceContractVersion contractVersion, List<SourceUseDecision> decisions) {
+    private record UseDecisions(
+            SourceContractVersion contractVersion,
+            List<SourceUseDecision> decisions,
+            List<UnusedPurposes> unusedPurposes) {
         @JsonCreator
         UseDecisions {
             Objects.requireNonNull(contractVersion, "contractVersion");
             decisions = List.copyOf(decisions);
+            unusedPurposes = List.copyOf(unusedPurposes);
             if (decisions.isEmpty()) throw new IllegalArgumentException("Source-use decisions must not be empty");
         }
     }
 
-    static void validateUseDecisions(SourceCatalog catalog, Map<String, SourceUseDecision> decisions) {
+    /** The uses that a source does not have. They carry no decision, so {@link #isSourceUsePermitted} refuses them. */
+    private record UnusedPurposes(SourceKind sourceKind, List<SourceUsePurpose> purposes) {}
+
+    private static void validateUseDecisions(
+            SourceCatalog catalog, Map<String, SourceUseDecision> decisions, List<UnusedPurposes> unused) {
         Set<String> referencedDecisionIds = catalog.sources().stream()
                 .flatMap(source -> source.useDecisionIds().stream())
                 .collect(Collectors.toUnmodifiableSet());
         if (!decisions.keySet().equals(referencedDecisionIds)) {
             throw new IllegalStateException("Source-use decisions must match the catalog exactly");
+        }
+        for (var statement : unused) {
+            if (catalog.source(statement.sourceKind()).isEmpty())
+                throw new IllegalStateException(
+                        "Unused purposes name an unknown source kind: " + statement.sourceKind());
         }
         for (SourceContract source : catalog.sources()) {
             EnumSet<SourceUsePurpose> covered = EnumSet.noneOf(SourceUsePurpose.class);
@@ -212,9 +226,18 @@ public final class ClasspathSourceCatalogRegistry {
                     throw new IllegalStateException("Source-use decision lifecycle does not match: " + decisionId);
                 }
             }
+            for (var statement : unused) {
+                if (!statement.sourceKind().equals(source.kind())) continue;
+                for (var purpose : statement.purposes()) {
+                    if (!covered.add(purpose))
+                        throw new IllegalStateException(
+                                "Source-use purpose is both decided and unused, or stated twice: " + source.kind());
+                }
+            }
             if (!covered.equals(EnumSet.allOf(SourceUsePurpose.class))) {
                 throw new IllegalStateException(
-                        "Source-use decisions do not cover every product purpose: " + source.kind());
+                        "Each product purpose needs a source-use decision or a statement that the source does not have"
+                                + " it: " + source.kind());
             }
         }
     }
