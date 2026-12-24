@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
@@ -144,7 +145,8 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
 
     @Query(value = """
         SELECT w.practice_delivery_status AS deliveryStatus,w.practice_rollout_revision AS rolloutRevision,
-          w.review_scope_people AS peopleScope,m.review_selected AS selected,a.feedback_delivery_enabled AS deliveryEnabled,
+          w.review_scope_people AS peopleScope,m.review_selected AS selected,m.left_at AS leftAt,
+          a.ai_choice AS aiChoice,a.feedback_delivery_enabled AS deliveryEnabled,
           w.practice_deliver_to_merged AS deliverToMerged
         FROM workspace w JOIN membership m ON m.workspace_id=w.id JOIN account a ON a.id=m.account_id
         WHERE w.id=:workspaceId AND a.id=:developerId
@@ -159,6 +161,12 @@ public interface FeedbackBasisRepository extends JpaRepository<FeedbackBasis, UU
         ReviewScopeMode getPeopleScope();
 
         boolean getSelected();
+
+        @Nullable
+        Instant getLeftAt();
+
+        @Nullable
+        AiChoice getAiChoice();
 
         boolean getDeliveryEnabled();
 

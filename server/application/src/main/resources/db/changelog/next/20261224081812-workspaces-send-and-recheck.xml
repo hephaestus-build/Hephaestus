@@ -10,7 +10,7 @@
         </rollback>
     </changeSet>
     <changeSet id="1798076731021-2" author="hephaestus">
-        <comment>The database writes the column for each writer of left_at. An end of a membership takes the clock after the row lock, so an end that waited for other work counts as later than that work. The mark of a contributor who never joined is no end. The trigger comes before the correction, so no end is missed between them.</comment>
+        <comment>The database writes the column for each writer of left_at. An end of a membership takes the clock when its write reaches the row, not the start of its transaction. The mark of a contributor who never joined is no end. The trigger comes before the correction, so no end is missed between them.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION membership_last_left() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN

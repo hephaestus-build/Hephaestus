@@ -46,7 +46,7 @@ public sealed interface ServingAnswer {
         PAUSED,
         /** The workspace is closing, which can still be taken back. */
         CLOSING,
-        /** Somebody changes the rights of a person now. Ask again in a second. */
+        /** Somebody changes the rights of a person now. Only {@link Members#mayServeHeld} says so. Ask again in a second. */
         BUSY
     }
 

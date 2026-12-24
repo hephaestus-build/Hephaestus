@@ -73,30 +73,6 @@ public interface ProjectTeamMemberRepository extends JpaRepository<ProjectTeamMe
     boolean existsStandingTeamMember(
             @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
 
-    /** When the account joined the standing team that it is in now. */
-    @Query("""
-        SELECT m.joinedAt FROM ProjectTeamMember m
-        JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId
-        WHERE m.workspaceId = :workspaceId AND t.workspaceId = :workspaceId
-          AND m.teamId = :teamId AND m.accountId = :accountId AND t.removedAt IS NULL
-        """)
-    Optional<Instant> findStandingJoinedAt(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
-
-    /**
-     * Share-locks a standing team and the account's row in it. Empty while another transaction holds one of them, and
-     * when the account is not in the team.
-     */
-    @Query(value = """
-        SELECT m.id FROM project_team_member m
-        JOIN project_team t ON t.id = m.team_id AND t.workspace_id = m.workspace_id
-        WHERE m.workspace_id = :workspaceId AND m.team_id = :teamId AND m.account_id = :accountId
-          AND t.removed_at IS NULL
-        FOR SHARE SKIP LOCKED
-        """, nativeQuery = true)
-    Optional<UUID> lockStandingForShareOrSkip(
-            @Param("workspaceId") long workspaceId, @Param("teamId") UUID teamId, @Param("accountId") long accountId);
-
     @Query("""
         SELECT m.teamId FROM ProjectTeamMember m
         JOIN ProjectTeam t ON t.id = m.teamId AND t.workspaceId = m.workspaceId

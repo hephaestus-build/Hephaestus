@@ -3,8 +3,6 @@ package de.tum.cit.aet.hephaestus.workspaces.spi;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
 import java.time.Instant;
 import java.util.Set;
-import java.util.UUID;
-import org.jspecify.annotations.Nullable;
 
 /**
  * Asks {@link ServingRequest} for work, with the facts as they are committed now. The caller names the work by ids and
@@ -17,9 +15,9 @@ public interface Members {
     /**
      * As {@link #mayServe}, and what the answer rests on stays as it is until the caller's transaction ends: a leave, a
      * block, a new AI choice and a pause then commit after the caller. It share-locks the workspace, the accounts and the
-     * memberships in this order, and a team question also locks the team. It waits for no lock, so a row that another
-     * transaction changes now answers {@link WaitReason#BUSY}. The caller then lets its transaction end and asks again
-     * later. Requires a transaction.
+     * memberships in this order. It waits for no lock. If another transaction changes one of these rows now, the answer
+     * is {@link WaitReason#BUSY}, whatever else holds, because every other answer can change with that row. The caller
+     * then lets its transaction end and asks again later. Requires a transaction.
      */
     ServingAnswer mayServeHeld(Work work);
 
@@ -40,10 +38,8 @@ public interface Members {
         }
     }
 
-    /** A project team, and the member who asks. Without an asker the work is a review for the team. */
-    record Team(@Nullable Asker asker) implements Audience {}
+    /** A project team, whose work a review reads. */
+    record Team() implements Audience {}
 
     record Nobody() implements Audience {}
-
-    record Asker(UUID teamId, long accountId) {}
 }

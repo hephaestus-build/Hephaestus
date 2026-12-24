@@ -113,7 +113,8 @@ One rule now says if work for a person may go on (`ServingRequest`), so the rech
 - A run in a workspace asks the rule at each of its boundaries. The run's owner names the person, the time of the request and the use.
   A leave, a block or a new AI choice ends only the runs for that person.
 - The membership keeps the time of the last leave. A person who left and joined again does not get the work that they asked for before.
-- A send of feedback asks the same rule. It holds the rows behind the answer until the write is recorded as started.
+- A send of feedback asks the same rule. A send that creates copies holds the rows behind the answer until the write is recorded as started.
+  The check before a notification only asks and holds nothing.
 - A review records when it ended because an admin turned practices off. Its work does not count as reviewed.
   Every other cause stays unnamed, because it can be private.
 - A check during a pause of the workspace ends the run. A run that meets no check during the pause goes on after it.

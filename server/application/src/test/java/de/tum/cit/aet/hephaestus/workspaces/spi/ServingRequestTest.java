@@ -38,7 +38,7 @@ class ServingRequestTest extends BaseUnitTest {
     private static final Belonging LEFT_SINCE = new Belonging(true, REQUESTED.plusSeconds(60));
     private static final List<Belonging> BELONGINGS =
             List.of(MEMBER, OUTSIDE, LEFT_BEFORE, LEFT_AT_REQUEST, LEFT_SINCE);
-    private static final Person PLAIN = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.CLOUD, false);
+    private static final Person PLAIN = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.CLOUD);
 
     @ParameterizedTest(name = "{0} {1}: {6}")
     @CsvFileSource(resources = "/workspaces/serving-cases.tsv", delimiter = '\t', numLinesToSkip = 1, nullValues = "-")
@@ -54,7 +54,7 @@ class ServingRequestTest extends BaseUnitTest {
             String answer,
             @Nullable String reason,
             @Nullable String models) {
-        var space = new Space(kind, state, !"practices".equals(off), !"team_mentor".equals(off), "held".equals(off));
+        var space = new Space(kind, state, !"practices".equals(off), !"team_mentor".equals(off));
         for (var part : uses.split(",", -1)) {
             var use = ServingUse.valueOf(part);
             if (answer.equals("ERROR")) {
@@ -100,8 +100,7 @@ class ServingRequestTest extends BaseUnitTest {
                     default -> throw new IllegalArgumentException(cell);
                 },
                 facts.contains("hidden"),
-                facts.get(2).equals("no_choice") ? null : AiChoice.valueOf(facts.get(2)),
-                facts.contains("held"));
+                facts.get(2).equals("no_choice") ? null : AiChoice.valueOf(facts.get(2)));
     }
 
     private static ServingAnswer expected(
@@ -136,11 +135,9 @@ class ServingRequestTest extends BaseUnitTest {
                         var shown = request + " for "
                                 + people.stream().map(ServingRequestTest::facts).toList();
                         assertThat(space.state()).as(shown).isEqualTo(SpaceState.ACTIVE);
-                        assertThat(space.heldNow()).as(shown).isFalse();
                         assertThat(people)
                                 .as(shown)
                                 .noneMatch(person -> person.aiChoice() == AiChoice.NO_AI
-                                        || person.heldNow()
                                         || person.account() == Account.Status.BLOCKED
                                         || person.account() == Account.Status.DELETING
                                         || person.account() == Account.Status.DELETED);
@@ -172,8 +169,7 @@ class ServingRequestTest extends BaseUnitTest {
     }
 
     private static Person shown(Person person) {
-        return new Person(
-                person.accountId(), person.account(), person.workspace(), false, person.aiChoice(), person.heldNow());
+        return new Person(person.accountId(), person.account(), person.workspace(), false, person.aiChoice());
     }
 
     /** The added people differ from a plain member in one fact each, which is enough because the rule reads each alone. */
@@ -206,8 +202,8 @@ class ServingRequestTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnAudienceThatCannotHaveTheUse() {
-        var team = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true, false);
-        var personal = new Space(WorkspaceKind.PERSONAL, SpaceState.ACTIVE, true, true, false);
+        var team = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
+        var personal = new Space(WorkspaceKind.PERSONAL, SpaceState.ACTIVE, true, true);
         var asker = new Team(new TeamMember(PLAIN, MEMBER));
         assertRefused(team, new Nobody(), ServingUse.PERSONAL_QUESTION);
         assertRefused(team, new Nobody(), ServingUse.WROTE_IN);
@@ -225,8 +221,8 @@ class ServingRequestTest extends BaseUnitTest {
 
     @Test
     void shouldKeepNoAiOutOfEveryLineThatPrintsTheRequestOrTheAnswer() {
-        var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI, false);
-        var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true, false);
+        var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI);
+        var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
         var request = new ServingRequest(space, new People(List.of(person)), ServingUse.REVIEW, REQUESTED);
 
         assertThat(request.answer())
@@ -241,8 +237,7 @@ class ServingRequestTest extends BaseUnitTest {
             for (var state : SpaceState.values())
                 for (var practices : List.of(true, false))
                     for (var teamMentor : List.of(true, false))
-                        for (var held : List.of(true, false))
-                            spaces.add(new Space(kind, state, practices, teamMentor, held));
+                        spaces.add(new Space(kind, state, practices, teamMentor));
         return spaces;
     }
 
@@ -281,9 +276,7 @@ class ServingRequestTest extends BaseUnitTest {
         for (var account : Account.Status.values())
             for (var belonging : BELONGINGS)
                 for (var hidden : List.of(true, false))
-                    for (var choice : choices)
-                        for (var held : List.of(true, false))
-                            persons.add(new Person(id, account, belonging, hidden, choice, held));
+                    for (var choice : choices) persons.add(new Person(id, account, belonging, hidden, choice));
         return persons.stream();
     }
 
@@ -292,14 +285,12 @@ class ServingRequestTest extends BaseUnitTest {
                         person.account() != PLAIN.account(),
                         !person.workspace().equals(PLAIN.workspace()),
                         person.hidden(),
-                        person.aiChoice() != PLAIN.aiChoice(),
-                        person.heldNow())
+                        person.aiChoice() != PLAIN.aiChoice())
                 .filter(unlike -> unlike)
                 .count();
     }
 
     private static List<@Nullable Object> facts(Person person) {
-        return Arrays.asList(
-                person.account(), person.workspace(), person.hidden(), person.aiChoice(), person.heldNow());
+        return Arrays.asList(person.account(), person.workspace(), person.hidden(), person.aiChoice());
     }
 }

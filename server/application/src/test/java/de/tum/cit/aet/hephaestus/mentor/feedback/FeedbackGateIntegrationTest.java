@@ -772,6 +772,29 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         assertThat(posted).containsExactly(copy);
     }
 
+    /** The leave starts before the request and ends the membership after it. */
+    @Test
+    void shouldSendNothingWhenTheDeveloperLeavesInATransactionFromBeforeTheRequest() {
+        var planned = feedbackOnWork();
+        summary(planned, FeedbackCopyState.PLANNED);
+        prepare(planned);
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.execute("SELECT now()");
+            CompletableFuture.runAsync(() -> jdbc.update(
+                            "UPDATE review SET created_at=clock_timestamp() WHERE workspace_id=? AND id=?",
+                            workspace.getId(),
+                            reviewId))
+                    .orTimeout(20, TimeUnit.SECONDS)
+                    .join();
+            leaveAndComeBack();
+        });
+        send();
+
+        assertThat(posted).isEmpty();
+        assertThat(deliveryOf(planned)).isEqualTo("WITHHELD:OUTSIDE_CURRENT_SCOPE");
+    }
+
     /** The leave commits while the send looks at the developer, so the send decides with the leave. */
     @Test
     void shouldSendNothingWhenTheDeveloperLeavesDuringTheSend() {
@@ -864,6 +887,33 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         });
 
         assertThat(hold()).isTrue();
+    }
+
+    @Test
+    void shouldNotHoldADeveloperWhoLeavesNowAlsoWhenPracticesAreOff() {
+        jdbc.update("UPDATE workspace SET practices_enabled=false WHERE id=?", workspace.getId());
+
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            leave();
+            assertThat(CompletableFuture.supplyAsync(this::hold)
+                            .orTimeout(20, TimeUnit.SECONDS)
+                            .join())
+                    .isFalse();
+        });
+
+        assertThat(hold()).isTrue();
+    }
+
+    @Test
+    void shouldRecordThatADeveloperLeftAndChoseNoAiAlsoWhenPracticesAreOff() {
+        jdbc.update("UPDATE workspace SET practices_enabled=false WHERE id=?", workspace.getId());
+        jdbc.update("UPDATE account SET ai_choice='NO_AI',ai_choice_at=now() WHERE id=?", developerId);
+        leave();
+
+        var check = gate.evaluate(piece, FeedbackCheckStage.EGRESS);
+        assertThat(check.reason()).isEqualTo(FeedbackStopReason.WORKSPACE_DISABLED);
+        assertThat(check.facts().inScope()).isFalse();
+        assertThat(check.facts().modelAllowed()).isFalse();
     }
 
     @ParameterizedTest

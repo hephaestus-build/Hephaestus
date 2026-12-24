@@ -36,12 +36,8 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         if (!fits) throw new IllegalArgumentException("This audience cannot have the use " + use);
     }
 
-    /**
-     * @param teamMentorOn whether the workspace lets a model read team work
-     * @param heldNow whether another transaction holds the workspace, so that these facts can change now
-     */
-    public record Space(
-            WorkspaceKind kind, SpaceState state, boolean practicesOn, boolean teamMentorOn, boolean heldNow) {}
+    /** @param teamMentorOn whether the workspace lets a model read team work */
+    public record Space(WorkspaceKind kind, SpaceState state, boolean practicesOn, boolean teamMentorOn) {}
 
     public enum SpaceState {
         ACTIVE,
@@ -65,7 +61,7 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
     /** A project team. Work that a member did not ask for names no person, so it asks for no member's choice. */
     public record Team(@Nullable TeamMember asker) implements Audience {}
 
-    /** Work that concerns no person, such as a trial. */
+    /** Work that is about no person, such as a scan. */
     public record Nobody() implements Audience {}
 
     public record TeamMember(Person person, Belonging team) {}
@@ -75,15 +71,13 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
      *
      * @param hidden whether an admin hid the person in this workspace
      * @param aiChoice null when the person has made none
-     * @param heldNow whether another transaction holds a row of these facts, so that they can change now
      */
     public record Person(
             long accountId,
             Account.Status account,
             Belonging workspace,
             boolean hidden,
-            @Nullable AiChoice aiChoice,
-            boolean heldNow) {
+            @Nullable AiChoice aiChoice) {
         /** Says nothing about the person. A log line can hold it beside the answer, which would tell their AI choice. */
         @Override
         public String toString() {
@@ -116,8 +110,6 @@ public record ServingRequest(Space space, Audience audience, ServingUse use, Ins
         if (!undecided.isEmpty()) return new ServingAnswer.PrivateEnd(PrivateReason.CHOOSE_FIRST, undecided);
         if (space.state() == SpaceState.PAUSED) return new ServingAnswer.Wait(WaitReason.PAUSED);
         if (space.state() == SpaceState.CLOSING) return new ServingAnswer.Wait(WaitReason.CLOSING);
-        if (space.heldNow() || people.stream().anyMatch(Person::heldNow))
-            return new ServingAnswer.Wait(WaitReason.BUSY);
         // The kind of workspace limits every use: a personal space uses no model of an undeclared kind.
         var models = EnumSet.copyOf(ServingUse.REVIEW.scope(space.kind()).modelsForNobody());
         for (var person : people) models.retainAll(scope.models(person.aiChoice()));

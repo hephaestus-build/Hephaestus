@@ -121,7 +121,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
         ReviewAudience getAudience();
 
-        /** Null for a trial and a scan, which review nobody's own work. */
+        /** Null for a scan, and where the job's assignment names no developer. */
         @Nullable
         Long getAccountId();
     }

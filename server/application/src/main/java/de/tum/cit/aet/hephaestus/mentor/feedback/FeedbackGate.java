@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -254,7 +255,9 @@ public class FeedbackGate {
         var policy = reads.policy(feedback.getDeveloperId());
         var answer = review.isEmpty() ? null : reads.answer(feedback, review.get());
         var stop = answer == null ? null : stopReason(answer, feedback.getDestination());
+        // The answer names only the strongest reason, so the facts also read what a stronger one hides.
         boolean inScope = policy.isPresent()
+                && policy.get().getLeftAt() == null
                 && stop != FeedbackStopReason.OUTSIDE_CURRENT_SCOPE
                 && WorkspaceReviewScope.admitsPerson(
                         policy.get().getPeopleScope(), policy.get().getSelected());
@@ -268,7 +271,8 @@ public class FeedbackGate {
                 .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
                 .toList();
         boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
-        boolean modelAllowed = policy.isPresent() && stop != FeedbackStopReason.NO_AI;
+        boolean modelAllowed =
+                policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()

@@ -130,7 +130,7 @@ public class ReviewRunKind implements WorkspaceRunHandler {
                 .filter(Objects::nonNull)
                 .collect(Collectors.toUnmodifiableSet());
         Members.Audience audience = review.getAudience() == ReviewAudience.TEAM
-                ? new Members.Team(null)
+                ? new Members.Team()
                 : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
         return Optional.of(
                 new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
