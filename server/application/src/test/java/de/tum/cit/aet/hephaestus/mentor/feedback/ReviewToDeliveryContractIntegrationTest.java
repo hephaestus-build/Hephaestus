@@ -1489,6 +1489,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
     void shouldRecordThePeopleOfItsJobsOnThePrivateFeedbackOfTheReviewsOwnComposer() {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             acceptsQuestions(review.work().reviewed().workspace());
+            // A note waits only for a person whom Hephaestus can answer.
+            mayHaveMentor(review);
             var response = admitStaged(review.identity(), request(review));
             var result = response.admitted().getFirst();
             var support = List.of(new FeedbackCompositionTrace.Support(

@@ -228,6 +228,10 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 "UPDATE practice SET feedback_mode='AUTOMATIC' WHERE workspace_id=? AND id=?",
                 scenario.workspace().getId(),
                 scenario.practice().getId());
+        // A note waits only for a person whom Hephaestus can answer.
+        jdbc.update(
+                "UPDATE account SET ai_choice='CLOUD', ai_choice_at=now() WHERE id=?",
+                scenario.account().getId());
         AdmittedReviewJobFixtures.snapshot(scenario.workspace(), connections, models, bindings, resolver, mapper);
         AdmittedReviewJobFixtures.conversationBinding(scenario.workspace(), connections, models, bindings);
         provider = providers.saveAndFlush(
