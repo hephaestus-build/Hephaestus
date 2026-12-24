@@ -81,3 +81,25 @@ void test("the CLI emits unknown-cause notices and a run-attempt link without in
 	assert.match(rendered, /Open the quality job’s \*\*Quality gates\*\* step for task output/u);
 	assert.ok(rendered.includes(report.trim()));
 });
+
+void test("the summary names the step that ran the tasks", async (context) => {
+	const directory = await mkdtemp(path.join(tmpdir(), "task-report-"));
+	context.after(async () => rm(directory, { recursive: true, force: true }));
+	const summary = path.join(directory, "summary");
+	spawnSync(
+		process.execPath,
+		[fileURLToPath(new URL("report-task-run.ts", import.meta.url)), "Format and policy"],
+		{
+			input: report,
+			env: {
+				...process.env,
+				GITHUB_STEP_SUMMARY: summary,
+				GITHUB_SERVER_URL: "https://github.com",
+				GITHUB_REPOSITORY: "example/repository",
+				GITHUB_RUN_ID: "123",
+				GITHUB_RUN_ATTEMPT: "2",
+			},
+		},
+	);
+	assert.match(await readFile(summary, "utf8"), /\*\*Format and policy\*\* step/u);
+});

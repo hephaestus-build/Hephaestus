@@ -2,6 +2,7 @@
  * Turns the report of the last `vp run` into what a CI job needs to say about it: one workflow
  * notice per task that did not pass, naming the command that reproduces it, and the report
  * itself in the job summary. Reads the report on stdin; exits non-zero when any task did not pass.
+ * The optional argument names the step that ran the tasks.
  *
  * The runner stops the tasks still running when one fails and reports them exactly like the task
  * that failed. Neither the cross nor report order identifies which task failed.
@@ -36,6 +37,7 @@ export function unpassedTasks(report: string): string[] {
 if (import.meta.main) {
 	const report = await text(process.stdin);
 	const unpassed = unpassedTasks(report);
+	const step = process.argv[2] ?? "Quality gates";
 	const {
 		GITHUB_SERVER_URL: server,
 		GITHUB_REPOSITORY: repository,
@@ -63,7 +65,7 @@ if (import.meta.main) {
 		const source =
 			runAttemptUrl === undefined
 				? ""
-				: `[Run attempt](${runAttemptUrl}). Open the quality job’s **Quality gates** step for task output.\n\n`;
+				: `[Run attempt](${runAttemptUrl}). Open the quality job’s **${step}** step for task output.\n\n`;
 		appendFileSync(summary, `\n${explanation}${source}\`\`\`text\n${report.trim()}\n\`\`\`\n`);
 	}
 	process.exitCode = unpassed.length === 0 ? 0 : 1;

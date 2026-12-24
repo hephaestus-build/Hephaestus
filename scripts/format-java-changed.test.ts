@@ -1,13 +1,13 @@
 import assert from "node:assert/strict";
 import { execFileSync, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 
 import { changedPaths } from "./check-affected.ts";
-import { isFormattedJava } from "./check-java-format.ts";
+import { formatterLibraries, isFormattedJava } from "./check-java-format.ts";
 import { touchesJavaFormat } from "./format-java-changed.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
@@ -129,3 +129,77 @@ void test("vp run format reaches Java through the changed-files step, not format
 	assert.ok(!members.has("format:java"), "the format group does not run format:java directly");
 	assert.match(config, /"format:java:changed": run\("node scripts\/format-java-changed\.ts"\)/u);
 });
+
+void test(
+	"--check names a changed Java file with a wrong format, and leaves a missing formatter to Spotless",
+	{ skip: process.platform === "win32" },
+	async (t) => {
+		const home = await mkdtemp(path.join(tmpdir(), "format-java-check-"));
+		t.after(async () => {
+			await rm(home, { recursive: true, force: true });
+		});
+		const directory = path.join(home, "repository");
+		await mkdir(directory);
+		const git = (...args: string[]) =>
+			execFileSync("git", args, { cwd: directory, env: environmentForGitFixture() });
+		const check = (base = "main") =>
+			spawnSync(
+				process.execPath,
+				[path.join(import.meta.dirname, "format-java-changed.ts"), "--check", "--base", base],
+				{
+					cwd: directory,
+					encoding: "utf8",
+					env: environmentForGitFixture({ GRADLE_USER_HOME: home, JAVA_HOME: home }),
+					maxBuffer: CAPTURE_LIMIT_BYTES,
+				},
+			);
+		git("init", "--quiet", "--initial-branch=main");
+		git("config", "user.name", "Test");
+		git("config", "user.email", "test@example.invalid");
+		git("-c", "commit.gpgsign=false", "commit", "--quiet", "--allow-empty", "-m", "base");
+		const unchanged = check();
+		assert.equal(unchanged.status, 0, unchanged.stderr);
+		assert.match(unchanged.stdout, /The format of 0 changed Java files is right/u);
+
+		const unknownBase = check("no-such-base");
+		assert.equal(unknownBase.status, 0, unknownBase.stderr);
+		assert.match(unknownBase.stdout, /^::notice::.*The changed paths are unknown/u);
+
+		const file = "server/application/src/main/java/A.java";
+		await mkdir(path.join(directory, path.dirname(file)), { recursive: true });
+		await writeFile(path.join(directory, file), "class A{}\n");
+		const missing = check();
+		assert.equal(missing.status, 0, missing.stderr);
+		assert.match(missing.stdout, /::notice::Spotless alone checks the Java format/u);
+
+		const catalog = readFileSync(
+			new URL("../server/gradle/libs.versions.toml", import.meta.url),
+			"utf8",
+		);
+		const pinned = /^palantir-java-format = "(?<version>[^"]+)"$/mu.exec(catalog)?.groups?.version;
+		assert.ok(pinned !== undefined);
+		for (const module of [
+			"com.palantir.javaformat/palantir-java-format",
+			"com.palantir.javaformat/palantir-java-format-spi",
+			...formatterLibraries,
+		]) {
+			const jars = path.join(home, "caches/modules-2/files-2.1", module, pinned, "sha1");
+			await mkdir(jars, { recursive: true });
+			await writeFile(path.join(jars, `${path.basename(module)}-${pinned}.jar`), "");
+		}
+		// It answers like the pinned Java and like a formatter that would change every file.
+		const required = readFileSync(new URL("../.java-version", import.meta.url), "utf8").trim();
+		await mkdir(path.join(home, "bin"));
+		await writeFile(
+			path.join(home, "bin/java"),
+			`#!/bin/sh\n[ "$1" = --version ] && echo "openjdk ${required}.0.1" && exit 0\nfor file; do :; done\necho "$file"\nexit 1\n`,
+		);
+		await chmod(path.join(home, "bin/java"), 0o755);
+		const refused = check();
+		assert.equal(refused.status, 1, refused.stdout);
+		assert.match(
+			refused.stderr,
+			/The Java format is wrong[\s\S]*server\/application\/src\/main\/java\/A\.java/u,
+		);
+	},
+);

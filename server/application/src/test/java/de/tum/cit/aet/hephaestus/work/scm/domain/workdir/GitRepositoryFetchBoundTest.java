@@ -86,7 +86,7 @@ class GitRepositoryFetchBoundTest extends BaseUnitTest {
                 if (!PinnedParks.ownedByJdk(event.getStackTrace())) pinned.add(String.valueOf(event.getStackTrace()));
             });
             events.startAsync();
-            var git = manager(provider.port(), 1, Duration.ofSeconds(5));
+            var git = manager(provider.port(), 1, Duration.ofSeconds(3));
             List<Thread> requests = new ArrayList<>();
             for (int i = 0; i < captures; i++) {
                 var preparation = new ScmCapturePreparation();

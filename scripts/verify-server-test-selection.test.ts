@@ -4,19 +4,21 @@ import { test } from "node:test";
 import {
 	assertArchitectureInReview,
 	assertCoverage,
-	parameterizedClasses,
-	testIdentities,
+	selectedTests,
 } from "./verify-server-test-selection.ts";
 
-void test("reads skipped discovery identities including parameterized cases", () => {
+void test("reads the tests of each selection and refuses a malformed report", () => {
 	assert.deepEqual(
-		testIdentities(
-			'<testsuite><testcase classname="Example" name="case[1]"><skipped/></testcase><testcase classname="Example" name="case[2]"><skipped/></testcase></testsuite>',
-		),
-		new Set(["Example#case[1]", "Example#case[2]"]),
+		selectedTests({ test: ["a", "b"], databaseTest: [] }),
+		new Map([
+			["test", new Set(["a", "b"])],
+			["databaseTest", new Set()],
+		]),
 	);
-	assert.throws(() => testIdentities("<testsuite>"));
-	assert.throws(() => testIdentities('<testsuite><testcase name="missing class"/></testsuite>'));
+	assert.throws(() => selectedTests([]), /JSON object/u);
+	assert.throws(() => selectedTests({ test: "a" }), /no list of tests/u);
+	assert.throws(() => selectedTests({ test: [1] }), /no list of tests/u);
+	assert.throws(() => selectedTests({ test: ["a", "a"] }), /twice/u);
 });
 void test("rejects missing tests, overlapping shards, unexpected tests and empty discoveries", () => {
 	const inventory = new Set(["a", "b"]);
@@ -46,79 +48,16 @@ void test("requires every integration shard to own a non-empty, disjoint part of
 });
 
 void test("a complete partition still fails when a runtime architecture check misses review", () => {
-	const check = "de.tum.cit.aet.hephaestus.architecture.ExampleTest#assertContract";
-	const other = "de.tum.cit.aet.hephaestus.other.ExampleTest#assertContract";
+	const check =
+		"[engine:junit-jupiter]/[class:de.tum.cit.aet.hephaestus.architecture.ExampleTest]/[method:assertContract()]";
+	const other =
+		"[engine:junit-jupiter]/[class:de.tum.cit.aet.hephaestus.other.ExampleTest]/[method:assertContract()]";
 	const integration = new Set([check, other]);
 	const review = new Set([other]);
 	assertCoverage(integration, [review, new Set([check])], true);
 	assert.throws(
 		() => assertArchitectureInReview(integration, review),
-		/ExampleTest#assertContract/u,
+		/ExampleTest\]\/\[method:assertContract/u,
 	);
 	assertArchitectureInReview(integration, new Set([check]));
-});
-
-void test("rejects executed tests as inventory evidence", () => {
-	for (const outcome of ["", '<failure message="Failed assertion"/>']) {
-		assert.throws(() =>
-			testIdentities(
-				`<testsuite><testcase classname="Example" name="executed">${outcome}</testcase></testsuite>`,
-			),
-		);
-	}
-});
-
-void test("counts a parameterized class, which a dry run does not expand, as one test", () => {
-	const annotated = '@ParameterizedClass\n@ValueSource(strings = {"a", "b"})\n';
-	const classes = parameterizedClasses([
-		{ path: "a/TopTest.java", text: `package a;\n\n@Tag("unit")\n${annotated}class TopTest {}\n` },
-		{
-			path: "a/OuterTest.java",
-			text: `class OuterTest {\n\t@Nested ${annotated}class Inner {}\n}\n`,
-		},
-		{
-			path: "a/PlainTest.java",
-			text: "/** Not a\n * @ParameterizedClass. */\nclass PlainTest {}\n",
-		},
-		{ path: "a/SameTest.java", text: `${annotated}class SameTest {}\n` },
-		{ path: "b/SameTest.java", text: `${annotated}class SameTest {}\n` },
-		{ path: "a/b/DeepTest.java", text: `${annotated}class DeepTest {}\n` },
-		{
-			path: "b/OtherTest.java",
-			text: "class OtherTest {\n\t@Nested\n\t@ParameterizedClass\n\tclass TopTest {}\n}\n",
-		},
-	]);
-	const entry = (className: string, name: string, outcome = "") =>
-		testIdentities(
-			`<testsuite><testcase classname="${className}" name="${name}">${outcome}</testcase></testsuite>`,
-			classes,
-		);
-	const task = "Gradle Test Run :application:testInventory";
-
-	// Each inventory is its own Gradle task, and all of them must give one identity.
-	assert.deepEqual(entry(task, "TopTest"), new Set(["a.TopTest"]));
-	assert.deepEqual(
-		entry("Gradle Test Run :application:unitInventory", "TopTest"),
-		new Set(["a.TopTest"]),
-	);
-	assert.deepEqual(entry("a.OuterTest", "Inner"), new Set(["a.OuterTest$Inner"]));
-
-	assert.throws(() => entry("a.OtherTest", "Inner"), /executed test/u);
-	assert.throws(() => entry("a.TopTest", "method()"), /executed test/u);
-	assert.throws(() => entry(task, "PlainTest"), /executed test/u);
-	assert.throws(() => entry(task, "SameTest"), /a\.SameTest, b\.SameTest/u);
-	assert.deepEqual(entry(task, "DeepTest"), new Set(["a.b.DeepTest"]));
-	// No source declares a class that inherits the annotation. Only its own entry shows that it exists.
-	for (const [className, name] of [
-		[task, "TopTest"],
-		["a.OuterTest", "Inner"],
-	] as const) {
-		const twice = `<testcase classname="${className}" name="${name}"/>`.repeat(2);
-		assert.throws(
-			() => testIdentities(`<testsuite>${twice}</testsuite>`, classes),
-			/two parameterized classes/u,
-		);
-	}
-	assert.deepEqual(entry("b.OtherTest", "TopTest"), new Set(["b.OtherTest$TopTest"]));
-	assert.throws(() => entry(task, "TopTest", "<failure/>"), /failed test/u);
 });

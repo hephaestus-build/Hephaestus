@@ -821,7 +821,7 @@ void test(
 			assert.equal(result.failed, false, result.diagnosis);
 			assert.equal(
 				result.outputs.command,
-				`${leg === "extension" ? "scripts/ci-deadline.ts 900 " : ""}vp run ${leg === "windows" ? "--no-cache " : ""}ci:${leg}`,
+				`${leg === "extension" ? "scripts/ci-deadline.ts 900 " : ""}vp run ${leg === "windows" ? "--no-cache " : ""}ci:${leg}${leg === "server" ? ":java" : ""}`,
 			);
 			assert.equal(
 				result.outputs.deadline,
@@ -844,6 +844,84 @@ void test(
 		assert.deepEqual(invalid.outputs, {});
 		const failed = await runStep(`node() { return 1; }\n${script}`, { LEG: "server" });
 		assert.equal(failed.failed, true, "a failing quality task must fail the job");
+	},
+);
+
+/** Whether a step of the server leg runs after these results. `failed` is what `success()` reads. */
+function runsAfter(
+	serverStep: YAMLMap,
+	outcomes: { static: string; gates?: string; failed?: boolean },
+): string {
+	const failed = outcomes.failed ?? outcomes.static === "failure";
+	const written = String(serverStep.get("if")).replace(/^\$\{\{(?<inner>.*)\}\}$/u, "$<inner>");
+	// GitHub adds `success()` to a condition that calls no status function.
+	const condition = /\b(?:success|failure|cancelled|always)\(\)/u.test(written)
+		? written
+		: `success() && (${written})`;
+	return expandExpressions(
+		`\${{ ${condition.replace("success()", String(!failed)).replace("!cancelled()", "true")} }}`,
+		{
+			env: { QUALITY_LEG: "server" },
+			github: { event_name: "pull_request" },
+			inputs: { pmd_canary: "true", gradle_dependencies: "true" },
+			steps: {
+				static: { outcome: outcomes.static },
+				gates: { outcome: outcomes.gates ?? "success" },
+			},
+		},
+	);
+}
+
+void test("a fault in format or policy shows first and hides no later fault", async () => {
+	const workflow = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
+	const steps = workflow.getIn(["jobs", "quality", "steps"]);
+	assert.ok(isSeq(steps));
+	const first = namedStep(workflow, ["jobs", "quality"], "Format and policy");
+	const gates = namedStep(workflow, ["jobs", "quality"], "Quality gates");
+	assert.ok(steps.items.indexOf(first) < steps.items.indexOf(gates));
+	// Its own result keeps the job red.
+	assert.equal(first.has("continue-on-error"), false);
+
+	assert.equal(runsAfter(gates, { static: "success" }), "true");
+	assert.equal(runsAfter(gates, { static: "failure" }), "true");
+	assert.equal(runsAfter(gates, { static: "skipped" }), "true", "another leg has no such step");
+	assert.equal(runsAfter(gates, { static: "skipped", failed: true }), "false", "a failed setup");
+	for (const name of ["PMD canary", "Gradle verification metadata"]) {
+		const later = namedStep(workflow, ["jobs", "quality"], name);
+		assert.equal(runsAfter(later, { static: "failure" }), "true", name);
+		assert.equal(runsAfter(later, { static: "success", gates: "failure" }), "false", name);
+	}
+
+	// Together, the two steps run what `ci:server` holds.
+	const tasks = await loadTasks();
+	assert.deepEqual(asRecord(tasks["ci:server"], "ci:server").dependsOn, [
+		"ci:server:static",
+		"ci:server:java",
+	]);
+	assert.match(String(first.get("run")), /vp run --no-bail ci:server:static /u);
+	assert.match(String(gates.get("run")), /server\) deadline vp run ci:server:java ;;/u);
+	assert.ok(taskClosure(tasks, ["ci:server:static"]).has("format:java:changed:check"));
+	assert.ok(!taskClosure(tasks, ["ci:server:static"]).has("gate:server"), "it starts no Gradle");
+});
+
+void test(
+	"the format and policy step fails when a task or its report fails",
+	{ skip: !bashRunsRunnerSteps() },
+	async () => {
+		const workflow = parseDocument(
+			await readFile(".github/workflows/ci-quality-gates.yml", "utf8"),
+		);
+		const script = runScript(workflow, ["jobs", "quality"], "Format and policy");
+		for (const [task, report, failed] of [
+			[0, 0, false],
+			[1, 0, true],
+			[0, 1, true],
+		] as const) {
+			const result = await runStep(
+				`vp() { return 0; }\nnode() { case "$1" in *ci-deadline.ts) return ${task} ;; *) return ${report} ;; esac; }\n${script}`,
+			);
+			assert.equal(result.failed, failed, result.diagnosis);
+		}
 	},
 );
 

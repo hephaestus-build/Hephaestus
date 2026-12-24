@@ -224,6 +224,7 @@ export default defineConfig({
 			"format:java": run(`${gradlew} :spotlessApply :application:spotlessApply --quiet`),
 			// `format` starts Gradle only where scripts/format-java-changed.ts needs Spotless.
 			"format:java:changed": run("node scripts/format-java-changed.ts"),
+			"format:java:changed:check": run("node scripts/format-java-changed.ts --check"),
 			"format:java:check": run(`${gradlew} :spotlessCheck :application:spotlessCheck --quiet`),
 			"format:webapp": run(`vp fmt --write ${webappSources}`),
 			"format:webapp:check": group(["gate:webapp-format"]),
@@ -489,20 +490,23 @@ export default defineConfig({
 			),
 
 			// What each CI job runs.
-			// The package job compiles the tests without the analysis; this leg runs it.
+			// The server leg runs its two halves in two steps, so format and policy answer before the compile.
+			"ci:server": group(["ci:server:static", "ci:server:java"]),
 			// Build → Generated API lints and classifies the spec that it generates from the packaged server.
-			"ci:server": group([
-				...serverGates.filter(
+			"ci:server:static": group([
+				"format:java:changed:check",
+				...serverStaticGates.filter(
 					(gate) => gate !== "gate:openapi-lint" && gate !== "gate:api-operation-classification",
 				),
 				...repositoryGates,
 				"gate:api-pagination",
 				"gate:architecture-debt",
 				"gate:owned-code",
-				"gate:server-test-analysis",
 				"gate:contracts",
 				"gate:env",
 			]),
+			// The package job compiles the tests without the analysis; this leg runs it.
+			"ci:server:java": group(["gate:server", "gate:server-test-analysis"]),
 			// Render docs after the checks: lint cannot detect broken theme contexts during static rendering.
 			// The two native suites run in `ci:tooling-tests`, in jobs of their own.
 			"ci:tooling": run("vp run verification:docs-build", {

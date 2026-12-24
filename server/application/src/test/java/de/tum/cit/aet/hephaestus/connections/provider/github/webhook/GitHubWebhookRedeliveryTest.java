@@ -31,6 +31,15 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.web.reactive.function.client.ClientRequest;
+import org.springframework.web.reactive.function.client.ClientResponse;
+import org.springframework.web.reactive.function.client.ExchangeFilterFunction;
+import org.springframework.web.reactive.function.client.ExchangeFunction;
+import reactor.core.publisher.Mono;
 
 class GitHubWebhookRedeliveryTest extends BaseUnitTest {
 
@@ -464,7 +473,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldOutlastABrokerStallOfAnHourAtEveryPhaseOfTheRuns() throws IOException {
+    void shouldOutlastABrokerStallOfAnHourAtEveryPhaseOfTheRuns() {
         for (Duration stall = Duration.ofMinutes(5);
                 stall.compareTo(Duration.ofHours(1)) <= 0;
                 stall = stall.plusMinutes(5)) {
@@ -477,7 +486,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldKeepAnAttemptInReserveThroughTheSlowestRecoveryMeasured() throws IOException {
+    void shouldKeepAnAttemptInReserveThroughTheSlowestRecoveryMeasured() {
         for (Duration phase : RUN_PHASES) {
             assertThat(attemptsThrough(SLOWEST_RECOVERY_MEASURED, phase))
                     .as("attempts used, first run %s after the failure", phase)
@@ -487,7 +496,7 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldCountAnEventAsUnrecoveredWhenTheStallOutlastsEveryAttempt() throws IOException {
+    void shouldCountAnEventAsUnrecoveredWhenTheStallOutlastsEveryAttempt() {
         for (Duration phase : RUN_PHASES) {
             assertThat(attemptsThrough(GitHubWebhookRedelivery.WINDOW, phase)).isEqualTo(EXHAUSTED);
             assertThat(lastRunMeters.get("github.webhook.unrecovered").gauge().value())
@@ -675,29 +684,28 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
      *
      * @return the attempts the event took, or {@link #EXHAUSTED}
      */
-    private int attemptsThrough(Duration stall, Duration firstRun) throws IOException {
+    private int attemptsThrough(Duration stall, Duration firstRun) {
         stored = null;
         SettableClock clock = new SettableClock(NOW);
         DeliveryLog log = new DeliveryLog(NOW, NOW.plus(stall), clock);
-        try (MockWebServer stalled = new MockWebServer()) {
-            stalled.setDispatcher(log);
-            stalled.start();
-            lastRunMeters = new SimpleMeterRegistry();
-            GitHubWebhookRedelivery job = new GitHubWebhookRedelivery(
-                    app(stalled), clock, lastRunMeters, positions, () -> true, duration -> {});
-            for (Instant run = NOW.plus(firstRun);
-                    run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
-                    run = run.plus(GitHubWebhookRedelivery.INTERVAL)) {
-                clock.set(run);
-                job.redeliverFailed();
-                if (log.delivered()) return log.attempts();
-            }
+        lastRunMeters = new SimpleMeterRegistry();
+        GitHubWebhookRedelivery job = new GitHubWebhookRedelivery(
+                GitHubAppCallsFixture.over(log), clock, lastRunMeters, positions, () -> true, duration -> {});
+        for (Instant run = NOW.plus(firstRun);
+                run.isBefore(NOW.plus(GitHubWebhookRedelivery.WINDOW));
+                run = run.plus(GitHubWebhookRedelivery.INTERVAL)) {
+            clock.set(run);
+            job.redeliverFailed();
+            if (log.delivered()) return log.attempts();
         }
         return EXHAUSTED;
     }
 
-    /** GitHub's delivery log of one event: a redelivery request adds an attempt that fails until the stall ends. */
-    private static final class DeliveryLog extends Dispatcher {
+    /**
+     * GitHub's delivery log of one event: a redelivery request adds an attempt that fails until the stall ends. It
+     * answers without a server, because the scenarios send many requests.
+     */
+    private static final class DeliveryLog implements ExchangeFilterFunction {
 
         private final Instant stallEnds;
         private final SettableClock clock;
@@ -711,18 +719,20 @@ class GitHubWebhookRedeliveryTest extends BaseUnitTest {
         }
 
         @Override
-        public MockResponse dispatch(RecordedRequest request) {
-            if ("GET".equals(request.getMethod())) {
-                return new MockResponse.Builder()
-                        .code(200)
-                        .addHeader("Content-Type", "application/json")
+        public Mono<ClientResponse> filter(ClientRequest request, ExchangeFunction next) {
+            return Mono.fromSupplier(() -> answer(request.method()));
+        }
+
+        private ClientResponse answer(HttpMethod method) {
+            if (method.equals(HttpMethod.GET))
+                return ClientResponse.create(HttpStatus.OK)
+                        .header(HttpHeaders.CONTENT_TYPE, MediaType.APPLICATION_JSON_VALUE)
                         .body(deliveries(attempts.toArray(String[]::new)))
                         .build();
-            }
             Instant now = clock.instant();
             delivered = !now.isBefore(stallEnds);
             attempts.addFirst(attemptAt(attempts.size() + 1L, now, true, delivered ? 202 : 503));
-            return new MockResponse.Builder().code(202).build();
+            return ClientResponse.create(HttpStatus.ACCEPTED).build();
         }
 
         boolean delivered() {

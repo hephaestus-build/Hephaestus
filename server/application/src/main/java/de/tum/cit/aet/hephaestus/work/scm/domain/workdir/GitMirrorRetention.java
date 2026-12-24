@@ -65,7 +65,7 @@ public class GitMirrorRetention {
     private static final long DISK_BLOCK = 4096;
 
     /** A mirror whose lock a fetch holds longer than this waits for the next pass. */
-    private static final Duration LOCK_WAIT = Duration.ofSeconds(5);
+    static final Duration LOCK_WAIT = Duration.ofSeconds(5);
 
     /** Leaves room for what a pass cannot see coming: a fetch or a checkout between two passes. */
     private static final double EVICTION_SHARE = 0.8;
@@ -99,6 +99,7 @@ public class GitMirrorRetention {
     private final Counter volumeEvictions;
     private final Counter nodeEvictions;
     private final NodeDisk nodeDisk;
+    private final Duration lockWait;
 
     @Autowired
     public GitMirrorRetention(
@@ -108,10 +109,18 @@ public class GitMirrorRetention {
             RepositoryRepository repositories,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry) {
-        this(mirrors, locks, layout, repositories, properties, meterRegistry, path -> {
-            var store = Files.getFileStore(path);
-            return new NodeDisk.Space(store.getTotalSpace(), store.getUsableSpace());
-        });
+        this(
+                mirrors,
+                locks,
+                layout,
+                repositories,
+                properties,
+                meterRegistry,
+                path -> {
+                    var store = Files.getFileStore(path);
+                    return new NodeDisk.Space(store.getTotalSpace(), store.getUsableSpace());
+                },
+                LOCK_WAIT);
     }
 
     GitMirrorRetention(
@@ -121,8 +130,10 @@ public class GitMirrorRetention {
             RepositoryRepository repositories,
             GitRepositoryProperties properties,
             MeterRegistry meterRegistry,
-            NodeDisk nodeDisk) {
+            NodeDisk nodeDisk,
+            Duration lockWait) {
         this.nodeDisk = nodeDisk;
+        this.lockWait = lockWait;
         this.mirrors = mirrors;
         this.locks = locks;
         this.layout = layout;
@@ -158,7 +169,7 @@ public class GitMirrorRetention {
             try {
                 // Most mirrors are kept; check before waiting for a mirror lock that a long fetch may hold.
                 if (isRetained(repository)) continue;
-                if (deleteUnretainedRepository(repository, LOCK_WAIT, () -> isRetained(repository))) removed++;
+                if (deleteUnretainedRepository(repository, lockWait, () -> isRetained(repository))) removed++;
             } catch (RuntimeException e) {
                 // One mirror that cannot be removed now must not keep the others; the next pass retries it.
                 log.warn(
@@ -191,7 +202,7 @@ public class GitMirrorRetention {
                     // Checked again under the lock: a capture's fetch that this pass waited for has just used the
                     // mirror.
                     if (!deleteUnretainedRepository(
-                            repository, LOCK_WAIT, () -> lastUsed(repository).isAfter(inUseSince))) continue;
+                            repository, lockWait, () -> lastUsed(repository).isAfter(inUseSince))) continue;
                 } catch (RuntimeException e) {
                     log.warn(
                             "Mirror eviction failed: workspaceId={}, repositoryId={}",

@@ -41,6 +41,7 @@ import java.util.stream.Stream;
 import org.assertj.core.groups.Tuple;
 import org.eclipse.jgit.api.Git;
 import org.eclipse.jgit.api.errors.JGitInternalException;
+import org.eclipse.jgit.internal.storage.file.FileRepository;
 import org.eclipse.jgit.internal.storage.file.GC;
 import org.eclipse.jgit.lib.CommitBuilder;
 import org.eclipse.jgit.lib.Constants;
@@ -1203,7 +1204,10 @@ class GitRepositoryManagerTest extends BaseUnitTest {
 
     /** {@code count} empty commits on top of {@code tip}, moved onto HEAD's branch. */
     private static ObjectId chain(Git git, ObjectId tip, int count) throws Exception {
-        try (var inserter = git.getRepository().newObjectInserter();
+        // One pack for the whole chain, because a file for each of thousands of commits is slow to write and to fetch.
+        try (var inserter = ((FileRepository) git.getRepository())
+                        .getObjectDatabase()
+                        .newPackInserter();
                 var walk = new RevWalk(git.getRepository())) {
             ObjectId tree = walk.parseCommit(tip).getTree().getId();
             PersonIdent author = new PersonIdent("Test", "test@example.com");

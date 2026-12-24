@@ -191,6 +191,7 @@ class LlmModelLimitDiscoveryTest extends BaseUnitTest {
                         "https://other.example/v1", probed.authMode(), probed.apiKey(), probed.apiProtocol()))));
         upstream.enqueue(
                 json(ProviderModelLimitsTest.fixture("vllm-models.json").toString()));
+        upstream.enqueue(new MockResponse.Builder().code(404).build());
 
         assertThat(discovery.probeInstanceConnection(5L).reachable()).isTrue();
 
@@ -239,6 +240,7 @@ class LlmModelLimitDiscoveryTest extends BaseUnitTest {
         workspace(false, List.of("openai/gpt-oss-120b"));
         upstream.enqueue(
                 json(ProviderModelLimitsTest.fixture("vllm-models.json").toString()));
+        upstream.enqueue(new MockResponse.Builder().code(404).build());
 
         discovery.probeWorkspaceConnection(1L, 5L);
 

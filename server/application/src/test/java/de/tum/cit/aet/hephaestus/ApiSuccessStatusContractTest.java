@@ -14,9 +14,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.export.AccountExportService;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.AccountExportController;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
+import java.io.IOException;
 import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -26,10 +28,19 @@ import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.yaml.snakeyaml.Yaml;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 @Tag("unit")
 class ApiSuccessStatusContractTest {
+    private static JsonNode api;
+
+    @BeforeAll
+    static void readTheApi() throws IOException {
+        Object yaml = new Yaml().load(Files.readString(Path.of("..", "openapi.yaml")));
+        api = new JsonMapper().valueToTree(yaml);
+    }
+
     @Test
     void shouldReturnAcceptedWithTheCreatedExportWhenExportIsRequested() throws Exception {
         var exports = mock(AccountExportService.class);
@@ -71,14 +82,8 @@ class ApiSuccessStatusContractTest {
         "/workspaces/{workspaceSlug}/repositories, delete, 204, -"
     })
     void shouldPublishTheRuntimeStatusAndBodyWhenGeneratingTheApi(
-            String path, String method, String code, String schema) throws Exception {
-        Object yaml = new Yaml().load(Files.readString(Path.of("..", "openapi.yaml")));
-        var responses = new JsonMapper()
-                .valueToTree(yaml)
-                .path("paths")
-                .path(path)
-                .path(method)
-                .path("responses");
+            String path, String method, String code, String schema) {
+        var responses = api.path("paths").path(path).path(method).path("responses");
         assertThat(responses.has(code)).isTrue();
         assertThat(responses.has("200")).isFalse();
         var response = responses.path(code);

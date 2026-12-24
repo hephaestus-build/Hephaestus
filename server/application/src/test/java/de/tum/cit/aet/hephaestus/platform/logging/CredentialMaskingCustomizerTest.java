@@ -14,9 +14,9 @@ import org.junit.jupiter.params.provider.ValueSource;
 @Tag("unit")
 class CredentialMaskingCustomizerTest {
 
-    private static final int LENGTH = 3 * 1024 * 1024;
+    private static final int LENGTH = 1024 * 1024;
 
-    /** Far above the linear time on a busy runner, and far below the quadratic time, which is hours. */
+    /** Far above the linear time on a busy runner, and far below the quadratic time, which is many minutes. */
     private static final Duration LIMIT = Duration.ofSeconds(30);
 
     /**

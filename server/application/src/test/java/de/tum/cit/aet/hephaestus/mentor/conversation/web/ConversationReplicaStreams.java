@@ -112,6 +112,7 @@ public final class ConversationReplicaStreams {
                 beans.getBean(TransactionTemplate.class),
                 beans.getBean(ObjectMapper.class),
                 new SimpleMeterRegistry(),
-                10);
+                10,
+                ConversationLiveHub.BUSY_LIMIT);
     }
 }

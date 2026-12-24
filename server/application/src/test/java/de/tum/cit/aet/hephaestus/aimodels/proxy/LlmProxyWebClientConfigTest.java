@@ -66,7 +66,7 @@ class LlmProxyWebClientConfigTest extends BaseUnitTest {
             assertThat(root.getMessage()).contains("SSRF guard");
         } finally {
             provider.dispose();
-            loop.disposeLater().block(BLOCK);
+            loop.disposeLater(Duration.ZERO, BLOCK).block(BLOCK);
         }
     }
 
@@ -106,7 +106,7 @@ class LlmProxyWebClientConfigTest extends BaseUnitTest {
         } finally {
             server.disposeNow();
             provider.dispose();
-            loop.disposeLater().block(BLOCK);
+            loop.disposeLater(Duration.ZERO, BLOCK).block(BLOCK);
         }
     }
 
@@ -152,7 +152,7 @@ class LlmProxyWebClientConfigTest extends BaseUnitTest {
         } finally {
             server.disposeNow();
             provider.dispose();
-            loop.disposeLater().block(BLOCK);
+            loop.disposeLater(Duration.ZERO, BLOCK).block(BLOCK);
         }
     }
 }

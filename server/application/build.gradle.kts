@@ -117,7 +117,6 @@ dependencies {
     testCompileOnly(libs.vertx.codegen.api)
     testCompileOnly(libs.vertx.codegen.json)
     testAnnotationProcessor(libs.lombok)
-    testAnnotationProcessor(libs.therapi.scribe)
     errorprone(libs.errorprone.core)
     errorprone(libs.nullaway)
     testImplementation("org.junit.platform:junit-platform-launcher")
@@ -318,7 +317,7 @@ val testTiers =
 // with two replicas. A numbered shard would first run
 // them in the merge queue. A test opts in by its name. The numbered shards split every other class
 // by the seconds it took, as integration-test-durations.json records them
-// (docs/contributor/ci-cd.mdx § Integration shards).
+// (docs/contributor/ci-cd.mdx § Integration shards). `*` stands for any characters.
 val reviewShardTests =
     listOf(
         "de.tum.cit.aet.hephaestus.reviews.review.ReviewEndToEndIntegrationTest",
@@ -329,16 +328,18 @@ val reviewShardTests =
         "*CostIntegrationTest",
     )
 
-// Gradle's test filter reads `*` as any characters, matched against the whole class name.
-fun inReviewShard(className: String) = reviewShardTests.any { pattern ->
-    Regex(pattern.split("*").joinToString(".*") { Regex.escape(it) }).matches(className)
-}
-
-/** Each class's numbered shard, from a longest-first greedy fit; a class without seconds hashes. */
-class IntegrationShards(val count: Int, private val assignment: Map<String, Int>) :
-    java.io.Serializable {
+/**
+ * Each class's shard. 0 is the `review` shard. The numbered ones come from a longest-first greedy
+ * fit; a class without seconds hashes.
+ */
+class IntegrationShards(
+    val count: Int,
+    private val review: List<Regex>,
+    private val assignment: Map<String, Int>,
+) : java.io.Serializable {
     fun of(className: String) =
-        assignment[className] ?: (Math.floorMod(className.hashCode(), count) + 1)
+        if (review.any { it.matches(className) }) 0
+        else assignment[className] ?: (Math.floorMod(className.hashCode(), count) + 1)
 }
 
 /**
@@ -351,11 +352,16 @@ fun integrationShards(durations: String): IntegrationShards {
     val document = groovy.json.JsonSlurper().parseText(durations) as Map<*, *>
     val count = (document["shards"] as Number).toInt()
     require(count > 0) { "The integration test durations need at least one shard" }
+    val review = reviewShardTests.map { pattern ->
+        Regex(pattern.split("*").joinToString(".*") { Regex.escape(it) })
+    }
     fun <T> entries(field: String, value: (Any?) -> T): Map<String, T> =
         (document[field] as Map<*, *>? ?: emptyMap<String, Any>()).entries.associate {
             it.key as String to value(it.value)
         }
-    val seconds = entries("seconds") { (it as Number).toDouble() }.filterKeys { !inReviewShard(it) }
+    val seconds =
+        entries("seconds") { (it as Number).toDouble() }
+            .filterKeys { name -> review.none { it.matches(name) } }
     val contexts = entries("contexts") { it as String }
     val boots = entries("boots") { (it as Number).toDouble() }
     val dirties = (document["dirties"] as List<*>? ?: emptyList<String>()).map { it as String }
@@ -401,10 +407,10 @@ fun integrationShards(durations: String): IntegrationShards {
         load[shard] += piece.seconds + if (paysBoot) piece.boot else 0.0
         piece.classes.forEach { assignment[it] = shard + 1 }
     }
-    return IntegrationShards(count, assignment)
+    return IntegrationShards(count, review, assignment)
 }
 
-/** Selects the class files, nested classes with their top-level class, of one numbered shard. */
+/** Selects the class files, nested classes with their top-level class, of one shard. */
 class IntegrationShardSpec(private val shard: Int, private val shards: IntegrationShards) :
     Spec<FileTreeElement>, java.io.Serializable {
     override fun isSatisfiedBy(element: FileTreeElement) =
@@ -431,9 +437,7 @@ val integrationInventories =
 // The limit of one test task. The integration tier sets its own.
 val testTaskTimeout: Duration = Duration.ofMinutes(20)
 val testInventories =
-    mapOf("testInventory" to "") +
-        testTiers.values.filter { it != "live" }.associateBy { "${it}Inventory" } +
-        integrationInventories.mapValues { "integration" }
+    mapOf("testInventory" to "") + integrationInventories.mapValues { "integration" }
 
 tasks.withType<Test>().configureEach {
     testClassesDirs = sourceSets.test.get().output.classesDirs
@@ -518,7 +522,7 @@ tasks.test {
 fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
     when (shard) {
         "" -> Unit
-        "review" -> filter { reviewShardTests.forEach(::includeTestsMatching) }
+        "review" -> include(IntegrationShardSpec(0, shards))
         "affected" -> {
             val names = affectedIntegrationTests.get()
             require(names.isNotEmpty()) {
@@ -532,7 +536,6 @@ fun Test.selectIntegrationShard(shard: String, shards: IntegrationShards) {
                     ?: error(
                         "Unknown integration shard: $shard (review, affected or 1 to ${shards.count})"
                     )
-            filter { reviewShardTests.forEach(::excludeTestsMatching) }
             include(IntegrationShardSpec(index, shards))
         }
     }
@@ -1061,13 +1064,63 @@ if (packagedServer.get()) {
     }
 }
 
-// Separate reports let one invocation prove tier coverage and disjoint shards without overwriting
-// results.
+// Every non-live test, and each shard as its CI job selects it. No test runs in them.
 for ((taskName, tag) in testInventories) {
     tasks.register<Test>(taskName) {
         group = "verification"
         description = "Discovers ${tag.ifEmpty { "all non-live" }} tests without executing them."
         selectTestTier(tag)
         integrationInventories[taskName]?.let { selectIntegrationShard(it, integrationPartition) }
+    }
+}
+
+// One JVM finds the tests of every tier and shard. The class files and tags are read from the test
+// tasks, so a changed selector changes this too.
+tasks.register<JavaExec>("testSelections") {
+    group = "verification"
+    description =
+        "Lists the tests that each tier and integration shard selects, without executing them."
+    val selected =
+        (testTiers.filterValues { it != "live" }.keys + testInventories.keys).associateWith {
+            tasks.named<Test>(it).get()
+        }
+    val classFiles = selected.mapValues { (_, task) -> task.candidateClassFiles }
+    val tags = selected.mapValues { (name, task) ->
+        val options = task.options as JUnitPlatformOptions
+        // The discovery reads only class files and tags. It must not pass a selector that it
+        // ignores.
+        check(
+            (task.filter.includePatterns +
+                    task.filter.excludePatterns +
+                    options.includeEngines +
+                    options.excludeEngines)
+                .isEmpty()
+        ) {
+            "$name selects tests by a name filter or an engine, which testSelections cannot read"
+        }
+        mapOf("includeTags" to options.includeTags, "excludeTags" to options.excludeTags)
+    }
+    val directory = layout.buildDirectory.dir("test-selection").get().asFile
+    val request = directory.resolve("request.json")
+    classpath = selected.getValue("test").classpath
+    javaLauncher.set(javaToolchains.launcherFor(java.toolchain))
+    mainClass.set("de.tum.cit.aet.hephaestus.testconfig.TestSelectionDiscovery")
+    maxHeapSize = "2g"
+    args(request, directory.resolve("tests.json"))
+    doFirst {
+        directory.mkdirs()
+        request.writeText(
+            groovy.json.JsonOutput.toJson(
+                classFiles.mapValues { (name, files) ->
+                    val classes = mutableListOf<String>()
+                    files.visit {
+                        if (!isDirectory && path.endsWith(".class")) {
+                            classes += path.removeSuffix(".class").replace('/', '.')
+                        }
+                    }
+                    tags.getValue(name) + ("classes" to classes)
+                }
+            )
+        )
     }
 }
