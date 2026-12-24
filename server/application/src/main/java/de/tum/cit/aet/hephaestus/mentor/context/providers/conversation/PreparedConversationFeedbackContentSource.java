@@ -2,8 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -29,7 +29,7 @@ import tools.jackson.databind.ObjectMapper;
 public class PreparedConversationFeedbackContentSource implements ContentSource {
     public static final String OUTPUT_KEY = OUTPUT_PREFIX + "prepared_conversation_feedback.json";
     private final FeedbackHistoryQuery feedback;
-    private final AnsweredProblems answers;
+    private final ProblemAnswers answers;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
     private final ObjectMapper objectMapper;

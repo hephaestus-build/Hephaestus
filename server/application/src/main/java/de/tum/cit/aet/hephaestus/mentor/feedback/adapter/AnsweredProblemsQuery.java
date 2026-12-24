@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.adapter;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.AnsweredProblem;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -19,7 +20,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-class AnsweredProblemsQuery implements AnsweredProblems {
+class AnsweredProblemsQuery implements AnsweredProblems, ProblemAnswers {
     private final FeedbackBasisRepository basis;
 
     @Override

@@ -11,7 +11,7 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -30,7 +30,7 @@ import tools.jackson.databind.json.JsonMapper;
 class PreparedConversationFeedbackContentSourceTest extends BaseUnitTest {
     private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
 
-    private final AnsweredProblems answers = mock(AnsweredProblems.class);
+    private final ProblemAnswers answers = mock(ProblemAnswers.class);
 
     /** The answer can be on the practice-page card, while the piece about the same problem still waits. */
     @Test

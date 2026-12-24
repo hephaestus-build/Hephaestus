@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponse;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.model.Problem;
 import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -28,6 +29,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegrationTest {
     @Autowired
     AnsweredProblems answers;
+
+    @Autowired
+    ProblemAnswers problemAnswers;
 
     private Problem problem;
 
@@ -96,7 +100,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
                 earlier.result(),
                 earlier.problem());
         assertThat(answeredNow()).containsExactlyEntriesOf(Map.of(problem.getId(), FeedbackResolution.NOT_APPLICABLE));
-        assertThat(answers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
+        assertThat(problemAnswers.answeredNow(workspace.getId(), developerId + 1, List.of(problem.getId())))
                 .isEmpty();
 
         // The feedback of this review counts too, and its later answer is the newest. Without a key, only the problem
@@ -122,7 +126,7 @@ class AnsweredProblemsIntegrationTest extends AbstractFeedbackDeliveryIntegratio
     }
 
     private Map<UUID, FeedbackResolution> answeredNow() {
-        return answers.answeredNow(workspace.getId(), developerId, List.of(problem.getId()));
+        return problemAnswers.answeredNow(workspace.getId(), developerId, List.of(problem.getId()));
     }
 
     private Set<UUID> answered(Instant asOf) {

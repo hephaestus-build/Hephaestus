@@ -4,8 +4,8 @@ import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ContentSource;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.ConversationContextRequest;
@@ -42,7 +42,7 @@ public class DeliveredFeedbackContentSource implements ContentSource {
     static final int MAX_BODY_CHARS = 2_000;
 
     private final FeedbackHistoryQuery feedback;
-    private final AnsweredProblems answers;
+    private final ProblemAnswers answers;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
     private final SurfaceRemovals removals;

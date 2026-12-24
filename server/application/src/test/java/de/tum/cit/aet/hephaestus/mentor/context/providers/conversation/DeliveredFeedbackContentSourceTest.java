@@ -13,7 +13,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.mentor.conversation.spi.SurfaceRemovals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryQuery;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -35,7 +35,7 @@ class DeliveredFeedbackContentSourceTest extends BaseUnitTest {
     private static final HistoryCustody CUSTODY = new HistoryCustody(true, false, List.of(), List.of(), List.of());
 
     private final SurfaceRemovals removals = mock(SurfaceRemovals.class);
-    private final AnsweredProblems answers = mock(AnsweredProblems.class);
+    private final ProblemAnswers answers = mock(ProblemAnswers.class);
 
     @ParameterizedTest
     @EnumSource(FeedbackResolution.class)

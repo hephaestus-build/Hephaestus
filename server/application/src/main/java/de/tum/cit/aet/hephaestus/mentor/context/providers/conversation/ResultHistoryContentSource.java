@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.context.providers.conversation;
 
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopies;
+import de.tum.cit.aet.hephaestus.mentor.spi.ProblemAnswers;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.spi.AnsweredProblems;
 import de.tum.cit.aet.hephaestus.reviews.spi.AssessmentPort;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultCoverage;
@@ -42,7 +42,7 @@ public class ResultHistoryContentSource implements ContentSource {
     static final int DETAIL_MAX_CHARS = 32_000;
     private static final int LIMIT = 90;
     private final AssessmentPort assessments;
-    private final AnsweredProblems answers;
+    private final ProblemAnswers answers;
     private final ObjectMapper objectMapper;
     private final HistoryCopies copies;
     private final ConversationConsentGate consentGate;
