@@ -12829,6 +12829,7 @@ export const ProblemDetailSchema = {
 				"no_access",
 				"not_owner",
 				"not_confirmed",
+				"other_account",
 				"installation_unusable",
 			],
 		},
@@ -21486,7 +21487,8 @@ export const TeamProjectJoinSchema = {
 
 export const TeamProjectJoinLinkSchema = {
 	type: "object",
-	description: "A team project's join link. A signed-in person who has it can join the team",
+	description:
+		"A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it",
 	properties: {
 		createdAt: {
 			type: "string",

@@ -6993,7 +6993,7 @@ export const zTeamProjectDisclosure = z.enum([
 ]);
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),

@@ -77,6 +77,10 @@ export const CONNECT_FAILURES = new Map([
 		"GitHub could not confirm your access to this installation. Connect GitHub again.",
 	],
 	[
+		"other_account",
+		"Hephaestus could not confirm that the app is installed on the GitHub organization or account that this workspace used before. Install it on that one.",
+	],
+	[
 		"installation_unusable",
 		"Hephaestus cannot use this installation. On GitHub, check that the app is still installed, that it is not suspended, and that it belongs to a user or an organization.",
 	],

@@ -139,6 +139,12 @@ The node count must equal the server's own `totalCount`.
 
 On GitHub, each page must also carry the ID of the mirrored repository.
 The query asks by name, and GitHub gives a free name to another repository.
+
+A complete listing also shows an item again that a sweep hid by mistake.
+It must name the provider ID of the hidden item, not only its number.
+A confidential GitLab issue stays hidden, and so does an item that something hid while the sweep read the listing.
+An ordinary sync cannot do this for an item that nobody edits, because it reads only what changed.
+
 Both sweeps skip a repository that the provider no longer finds.
 
 Any doubt skips the entity class entirely. A partial listing is never merged with a
@@ -235,7 +241,7 @@ For issues and merge requests, two operations have distinct triggers and deliber
 | --- | --- | --- |
 | Cause | A reconcile pass observes an item missing upstream | Admin disconnect, or workspace purge |
 | Effect | `deleted_at` marker. Content-bearing fields cleared | Hard `DELETE`, including of tombstoned rows |
-| Reversible | Yes — `upsertCore` clears `deleted_at` on the next sync | No |
+| Reversible | Yes — `upsertCore` clears `deleted_at` when a sync reads the item again, and the next sweep clears it when a complete listing names the item | No |
 | Basis | Sync fidelity | The lawful basis for holding the mirror is gone |
 
 A tombstoned row is still queryable retained personal data, so a tombstone can never implement the
@@ -762,7 +768,7 @@ A practice that must review every push also selects **Opened**, **Ready** or **S
   The provider, type and native ID identify one row for its lifetime.
   Only one row per project, type and number has `retired = false`.
   A deletion sweep sets `deleted_at` but leaves that row current.
-  If a sync sees the same item again, it can clear the deletion mark on the same row.
+  A sync or a complete listing that sees the same item again clears the mark on that row.
   If a sync sees a different public item, it locks and retires the deleted row.
   It inserts the new row in the same transaction.
   The two items have independent versions. The old row keeps its native ID, feedback, events and references.

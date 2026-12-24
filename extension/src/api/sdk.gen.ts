@@ -12211,7 +12211,7 @@ export const getWorkspaceSyncProgress = <ThrowOnError extends boolean = false>(
 /**
  * List your team projects
  *
- * The team projects that you are a current member of, by name. A workspace admin also gets only their own.
+ * The team projects that you are a current member of, by name. A workspace admin also gets only their own. While the team mentor is off, you can leave a team but not open it.
  */
 export const listMyTeamProjects = <ThrowOnError extends boolean = false>(
 	options: Options<ListMyTeamProjectsData, ThrowOnError>,
