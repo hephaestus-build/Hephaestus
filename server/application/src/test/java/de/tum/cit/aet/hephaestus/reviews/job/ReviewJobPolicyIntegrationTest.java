@@ -2717,6 +2717,21 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo("The AI choice of a person of this review does not allow it.");
     }
 
+    /** The member who asked for a private review left while its job waited: nobody could read what it says. */
+    @Test
+    void shouldCancelAQueuedJobWhoseRequesterLeftTheWorkspaceBeforeAnyModelIsAsked() {
+        var job = queued(binding(DataHandlingTier.IN_HOUSE));
+        doReturn(true).when(policy).requesterLeft(any(ReviewJob.class));
+
+        assertThat(claimLeased(job)).isEmpty();
+
+        var cancelled = jobs.findById(job.getId()).orElseThrow();
+        assertThat(cancelled.getStatus()).isEqualTo(ReviewJobStatus.CANCELLED);
+        assertThat(cancelled.getCancellationReason()).isEqualTo(ReviewJobCancellationReason.REVIEW_ENDED);
+        assertThat(RuntimeJobTestData.runState(jdbc, cancelled)).isEqualTo("ENDED");
+        verify(policy, never()).route(any(), any());
+    }
+
     @Test
     void shouldStillCancelAQueuedJobAsAModelOutageWhenNoChoiceExplainsTheEmptyBinding() {
         var job = queued(binding(DataHandlingTier.IN_HOUSE));

@@ -38,8 +38,8 @@ import org.springframework.web.server.ResponseStatusException;
 /**
  * An editor host asks for and reads a member's private review of a board, in a workspace and without a team project:
  * {@code /workspaces/{workspaceSlug}/host/...}. The host chain has checked the session, the membership and the current
- * slug before a handler runs, and the services check the membership again. No route holds a transaction: a review
- * request pins its item outside one.
+ * slug before a handler runs, and the services check the membership again. The request route holds
+ * no transaction, because a review request pins its item outside one.
  */
 @WorkspaceScopedController
 @TeamOnly
@@ -84,9 +84,10 @@ public class HostPrivateReviewController {
     @Operation(
             operationId = "requestHostPrivateReview",
             summary = "Ask for a private review of a board you captured",
-            description = "Asks for the review of a version that the member submitted here, with the practices that the"
-                    + " member chose. Each version has one review for each set of practice versions: a repeat returns"
-                    + " that review, and a review that failed or stopped partway can be asked for again.")
+            description =
+                    "Asks for the review of a version that the member submitted here, with the practices that the"
+                            + " member chose. Each version has one review for each set of practice versions: a repeat returns"
+                            + " that review, and a review that failed, stopped partway or was cancelled can be asked for again.")
     @ApiResponse(responseCode = "200", description = "The review of the version", useReturnTypeSchema = true)
     @ApiResponse(
             responseCode = "401",

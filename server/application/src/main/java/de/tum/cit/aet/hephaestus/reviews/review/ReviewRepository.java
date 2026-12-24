@@ -419,8 +419,8 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             @Param("workspaceId") long workspaceId, @Param("itemId") long itemId, @Param("accountId") long accountId);
 
     /**
-     * How many of the member's private reviews of the version, made with exactly these practice versions, failed or
-     * stopped partway: each one lets the member ask again.
+     * How many of the member's private reviews of the version, made with exactly these practice versions, failed,
+     * stopped partway or were cancelled: each one lets the member ask again.
      *
      * @param practiceVersions {@code practiceId:versionId} in practice order, joined with commas
      */
@@ -428,7 +428,7 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
             value = "SELECT count(*) FROM review v WHERE v.workspace_id = :workspaceId AND v.item_id = :itemId"
                     + " AND v.item_version = :version AND v.requested_by_id = :accountId AND "
                     + PrivateReviews.REVIEW_V + """
-                     AND v.status IN ('FAILED', 'PARTIAL')
+                     AND v.status IN ('FAILED', 'PARTIAL', 'CANCELLED')
                      AND CAST(:practiceVersions AS text) = (
                          SELECT string_agg(rp.practice_id || ':' || rp.practice_version_id, ',' ORDER BY rp.practice_id)
                          FROM review_practice rp
