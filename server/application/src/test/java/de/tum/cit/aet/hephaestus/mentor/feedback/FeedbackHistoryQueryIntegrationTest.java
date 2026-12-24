@@ -75,6 +75,8 @@ import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -883,6 +885,23 @@ class FeedbackHistoryQueryIntegrationTest extends AbstractFeedbackIntegrationTes
         assertThat(entry.deliveredAt()).isNull();
         assertThat(entry.copyAuthorityComplete()).isTrue();
         assertThat(entry.practiceSlugs()).containsExactly("regression-tests");
+    }
+
+    /** A conversation finds the developer's answer to a point by these IDs, so an empty list raises the point again. */
+    @ParameterizedTest
+    @EnumSource(names = {"ON_WORK", "CONVERSATION"})
+    void shouldNameEveryProblemOfAResultThatThePieceNamesAsAWhole(FeedbackDestination destination) {
+        var proof = negativeResult();
+        var row = destination == FeedbackDestination.ON_WORK
+                ? piece(destination, FeedbackState.DELIVERED, AT)
+                : piece(destination, FeedbackState.READY, null);
+        bind(row, proof);
+        authorize(proof);
+
+        assertThat(history.forDeveloper(workspace.getId(), developerId, AT.minusSeconds(1), 1))
+                .singleElement()
+                .extracting(FeedbackHistoryEntry::problemIds)
+                .isEqualTo(List.of(problemOf(proof)));
     }
 
     @Test

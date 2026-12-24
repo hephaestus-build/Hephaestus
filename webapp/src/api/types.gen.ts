@@ -2753,7 +2753,7 @@ export type FeedbackCheckFacts = {
 
 export type FeedbackCheckStage = "COMPOSITION" | "AUTOMATIC" | "APPROVED" | "EGRESS";
 
-export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED";
+export type FeedbackClosedBy = "WORK" | "DEVELOPER" | "PRACTICE_CHANGED" | "DISAGREED";
 
 export type FeedbackCopy = {
 	body: string | null;

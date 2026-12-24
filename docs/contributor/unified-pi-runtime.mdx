@@ -976,6 +976,11 @@ An omitted response is unknown.
 It does not prove that the developer never responded.
 This metadata does not change the recorded review result.
 
+A Disagree or Not applicable answer that stands closes the point for the conversation, not the result.
+`delivered_feedback.json` and `results_history.json` then name the feedback or the problem with the answer, but without its words.
+`prepared_conversation_feedback.json` does not list a piece about that problem.
+The item paths keep the words, because the developer can ask about the point.
+
 Each document obeys these rules:
 
 - It covers the developer's own or assigned work and the developer's activity on it.

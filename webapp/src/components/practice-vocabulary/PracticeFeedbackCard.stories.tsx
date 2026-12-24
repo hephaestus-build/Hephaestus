@@ -718,14 +718,31 @@ export const DisagreeOpen = meta.story({
 	},
 });
 
+/** A disagreement closes the card without resolving it. Disagree stays pressed, and a second press opens the card. */
 export const Disagreed = meta.story({
-	args: { card: { ...card, state: "open" }, resolution: "DISAGREE" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
-			"aria-pressed",
-			"true",
-		);
-		await expect(canvas.getByText("Open")).toBeVisible();
+	args: {
+		card: {
+			...card,
+			state: "closed",
+			timestamp: inStoryYear("09-12T10:20"),
+			condition: [
+				text("Closed on 12 September · you disagreed. Select Disagree again to take it back."),
+			],
+		},
+		resolution: "DISAGREE",
+	},
+	play: async ({ args, canvas }) => {
+		await expect(canvas.getByText("Closed")).toBeVisible();
+		await expect(
+			canvas.getByText(
+				"Closed on 12 September · you disagreed. Select Disagree again to take it back.",
+			),
+		).toBeVisible();
+		await expect(canvas.queryByRole("group", { name: "Or mark it yourself" })).toBeNull();
+		const disagree = canvas.getByRole("button", { name: "Disagree" });
+		await expect(disagree).toHaveAttribute("aria-pressed", "true");
+		await userEvent.click(disagree);
+		await expect(args.onDisagree).toHaveBeenCalledOnce();
 	},
 });
 
