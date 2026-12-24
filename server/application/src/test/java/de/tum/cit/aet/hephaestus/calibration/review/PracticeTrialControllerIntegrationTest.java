@@ -346,13 +346,12 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID trialEnded(String status, String practiceStatus, Instant at) {
-        var trial = endedTrial(at);
+        var trial = endedTrial(status, at, pending -> "{\"schemaVersion\":1,\"candidates\":[]}");
         jdbc.update(
-                "UPDATE review SET status=?,stop_reason=? WHERE id=?",
-                status,
-                status.equals("COMPLETE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
+                "UPDATE review_practice SET status=?,reason=? WHERE review_id=?",
+                practiceStatus,
+                practiceStatus.equals("DONE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 trial);
-        jdbc.update("UPDATE review_practice SET status=? WHERE review_id=?", practiceStatus, trial);
         return trial;
     }
 
@@ -403,12 +402,18 @@ class PracticeTrialControllerIntegrationTest extends BaseIntegrationTest {
     }
 
     private UUID endedTrial(Instant endedAt, Function<ReviewAdmissionData.Pending, String> report) {
+        return endedTrial("COMPLETE", endedAt, report);
+    }
+
+    private UUID endedTrial(String status, Instant endedAt, Function<ReviewAdmissionData.Pending, String> report) {
         var trial = admissions.pending(
                 scenario, Instant.now(), null, "item-version-" + UUID.randomUUID(), ReviewOrigin.TRIAL);
         UUID id = trial.review().getId();
         jdbc.update("UPDATE review_item SET state='TRIED' WHERE review_id=?", id);
         jdbc.update(
-                "UPDATE review SET status='COMPLETE',completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
+                "UPDATE review SET status=?,stop_reason=?,completed_at=?,report=CAST(? AS jsonb) WHERE id=?",
+                status,
+                status.equals("COMPLETE") ? null : ReviewStopReason.EXECUTION_INCOMPLETE.name(),
                 Timestamp.from(endedAt),
                 report.apply(trial),
                 id);

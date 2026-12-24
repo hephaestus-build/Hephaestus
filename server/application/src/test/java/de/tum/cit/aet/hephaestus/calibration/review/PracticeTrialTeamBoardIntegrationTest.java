@@ -485,7 +485,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         leave();
 
         assertThat(practiceTrialState()).isEqualTo(PracticeTrialState.NO_ANSWER);
-        assertWithheld(refused);
+        assertMcpWithheld(mcp(trials.get(workspace(), refused, requester())));
 
         join(team, requester());
         UUID answered = completed(started(trialOf(board(submit(student, team, null)), null)));
@@ -493,7 +493,7 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
         assertThat(practiceTrialState()).isEqualTo(PracticeTrialState.ANSWERED);
         assertWithheld(answered);
-        assertWithheld(refused);
+        assertMcpWithheld(mcp(trials.get(workspace(), refused, requester())));
     }
 
     private PracticeTrialState practiceTrialState() {

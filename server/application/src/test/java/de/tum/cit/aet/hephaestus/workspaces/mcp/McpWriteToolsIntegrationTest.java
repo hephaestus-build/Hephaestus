@@ -521,9 +521,9 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
     void shouldPutAPracticeInUseWithAWarningWhenItsTrialGaveNoAnswer() {
         var draft = structured(
                 call(writeToken, "save_practice_draft", Map.of("slug", "mcp-refused", "files", draftFolder())));
-        var trial = finishTrial(draft.path("versionId").asString());
+        var trial = insertTrial(draft.path("versionId").asString(), true);
         jdbc.update(
-                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD' WHERE workspace_id=? AND id=?",
+                "UPDATE review SET status='PARTIAL',stop_reason='RESULT_WITHHELD',completed_at=now() WHERE workspace_id=? AND id=?",
                 workspace.getId(),
                 trial);
 
@@ -768,6 +768,8 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
         assertThat(first.path("versionNumber").asInt()).isEqualTo(1);
         assertThat(first.path("versionId").asString()).isNotBlank();
 
+        // A trial is review history, so the practice cannot be deleted below.
+        finishTrial(first.path("versionId").asString());
         JsonNode used = structured(call(writeToken, "put_practice_in_use", Map.of("slug", "mcp-listed")));
         assertThat(used.path("state").asString()).isEqualTo("ACTIVE");
         assertThat(used.path("feedbackMode").asString()).isEqualTo("OFF");
