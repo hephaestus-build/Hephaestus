@@ -1,0 +1,22 @@
+{
+	"accepted": [
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/activity.tsx?tsr-split=component",
+			"growthBytes": 1172,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7771",
+			"reason": "Activity shows the text of a whole range before it is copied, for a person and for the workspace."
+		},
+		{
+			"load": "src/routes/_authenticated/w/$workspaceSlug/workspace-activity.tsx?tsr-split=component",
+			"growthBytes": 1185,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7771",
+			"reason": "Activity shows the text of a whole range before it is copied, for a person and for the workspace."
+		},
+		{
+			"load": "src/routes/w.$workspaceSlug.index.tsx?tsr-split=component",
+			"growthBytes": 1213,
+			"acceptedBy": "https://github.com/hephaestus-build/Hephaestus/pull/7771",
+			"reason": "Activity shows the text of a whole range before it is copied, for a person and for the workspace."
+		}
+	]
+}

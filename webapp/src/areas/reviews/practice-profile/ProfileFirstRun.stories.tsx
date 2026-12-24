@@ -264,6 +264,19 @@ export const NoAi = meta.story({
 	},
 });
 
+/** The reader chose In-house and the workspace has only another model: both ways out are named. */
+export const NoInHouseModel = meta.story({
+	args: { readiness: blocked("NO_IN_HOUSE_MODEL") },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("No in-house model reviews your work here yet")).toBeVisible();
+		await expect(canvas.getByText(/^You chose In-house\./u)).toBeVisible();
+		await expect(canvas.getByRole("link", { name: "Change your AI choice" })).toHaveAttribute(
+			"href",
+			AI_CHOICE_HREF,
+		);
+	},
+});
+
 export const NoReviewModel = meta.story({
 	args: { readiness: blocked("NO_MODEL") },
 	play: async ({ canvas }) => {

@@ -31,6 +31,12 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
 
     @Override
     @Transactional(readOnly = true)
+    public boolean noModelReady(long workspaceId) {
+        return !routing.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds) {
         return !developerIds.isEmpty()
                 && routing.choiceExcludesEveryReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW, developerIds);

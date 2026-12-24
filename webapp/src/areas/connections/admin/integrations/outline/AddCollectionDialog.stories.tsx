@@ -7,6 +7,7 @@ import { themeColor } from "@/stories/theme-color";
 
 import { type Deferred, deferred } from "@/test/async";
 import { AddCollectionDialog } from "./AddCollectionDialog";
+import { OUTLINE_COLLECTION_READERS } from "./outline-collection-readers";
 
 const meta = preview.meta({
 	component: AddCollectionDialog,
@@ -101,6 +102,9 @@ export const PopulatedSearchable = meta.story({
 		const dialog = await screen.findByRole("dialog");
 
 		const mirrored = await within(dialog).findByRole("option", { name: /engineering/iu });
+		await expect(dialog).toHaveAccessibleDescription(
+			expect.stringContaining(OUTLINE_COLLECTION_READERS),
+		);
 		await expect(mirrored).toHaveAttribute("data-disabled");
 		within(dialog).getByText(/already mirrored/iu);
 

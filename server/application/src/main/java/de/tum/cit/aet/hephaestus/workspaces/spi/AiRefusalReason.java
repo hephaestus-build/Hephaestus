@@ -1,8 +1,8 @@
 package de.tum.cit.aet.hephaestus.workspaces.spi;
 
 /**
- * Why Hephaestus processes nothing of one member's with AI in a workspace, for a conversation or for a practice
- * review. Each surface words the reason for the member.
+ * Why Hephaestus answers one member nothing in a workspace. Each surface words the reason for the member.
+ * {@link ReviewAiRefusal} has the reasons of a practice review.
  */
 public enum AiRefusalReason {
     /** The member's personal data was erased, so Hephaestus does not process it. */

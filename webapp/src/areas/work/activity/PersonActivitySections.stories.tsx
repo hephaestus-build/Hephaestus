@@ -5,7 +5,15 @@ import { ada, OVERVIEW, readyOverview, WORK_LOG } from "@/stories/activity-story
 import { withProvider, withStandardPage } from "@/stories/decorators";
 
 import { ActivityTiles } from "./ActivityTiles";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { memberRepositoryState, PersonActivitySections } from "./PersonActivitySections";
+
+const copy: CopyWorkActionProps = {
+	open: false,
+	onOpenChange: fn(),
+	state: { status: "loading" },
+	onCopy: fn(),
+};
 
 const meta = preview.meta({
 	component: PersonActivitySections,
@@ -23,9 +31,7 @@ const meta = preview.meta({
 			hasMore: false,
 			isLoadingMore: false,
 			onLoadMore: fn(),
-			onCopy: fn(async () => {
-				/* the copy is the route's */
-			}),
+			copy,
 		},
 		providerType: "GITHUB",
 		subject: { people: "one", login: ada.login },
@@ -131,9 +137,7 @@ export const PublicReads = meta.story({
 		await expect(within(repositories).getByRole("table", { name: "Repositories" })).toBeVisible();
 		await expect(within(repositories).getAllByRole("row")).toHaveLength(2);
 		await expect(canvas.getByRole("heading", { name: "Timeline" })).toBeVisible();
-		await expect(
-			canvas.queryByRole("button", { name: "Copy as Markdown" }),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByRole("button", { name: "Copy as text" })).not.toBeInTheDocument();
 	},
 });
 
