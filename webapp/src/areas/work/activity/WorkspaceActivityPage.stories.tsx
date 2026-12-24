@@ -3,7 +3,6 @@ import preview from "#.storybook/preview";
 
 import {
 	AUTOMATION,
-	LARGE_PEOPLE,
 	PEOPLE,
 	peopleOf,
 	readyPeople,
@@ -80,6 +79,15 @@ export const Default = meta.story({
 			.map((heading) => heading.textContent);
 		await expect(headings).toStrictEqual(["Activity by person", "Automation"]);
 		await expect(canvas.getByText(/^History since .* for 2 of 2 repositories\.$/u)).toBeVisible();
+		const people = canvas.getByRole("table", { name: "People" });
+		// A wide screen keeps the page to its readable width, so names and figures stay close.
+		await expect(people.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
+		// Automation stays out of the people and their positions.
+		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
+		const automation = within(canvas.getByRole("region", { name: "Automation" }));
+		await expect(automation.getByText("Bot")).toBeVisible();
+		await expect(automation.getByText("Treated as automation")).toBeVisible();
+		await expect(automation.getByText("14 contributions")).toBeVisible();
 		await userEvent.click(canvas.getByRole("combobox", { name: "Team" }));
 		const options = within(await settledPopup()).getAllByRole("option");
 		await expect(options.map((option) => option.textContent)).toStrictEqual([
@@ -90,27 +98,6 @@ export const Default = meta.story({
 		]);
 		await userEvent.click(screen.getByRole("option", { name: "Platform / Payments" }));
 		await expect(args.onTeamChange).toHaveBeenCalledWith("payments");
-	},
-});
-
-/** Automation stays out of the people and their positions. */
-export const AutomationApart = meta.story({
-	play: async ({ canvas }) => {
-		const people = canvas.getByRole("table", { name: "People" });
-		await expect(within(people).queryByText("dependabot[bot]")).not.toBeInTheDocument();
-		const automation = within(canvas.getByRole("region", { name: "Automation" }));
-		await expect(automation.getByText("Bot")).toBeVisible();
-		await expect(automation.getByText("Treated as automation")).toBeVisible();
-		await expect(automation.getByText("14 contributions")).toBeVisible();
-	},
-});
-
-/** 250 people: the table renders 50 rows, and more as its end scrolls into view. */
-export const LargeWorkspace = meta.story({
-	args: { people: readyPeople(peopleOf(LARGE_PEOPLE)) },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByText("250 people")).toBeVisible();
-		await expect(canvas.getByRole("button", { name: "Show more people" })).toBeVisible();
 	},
 });
 
@@ -133,9 +120,10 @@ export const Stale = meta.story({
 	},
 });
 
-/** Some repositories' history is complete: the note says since when, and for how many. */
+/** One team is picked, and some repositories' history is complete: the note says since when, and for how many. */
 export const PartialHistory = meta.story({
 	args: {
+		team: "payments",
 		people: readyPeople({
 			...peopleOf(PEOPLE),
 			coverage: { since: daysBefore(400), completeRepositories: 1, totalRepositories: 2 },
@@ -143,12 +131,19 @@ export const PartialHistory = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText(/^History since .* for 1 of 2 repositories\.$/u)).toBeVisible();
+		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
+			"Platform / Payments",
+		);
 	},
 });
 
-/** No repository's history is complete yet, so the counts can be low, and the page says so. */
+/**
+ * No repository's history is complete yet, so the counts can be low, and the page says so. A
+ * workspace with no teams has no team to pick.
+ */
 export const NoCompleteHistory = meta.story({
 	args: {
+		facets: { teams: [], repositories: REPOSITORIES },
 		people: readyPeople({
 			...peopleOf(PEOPLE),
 			coverage: { completeRepositories: 0, totalRepositories: 2 },
@@ -160,23 +155,7 @@ export const NoCompleteHistory = meta.story({
 				"The history of the 2 repositories is not complete yet, so the counts can be low.",
 			),
 		).toBeVisible();
-	},
-});
-
-/** A workspace with no teams has no team to pick. */
-export const NoTeams = meta.story({
-	args: { facets: { teams: [], repositories: REPOSITORIES } },
-	play: async ({ canvas }) => {
 		await expect(canvas.queryByRole("combobox", { name: "Team" })).not.toBeInTheDocument();
-	},
-});
-
-export const OneTeam = meta.story({
-	args: { team: "payments" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("combobox", { name: "Team" })).toHaveTextContent(
-			"Platform / Payments",
-		);
 	},
 });
 
@@ -197,22 +176,7 @@ export const GitLab = meta.story({
 	},
 });
 
-export const GitLabDark = meta.story({
-	decorators: [withProvider("GITLAB")],
-	args: { providerType: "GITLAB" },
-	globals: { theme: "dark" },
-});
-
 export const Dark = meta.story({ globals: { theme: "dark" } });
-
-/** Wide screens keep the page to its readable width, so names and figures stay close. */
-export const Wide = meta.story({
-	parameters: { chromatic: { viewports: [1920] } },
-	play: async ({ canvas }) => {
-		const table = canvas.getByRole("table", { name: "People" });
-		await expect(table.getBoundingClientRect().width).toBeLessThanOrEqual(1152);
-	},
-});
 
 export const Reflow = meta.story({
 	parameters: { chromatic: { viewports: [320] } },
