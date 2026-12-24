@@ -424,12 +424,14 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         recorded("{\"complete\":true,\"sourceJobIds\":[]}");
         UUID note = feedback();
         UUID card = feedback();
+        UUID unconfirmed = feedback();
         UUID other = feedback();
-        for (UUID each : List.of(note, card, other))
+        for (UUID each : List.of(note, card, unconfirmed, other))
             record(each, List.of(identity().named()), List.of(result.getId()));
         fileNote(note, "Ask Erika Muster before you merge.");
         fileNote(other, "Ask the maintainer before you merge.");
         UUID answer = UUID.randomUUID();
+        UUID turn = UUID.randomUUID();
         asOwnerOfHistory(() -> {
             jdbc.update(
                     "INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,turn_id,seq,kind,surface,"
@@ -439,7 +441,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     result.getWorkspaceId(),
                     UUID.randomUUID(),
                     result.getDeveloperId(),
-                    UUID.randomUUID());
+                    turn);
             jdbc.update(
                     "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_entry_id,"
                             + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
@@ -447,12 +449,20 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
                     result.getWorkspaceId(),
                     card,
                     answer);
+            jdbc.update(
+                    "INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,state,conversation_turn_id,"
+                            + "created_at) VALUES(?,?,?,'CHAT_TURN',0,'FAILED',?,now())",
+                    UUID.randomUUID(),
+                    result.getWorkspaceId(),
+                    unconfirmed,
+                    turn);
         });
 
         erase(mirrored("merger-login", "Erika Muster"));
 
         assertThat(feedbackIsKept(note)).isFalse();
         assertThat(feedbackIsKept(card)).isFalse();
+        assertThat(feedbackIsKept(unconfirmed)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
         assertThat(resultIsKept()).isTrue();
     }
@@ -486,6 +496,29 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(feedbackIsKept(repeating)).isFalse();
         assertThat(feedbackIsKept(other)).isTrue();
         assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
+                .isZero();
+    }
+
+    /** The result step ran before this feedback came, so the row with words must stay for another erasure to find. */
+    @Test
+    void shouldKeepTheRowOfFeedbackWithWordsThatCameAfterTheStepThatDeletesIt() {
+        recorded("{\"complete\":true,\"sourceJobIds\":[]}");
+        var person = person();
+        var frozen = Objects.requireNonNull(select(person).get("feedback_copied_identity"));
+        UUID late = feedback();
+        composedFrom(late, SUBJECT);
+        UUID named = feedback();
+        record(named, List.of(identity().named()), List.of(result.getId()));
+        var rows = practices.contributors().stream()
+                .filter(store -> store.store().equals("feedback_copied_identity"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(transactions.execute(status -> rows.erase(frozen, person))).isEqualTo(1L);
+
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", late))
+                .isOne();
+        assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE feedback_id=?", named))
                 .isZero();
     }
 

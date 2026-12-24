@@ -127,7 +127,7 @@ public class ScmCaptureContributors {
         var contributor = consent.contributorsFor(people);
         var required = new ArrayList<>(subjects.stream().map(contributor).toList());
         required.addAll(retained);
-        // Their choice counts, but the capture holds nothing that they wrote. Last, so that an author stays one.
+        // Their choice counts, but Git names somebody else as the author. Last, so that an author stays one.
         committers.forEach(user -> required.add(contributor.apply(user).named()));
         consent.requireContributors(required);
         consent.requireNamed(named.stream().map(contributor).toList());

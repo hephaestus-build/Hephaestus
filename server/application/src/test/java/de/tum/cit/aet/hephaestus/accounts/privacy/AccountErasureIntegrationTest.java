@@ -3105,6 +3105,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID requestId = preview.request().getId();
         var scope = mapper.readValue(Objects.requireNonNull(preview.request().getScopeJson()), PersonScope.class);
         assertThat(scope.derivedJobIds()).containsExactlyInAnyOrderElementsOf(copiedJobs);
+        assertThat(scope.names())
+                .as("the request keeps the names, because the restriction removes the profile")
+                .contains("target");
         var export = PersonDataBundles.of(
                 personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.toString())

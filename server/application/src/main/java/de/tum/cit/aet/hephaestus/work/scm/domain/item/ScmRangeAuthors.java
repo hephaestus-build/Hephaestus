@@ -134,17 +134,21 @@ class ScmRangeAuthors {
     private Map<String, Boolean> addresses(CommitSignature commit) {
         Map<String, Boolean> addresses = new HashMap<>();
         String committer = normalized(commit.committerEmail());
-        if (rules.stream().noneMatch(rule -> rule.isWebCommitter(committer))) addresses.put(committer, false);
-        addresses.put(normalized(commit.authorEmail()), true);
+        String author = normalized(commit.authorEmail());
+        // The change that a tool made is the change of the person who committed it.
+        if (rules.stream().noneMatch(rule -> rule.isWebCommitter(committer))) addresses.put(committer, isTool(author));
+        addresses.put(author, true);
         var trailer = CO_AUTHOR.matcher(commit.message());
         while (trailer.find()) {
             String coAuthor = normalized(Objects.requireNonNull(trailer.group(1)));
             if (coAuthor.contains("@")) addresses.put(coAuthor, true);
         }
-        addresses
-                .keySet()
-                .removeIf(address -> TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address)));
+        addresses.keySet().removeIf(this::isTool);
         return addresses;
+    }
+
+    private boolean isTool(String address) {
+        return TOOLS.contains(address) || rules.stream().anyMatch(rule -> rule.isTool(address));
     }
 
     private static String normalized(String address) {

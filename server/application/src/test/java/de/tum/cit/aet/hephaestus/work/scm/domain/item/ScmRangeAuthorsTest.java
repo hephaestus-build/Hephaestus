@@ -198,6 +198,9 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
         assertThat(read(new CommitSignature(
                         SHA, ADA, "bob@example.com", "Change\n\nCo-authored-by: Bob <bob@example.com>\n")))
                 .isEqualTo(new People(Set.of(11L, 22L), Set.of(), true));
+        assertThat(read(signed("noreply@anthropic.com", ADA)))
+                .as("the change of a tool is the change of its committer")
+                .isEqualTo(new People(Set.of(11L), Set.of(), true));
     }
 
     @Test

@@ -12,10 +12,11 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One person whose words the composition of one feedback read: an exact provider instance and native subject.
+ * One person whose words the composition of one feedback read, or whom it only names: an exact provider instance and native subject.
  * {@link FeedbackCopiedIdentities} writes them.
  */
 @Entity
@@ -55,6 +56,7 @@ public class FeedbackCopiedIdentity {
 
     /** Whether the copy only names the person. A row from before this column can hold the person's words. */
     @Column(name = "only_named", nullable = false)
+    @ColumnDefault("false")
     private boolean onlyNamed;
 
     static FeedbackCopiedIdentity of(Feedback feedback, PersonCopyIdentity identity) {

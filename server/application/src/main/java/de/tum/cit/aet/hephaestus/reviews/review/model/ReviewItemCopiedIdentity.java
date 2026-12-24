@@ -12,10 +12,11 @@ import java.util.UUID;
 import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One person whose words a review item's capture copied: an exact provider instance and native subject. A member keeps
+ * One person whose words a review item's capture copied, or whom it only names: an exact provider instance and native subject. A member keeps
  * these here, not in its bounded {@code detail}, so a capture that copied many people still records each of them.
  * {@link de.tum.cit.aet.hephaestus.reviews.review.ReviewItemCustody} writes and reads them.
  */
@@ -64,6 +65,7 @@ public class ReviewItemCopiedIdentity {
 
     /** Whether the copy only names the person. A row from before this column can hold the person's words. */
     @Column(name = "only_named", nullable = false)
+    @ColumnDefault("false")
     private boolean onlyNamed;
 
     public static ReviewItemCopiedIdentity of(ReviewItem member, PersonCopyIdentity identity) {

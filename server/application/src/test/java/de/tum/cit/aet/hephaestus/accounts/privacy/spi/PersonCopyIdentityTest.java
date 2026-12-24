@@ -32,6 +32,16 @@ class PersonCopyIdentityTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldReadTheScopeOfARequestThatAnEarlierReleaseFroze() {
+        String scope = """
+                {"accountId":3,"identities":[],"userIds":[7],"conversationIds":[],"outlineDocumentIds":[],
+                 "scmArtifactIds":[],"derivedJobIds":[]}""";
+
+        assertThat(json.readValue(scope, PersonScope.class))
+                .isEqualTo(new PersonScope(3L, List.of(), List.of(7L), List.of()));
+    }
+
+    @Test
     void shouldCountEveryoneOfAnIncompleteRecordAsAPersonWithWords() {
         var people = List.of(wrote.named());
 

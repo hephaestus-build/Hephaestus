@@ -138,14 +138,15 @@ public class PracticesPersonDataCatalog
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
      * names everyone whose words the piece may contain. Feedback whose record only names the person goes when it repeats
      * their name. Its words are also in its copies: a note keeps them there alone, and a copy in a conversation keeps
-     * them in the answer.
+     * them in the answer, which it names only by its turn while the receipt is not confirmed.
      */
     private static final String FEEDBACK_IDS_OF_COPIES = "SELECT copy.feedback_id FROM"
             + " jsonb_array_elements(CAST(:copies AS jsonb)) person JOIN feedback_copied_identity copy ON "
             + CopiedIdentityMatch.PERSON + " WHERE NOT copy.only_named OR "
             + namesThePerson("(SELECT to_jsonb(held)::text||COALESCE((SELECT string_agg(jsonb_build_array(c.body,"
                     + "e.text,e.payload)::text,' ') FROM feedback_copy c LEFT JOIN conversation_entry e"
-                    + " ON e.workspace_id=c.workspace_id AND e.id=c.conversation_entry_id"
+                    + " ON e.workspace_id=c.workspace_id AND (e.id=c.conversation_entry_id"
+                    + " OR (e.turn_id=c.conversation_turn_id AND e.kind='ANSWER'))"
                     + " WHERE c.workspace_id=held.workspace_id AND c.feedback_id=held.id),'') FROM feedback held"
                     + " WHERE held.workspace_id=copy.workspace_id AND held.id=copy.feedback_id)");
 
