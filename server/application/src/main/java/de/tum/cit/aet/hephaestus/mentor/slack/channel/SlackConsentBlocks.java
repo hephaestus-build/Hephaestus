@@ -51,14 +51,16 @@ public final class SlackConsentBlocks {
 
     private static final String SHARED_LINE = "Hephaestus will not reply in this channel. "
             + "You can tell Hephaestus to stop using your own channel messages at any time. "
-            + "This also deletes the channel-message data that Hephaestus already collected from you.";
+            + "This also deletes the messages that Hephaestus already collected from you, "
+            + "and the observations and feedback about you that came from them.";
 
     private static final String LATE_JOIN_LINE_1 = "*You joined a channel where Hephaestus is active.*";
 
     private static final String LATE_JOIN_CONTEXT =
             "Hephaestus may use your messages and thread replies in this channel. "
                     + "It uses them to record observations about software practices on your private Practice profile, "
-                    + "and to answer you in the app.";
+                    + "and to answer you in the app. "
+                    + "It also uses them in its reviews and answers for other people who wrote in the same thread.";
 
     private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 
@@ -70,7 +72,8 @@ public final class SlackConsentBlocks {
             CAN_BE_WRONG_LINE,
             "Hephaestus will not reply in this channel.",
             "To stop the use of your own channel messages, select Do not use my channel messages.",
-            "This also deletes the channel-message data that Hephaestus already collected from you.");
+            "This also deletes the messages that Hephaestus already collected from you, "
+                    + "and the observations and feedback about you that came from them.");
 
     private static final String LATE_JOIN_FALLBACK_TEXT = String.join(
             " ",
@@ -82,7 +85,8 @@ public final class SlackConsentBlocks {
 
     /** Ephemeral confirmation shown to a member right after they opt out via the in-message button. */
     private static final String CONFIRMATION_TEXT =
-            "Your opt-out was recorded. Hephaestus deleted the channel-message data it had collected from you.";
+            "Your opt-out was recorded. Hephaestus deleted the messages already collected from you. "
+                    + "It also deletes the observations and feedback about you that came from them.";
 
     private SlackConsentBlocks() {}
 
@@ -136,7 +140,8 @@ public final class SlackConsentBlocks {
         return ConfirmationDialogObject.builder()
                 .title(plainText("Stop using your channel messages?"))
                 .text(plainText("Hephaestus stops using your messages in monitored channels. "
-                        + "It also deletes the channel message data that it already collected from you. "
+                        + "It also deletes the messages already collected from you, "
+                        + "and the observations and feedback about you that came from them. "
                         + "Your direct messages with Hephaestus stay as they are."))
                 .confirm(plainText("Do not use my messages"))
                 .deny(plainText("Cancel"))

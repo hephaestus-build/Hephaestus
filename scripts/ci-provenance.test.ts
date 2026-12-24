@@ -161,9 +161,55 @@ void test("signing and publication jobs do not restore tool cache archives", asy
 });
 
 /** Expand native YAML aliases before inspecting a worker's steps. */
-function parseDocument(source: string) {
+function parseExpanded(source: string) {
 	return parseYamlDocument(JSON.stringify(parseYamlDocument(source).toJS({ maxAliasCount: -1 })));
 }
+
+const parsedDocuments = new Map<string, ReturnType<typeof parseExpanded>>();
+
+/** The tests share each parsed workflow and only read it. */
+function parseDocument(source: string) {
+	const document = parsedDocuments.get(source) ?? parseExpanded(source);
+	parsedDocuments.set(source, document);
+	return document;
+}
+
+/**
+ * Write one shell script under each tool's name. It appends its call to CALL_LOG, a tab after the name and after each
+ * argument, and then runs `body` with the name in `tool`.
+ */
+async function writeTools(
+	directory: string,
+	tools: readonly string[],
+	body: string,
+): Promise<void> {
+	for (const tool of tools) {
+		await writeFile(
+			path.join(directory, tool),
+			`#!/bin/sh
+tool=\${0##*/}
+{ printf '%s\\t' "$tool" "$@"; echo; } >> "$CALL_LOG"
+${body}`,
+			{ mode: 0o755 },
+		);
+	}
+}
+
+/** The calls that the scripts of `writeTools` recorded. */
+async function recordedCalls(log: string): Promise<string[][]> {
+	const text = await readFile(log, "utf8");
+	return text
+		.split("\n")
+		.filter((line) => line !== "")
+		.map((line) => line.split("\t").slice(0, -1));
+}
+
+/** Shell that writes the metadata file of `docker buildx imagetools create` with the digest in `created`. */
+const writeCreatedDigest = `while [ $# -gt 0 ]; do
+	[ "$1" != --metadata-file ] || printf '{"containerimage.descriptor":{"digest":"%s"}}' "$created" > "$2"
+	shift
+done
+`;
 
 const repository = "hephaestus-build/Hephaestus";
 const owner = "hephaestus-build";
@@ -231,29 +277,21 @@ for (const site of verificationSites) {
 				t.after(async () => rm(directory, { recursive: true, force: true }));
 				const log = path.join(directory, "calls");
 				await writeFile(log, "");
-				for (const tool of ["cosign", "gh", "docker"]) {
-					const file = path.join(directory, tool);
-					await writeFile(
-						file,
-						`#!/usr/bin/env node
-const fs = require('node:fs');
-const tool = require('node:path').basename(process.argv[1]);
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.CALL_LOG, JSON.stringify([tool, ...args]) + '\\n');
-if (tool === 'cosign' && args[0] === 'verify' && process.env.FAILURE === 'signature') process.exit(7);
-if (tool === 'gh' && process.env.FAILURE === 'attestation') process.exit(9);
-if (tool === 'docker' && args.includes('create')) {
-  if (process.env.FAILURE === 'publication') process.exit(11);
-  const index = args.indexOf('--metadata-file');
-  if (index !== -1) fs.writeFileSync(args[index + 1], JSON.stringify({
-    'containerimage.descriptor': { digest: process.env.FAILURE === 'changedDigest' ? 'sha256:' + 'd'.repeat(64) : process.env.DIGEST }
-  }));
-}
-if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.env.DIGEST);
+				await writeTools(
+					directory,
+					["cosign", "gh", "docker"],
+					`case "$tool $*" in
+"cosign verify "*) [ "$FAILURE" != signature ] || exit 7 ;;
+"gh "*) [ "$FAILURE" != attestation ] || exit 9 ;;
+"docker buildx imagetools inspect "*) printf %s "$DIGEST" ;;
+"docker buildx imagetools create "*)
+	[ "$FAILURE" != publication ] || exit 11
+	created=$DIGEST
+	[ "$FAILURE" != changedDigest ] || created=sha256:${"d".repeat(64)}
+	${writeCreatedDigest} ;;
+esac
 `,
-					);
-					await chmod(file, 0o755);
-				}
+				);
 				const result = spawnSync("bash", ["-e", "-c", script], {
 					encoding: "utf8",
 					env: {
@@ -280,8 +318,7 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						POSTGRES_IMAGE_CHANGED: "true",
 					},
 				});
-				const recorded = await readFile(log, "utf8");
-				const calls = recorded.trim().split("\n");
+				const calls = await recordedCalls(log);
 				const expected = [];
 				if (site.job === "tag-unchanged-images") {
 					expected.push([
@@ -350,10 +387,7 @@ if (tool === 'docker' && args.includes('inspect')) process.stdout.write(process.
 						immutable,
 					]);
 				}
-				assert.deepEqual(
-					calls,
-					expected.map((args) => JSON.stringify(args)),
-				);
+				assert.deepEqual(calls, expected);
 				assert.equal(result.status, exitCode, result.stderr);
 			},
 		);
@@ -401,18 +435,8 @@ void test(
 		t.after(async () => rm(directory, { recursive: true, force: true }));
 		const log = path.join(directory, "calls");
 		// `cosign` fails until it has been called FAILURES times; `sleep` returns at once.
-		await writeFile(
-			path.join(directory, "cosign"),
-			`#!/usr/bin/env node
-const fs = require('node:fs');
-fs.appendFileSync(process.env.CALL_LOG, process.argv.slice(2).join(' ') + '\\n');
-const calls = fs.readFileSync(process.env.CALL_LOG, 'utf8').trim().split('\\n').length;
-process.exit(calls <= Number(process.env.FAILURES) ? 1 : 0);
-`,
-		);
-		await writeFile(path.join(directory, "sleep"), "#!/bin/sh\n");
-		await chmod(path.join(directory, "cosign"), 0o755);
-		await chmod(path.join(directory, "sleep"), 0o755);
+		await writeTools(directory, ["cosign"], `[ $(wc -l < "$CALL_LOG") -gt "$FAILURES" ]\n`);
+		await writeFile(path.join(directory, "sleep"), "#!/bin/sh\n", { mode: 0o755 });
 		for (const [failures, status, calls] of [
 			[0, 0, 1],
 			[2, 0, 3],
@@ -437,8 +461,8 @@ process.exit(calls <= Number(process.env.FAILURES) ? 1 : 0);
 				},
 			);
 			assert.equal(result.status, status, `${failures} failures: ${result.stderr}`);
-			const recorded = await readFile(log, "utf8");
-			assert.equal(recorded.trim().split("\n").length, calls, `${failures} failures`);
+			const recorded = await recordedCalls(log);
+			assert.equal(recorded.length, calls, `${failures} failures`);
 		}
 	},
 );
@@ -459,8 +483,11 @@ void test(
 			await writeFile(
 				path.join(directory, tool),
 				`#!/bin/bash
-case "\${0##*/} $*" in "$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;; esac
-/bin/sleep 0.2
+case "\${0##*/} $*" in
+"$FAILED_TOOL "*"/$FAILED_IMAGE@"*) exit 1 ;;
+"gh "* | *"/$FAILED_IMAGE@"*) ;;
+*) [ "$FAILED_IMAGE" = none ] || /bin/sleep 0.2 ;;
+esac
 `,
 			);
 			await chmod(path.join(directory, tool), 0o755);
@@ -897,31 +924,29 @@ for (const scenario of [
 								{ agent: arch === "arm64" ? armLeaf : buildIndex },
 							]),
 						);
-			const docker = path.join(directory, "docker");
-			await writeFile(
-				docker,
-				String.raw`#!/usr/bin/env node
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(args) + '\n');
-if (args[2] === 'create') {
-  const at = args.indexOf('--metadata-file');
-  fs.writeFileSync(args[at + 1], JSON.stringify({'containerimage.descriptor': {digest: process.env.MERGED_DIGEST}}));
-  process.exit(0);
-}
-const ref = args[3];
-if (ref.endsWith(process.env.MERGED_DIGEST)) {
-  const reads = Number(fs.existsSync(process.env.READ_COUNT) ? fs.readFileSync(process.env.READ_COUNT, 'utf8') : '0') + 1;
-  fs.writeFileSync(process.env.READ_COUNT, String(reads));
-  if (reads <= Number(process.env.FINAL_FAILURES)) {
-    process.stderr.write('ERROR: ' + ref + ': ' + process.env.FINAL_ERROR + '\n');
-    process.exit(1);
-  }
-}
-process.stdout.write(ref.endsWith(process.env.MERGED_DIGEST) ? process.env.FINAL_RAW : ref.endsWith(process.env.BUILD_INDEX) ? process.env.SOURCE_RAW : JSON.stringify({schemaVersion: 2, config: {}, layers: []}));
+			await writeTools(
+				directory,
+				["docker"],
+				`if [ "$3" = create ]; then
+	created=$MERGED_DIGEST
+	${writeCreatedDigest}	exit 0
+fi
+case "$4" in
+*"$MERGED_DIGEST")
+	reads=0
+	[ ! -f "$READ_COUNT" ] || read -r reads < "$READ_COUNT"
+	reads=$((reads + 1))
+	echo "$reads" > "$READ_COUNT"
+	if [ "$reads" -le "$FINAL_FAILURES" ]; then
+		echo "ERROR: $4: $FINAL_ERROR" >&2
+		exit 1
+	fi
+	printf %s "$FINAL_RAW" ;;
+*"$BUILD_INDEX") printf %s "$SOURCE_RAW" ;;
+*) printf %s '{"schemaVersion":2,"config":{},"layers":[]}' ;;
+esac
 `,
 			);
-			await chmod(docker, 0o755);
 			const reads = indexReadsOf(scenario);
 			// The waits between reads are recorded, not slept.
 			const sleepLog = path.join(directory, "sleeps");
@@ -964,12 +989,8 @@ process.stdout.write(ref.endsWith(process.env.MERGED_DIGEST) ? process.env.FINAL
 			});
 			assert.equal(result.status === 0, !("refused" in scenario), result.stderr);
 			await assertIndexReads(result, sleepLog, reads.sleeps, "refused" in scenario);
-			const callText = await readFile(callLog, "utf8");
-			const calls = callText
-				.trim()
-				.split("\n")
-				.filter(Boolean)
-				.map((line) => asArray(JSON.parse(line), "Docker arguments"));
+			const recorded = await recordedCalls(callLog);
+			const calls = recorded.map((call) => call.slice(1));
 			const created = calls.find((args) => args[2] === "create");
 			assert.equal(created === undefined, "beforeCreate" in scenario);
 			if (created !== undefined) {
@@ -999,6 +1020,15 @@ process.stdout.write(ref.endsWith(process.env.MERGED_DIGEST) ? process.env.FINAL
 
 const queueRun = "4242";
 const pushCommit = "e".repeat(40);
+/** The queue's images as the registry and GitHub answer for them. The image in MISSING_IMAGE has no queue tag. */
+const queueTools = `case "$tool $*" in
+"docker "*" --format "*"/$MISSING_IMAGE:"*) exit 1 ;;
+"docker "*" --format "*) printf '{"digest":"%s"}' "$DIGEST" ;;
+"docker "*) printf %s "$RAW" ;;
+"cosign "*) [ "$SIGNATURE" != false ] || exit 7 ;;
+"gh "*) printf %s "$ATTESTATIONS" ;;
+esac
+`;
 for (const scenario of [
 	{ name: "reuses the image its successful queue run built for this commit" },
 	{ name: "refuses when the commit has no queue image", missingTag: true },
@@ -1051,29 +1081,7 @@ for (const scenario of [
 					},
 				},
 			];
-			for (const tool of ["cosign", "gh", "docker"]) {
-				const file = path.join(directory, tool);
-				await writeFile(
-					file,
-					`#!/usr/bin/env node
-const fs = require('node:fs');
-const tool = require('node:path').basename(process.argv[1]);
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.CALL_LOG, JSON.stringify([tool, ...args]) + '\\n');
-if (tool === 'docker' && args.includes('--format')) {
-  if (process.env.MISSING_TAG === 'true') process.exit(1);
-  process.stdout.write(JSON.stringify({ digest: process.env.DIGEST }));
-} else if (tool === 'docker') {
-  process.stdout.write(process.env.RAW);
-} else if (tool === 'cosign' && process.env.SIGNATURE === 'false') {
-  process.exit(7);
-} else if (tool === 'gh') {
-  process.stdout.write(process.env.ATTESTATIONS);
-}
-`,
-				);
-				await chmod(file, 0o755);
-			}
+			await writeTools(directory, ["cosign", "gh", "docker"], queueTools);
 			const output = path.join(directory, "output");
 			await writeFile(output, "");
 			const result = spawnSync("bash", ["-e", "-c", verify], {
@@ -1090,7 +1098,7 @@ if (tool === 'docker' && args.includes('--format')) {
 					PLATFORMS: JSON.stringify(["linux/amd64", "linux/arm64"]),
 					DEFAULT_BRANCH: "main",
 					DIGEST: digest,
-					MISSING_TAG: String("missingTag" in scenario),
+					MISSING_IMAGE: "missingTag" in scenario ? "agent" : "none",
 					SIGNATURE: String(!("signature" in scenario)),
 					ATTESTATIONS: JSON.stringify(attestations),
 					RAW: JSON.stringify({
@@ -1107,11 +1115,7 @@ if (tool === 'docker' && args.includes('--format')) {
 			assert.equal(result.status === 0, reused, result.stderr);
 			assert.equal(await readFile(output, "utf8"), reused ? `digests={"agent":"${digest}"}\n` : "");
 			if (reused) {
-				const recorded = await readFile(log, "utf8");
-				const calls = recorded
-					.trim()
-					.split("\n")
-					.map((line) => asArray(JSON.parse(line), "call"));
+				const calls = await recordedCalls(log);
 				const cosign = calls.find((call) => call[0] === "cosign");
 				assert.deepEqual(cosign, [
 					"cosign",
@@ -1216,25 +1220,7 @@ void test(
 		const directory = await mkdtemp(path.join(tmpdir(), "queue-reuse-pair-"));
 		t.after(async () => rm(directory, { recursive: true, force: true }));
 		// The second image has no queue tag; the first verifies.
-		for (const tool of ["cosign", "gh", "docker"]) {
-			const file = path.join(directory, tool);
-			await writeFile(
-				file,
-				`#!/usr/bin/env node
-const tool = require('node:path').basename(process.argv[1]);
-const args = process.argv.slice(2);
-if (tool === 'docker' && args.includes('--format')) {
-  if (args.at(-1).includes('/postgres:')) process.exit(1);
-  process.stdout.write(JSON.stringify({ digest: process.env.DIGEST }));
-} else if (tool === 'docker') {
-  process.stdout.write(process.env.RAW);
-} else if (tool === 'gh') {
-  process.stdout.write(process.env.ATTESTATIONS);
-}
-`,
-			);
-			await chmod(file, 0o755);
-		}
+		await writeTools(directory, ["cosign", "gh", "docker"], queueTools);
 		const output = path.join(directory, "output");
 		await writeFile(output, "");
 		const result = spawnSync("bash", ["-e", "-c", verify], {
@@ -1242,7 +1228,10 @@ if (tool === 'docker' && args.includes('--format')) {
 			env: {
 				...process.env,
 				PATH: `${directory}${path.delimiter}${process.env.PATH ?? ""}`,
+				CALL_LOG: path.join(directory, "calls"),
 				GITHUB_OUTPUT: output,
+				MISSING_IMAGE: "postgres",
+				SIGNATURE: "true",
 				REUSED: JSON.stringify(["agent", "postgres"]),
 				REGISTRY: "ghcr.io",
 				COMMIT: pushCommit,
@@ -1294,32 +1283,24 @@ void test(
 		const published = `sha256:${"a".repeat(64)}`;
 		const commit = "c".repeat(40);
 		const tagged = "d".repeat(40);
-		// `docker` reads the branch tag's revision label and records the tags it publishes; `gh` answers
-		// the comparison of this commit with the tagged one.
-		for (const tool of ["docker", "gh"]) {
-			await writeFile(
-				path.join(directory, tool),
-				`#!/usr/bin/env node
-const fs = require('node:fs');
-const args = process.argv.slice(2);
-if (require('node:path').basename(process.argv[1]) === 'gh') {
-  if (process.env.COMPARE === 'fail') process.exit(1);
-  process.stdout.write(process.env.COMPARE + '\\n');
-  process.exit(0);
-}
-if (args.includes('inspect')) {
-  if (process.env.LABEL === 'none') process.exit(1);
-  const labels = { 'org.opencontainers.image.revision': process.env.LABEL };
-  process.stdout.write(JSON.stringify({ 'linux/amd64': { config: { Labels: labels } } }));
-  process.exit(0);
-}
-fs.appendFileSync(process.env.CALL_LOG, JSON.stringify(args.filter((arg, i) => args[i - 1] === '--tag')) + '\\n');
-const index = args.indexOf('--metadata-file');
-fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': { digest: process.env.DIGEST } }));
+		// `docker` reads the branch tag's revision label; `gh` answers the comparison of this commit with the
+		// tagged one.
+		await writeTools(
+			directory,
+			["docker", "gh"],
+			`case "$tool $*" in
+"gh "*)
+	[ "$COMPARE" != fail ] || exit 1
+	echo "$COMPARE" ;;
+"docker buildx imagetools inspect "*)
+	[ "$LABEL" != none ] || exit 1
+	printf '{"linux/amd64":{"config":{"Labels":{"org.opencontainers.image.revision":"%s"}}}}' "$LABEL" ;;
+*)
+	created=$DIGEST
+	${writeCreatedDigest} ;;
+esac
 `,
-			);
-			await chmod(path.join(directory, tool), 0o755);
-		}
+		);
 		const all = [`${agent}:main`, `${agent}:ci-7`, `${agent}:${commit}`];
 		const withoutBranch = [`${agent}:ci-7`, `${agent}:${commit}`];
 		for (const [event, label, comparison, tags] of [
@@ -1360,8 +1341,13 @@ fs.writeFileSync(args[index + 1], JSON.stringify({ 'containerimage.descriptor': 
 				},
 			);
 			assert.equal(result.status, 0, result.stderr);
-			const calls = await readFile(log, "utf8");
-			assert.deepEqual(JSON.parse(calls.trim()), tags, `${event}, tag at ${label}, ${comparison}`);
+			const calls = await recordedCalls(log);
+			const creations = calls.filter((call) => call.includes("create"));
+			assert.deepEqual(
+				creations.map((call) => call.filter((_, index) => call[index - 1] === "--tag")),
+				[tags],
+				`${event}, tag at ${label}, ${comparison}`,
+			);
 		}
 	},
 );

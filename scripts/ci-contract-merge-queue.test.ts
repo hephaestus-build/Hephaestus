@@ -2617,12 +2617,15 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		String(lintStep.get("run")),
 		new RegExp(`for version in ${versions.join(" ").replaceAll(".", String.raw`\.`)}; do`, "u"),
 	);
+	const schemas = await readdir("scripts/kubernetes-schemas");
+	assert.deepEqual(
+		schemas.filter((name) => name.startsWith("v")).toSorted(),
+		versions.map((version) => `v${version}`),
+	);
 });
 
 void test("the queue runs roll, while nightly and dispatch add eviction", async () => {
 	const kubernetes = parseDocument(await readFile(".github/workflows/ci-kubernetes.yml", "utf8"));
-	const rootEnv = kubernetes.get("env");
-	assert.ok(isMap(rootEnv));
 	const jobs = kubernetes.get("jobs");
 	assert.ok(isMap(jobs));
 	for (const event of [
@@ -2638,10 +2641,9 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 			for (const key of ["k3d", "k3d-drills", "k3d-1-35-amd64", "k3d-1-35-arm64"]) {
 				const localEnv = jobs.getIn([key, "env"]);
 				assert.ok(isMap(localEnv));
-				const rootValues = asRecord(rootEnv.toJSON(), "global cluster environment");
 				const jobValues = asRecord(localEnv.toJSON(), `${key} environment`);
 				const environment = Object.fromEntries(
-					Object.entries({ ...rootValues, ...jobValues }).map(
+					Object.entries(jobValues).map(
 						([name, value]) =>
 							[name, expandExpressions(value, { github: { event_name: event } })] as const,
 					),

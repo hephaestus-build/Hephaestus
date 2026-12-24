@@ -99,7 +99,11 @@ function AiChoiceForm({
 					</p>
 					<FieldDescription className="text-pretty">
 						Your answer covers your own questions to Hephaestus. Practice reviews use the model that
-						each workspace chose. No AI also stops reviews about you. Cloud also allows in-house
+						each workspace chose. With In-house, reviews of the work that you submit also run only
+						on a model that your organization runs. Where a workspace has none, your work gets no
+						review there. A review of a teammate’s work can still send a commit or a comment of
+						yours to the workspace’s model. The reviews of a team project use the workspace’s model,
+						whatever you choose. No AI stops all reviews of your work. Cloud also allows in-house
 						models. Each workspace shows the models it runs for your answer.
 					</FieldDescription>
 				</div>

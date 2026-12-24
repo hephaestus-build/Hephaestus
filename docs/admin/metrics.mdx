@@ -252,7 +252,7 @@ The servers count each change into a settled state, when the change commits.
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
 | `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. A private cause does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
@@ -320,7 +320,7 @@ A turn has a second attempt only after a lease expiry ([Server runtime](./runtim
 | `resilience4j_circuitbreaker_state`        | Gauge     | `name`, `state` | The provider breaker of each connection, named `llm-connection-<scope>-<connection id>`. `state="open"` is 1 while it refuses calls |
 | `resilience4j_circuitbreaker_not_permitted_calls_total` | Counter | `name`, `kind` | Model calls that a provider breaker refused |
 | `agent_run_reaped_total`                   | Counter   | `kind`, `outcome` | Expired run leases taken back, by kind, and whether the run was `requeued`, `continued` on a successor, or ended (`attempts_exhausted`, `deadline`, `not_started`) |
-| `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because its access narrowed after it was requested (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` names the generation that rose. The run ends `AUTHORITY_CHANGED` |
+| `authority_refused_total`                  | Counter   | `boundary`, `reason` | Work that a boundary refused because it may no longer go on (ADR 0134). `boundary` is `context_read`, `model_dispatch` or `send`. `reason` is `account_authority_narrowed` for the person's account, or else `workspace_authority_narrowed`. An AI choice counts as `workspace_authority_narrowed`. The run ends `AUTHORITY_CHANGED` |
 | `agent_run_reaper_failure_total`           | Counter   | none      | Runs that the reaper failed to take back. It tries each again next pass  |
 | `agent_run_runs`                           | Gauge     | `kind`, `band`, `state`, `hold_reason` | Runs that have not ended. `state` is `queued` or `leased`. `hold_reason` is `none`, `budget`, `sandbox_room`, `model_pool` or `source`, and `none` for a leased run. `source`: the tool refuses access to the reviewed work for now, for example Slack refuses the token. The hold lasts one hour. After it, such a run counts as `none` once a claim can take it, until the server asks the tool again. `model_pool`: the pool refused the claim. It can be keeping a slot for an earlier first measurement. Sampled by each server every 30 seconds |
 | `agent_run_due`                            | Gauge     | `kind`, `band` | Queued runs whose `available_at` has passed and that have no hold in force. A run with a `model_pool` hold counts once its deferral ends, and a run with a `source` hold counts after its hour. A deferral without a hold counts while it waits |
@@ -529,7 +529,7 @@ It deletes the Slack replies of Hephaestus that it lists, through the outbox, an
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies |
+| `person_data_slack_reply_deletes_total` | Counter | `outcome`, `code` | Answers to the deletes of Hephaestus's own Slack replies for erasures |
 | `person_data_erasure_waiting` | Gauge | none | Erasing requests that wait for open database writes to end, or for Slack to answer a send or a delete |
 | `person_data_erasure_waiting_oldest_seconds` | Gauge | none | Seconds since the oldest waiting request started to wait. 0 when no request waits |
 | `person_data_slack_reply_deletes_blocked` | Gauge | `code` | Deletes that can still run and whose latest answer was `code` |
@@ -735,8 +735,9 @@ Removal records and credential expiry are independent.
 
 `kind` is `github`, `gitlab`, `slack`, or `outline`.
 `state` is `registering`, `pending`, `checking`, `dispatching`, `awaiting_confirmation`, `needs_authorization`, or `confirmation_required`.
-`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `address_refused`, `needs_authorization`, `terminal_success`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
+`outcome` is `verified_absent`, `different_owner`, `awaiting_confirmation`, `limited`, `address_refused`, `needs_authorization`, `terminal_success`, `ended`, `admin_confirmation`, `cancelled`, `discovery_unconfirmed`, or `internal_error`.
 `needs_authorization` also counts a search for the webhooks of a registration that had no usable credential.
+`ended` means that GitLab no longer accepts the access token of a disconnected workspace.
 
 `address_refused` means that Hephaestus refused the address of the provider, so it did not send the removal.
 If the host is on your private network, list it in `config.scmPrivateHosts`.
@@ -1123,7 +1124,7 @@ Each server replica counts its own failed reads.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. |
+| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. `feedback`: the trace of a review was read, and its feedback could not be read. |
 
 `HephaestusWorkLookupFailing` reads this counter.
 

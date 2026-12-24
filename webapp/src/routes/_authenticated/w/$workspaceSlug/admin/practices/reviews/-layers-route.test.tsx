@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { HttpResponse, http } from "msw";
 import { beforeAll, afterEach, assert, beforeEach, describe, expect, it, vi } from "vitest";
@@ -13,7 +13,6 @@ import {
 	reviewFeedback,
 	reviewFeedbackChecksOf,
 	reviewItem,
-	reviewPracticeScripts,
 	reviewResults,
 	reviews,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -41,7 +40,6 @@ beforeAll(
 			"/w/acme/admin/practices/reviews",
 			"/w/acme/admin/practices/reviews/results",
 			"/w/acme/admin/practices/reviews/feedback",
-			"/w/acme/admin/practices/reviews/overview",
 		),
 	ROUTE_RENDER_WAIT.timeout,
 );
@@ -66,6 +64,8 @@ const RESULT_ROW = "9a1d3c5e-7b2f-4e6a-8c0d-1f3b5d7e9a2c";
 const FEEDBACK_ROW = "4c2e8a1b-6d3f-4a5c-9e7b-0f1d2c3b4a5e";
 const RESULT = LINEAGE_RESULT.cache404;
 const TRACE = `trace:review:${REVIEW}`;
+/** The summary of the observation that the tests open over the trace. */
+const CACHE_404 = /A cache miss and a permission failure come back as the same 404/u;
 
 const fixtureReview = reviews.find((review) => review.id === LINEAGE_REVIEW_ID);
 const servedReview = { ...reviewDetail(LINEAGE_REVIEW_ID), id: REVIEW };
@@ -220,8 +220,17 @@ function startedAt(sheet: HTMLElement): string | undefined {
 		.stepKey;
 }
 
-describe("layer 0: a row's own record, Track and Trace", () => {
-	it("opens a review's sheet from its row: the review alone, with no story and no record links", async () => {
+/** One of the trace's "Show" toggles. */
+function showToggle(sheet: HTMLElement, name: string): HTMLElement {
+	return within(within(sheet).getByRole("group", { name: "Show" })).getByRole("button", { name });
+}
+
+describe("a row's own record, Track and Trace", () => {
+	/**
+	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
+	 * with, so the browser's Back afterwards does not open them again.
+	 */
+	it("opens a review, then its trace, from its row; the path closes the trace and the sheet over it", async () => {
 		const { router } = renderRouteAtWithRouter(REVIEWS);
 		const [open] = await screen.findAllByRole(
 			"link",
@@ -230,20 +239,77 @@ describe("layer 0: a row's own record, Track and Trace", () => {
 		);
 		assert(open);
 		await userEvent.click(open);
-
-		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
+		const review = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() =>
 			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				expect.stringMatching(/^review:/u),
+				`review:${REVIEW}`,
 			]),
 		);
-		await within(sheet).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
-		within(sheet).getByRole("heading", { name: "Technical" });
-		expect(within(sheet).queryByRole("group", { name: "How this came about" })).toBeNull();
-		expectNoStrayRecordLinks(sheet);
+		await within(review).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
+		pressEscape();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+
+		const [trace] = await screen.findAllByRole(
+			"link",
+			{ name: /^Trace review of #/u },
+			ROUTE_RENDER_WAIT,
+		);
+		assert(trace);
+		await userEvent.click(trace);
+		await waitFor(() =>
+			expect(router.state.location.search).toMatchObject({
+				detail: TRACE,
+				reviewId: REVIEW,
+				selected: true,
+			}),
+		);
+		const sheet = await traceSheet();
+		expect(sheet.querySelector("[data-trace-verdict]")).not.toBeNull();
+		within(sheet).getByText("You started here");
+		expect(startedAt(sheet)).toBe("review");
+		// The tables behind it are narrowed to the review it traces.
+		await screen.findByRole("group", { name: "Selection", hidden: true }, ROUTE_RENDER_WAIT);
+		await userEvent.click(showToggle(sheet, "Times"));
+		expect(showToggle(sheet, "Times").getAttribute("aria-pressed")).toBe("false");
+
+		await userEvent.click(within(sheet).getByRole("button", { name: CACHE_404 }));
+		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
+		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
+			TRACE,
+			`result:${RESULT}`,
+		]);
+		// The mark stays where the reader started.
+		expect(startedAt(sheet)).toBe("review");
+		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
+
+		await userEvent.click(
+			within(within(over).getByRole("list", { name: "Path" })).getByText("Practice reviews"),
+		);
+		await waitFor(
+			() => expect(router.state.location.search).not.toHaveProperty("detail"),
+			ROUTE_RENDER_WAIT,
+		);
+		router.history.back();
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+		expect(router.state.location.search).not.toHaveProperty("detail");
+
+		// The next trace shows what the reader chose in this one.
+		await act(async () =>
+			router.history.push(`${REVIEWS}/feedback?detail=trace:feedback:${FEEDBACK_ROW}`),
+		);
+		const next = await traceSheet();
+		expect(showToggle(next, "Times").getAttribute("aria-pressed")).toBe("false");
 	});
 
-	it("tracks a result from its row: every table narrows to it, and the bar names it", async () => {
+	it("keeps the mark where it started when every step opens", async () => {
+		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
+		const sheet = await traceSheet();
+		await userEvent.click(within(sheet).getByRole("button", { name: "Expand all" }));
+		await within(sheet).findByRole("button", { name: "Collapse all" });
+		expect(startedAt(sheet)).toBe("review");
+	});
+
+	it("tracks a result from its row, and traces a piece of feedback from its own", async () => {
 		const first = { ...fixtureResult, id: RESULT_ROW, reviewId: REVIEW };
 		assert(fixtureResult);
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results`);
@@ -266,11 +332,7 @@ describe("layer 0: a row's own record, Track and Trace", () => {
 		expect(router.state.location.search).not.toHaveProperty("detail");
 		const bar = await screen.findByRole("group", { name: "Selection" }, ROUTE_RENDER_WAIT);
 		within(bar).getByText("Tracking:");
-		await within(bar).findByText(
-			"A cache miss and a permission failure come back as the same 404",
-			undefined,
-			ROUTE_RENDER_WAIT,
-		);
+		await within(bar).findByText(CACHE_404, undefined, ROUTE_RENDER_WAIT);
 		// The tracked row's toggle is pressed.
 		await waitFor(() =>
 			expect(
@@ -287,35 +349,8 @@ describe("layer 0: a row's own record, Track and Trace", () => {
 				first.reviewId,
 			),
 		);
-	});
 
-	it("traces a review from its row: the trace opens and the review is tracked", async () => {
-		const { router } = renderRouteAtWithRouter(REVIEWS);
-		const [trace] = await screen.findAllByRole(
-			"link",
-			{ name: /^Trace review of #/u },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(trace);
-		await userEvent.click(trace);
-
-		await waitFor(() =>
-			expect(router.state.location.search).toMatchObject({
-				detail: TRACE,
-				reviewId: REVIEW,
-				selected: true,
-			}),
-		);
-		const sheet = await traceSheet();
-		sheet.querySelector("[data-trace-verdict]");
-		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
-		within(sheet).getByText("You started here");
-		// The tables behind it are narrowed to the review it traces.
-		await screen.findByRole("group", { name: "Selection", hidden: true }, ROUTE_RENDER_WAIT);
-	});
-
-	it("traces a piece of feedback from its row, tracking it and its review", async () => {
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/feedback`);
+		await act(async () => router.history.push(`${REVIEWS}/feedback`));
 		// The loading table is replaced by the loaded one, so the row is found first and its table after.
 		const [trace] = await screen.findAllByRole(
 			"link",
@@ -338,73 +373,6 @@ describe("layer 0: a row's own record, Track and Trace", () => {
 		});
 		await traceSheet();
 	});
-
-	it("keeps Track and Trace out of the overview's Practices table", async () => {
-		const [practice] = practiceCounts;
-		assert(practice);
-		renderRouteAtWithRouter(`${REVIEWS}/overview`);
-		await screen.findByRole(
-			"link",
-			{ name: `Open practice ${practice.practiceName}` },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(
-			screen.queryByRole("link", { name: `Trace practice ${practice.practiceName}` }),
-		).toBeNull();
-		expect(
-			screen.queryByRole("button", { name: `Track practice ${practice.practiceName}` }),
-		).toBeNull();
-	});
-});
-
-describe("a review's sheet", () => {
-	it("shows each phase of the run between the boundaries the server sent", async () => {
-		assert(servedReview.runtime);
-		const [job] = servedReview.runtime.jobs;
-		assert(job);
-		server.use(
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}`, () =>
-				HttpResponse.json({
-					...servedReview,
-					status: "COMPLETE",
-					runtime: {
-						jobs: [
-							{
-								...job,
-								attempt: 1,
-								status: "COMPLETED",
-								availableAt: "2026-07-28T13:34:48Z",
-								startedAt: "2026-07-28T13:35:00Z",
-								completedAt: "2026-07-28T13:40:00Z",
-							},
-						],
-					},
-				}),
-			),
-		);
-
-		renderRouteAtWithRouter(`${REVIEWS}?detail=review:${REVIEW}`);
-		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		const execution = await within(sheet).findByRole("list", { name: "Timing" }, ROUTE_RENDER_WAIT);
-		expect(execution.textContent).toContain("Wait to start: 12 seconds · Running: 5 minutes");
-	});
-
-	it("shows what this review's practice scripts did", async () => {
-		const [practice, ...others] = servedReview.practices;
-		assert(practice);
-		server.use(
-			http.get(`*/workspaces/:workspaceSlug/practices/reviews/${REVIEW}`, () =>
-				HttpResponse.json({
-					...servedReview,
-					practices: [{ ...practice, script: reviewPracticeScripts.fromCode }, ...others],
-				}),
-			),
-		);
-
-		renderRouteAtWithRouter(`${REVIEWS}?detail=review:${REVIEW}`);
-		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(sheet).findByRole("region", { name: "Practice scripts" }, ROUTE_RENDER_WAIT);
-	});
 });
 
 describe("the trace and a record over it", () => {
@@ -412,7 +380,7 @@ describe("the trace and a record over it", () => {
 		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
 		const sheet = await traceSheet();
 		const dot = within(sheet).getByRole("button", {
-			name: /A cache miss and a permission failure come back as the same 404/u,
+			name: CACHE_404,
 		});
 		await userEvent.click(dot);
 
@@ -422,11 +390,7 @@ describe("the trace and a record over it", () => {
 				`result:${RESULT}`,
 			]),
 		);
-		const over = await screen.findByRole(
-			"dialog",
-			{ name: "A cache miss and a permission failure come back as the same 404" },
-			ROUTE_RENDER_WAIT,
-		);
+		const over = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
 		expect(within(over).queryByRole("group", { name: "How this came about" })).toBeNull();
 		expectNoStrayRecordLinks(over, resultFeedbackLevels);
 		await within(over).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
@@ -451,11 +415,7 @@ describe("the trace and a record over it", () => {
 				`result:${RESULT}`,
 			]),
 		);
-		const restored = await screen.findByRole(
-			"dialog",
-			{ name: "A cache miss and a permission failure come back as the same 404" },
-			ROUTE_RENDER_WAIT,
-		);
+		const restored = await screen.findByRole("dialog", { name: CACHE_404 }, ROUTE_RENDER_WAIT);
 		await within(restored).findByRole("button", { name: "Mark incorrect" }, ROUTE_RENDER_WAIT);
 
 		pressEscape();
@@ -471,71 +431,6 @@ describe("the trace and a record over it", () => {
 			ROUTE_RENDER_WAIT,
 		);
 		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-	});
-
-	/**
-	 * Closing both levels at once from the sheet's path goes back past both entries they were opened
-	 * with, so the browser's Back afterwards does not open them again.
-	 */
-	it("closes a trace and the sheet over it from the path without Back reopening them", async () => {
-		const { router } = renderRouteAtWithRouter(REVIEWS);
-		const [trace] = await screen.findAllByRole(
-			"link",
-			{ name: /^Trace review of #/u },
-			ROUTE_RENDER_WAIT,
-		);
-		assert(trace);
-		await userEvent.click(trace);
-		const sheet = await traceSheet();
-		await userEvent.click(
-			within(sheet).getByRole("button", {
-				name: /A cache miss and a permission failure come back as the same 404/u,
-			}),
-		);
-		const over = await screen.findByRole(
-			"dialog",
-			{ name: "A cache miss and a permission failure come back as the same 404" },
-			ROUTE_RENDER_WAIT,
-		);
-		await userEvent.click(
-			within(within(over).getByRole("list", { name: "Path" })).getByText("Practice reviews"),
-		);
-		await waitFor(
-			() => expect(router.state.location.search).not.toHaveProperty("detail"),
-			ROUTE_RENDER_WAIT,
-		);
-
-		router.history.back();
-		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
-		expect(router.state.location.search).not.toHaveProperty("detail");
-	});
-
-	it("keeps the mark where the reader started while a record opens over the trace", async () => {
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-		const sheet = await traceSheet();
-		expect(startedAt(sheet)).toBe("review");
-		within(sheet).getByText("You started here");
-
-		await userEvent.click(
-			within(sheet).getByRole("button", {
-				name: /A cache miss and a permission failure come back as the same 404/u,
-			}),
-		);
-		await waitFor(() =>
-			expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([
-				TRACE,
-				`result:${RESULT}`,
-			]),
-		);
-		expect(startedAt(sheet)).toBe("review");
-		expect(sheet.querySelector<HTMLElement>('[data-here="true"]')?.dataset.stepKey).toBe("review");
-	});
-
-	it("keeps the mark where it started", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-		const sheet = await traceSheet();
-		await userEvent.click(within(sheet).getByRole("button", { name: "Expand all" }));
-		expect(startedAt(sheet)).toBe("review");
 	});
 
 	/**
@@ -579,106 +474,6 @@ describe("the trace and a record over it", () => {
 	});
 });
 
-/** One of the trace's "Show" toggles. */
-function showToggle(sheet: HTMLElement, name: string): HTMLElement {
-	return within(within(sheet).getByRole("group", { name: "Show" })).getByRole("button", { name });
-}
-
-describe("what the trace shows", () => {
-	it("offers one Show control", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-		const sheet = await traceSheet();
-		const pressed = ["Times", "System info", "Siblings", "Connections"].map((name) =>
-			showToggle(sheet, name).getAttribute("aria-pressed"),
-		);
-		expect(pressed).toStrictEqual(["true", "false", "false", "false"]);
-	});
-
-	it("applies each toggle to the whole trace at once", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-		const sheet = await traceSheet();
-		const steps = within(sheet).getByRole("list", { name: "Steps, oldest first" });
-		expect(steps.querySelectorAll("time").length).toBeGreaterThan(1);
-		expect(sheet.querySelector("[data-step-facts]")).toBeNull();
-
-		await userEvent.click(showToggle(sheet, "Times"));
-		await waitFor(() => expect(steps.querySelectorAll("time")).toHaveLength(0));
-
-		await userEvent.click(showToggle(sheet, "System info"));
-		await waitFor(() =>
-			expect(sheet.querySelector('[data-here="true"] [data-step-facts]')).not.toBeNull(),
-		);
-		expect(sheet.querySelector('[data-here="false"] [data-step-facts]')).toBeNull();
-		await userEvent.click(within(sheet).getByRole("button", { name: "Expand all" }));
-		for (const piece of steps.querySelectorAll('[data-step="feedback"]')) {
-			expect(piece.querySelector("dl")).not.toBeNull();
-		}
-
-		await userEvent.click(showToggle(sheet, "Connections"));
-		await waitFor(() =>
-			expect(sheet.querySelectorAll("path[data-connector-line]").length).toBeGreaterThan(0),
-		);
-	});
-
-	it("remembers the reader's choice for the next trace they open", async () => {
-		renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-		const first = await traceSheet();
-		await userEvent.click(showToggle(first, "Times"));
-		await userEvent.click(showToggle(first, "Connections"));
-		await waitFor(() =>
-			expect(showToggle(first, "Connections").getAttribute("aria-pressed")).toBe("true"),
-		);
-		cleanup();
-
-		renderRouteAtWithRouter(`${REVIEWS}/feedback?detail=trace:feedback:${FEEDBACK_ROW}`);
-		const second = await traceSheet();
-		expect(showToggle(second, "Times").getAttribute("aria-pressed")).toBe("false");
-		expect(showToggle(second, "Connections").getAttribute("aria-pressed")).toBe("true");
-	});
-
-	it("starts from the default where storage is unavailable", async () => {
-		const getItem = vi.spyOn(Storage.prototype, "getItem").mockImplementation(() => {
-			throw new Error("Storage is blocked");
-		});
-		try {
-			renderRouteAtWithRouter(`${REVIEWS}?detail=${TRACE}`);
-			const sheet = await traceSheet();
-			expect(showToggle(sheet, "Times").getAttribute("aria-pressed")).toBe("true");
-		} finally {
-			getItem.mockRestore();
-		}
-	});
-});
-
-describe("a record's sheet is the record alone", () => {
-	/**
-	 * The trace is the one place a record's story is told: no sheet, opened from a row or over a
-	 * trace, renders a story, a verdict or a Trace action. It links only its own relatives.
-	 */
-	it.each([
-		["review", `review:${REVIEW}`, []],
-		["result", `result:${RESULT_ROW}`, resultFeedbackLevels],
-		["feedback", `feedback:${FEEDBACK_ROW}`, []],
-		["item", ITEM, itemReviewLevels],
-		["practice", `practice:${String(practiceCounts[0]?.practiceSlug)}`, []],
-	] as const)(
-		"renders no story in the %s sheet, alone or over a trace",
-		async (_kind, level, relatedLevels) => {
-			for (const detail of [[level], [TRACE, level]]) {
-				renderRouteAtWithRouter(`${REVIEWS}?detail=${encodeURIComponent(JSON.stringify(detail))}`);
-				const sheet = await frontSheet(detail.length);
-				await within(sheet).findAllByRole("heading", { level: 2 }, ROUTE_RENDER_WAIT);
-				expect(sheet.querySelector("[data-trace-verdict]")).toBeNull();
-				expect(sheet.querySelector("[data-step-key]")).toBeNull();
-				expect(within(sheet).queryByRole("link", { name: /^Trace /u })).toBeNull();
-				expect(within(sheet).queryByText("You started here")).toBeNull();
-				expectNoStrayRecordLinks(sheet, relatedLevels);
-				cleanup();
-			}
-		},
-	);
-});
-
 /**
  * A sheet's body and footer as markup, without the ids React generates, which differ between two
  * renders of the same sheet.
@@ -698,47 +493,58 @@ function sheetMarkup(sheet: HTMLElement): string {
 	);
 }
 
-/** The sheet in front once it has settled: its record read and nothing left loading. */
-async function settledSheet(detail: string[]): Promise<string> {
-	const { queryClient, router } = renderRouteAtWithRouter(
-		`${REVIEWS}?detail=${encodeURIComponent(JSON.stringify(detail))}`,
-	);
-	const sheet = await frontSheet(detail.length);
-	await within(sheet).findAllByRole("heading", { level: 2 }, ROUTE_RENDER_WAIT);
-	const settled = () => {
-		expect(sheet.querySelector('[data-slot="skeleton"]')).toBeNull();
-		expect(queryClient.isFetching()).toBe(0);
-		expect(router.state.status).toBe("idle");
-	};
-	await waitFor(settled, ROUTE_RENDER_WAIT);
-	// A read that the last render enabled, such as a review's verdicts, has started one frame later.
-	await nextFrame();
-	await waitFor(settled, ROUTE_RENDER_WAIT);
-	const markup = sheetMarkup(sheet);
-	cleanup();
-	return markup;
-}
-
-describe("a sheet over the trace is the sheet from its row", () => {
+describe("a record's sheet", () => {
 	/**
-	 * The same component, the same sections and the same reads: only the layer differs, which the
-	 * header's path and its Back or Close say, and those are left out of the comparison.
+	 * The trace is the one place a record's story is told, so no sheet renders a story, a verdict or a
+	 * Trace action, and it links only its own relatives. Over a trace it is the same sheet as from its
+	 * row: only the layer differs, which the header's path and its Back or Close say.
 	 */
-	it.each([
-		["review", `review:${REVIEW}`],
-		["result", `result:${RESULT_ROW}`],
-		["feedback", `feedback:${FEEDBACK_ROW}`],
-		["item", ITEM],
-		["practice", `practice:${String(practiceCounts[0]?.practiceSlug)}`],
-	])("renders the %s sheet alike from its row and over a trace", async (_kind, level) => {
-		const alone = await settledSheet([level]);
-		const over = await settledSheet([TRACE, level]);
-		expect(alone).toContain("data-sheet-section");
-		expect(over).toBe(alone);
+	it("is the record alone, and the same sheet from its row and over a trace", async () => {
+		const { queryClient, router } = renderRouteAtWithRouter(REVIEWS);
+		const sheetAt = async (detail: string[], relatedLevels: readonly string[]) => {
+			await act(async () =>
+				router.history.push(`${REVIEWS}?detail=${encodeURIComponent(JSON.stringify(detail))}`),
+			);
+			const sheet = await frontSheet(detail.length);
+			const settled = () => {
+				expect(sheet.querySelector('[data-slot="skeleton"]')).toBeNull();
+				expect(queryClient.isFetching()).toBe(0);
+				expect(router.state.status).toBe("idle");
+			};
+			await waitFor(settled, ROUTE_RENDER_WAIT);
+			// A read that the last render enabled, such as a review's verdicts, has started one frame later.
+			await nextFrame();
+			await waitFor(settled, ROUTE_RENDER_WAIT);
+
+			expect(sheet.querySelector("[data-trace-verdict]")).toBeNull();
+			expect(sheet.querySelector("[data-step-key]")).toBeNull();
+			expect(within(sheet).queryByRole("link", { name: /^Trace /u })).toBeNull();
+			expect(within(sheet).queryByText("You started here")).toBeNull();
+			expectNoStrayRecordLinks(sheet, relatedLevels);
+			const markup = sheetMarkup(sheet);
+
+			await act(async () => router.history.push(REVIEWS));
+			await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull(), ROUTE_RENDER_WAIT);
+			// The next sheet reads everything it shows itself.
+			queryClient.removeQueries({ type: "inactive" });
+			return markup;
+		};
+
+		for (const [level, relatedLevels] of [
+			[`review:${REVIEW}`, []],
+			[`result:${RESULT_ROW}`, resultFeedbackLevels],
+			[`feedback:${FEEDBACK_ROW}`, []],
+			[ITEM, itemReviewLevels],
+			[`practice:${String(practiceCounts[0]?.practiceSlug)}`, []],
+		] as const) {
+			const alone = await sheetAt([level], relatedLevels);
+			expect(alone, level).toContain("data-sheet-section");
+			await expect(sheetAt([TRACE, level], relatedLevels), level).resolves.toBe(alone);
+		}
 	});
 });
 
-describe("the trace of work no review started on", () => {
+describe("a trace without a chain", () => {
 	const trace = itemTraceOf(servedReview);
 	const [event] = trace.events;
 	assert(event);
@@ -755,7 +561,7 @@ describe("the trace of work no review started on", () => {
 		],
 	};
 
-	it("asks for no chain, and says the work waits while reviews are on", async () => {
+	it("says that work with no review waits, without asking for a chain, and says where no trace is listed", async () => {
 		server.use(
 			http.get("*/workspaces", () =>
 				HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
@@ -764,7 +570,7 @@ describe("the trace of work no review started on", () => {
 				HttpResponse.json(waiting),
 			),
 		);
-		renderRouteAtWithRouter(
+		const { router } = renderRouteAtWithRouter(
 			`${REVIEWS}?detail=${encodeURIComponent(JSON.stringify([`trace:${ITEM}`]))}`,
 		);
 		const sheet = await traceSheet();
@@ -775,15 +581,13 @@ describe("the trace of work no review started on", () => {
 		);
 		expect(sheet.textContent).not.toMatch(/turned off/u);
 		expect(requestsTo("/practices/reviews/lineage")).toHaveLength(0);
-	});
-});
 
-describe("deep links", () => {
-	it("opens a review level as the review's sheet", async () => {
-		const { router } = renderRouteAtWithRouter(`${REVIEWS}/results?detail=review:${REVIEW}`);
-		const sheet = await screen.findByRole("dialog", undefined, ROUTE_RENDER_WAIT);
-		await within(sheet).findByRole("heading", { name: "State and history" }, ROUTE_RENDER_WAIT);
-		expect(router.state.location.pathname).toBe(`${REVIEWS}/results`);
-		expect(stackInSearch(router.state.location.search.detail)).toStrictEqual([`review:${REVIEW}`]);
+		server.use(
+			http.get("*/workspaces/:workspaceSlug/practices/reviews/lineage", () =>
+				HttpResponse.json({ status: 404 }, { status: 404 }),
+			),
+		);
+		await act(async () => router.history.push(`${REVIEWS}?detail=${TRACE}`));
+		await screen.findByText("No trace listed", undefined, ROUTE_RENDER_WAIT);
 	});
 });

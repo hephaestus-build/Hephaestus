@@ -6,7 +6,6 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.Sum
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
-import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import java.util.Comparator;
 import java.util.EnumMap;
 import java.util.List;
@@ -35,7 +34,8 @@ public class ConnectionCatalog {
     private final IntegrationCatalog tools;
     private final ConnectableKinds connectable;
     private final ConnectionErasures erasures;
-    private final RepositoryMonitorSources monitors;
+    private final ConnectedRepositories repositories;
+    private final EndingTokens endingTokens;
 
     @Transactional(readOnly = true)
     public List<IntegrationCatalogEntryDTO> catalog(long workspaceId) {
@@ -72,6 +72,7 @@ public class ConnectionCatalog {
     private IntegrationCatalogEntryDTO catalogEntry(
             long workspaceId, IntegrationKind kind, @Nullable SummaryRow row, boolean erasing) {
         boolean managed = row != null && row.managedAtProvider();
+        boolean tokenEnds = row != null && tokenEnds(row);
         var noAction = erasing ? IntegrationNoActionReason.ERASING : noActionReason(kind, row);
         return new IntegrationCatalogEntryDTO(
                 kind,
@@ -83,18 +84,25 @@ public class ConnectionCatalog {
                 managed,
                 row != null && !managed && row.credentialPresent(),
                 row == null ? null : problem(workspaceId, row.problem()),
-                row == null ? null : disconnectEffects(row),
+                row == null ? null : disconnectEffects(row, tokenEnds),
                 row == null ? null : row.eraseAfter(),
-                row == null ? null : EntityTagPrecondition.format(Long.toString(row.lifecycleGeneration())));
+                row == null
+                        ? null
+                        : EntityTagPrecondition.format(
+                                EndingTokens.disconnectTag(row.lifecycleGeneration(), tokenEnds)));
     }
 
     /** Also for a connection that its provider ended: an admin can erase its data before the date. */
-    private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row) {
+    private @Nullable DisconnectEffectsDTO disconnectEffects(SummaryRow row, boolean tokenEnds) {
         boolean ended = row.state() == ConnectionState.DISCONNECTED;
         if (ended && row.eraseAfter() == null) return null;
-        return erasures.effects(row.kind(), ended, row.managedAtProvider())
+        return erasures.effects(row.kind(), ended, row.managedAtProvider(), tokenEnds)
                 .map(DisconnectEffectsDTO::from)
                 .orElse(null);
+    }
+
+    private boolean tokenEnds(SummaryRow row) {
+        return row.state() == ConnectionState.ACTIVE && endingTokens.endsWith(row.id(), row.kind(), row.config());
     }
 
     private @Nullable IntegrationNoActionReason noActionReason(IntegrationKind kind, @Nullable SummaryRow row) {
@@ -121,7 +129,7 @@ public class ConnectionCatalog {
     @Transactional(readOnly = true)
     public List<ConnectionSummaryDTO> listForWorkspace(long workspaceId) {
         return connectionRepository.findSummaryRows(workspaceId, tools.readableKinds()).stream()
-                .map(row -> ConnectionSummaryDTO.from(row, problem(workspaceId, row.problem())))
+                .map(row -> ConnectionSummaryDTO.from(row, tokenEnds(row), problem(workspaceId, row.problem())))
                 .toList();
     }
 
@@ -130,13 +138,15 @@ public class ConnectionCatalog {
         Connection connection = connectionRepository
                 .findByIdAndWorkspaceId(id, workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Connection", id));
-        return ConnectionDetailDTO.from(connection, problem(workspaceId, connection.problem()));
+        boolean tokenEnds = connection.getState() == ConnectionState.ACTIVE
+                && endingTokens.endsWith(id, connection.getKind(), connection.getConfig());
+        return ConnectionDetailDTO.from(connection, tokenEnds, problem(workspaceId, connection.problem()));
     }
 
     /** The connection stores only the ids of projects. Their names belong to the workspace, which renames and erases them. */
     private @Nullable ConnectionProblemDTO problem(long workspaceId, @Nullable ConnectionProblem problem) {
         Set<Long> projects = problem == null ? Set.of() : problem.projectIds();
         return ConnectionProblemDTO.from(
-                problem, projects.isEmpty() ? List.of() : monitors.monitoredNames(workspaceId, projects));
+                problem, projects.isEmpty() ? List.of() : repositories.names(workspaceId, projects));
     }
 }

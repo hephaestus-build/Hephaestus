@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasesColumns;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.JdbcPersonDataStore;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.LiveJdbcPersonDataStore;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationCopySource;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCatalog;
@@ -42,6 +43,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 // The stores delete the person's results and feedback through RESULT_IDS and FEEDBACK_IDS, and the result step also the
 // feedback composed after the admission. A basis row names the developer of its feedback
 // (sfk_feedback_basis_feedback_person).
@@ -55,7 +57,8 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_copied_identity.subject",
     "feedback_copy_location.person_account_id",
     "feedback_copy_location.subject",
-    "work_copy_generation.account_id"
+    "work_copy_generation.account_id",
+    "review_feedback.account_id"
 })
 @PersonDataStores({
     "practice_version",
@@ -65,6 +68,7 @@ import tools.jackson.databind.ObjectMapper;
     "feedback_thread_resolution_actor",
     "feedback_copy",
     "work_copy_generation",
+    "review_feedback",
     "feedback_copy_location",
     "slack_reply_deletion",
     "feedback_basis",
@@ -133,7 +137,7 @@ public class PracticesPersonDataCatalog
     // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
     // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
+            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
@@ -255,10 +259,13 @@ public class PracticesPersonDataCatalog
     private final FeedbackResultErasure lateFeedback;
     private final ObjectProvider<SlackReplyDeletion> slackReplyDeletion;
     private final ConversationContextLocks context;
+    private final OwnerScope owners;
 
     @Override
     public void eraseAccount(long accountId) {
         jdbc.update("DELETE FROM work_copy_generation WHERE account_id = :account", Map.of("account", accountId));
+        owners.ofJob(accountId);
+        var _ = ReviewFeedbackPersonDataStore.erase(jdbc);
     }
 
     @Override
@@ -312,6 +319,7 @@ public class PracticesPersonDataCatalog
                                 "workspace_id,copy_lane",
                                 "",
                                 -211),
+                        new ReviewFeedbackPersonDataStore(jdbc, mapper),
                         new JdbcPersonDataStore(
                                 jdbc,
                                 mapper,
@@ -501,7 +509,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "review_item_copied_identity",
-                                "review_id,practice_id,item_id",
+                                "review_id,practice_id,item_id,made_change",
                                 1000),
                         new ScanReportReferencePersonDataStore(
                                 reports,

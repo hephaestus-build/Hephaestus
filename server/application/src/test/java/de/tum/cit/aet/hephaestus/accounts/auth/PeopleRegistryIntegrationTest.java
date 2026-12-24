@@ -185,10 +185,11 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(jdbc.queryForList("""
                 SELECT refs FROM privacy_journal
                 WHERE kind = 'AI_CHOICE_NARROWED'
-                  AND refs = jsonb_build_object('accountId', ?, 'choice', 'NO_AI', 'decidedAt', '2026-02-01T00:00:00Z',
-                      'wording', '2026-12-23')
+                  AND refs - 'identities' = jsonb_build_object('accountId', ?, 'choice', 'NO_AI',
+                      'decidedAt', '2026-02-01T00:00:00Z', 'wording', '2026-12-23')
+                  AND jsonb_array_length(refs->'identities') = 2
                 """, targetId))
-                .as("a restore repeats the choice that the join brought to the claimed account")
+                .as("a restore repeats the choice for both identities of the claimed account")
                 .hasSize(1);
         assertThat(mergedAccount.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(mergedAccount.isPublicActivityVisible()).isTrue();

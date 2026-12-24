@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyQueue;
 import de.tum.cit.aet.hephaestus.connections.connection.CheckedConnect;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectedRepositories;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAdminService;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataErasure;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle.Caus
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionStrategies;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSummaryDTO;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProcessedEventListener;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectableTool;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -37,6 +39,7 @@ import de.tum.cit.aet.hephaestus.platform.egress.InstanceWebhooks;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
 import de.tum.cit.aet.hephaestus.platform.egress.RestoreBarrierHistory;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
+import de.tum.cit.aet.hephaestus.platform.web.EntityTagPrecondition;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.DatabaseTestUtils;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -117,6 +120,7 @@ class ConnectionsStartsAloneIntegrationTest {
     private static final Set<String> MODULES = withItsDeclaredModules("connections");
 
     private static final List<Class<?>> ASKED_BY_CONNECTIONS = List.of(
+            ConnectedRepositories.class,
             ConversationContextLocks.class,
             GitHubGraphQlModel.class,
             GitLabGraphQlModel.class,
@@ -259,7 +263,8 @@ class ConnectionsStartsAloneIntegrationTest {
                 accountId,
                 Cause.byAccount("DISCONNECT", "ADMIN", accountId, "starts-alone", null),
                 strategies.require(TestTool.KIND),
-                locked -> {});
+                EntityTagPrecondition.parse(
+                        ConnectionSummaryDTO.from(connection).etag()));
 
         assertThat(stateOf(connection)).isEqualTo(ConnectionState.DISCONNECTED);
         assertThat(erasures.calls())

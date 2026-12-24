@@ -38,13 +38,16 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
 
     @ParameterizedTest
     @CsvSource(delimiter = '|', textBlock = """
-            documents.delete           | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00.123Z"}} | true
-            documents.permanent_delete | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z"}}     | true
+            documents.delete           | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00.123Z","deletedAt":"2026-12-23T12:00:00.123Z"}} | true
+            documents.permanent_delete | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z","deletedAt":"2026-12-23T12:00:00Z"}} | true
             collections.delete         | {"id":"c"}                                                  | true
             documents.delete           | {"id":"d"}                                                  | false
-            documents.delete           | {"id":"d","model":{"updatedAt":"yesterday"}}                | false
-            documents.delete           | {"id":"d","model":{"updatedAt":{}}}                         | false
-            documents.delete           | {"model":{"updatedAt":"2026-12-23T12:00:00Z"}}              | false
+            documents.permanent_delete | {"id":"d","model":null}                                     | false
+            documents.delete           | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z"}}     | false
+            documents.delete           | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z","deletedAt":null}} | false
+            documents.delete           | {"id":"d","model":{"updatedAt":"yesterday","deletedAt":"2026-12-23T12:00:00Z"}} | false
+            documents.delete           | {"id":"d","model":{"updatedAt":{},"deletedAt":"2026-12-23T12:00:00Z"}} | false
+            documents.delete           | {"model":{"updatedAt":"2026-12-23T12:00:00Z","deletedAt":"2026-12-23T12:00:00Z"}} | false
             collections.delete         | {}                                                          | false
             documents.archive          | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z"}}     | false
             documents.update           | {"id":"d","model":{"updatedAt":"2026-12-23T12:00:00Z"}}     | false
@@ -95,20 +98,42 @@ class OutlineSubjectKeyDeriverTest extends BaseUnitTest {
                  "webhookSubscriptionId":"451e2dc4-010e-44e7-8052-8537a3927ba8",
                  "event":"documents.delete","createdAt":"2026-07-11T05:23:27.872Z",
                  "payload":{"id":"aa24a6e9-2993-4877-9397-809a5a42ddb8",
-                            "model":{"updatedAt":"2026-07-11T05:23:27.831Z"}}}
+                            "model":{"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
+                                     "updatedAt":"2026-07-11T05:23:27.831Z",
+                                     "deletedAt":"2026-07-11T05:23:27.831Z"}}}
                 """));
         assertThat(OutlineDeletion.in(mapper.readTree(stored)))
                 .isEqualTo(OutlineDeletion.in(mapper.readTree(recorded)));
     }
 
+    @Test
+    void shouldStoreOnlyTheIdsAndTimesOfAnUpdate() throws Exception {
+        byte[] recorded = new ClassPathResource("outline/documents.update.json").getContentAsByteArray();
+
+        assertThat(mapper.readTree(deriver.contentToStore(recorded))).isEqualTo(json("""
+                {"id":"c69ae635-fa17-44de-820a-270ff717c3f4",
+                 "webhookSubscriptionId":"451e2dc4-010e-44e7-8052-8537a3927ba8",
+                 "event":"documents.update","createdAt":"2026-07-11T05:23:18.474Z",
+                 "payload":{"id":"7d11d73d-1b36-43e3-9f31-b43e98c69b5b",
+                            "model":{"collectionId":"fbe68839-b131-44e2-bb93-0bc533d39193",
+                                     "updatedAt":"2026-07-11T05:23:18.441Z"}}}
+                """));
+    }
+
+    @Test
+    void shouldStoreNothingButKnownFieldsOfAnEventThatHephaestusDoesNotHandle() {
+        byte[] stored = deriver.contentToStore("""
+                {"event":"comments.create","actorId":"u","payload":{"id":"c","model":{"id":"c","data":"words"}}}
+                """.getBytes(StandardCharsets.UTF_8));
+
+        assertThat(mapper.readTree(stored)).isEqualTo(json("""
+                {"event":"comments.create","payload":{"id":"c","model":{}}}
+                """));
+    }
+
     @ParameterizedTest
-    @ValueSource(
-            strings = {
-                "{\"event\":\"documents.update\",\"payload\":{\"id\":\"d\",\"model\":{\"text\":\"words\"}}}",
-                "not json",
-                ""
-            })
-    void shouldStoreEveryOtherDeliveryAsItCame(String delivery) {
+    @ValueSource(strings = {"not json", ""})
+    void shouldLeaveABodyThatIsNoJsonToThePipeline(String delivery) {
         byte[] body = delivery.getBytes(StandardCharsets.UTF_8);
 
         assertThat(deriver.contentToStore(body)).isSameAs(body);

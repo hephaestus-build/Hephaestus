@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
@@ -12,8 +13,8 @@ import org.jspecify.annotations.Nullable;
 public interface RestoredAccounts {
 
     /**
-     * Blocks the account again. An account that is no longer active stays as it is. There is no last-admin check: the
-     * restore lost the block, not the decision.
+     * Blocks the account again, also one that waits for its first sign-in. An account whose erasure started stays as it
+     * is. There is no last-admin check: the restore lost the block, not the decision.
      */
     void blockAgain(long accountId);
 
@@ -53,15 +54,19 @@ public interface RestoredAccounts {
     void withdrawConsentAgain(long accountId, Instant withdrawnAt);
 
     /**
-     * Makes the narrower AI choice again, at its original time. A choice that the restored database holds from a later
-     * time is the person's later answer, and it stays. A replay never permits more than the restored database does
-     * (ADR 0140): {@code IN_HOUSE_ONLY} replaces only {@code CLOUD}. An account without an answer then stays without
-     * one, and Hephaestus asks the person.
+     * Makes the narrower AI choice again for every account that a fact reaches, at its original time. The account that
+     * the fact names keeps only a later choice of its own. An account that nobody signed in to also stays as it is when
+     * another reached account holds a later choice, which is the person's later answer. {@code IN_HOUSE_ONLY}
+     * replaces {@code CLOUD} and a missing answer, which does not limit team reviews, but never {@code NO_AI}
+     * (ADR 0140, update of 2026-12-24).
      *
+     * @param accountId the account that the fact names
+     * @param reached that account and the others that hold the person's identities
      * @param choice {@code NO_AI} or {@code IN_HOUSE_ONLY}
      * @param wording the version of the wording that the person saw, or {@code null} when it was not recorded
      */
-    void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording);
+    void narrowAiChoiceAgain(
+            long accountId, List<Long> reached, String choice, Instant decidedAt, @Nullable String wording);
 
     /**
      * Withdraws every confirmation that an AI choice also covers personal conversations. Each person confirms it again

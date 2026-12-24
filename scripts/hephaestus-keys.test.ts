@@ -35,87 +35,100 @@ const byName = (a: string, b: string) => a.localeCompare(b);
 const needsJq = spawnSync("jq", ["--version"]).status === 0 ? false : "needs jq";
 const skip = process.platform === "win32" ? "the script supports Linux and macOS hosts" : needsJq;
 
+/** The path of a tool, for a stand-in that takes its name on PATH. */
+const realTool = (tool: string) =>
+	skip === false
+		? spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim()
+		: tool;
+
 /**
  * A kubectl that keeps one Secret and the PostgreSQL volume in a JSON file, for the commands that
  * hephaestus-keys.sh runs. It logs each argument list, so a test can prove that no value reached one.
  * FAKE_FAIL makes every call fail, as an unreachable API server does.
  */
-const FAKE_KUBECTL = `#!/usr/bin/env node
-const fs = require("node:fs");
-if (process.env.FAKE_FAIL) {
-	console.error("error: the server is unreachable");
-	process.exit(1);
+const FAKE_KUBECTL = String.raw`#!/bin/sh
+set -eu
+if [ -n "$FAKE_FAIL" ]; then
+	echo "error: the server is unreachable" >&2
+	exit 1
+fi
+for argument; do printf '"%s",' "$argument"; done >>"$FAKE_LOG"
+echo >>"$FAKE_LOG"
+file=
+previous=
+for argument; do
+	case $argument in --from-env-file=*) file=$(printf '%s' "$argument" | cut -d= -f2-) ;; esac
+	if [ "$previous" = --patch-file ]; then file=$argument; fi
+	previous=$argument
+done
+# The script can run with a jq that acts as on Windows. The API server uses the real one.
+state() { "${realTool("jq")}" "$@" "$FAKE_STATE"; }
+save() {
+	state "$@" >"$FAKE_STATE.new"
+	mv "$FAKE_STATE.new" "$FAKE_STATE"
 }
-const state = JSON.parse(fs.readFileSync(process.env.FAKE_STATE, "utf8"));
-const args = process.argv.slice(2);
-fs.appendFileSync(process.env.FAKE_LOG, JSON.stringify(args) + "\\n");
-const save = () => fs.writeFileSync(process.env.FAKE_STATE, JSON.stringify(state));
-const has = (word) => args.includes(word);
-// A restart only needs to be logged: the tests read the log. A rollout status fails for a Deployment
-// that the state names as unready. Each role has one Deployment unless the state names others.
-if (has("rollout")) {
-	const unready = (state.unready ?? []).some((name) => args.some((arg) => arg.endsWith("/hephaestus-" + name)));
-	process.exit(has("status") && unready ? 1 : 0);
-}
-if (has("deployment")) {
-	const role = /component=([\\w-]+)/.exec(args.join(" "))[1];
-	const deployments = state.deployments ?? {
-		server: ["server"],
-	};
-	if (has("json")) {
-		const names = state.serverReads ?? ["GITHUB_WEBHOOK_SECRET"];
-		const spec = { replicas: state.replicas ?? 1, template: { spec: { containers: [{ env: names.map((name) => ({ name })) }] } } };
-		console.log(JSON.stringify({
-			items: (deployments[role] ?? []).map((name) => ({ metadata: { name: "hephaestus-" + name }, spec })),
-		}));
-		process.exit(0);
-	}
-	for (const name of deployments[role] ?? []) {
-		console.log("deployment.apps/hephaestus-" + name);
-	}
-	process.exit(0);
-}
-const b64 = (value) => Buffer.from(value).toString("base64");
-if (has("pvc")) {
-	if (state.volume) console.log("persistentvolumeclaim/data-hephaestus-postgresql-0");
-} else if (has("get") && has("json")) {
-	if (state.secret) console.log(JSON.stringify({ metadata: { resourceVersion: "7" }, data: state.secret }));
-} else if (has("create")) {
-	// kubectl reads each line of an env file as KEY=VALUE, and keeps quotes and "#" in the value.
-	const file = args.find((arg) => arg.startsWith("--from-env-file=")).slice("--from-env-file=".length);
-	state.secret = {};
-	for (const line of fs.readFileSync(file, "utf8").split("\\n").filter(Boolean)) {
-		const at = line.indexOf("=");
-		state.secret[line.slice(0, at)] = b64(line.slice(at + 1));
-	}
-	save();
-} else if (has("patch")) {
-	const patch = JSON.parse(fs.readFileSync(args[args.indexOf("--patch-file") + 1], "utf8"));
-	const seen = patch.metadata?.resourceVersion;
-	// As the API does, a patch without a version overwrites.
-	if (seen !== undefined && seen !== (state.resourceVersion ?? "7")) {
-		console.error("error: the object has been modified");
-		process.exit(1);
-	}
-	for (const [key, value] of Object.entries(patch.data ?? {})) {
-		if (value === null) delete state.secret[key];
-		else state.secret[key] = value;
-	}
-	for (const [key, value] of Object.entries(patch.stringData ?? {})) state.secret[key] = b64(value);
-	save();
-} else {
-	process.exit(2);
-}
+case " $* " in
+*" rollout "*)
+	# A restart only needs to be logged: the tests read the log. A rollout status fails for a Deployment
+	# that the state names as unready.
+	case " $* " in *" status "*) ;; *) exit 0 ;; esac
+	for name in $(state -r '.unready // [] | .[]'); do
+		case " $* " in *"/hephaestus-$name "*) exit 1 ;; esac
+	done
+	;;
+*" deployment "*)
+	# Each role has one Deployment unless the state names others.
+	role=$(printf '%s\n' "$*" | sed 's/.*component=\([A-Za-z0-9_-]*\).*/\1/')
+	case " $* " in
+	*" json "*)
+		state --arg role "$role" '
+			{
+				replicas: (.replicas // 1),
+				template: {spec: {containers: [{env: (.serverReads // ["GITHUB_WEBHOOK_SECRET"] | map({name: .}))}]}}
+			} as $spec |
+			{items: ((.deployments // {server: ["server"]})[$role] // [] | map({metadata: {name: "hephaestus-\(.)"}, spec: $spec}))}'
+		;;
+	*)
+		state -r --arg role "$role" '
+			(.deployments // {server: ["server"]})[$role] // [] | .[] | "deployment.apps/hephaestus-\(.)"'
+		;;
+	esac
+	;;
+*" pvc "*)
+	state -r 'select(.volume) | "persistentvolumeclaim/data-hephaestus-postgresql-0"'
+	;;
+*" get "*" json "*)
+	state 'select(.secret) | {metadata: {resourceVersion: "7"}, data: .secret}'
+	;;
+*" create "*)
+	# kubectl reads each line of an env file as KEY=VALUE, and keeps quotes and "#" in the value.
+	save --rawfile env "$file" '
+		.secret = ($env | split("\n") | map(select(. != "") | index("=") as $at |
+			{(.[:$at]): (.[$at + 1:] | @base64)}) | add // {})'
+	;;
+*" patch "*)
+	# As the API does, a patch without a version overwrites.
+	if ! state -e --slurpfile patch "$file" '
+		$patch[0].metadata.resourceVersion as $seen | $seen == null or $seen == (.resourceVersion // "7")' >/dev/null; then
+		echo "error: the object has been modified" >&2
+		exit 1
+	fi
+	save --slurpfile patch "$file" '
+		reduce ($patch[0].data // {} | to_entries[]) as $entry (.;
+			if $entry.value == null then del(.secret[$entry.key]) else .secret[$entry.key] = $entry.value end) |
+		reduce ($patch[0].stringData // {} | to_entries[]) as $entry (.;
+			.secret[$entry.key] = ($entry.value | @base64))'
+	;;
+*) exit 2 ;;
+esac
 `;
 
 /**
- * Programs that the script starts, such as openssl and jq, and node, which runs the fake kubectl. A
- * timed-out run is killed, but a child that hangs outlives it, so the programs still running name
- * the one that hung. On Linux, node names its main thread MainThread, and `ps` shows that name. The
- * listing prints no arguments.
+ * Programs that the script and the fake kubectl start, such as openssl and jq. A timed-out run is
+ * killed, but a child that hangs outlives it, so the programs still running name the one that hung.
+ * The listing prints no arguments.
  */
-const SCRIPT_PROGRAMS =
-	/[/ ](?:openssl|jq|grep|tr|sh|bash|node|MainThread|env|mktemp|printenv)\s*$/u;
+const SCRIPT_PROGRAMS = /[/ ](?:openssl|jq|grep|tr|sed|sh|bash|dash|env|mktemp|printenv)\s*$/u;
 
 function stillRunning(): string {
 	const listing = spawnSync("ps", ["-eo", "pid,ppid,etime,comm"], {
@@ -172,6 +185,7 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 				PATH: `${bin}${path.delimiter}${process.env.PATH ?? ""}`,
 				FAKE_STATE: statePath,
 				FAKE_LOG: logPath,
+				FAKE_FAIL: "",
 				...env,
 			},
 		});
@@ -205,6 +219,15 @@ function run({ cluster = {}, args = [], env = {}, tools = {} }: Run = {}) {
 	}
 }
 
+let generated: ReturnType<typeof run> | undefined;
+
+/** The result of a first run, for the cases that need a complete Secret and do not change it. */
+function firstRun() {
+	generated ??= run();
+	assert.equal(generated.status, 0, generated.output);
+	return generated;
+}
+
 const encoded = (secret: Record<string, string>) =>
 	Object.fromEntries(
 		Object.entries(secret).map(([key, value]) => [key, Buffer.from(value).toString("base64")]),
@@ -236,7 +259,7 @@ await test(
 );
 
 await test("a second run keeps every key and changes nothing", { skip }, () => {
-	const first = run();
+	const first = firstRun();
 	const second = run({ cluster: { secret: encoded(first.secret) } });
 	assert.equal(second.status, 0, second.output);
 	assert.deepEqual(second.secret, first.secret);
@@ -245,7 +268,7 @@ await test("a second run keeps every key and changes nothing", { skip }, () => {
 });
 
 await test("a missing key is added, and the existing keys keep their values", { skip }, () => {
-	const first = run();
+	const first = firstRun();
 	const { HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY: _routing, ...partial } = first.secret;
 	const result = run({ cluster: { secret: encoded(partial), volume: true } });
 	assert.equal(result.status, 0, result.output);
@@ -260,7 +283,7 @@ await test(
 	"a database volume without its Secret or an encryption key stops the run and changes nothing",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const { HEPHAESTUS_SECURITY_ENCRYPTION_KEY: _lost, ...partial } = first.secret;
 		for (const cluster of [{ secret: encoded(partial), volume: true }, { volume: true }]) {
 			const result = run({ cluster });
@@ -313,7 +336,7 @@ await test(
 	"an existing Secret without an OAuth key receives the missing startup credential",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		assert.equal(first.secret.GITHUB_OAUTH_CLIENT_SECRET, undefined);
 		const result = run({
 			cluster: { secret: encoded(first.secret) },
@@ -350,7 +373,7 @@ await test(
 	"--backups adds the repository passphrase and the metadata writer password",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const result = run({ cluster: { secret: encoded(first.secret) }, args: ["--backups"] });
 		assert.equal(result.status, 0, result.output);
 		assert.equal(
@@ -366,7 +389,7 @@ await test(
 	"a Secret with the single database login before 1.0 is refused, and nothing is generated",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const {
 			DATABASE_ADMIN_USERNAME: username = "",
 			DATABASE_ADMIN_PASSWORD: password = "",
@@ -383,7 +406,7 @@ await test(
 );
 
 await test("--metrics adds the monitor password only", { skip }, () => {
-	const first = run();
+	const first = firstRun();
 	const result = run({ cluster: { secret: encoded(first.secret) }, args: ["--metrics"] });
 	assert.equal(result.status, 0, result.output);
 	assert.equal(result.stdout.trim(), "Added DATABASE_MONITOR_PASSWORD");
@@ -512,7 +535,7 @@ await test(
 	() => {
 		const folder = keyFolder();
 		try {
-			const first = run();
+			const first = firstRun();
 			const { HEPHAESTUS_SECURITY_CREDENTIAL_ENCRYPTION_KEY: _lost, ...partial } = first.secret;
 			const lacking = run({
 				cluster: { secret: encoded(partial) },
@@ -545,7 +568,7 @@ await test(
 	"--check-keys reports each key as matching or not, and fails on any difference",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const folder = keyFolder();
 		try {
 			const file = folder.file("keys.env");
@@ -608,7 +631,7 @@ await test(
 	"--export-keys refuses a key whose value holds a line break, and prints no part of it",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const broken = {
 			...first.secret,
 			HEPHAESTUS_SECURITY_ENCRYPTION_KEY: "first-half\nsecond-half",
@@ -633,7 +656,7 @@ await test(
 	"--check-keys reads a file with CRLF lines, and refuses a malformed or empty file",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const folder = keyFolder();
 		try {
 			const exported = folder.file("keys.env");
@@ -675,8 +698,7 @@ await test(
 
 /** A stand-in for a tool that ends each output line with CRLF, as tools on Windows do. */
 function windowsTool(tool: string): string {
-	const real = spawnSync("sh", ["-c", `command -v ${tool}`], { encoding: "utf8" }).stdout.trim();
-	return `#!/bin/sh\n"${real}" "$@" | awk '{ printf "%s\\r\\n", $0 }'\n`;
+	return `#!/bin/sh\n"${realTool(tool)}" "$@" | awk '{ printf "%s\\r\\n", $0 }'\n`;
 }
 
 await test(
@@ -745,7 +767,7 @@ await test(
 	"--rotate replaces the state-cookie key alone, and restarts the server",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const result = run({
 			cluster: { secret: encoded(first.secret) },
 			args: ["--rotate", "HEPHAESTUS_AUTH_STATE_COOKIE_KEY"],
@@ -769,7 +791,7 @@ await test(
 	"--rotate keeps the webhook signing key as the previous one, and restarts the server that reads it",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const result = run({
 			cluster: { secret: encoded(first.secret) },
 			args: ["--rotate", "HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY"],
@@ -827,7 +849,7 @@ await test(
 	"--rotate keeps the GitHub webhook secret as the previous one until it is retired",
 	{ skip },
 	() => {
-		const first = run();
+		const first = firstRun();
 		const result = run({
 			cluster: { secret: encoded(first.secret) },
 			args: ["--rotate", "GITHUB_WEBHOOK_SECRET"],
@@ -866,7 +888,7 @@ await test(
 );
 
 await test("--rotate refuses every other key, a missing Secret, and a mixed run", { skip }, () => {
-	const first = run();
+	const first = firstRun();
 	for (const key of [
 		"HEPHAESTUS_SECURITY_ENCRYPTION_KEY",
 		"DATABASE_APP_PASSWORD",
@@ -886,7 +908,7 @@ await test("--rotate refuses every other key, a missing Secret, and a mixed run"
 });
 
 await test("--rotate changes nothing unless each role has exactly one Deployment", { skip }, () => {
-	const first = run();
+	const first = firstRun();
 	for (const deployments of [{ server: [] }, { server: ["one", "two"] }]) {
 		const result = run({
 			cluster: { secret: encoded(first.secret), deployments },

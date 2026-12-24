@@ -128,6 +128,16 @@ public class ReviewMemberAiPolicy {
         }
     }
 
+    /**
+     * Whether the person's AI choice keeps the job's own model from their work. A model that no longer serves anybody is
+     * an outage and no refusal.
+     */
+    public boolean choiceExcludesModel(ReviewJob job, long accountId) {
+        var model = models.read(job.getConfigSnapshot()).target();
+        return routing.allowsInReview(job.getWorkspaceId(), null, model)
+                && !routing.allowsInReview(job.getWorkspaceId(), accountId, model);
+    }
+
     public boolean isJobSuppressed(ReviewJob job) {
         // A job under erasure is suppressed before its assignments are read: erasure can remove its review first.
         return job.inputsErased() || suppression.isReviewJobSuppressed(job.getId());

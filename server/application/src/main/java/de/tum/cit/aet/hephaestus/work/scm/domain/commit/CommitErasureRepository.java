@@ -1,0 +1,97 @@
+package de.tum.cit.aet.hephaestus.work.scm.domain.commit;
+
+import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import java.time.Instant;
+import java.util.List;
+import org.springframework.data.jpa.repository.Modifying;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.Repository;
+import org.springframework.data.repository.query.Param;
+
+/**
+ * The statements that remove the email of an erased person from commit rows. They set marks. The triggers of
+ * {@code git_commit} then remove what a mark stands for, and keep it removed. No mark names a co-author, so
+ * {@link #deleteContributorsWithEmail} removes their row.
+ */
+@org.springframework.stereotype.Repository
+interface CommitErasureRepository extends Repository<Commit, Long> {
+    /** Commits after {@code after} that hold the email as author, committer or contributor. */
+    @WorkspaceAgnostic("An erasure removes one person's email from the shared commits of one provider")
+    @Query(value = """
+        SELECT c.id FROM git_commit c JOIN repository r ON r.id = c.repository_id
+        WHERE r.provider_id = :providerId AND c.id > :after AND c.id <> :except
+          AND (lower(c.author_email) = lower(:email) OR lower(c.committer_email) = lower(:email)
+               OR c.id IN (SELECT cc.commit_id FROM commit_contributor cc WHERE lower(cc.email) = lower(:email)))
+        ORDER BY c.id
+        LIMIT :limit
+        """, nativeQuery = true)
+    List<Long> findCommitsWithEmail(
+            @Param("providerId") long providerId,
+            @Param("email") String email,
+            @Param("except") long except,
+            @Param("after") long after,
+            @Param("limit") int limit);
+
+    /** A removed contributor row takes its queue row along, and the correction job locks the queue before the commit. */
+    @WorkspaceAgnostic("Keyed lock of the queue rows of commits that an erasure changes")
+    @Query(
+            value = "SELECT id FROM commit_identity_resolution WHERE commit_id IN (:commitIds) ORDER BY id FOR UPDATE",
+            nativeQuery = true)
+    List<Long> lockQuestions(@Param("commitIds") List<Long> commitIds);
+
+    /** An own statement, so that the next one reads what a writer stored while this one waited for it. */
+    @WorkspaceAgnostic("Keyed lock of commits that an erasure changes")
+    @Query(
+            value = "SELECT id FROM git_commit WHERE id IN (:commitIds) ORDER BY id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<Long> lockCommits(@Param("commitIds") List<Long> commitIds);
+
+    /**
+     * Marks each place that holds the email, and records each link that this clears.
+     * A contributor row decides about the author or the committer only if the commit itself holds no email for them.
+     * Another email there is another person's, whose link stays.
+     *
+     * @return the number of cleared links
+     */
+    @WorkspaceAgnostic("Keyed update of commits that hold the email of an erased person")
+    @Modifying
+    @Query(value = """
+        WITH place AS MATERIALIZED (
+          SELECT c.id, c.author_id, c.committer_id,
+                 COALESCE(lower(c.author_email) = lower(:email), held.author, false) AS author,
+                 COALESCE(lower(c.committer_email) = lower(:email), held.committer, false) AS committer,
+                 COALESCE(held.wrote, false) AS wrote
+          FROM git_commit c
+          LEFT JOIN (SELECT commit_id, bool_or(role = 'AUTHOR') AS author, bool_or(role = 'COMMITTER') AS committer,
+                            bool_or(role <> 'COMMITTER') AS wrote
+                     FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
+                     GROUP BY commit_id) held ON held.commit_id = c.id
+          WHERE c.id IN (:commitIds)),
+        erased AS (
+          UPDATE git_commit c
+          SET authored_text_erased = c.authored_text_erased OR p.wrote,
+              author_erased = c.author_erased OR p.author,
+              committer_erased = c.committer_erased OR p.committer,
+              updated_at = :changedAt
+          FROM place p WHERE c.id = p.id
+          RETURNING p.id, p.author, p.author_id, p.committer, p.committer_id)
+        INSERT INTO commit_identity_change (target, row_id, old_user_id, new_user_id, outcome, changed_at)
+        SELECT 'git_commit.author_id', id, author_id, CAST(NULL AS bigint), 'erased', CAST(:changedAt AS timestamptz)
+        FROM erased WHERE author AND author_id IS NOT NULL
+        UNION ALL
+        SELECT 'git_commit.committer_id', id, committer_id, CAST(NULL AS bigint), 'erased',
+               CAST(:changedAt AS timestamptz)
+        FROM erased WHERE committer AND committer_id IS NOT NULL
+        """, nativeQuery = true)
+    int markPlacesOfEmail(
+            @Param("commitIds") List<Long> commitIds,
+            @Param("email") String email,
+            @Param("changedAt") Instant changedAt);
+
+    @WorkspaceAgnostic("Keyed removal of the contributor rows that hold the email of an erased person")
+    @Modifying
+    @Query(value = """
+        DELETE FROM commit_contributor WHERE commit_id IN (:commitIds) AND lower(email) = lower(:email)
+        """, nativeQuery = true)
+    int deleteContributorsWithEmail(@Param("commitIds") List<Long> commitIds, @Param("email") String email);
+}

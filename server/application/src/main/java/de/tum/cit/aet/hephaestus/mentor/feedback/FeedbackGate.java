@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
@@ -16,9 +15,8 @@ import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
+import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.PracticeReviewProperties;
-import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
-import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -30,14 +28,18 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
-import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeDeliveryStatus;
+import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackModeQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackPlaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
@@ -53,6 +55,7 @@ import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -65,7 +68,7 @@ public class FeedbackGate {
     private final PracticeRepository practices;
     private final PracticeVersionRepository versions;
     private final ResultFreshness freshness;
-    private final ReviewRepository reviews;
+    private final FeedbackReviews reviews;
     private final FeedbackModeQuery feedbackModes;
     private final EvidenceAuthorization evidence;
     private final PersonProcessingSuppression suppression;
@@ -73,6 +76,7 @@ public class FeedbackGate {
     private final List<ItemSource> sources;
     private final Clock clock;
     private final PracticeReviewProperties reviewProperties;
+    private final Members members;
 
     /**
      * Brings this server's copy of the sources behind one piece up to date with the provider, so that the locked check
@@ -87,6 +91,57 @@ public class FeedbackGate {
                         .distinct()
                         .toList());
         freshness.sync(workspaceId, support);
+    }
+
+    /**
+     * Holds what decides whether the feedback may reach its developer until the caller's transaction ends, so that the
+     * next {@link #evaluate} still holds at the commit. False when somebody changes it now: ask again later.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(Feedback feedback) {
+        return reviews.sendFacts(feedback.getWorkspaceId(), List.of(feedback.getReviewId())).stream()
+                .map(review -> members.mayServeHeld(workFor(feedback, review, clock.instant())))
+                .noneMatch(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY)::equals);
+    }
+
+    /**
+     * The work that the feedback is for its developer. A copy on the work was asked for with the review. The practice
+     * page and the conversation show it because the developer asks now.
+     */
+    private static Members.Work workFor(Feedback feedback, FeedbackReviews.SendFacts review, Instant now) {
+        return new Members.Work(
+                feedback.getWorkspaceId(),
+                new Members.People(Set.of(feedback.getDeveloperId())),
+                ServingUse.STARTED_REVIEW,
+                feedback.getDestination() == FeedbackDestination.ON_WORK ? review.requestedAt() : now);
+    }
+
+    /**
+     * What stops the feedback for its developer, or null when it may go on. Feedback that only its developer sees stays
+     * with them until they choose No AI: it needs no choice, because no model reads it again.
+     */
+    private static @Nullable FeedbackStopReason stopReason(ServingAnswer answer, FeedbackDestination destination) {
+        return switch (answer) {
+            case ServingAnswer.Go _ -> null;
+            case ServingAnswer.Wait(var reason) ->
+                switch (reason) {
+                    case PAUSED, CLOSING -> FeedbackStopReason.WORKSPACE_DISABLED;
+                    // Only a held question answers this, and its caller asks again.
+                    case BUSY -> null;
+                };
+            case ServingAnswer.Ended(var reason) ->
+                switch (reason) {
+                    case WORKSPACE_GONE, SWITCHED_OFF -> FeedbackStopReason.WORKSPACE_DISABLED;
+                    case PERSON_GONE, NOT_ACTIVE -> FeedbackStopReason.RECIPIENT_UNAVAILABLE;
+                    case NOT_A_MEMBER, NOT_IN_THE_TEAM, LEFT_SINCE, NOT_REVIEWED ->
+                        FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
+                    case TEAM_AI_OFF -> FeedbackStopReason.NO_AI;
+                };
+            case ServingAnswer.PrivateEnd end ->
+                end.reason() == ServingAnswer.PrivateReason.NO_AI || destination == FeedbackDestination.ON_WORK
+                        ? FeedbackStopReason.NO_AI
+                        : null;
+        };
     }
 
     @Transactional(readOnly = true)
@@ -199,10 +254,17 @@ public class FeedbackGate {
             GateReads reads) {
         var review = reads.review(feedback.getReviewId());
         var policy = reads.policy(feedback.getDeveloperId());
+        var answer = review.isEmpty() ? null : reads.answer(feedback, review.get());
+        var stop = answer == null ? null : stopReason(answer, feedback.getDestination());
+        // The answer names only the strongest reason, so the facts also read what a stronger one hides.
         boolean inScope = policy.isPresent()
                 && policy.get().getLeftAt() == null
+                && stop != FeedbackStopReason.OUTSIDE_CURRENT_SCOPE
                 && WorkspaceReviewScope.admitsPerson(
-                        policy.get().getPeopleScope(), policy.get().getSelected());
+                        policy.get().getPeopleScope(), policy.get().getSelected())
+                // The usual scope covers every repository, so it needs no read of the work.
+                && (policy.get().getRepositoryScope() == ReviewScopeMode.ALL
+                        || reads.admitsWork(feedback.getReviewId()));
         boolean authorized = !support.isEmpty()
                 && support.stream()
                         .allMatch(result -> Objects.equals(result.getDeveloperId(), feedback.getDeveloperId()))
@@ -213,14 +275,16 @@ public class FeedbackGate {
                 .map(result -> reads.current(result) ? sourceStates.get(result.getId()) : Currentness.STALE)
                 .toList();
         boolean current = states.stream().allMatch(state -> state == Currentness.CURRENT);
-        boolean modelAllowed = policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI;
+        boolean modelAllowed =
+                policy.isPresent() && policy.get().getAiChoice() != AiChoice.NO_AI && stop != FeedbackStopReason.NO_AI;
         // Comments on your work stops only the copy on the work. The practice page and the conversation reach the
         // developer alone, so they arrive whatever the toggle says.
         boolean deliveryEnabled = policy.isPresent()
                 && (feedback.getDestination() != FeedbackDestination.ON_WORK
                         || policy.get().getDeliveryEnabled())
                 && !reads.accountSuppressed(feedback.getDeveloperId());
-        long admitted = review.map(row -> row.getRolloutRevision()).orElse(0L);
+        // The revision rises only when an admin pauses sending, so a resume releases no feedback from before the pause.
+        long admitted = review.map(FeedbackReviews.SendFacts::rolloutRevision).orElse(0L);
         long evaluated = policy.map(FeedbackBasisRepository.PolicyRow::getRolloutRevision)
                 .orElse(0L);
         var facts = new FeedbackCheckFacts(
@@ -238,20 +302,16 @@ public class FeedbackGate {
                 feedback, support, reads, policy.map(this::deliversAfterMerge).orElse(false));
         var unreadableWork = unreadableWork(feedback, reads);
         FeedbackStopReason refusal = null;
-        if (review.isEmpty() || review.get().getStatus() == ReviewStatus.CANCELLED)
+        if (review.isEmpty() || review.get().status() == ReviewStatus.CANCELLED)
             refusal = FeedbackStopReason.REVIEW_CANCELLED;
-        else if (review.get().getOrigin() == ReviewOrigin.BACKFILL) refusal = FeedbackStopReason.BACKFILL_QUIET;
-        else if (policy.isEmpty()
-                || !policy.get().getEnabled()
-                || policy.get().getWorkspaceStatus() != WorkspaceStatus.ACTIVE)
+        else if (review.get().origin() == ReviewOrigin.BACKFILL) refusal = FeedbackStopReason.BACKFILL_QUIET;
+        // First, so that a workspace that delivers nothing gives one reason for everybody.
+        else if (policy.isEmpty() || (!(answer instanceof ServingAnswer.Go) && reads.workspaceDisabled()))
             refusal = FeedbackStopReason.WORKSPACE_DISABLED;
-        else if (admitted != evaluated) refusal = FeedbackStopReason.STALE_ROLLOUT_REVISION;
+        else if (admitted != evaluated) refusal = FeedbackStopReason.WORKSPACE_DELIVERY_PAUSED;
         else if (!inScope) refusal = FeedbackStopReason.OUTSIDE_CURRENT_SCOPE;
         else if (reads.accountSuppressed(feedback.getDeveloperId())) refusal = FeedbackStopReason.PERSON_SUPPRESSED;
-        else if (!modelAllowed) refusal = FeedbackStopReason.NO_AI;
-        else if (policy.get().getAccountStatus() != Account.Status.ACTIVE
-                && policy.get().getAccountStatus() != Account.Status.UNCLAIMED)
-            refusal = FeedbackStopReason.RECIPIENT_UNAVAILABLE;
+        else if (stop != null) refusal = stop;
         else if (!deliveryEnabled) refusal = FeedbackStopReason.DELIVERY_OFF;
         else if (reads.modes(support).contains(FeedbackMode.OFF)) refusal = FeedbackStopReason.FEEDBACK_OFF;
         // Every supporting practice must allow the destination, also after Request review (ADR 0137 decision 9).
@@ -420,13 +480,16 @@ public class FeedbackGate {
      */
     private final class GateReads {
         private final long workspaceId;
-        private final Map<UUID, Optional<Review>> reviewsById = new HashMap<>();
+        private final Map<UUID, Optional<FeedbackReviews.SendFacts>> reviewsById = new HashMap<>();
         private final Map<Long, Optional<FeedbackBasisRepository.PolicyRow>> policies = new HashMap<>();
+        private final Map<Members.Work, ServingAnswer> answers = new HashMap<>();
+        private final Instant now = clock.instant();
         private final Map<Long, Boolean> suppressed = new HashMap<>();
         private final Map<Long, Optional<PracticeVersion>> versionsById = new HashMap<>();
         private final Map<Long, Optional<Practice>> practicesById = new HashMap<>();
         private final Map<Long, CurrentWork> works = new HashMap<>();
         private final Map<Long, Boolean> refusals = new HashMap<>();
+        private final Map<UUID, Boolean> scoped = new HashMap<>();
         private final Map<Long, FeedbackPlaces> placesByPractice = new HashMap<>();
         // Filled by prefetch for a batch; a single evaluation asks the evidence check for its own support.
         private @Nullable Set<UUID> deliverable;
@@ -436,13 +499,13 @@ public class FeedbackGate {
         }
 
         void prefetch(List<Feedback> pieces, Collection<Result> support) {
-            reviews.findByWorkspaceIdAndIdIn(
+            reviews.sendFacts(
                             workspaceId,
                             pieces.stream()
                                     .map(Feedback::getReviewId)
                                     .distinct()
                                     .toList())
-                    .forEach(review -> reviewsById.put(review.getId(), Optional.of(review)));
+                    .forEach(review -> reviewsById.put(review.reviewId(), Optional.of(review)));
             pieces.forEach(piece -> reviewsById.putIfAbsent(piece.getReviewId(), Optional.empty()));
             deliverable = support.isEmpty()
                     ? Set.of()
@@ -450,12 +513,24 @@ public class FeedbackGate {
             places(List.copyOf(support));
         }
 
-        Optional<Review> review(UUID id) {
-            return reviewsById.computeIfAbsent(id, key -> reviews.findByIdAndWorkspaceId(key, workspaceId));
+        Optional<FeedbackReviews.SendFacts> review(UUID id) {
+            return reviewsById.computeIfAbsent(
+                    id,
+                    key -> reviews.sendFacts(workspaceId, List.of(key)).stream().findFirst());
         }
 
         Optional<FeedbackBasisRepository.PolicyRow> policy(long developerId) {
             return policies.computeIfAbsent(developerId, key -> basis.policy(workspaceId, key));
+        }
+
+        ServingAnswer answer(Feedback feedback, FeedbackReviews.SendFacts review) {
+            return answers.computeIfAbsent(workFor(feedback, review, now), members::mayServe);
+        }
+
+        /** Whether the workspace lets no feedback through, whoever it is for. */
+        boolean workspaceDisabled() {
+            var forNobody = new Members.Work(workspaceId, new Members.Nobody(), ServingUse.STARTED_REVIEW, now);
+            return !(answers.computeIfAbsent(forNobody, members::mayServe) instanceof ServingAnswer.Go);
         }
 
         boolean accountSuppressed(long developerId) {
@@ -481,6 +556,10 @@ public class FeedbackGate {
 
         boolean refusedForNow(long itemId) {
             return refusals.computeIfAbsent(itemId, key -> FeedbackGate.this.refusedForNow(workspaceId, key));
+        }
+
+        boolean admitsWork(UUID reviewId) {
+            return scoped.computeIfAbsent(reviewId, key -> reviews.admitsWork(workspaceId, key));
         }
 
         boolean current(Result result) {

@@ -1,0 +1,14 @@
+package de.tum.cit.aet.hephaestus.connections.provider.github;
+
+import de.tum.cit.aet.hephaestus.platform.provider.SourceControlContract;
+
+/** The account that a workspace reads with a stored GitHub token. */
+@SourceControlContract
+public interface GitHubTokenAccounts {
+
+    /**
+     * Records the account that GitHub named for a connection with a token that has none, so that a reconnect finds it
+     * after a rename. An ID that is set stays.
+     */
+    void recordAccount(long workspaceId, long accountId);
+}

@@ -8,17 +8,18 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
-import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentNotice;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
+import java.time.Instant;
+import java.time.format.DateTimeParseException;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.ObjectMapper;
 
 /**
  * Consumes a verified Outline event off the provider inbox and triggers a targeted refresh of the owning
@@ -45,19 +46,16 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode
     private final OutlineDeliveries deliveries;
     private final OutlineDocumentSyncScheduler syncScheduler;
     private final OutlineMirrorRetentionService retention;
-    private final ObjectMapper objectMapper;
 
     public OutlineWebhookEventHandler(
             OutlineAccess access,
             OutlineDeliveries deliveries,
             OutlineDocumentSyncScheduler syncScheduler,
-            OutlineMirrorRetentionService retention,
-            ObjectMapper objectMapper) {
+            OutlineMirrorRetentionService retention) {
         this.access = access;
         this.deliveries = deliveries;
         this.syncScheduler = syncScheduler;
         this.retention = retention;
-        this.objectMapper = objectMapper;
     }
 
     @Override
@@ -96,7 +94,7 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode
                 // Cannot target without a document id — fall back to the authoritative reconcile.
                 syncScheduler.syncWorkspaceNow(grant, attempt);
             } else {
-                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.model(), attempt);
+                syncScheduler.refreshDocumentNow(grant, event, delivery.payloadId(), delivery.notice(), attempt);
             }
         } else if (type == OutlineEventType.COLLECTION) {
             syncScheduler.refreshCollectionCatalogNow(grant, attempt);
@@ -108,49 +106,28 @@ public class OutlineWebhookEventHandler implements ProviderEventHandler<JsonNode
         access.requireCurrent(grant);
     }
 
-    private Delivery parse(JsonNode root) {
-        String event = root.path("event").asString("");
+    private static Delivery parse(JsonNode root) {
+        JsonNode payload = root.path("payload");
+        JsonNode document = payload.path("model");
         return new Delivery(
                 root.path("webhookSubscriptionId").asString(""),
-                event,
-                root.path("payload").path("id").asString(""),
-                parseModel(event, root.path("payload").path("model")));
+                root.path("event").asString(""),
+                payload.path("id").asString(""),
+                new OutlineDocumentNotice(
+                        document.path("collectionId").asString(null),
+                        time(document.path("updatedAt")),
+                        time(document.path("archivedAt"))));
     }
 
-    /**
-     * Parses the delivery's {@code payload.model} into document metadata when the event is a document
-     * event carrying a usable model (an id and a collection id). The webhook HMAC (verified upstream)
-     * covers the whole envelope, so a model that parses is trusted metadata, letting the sync path skip
-     * its own {@code documents.info} round-trip. The text of the document still comes from
-     * {@code documents.export}, and never from the envelope. Returns {@code null} on any parse
-     * failure or an incomplete model, so the sync path falls back to a {@code documents.info} call.
-     */
-    private @Nullable OutlineDocumentModel parseModel(String event, JsonNode modelNode) {
-        if (OutlineEventType.of(event).orElse(null) != OutlineEventType.DOCUMENT
-                || modelNode == null
-                || modelNode.isMissingNode()
-                || modelNode.isNull()) {
-            return null;
-        }
-        if (modelNode.path("id").asString("").isBlank()
-                || modelNode.path("collectionId").asString("").isBlank()) {
-            return null;
-        }
+    /** A time that cannot be read is no time: the sync then asks Outline for the current state. */
+    private static @Nullable Instant time(JsonNode value) {
         try {
-            return objectMapper.treeToValue(modelNode, OutlineDocumentModel.class);
-        } catch (RuntimeException e) {
+            return value.isString() ? Instant.parse(value.asString()) : null;
+        } catch (DateTimeParseException unreadable) {
             return null;
         }
     }
 
-    /**
-     * The routing-relevant fields of one delivery; blanks/null when absent/unparsable.
-     * {@code model} is the pre-parsed {@code payload.model} (document events only, {@code null} when
-     * absent/incomplete) — see {@link #parseModel}.
-     */
-    private record Delivery(
-            String subscriptionId,
-            String event,
-            String payloadId,
-            @Nullable OutlineDocumentModel model) {}
+    /** The fields of one delivery. An absent text is empty. */
+    private record Delivery(String subscriptionId, String event, String payloadId, OutlineDocumentNotice notice) {}
 }

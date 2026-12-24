@@ -37,7 +37,6 @@ work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository rea
 work de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository reads identity_provider of accounts x2
 work de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor reads identity_provider of accounts x2
 work de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor reads repository_to_monitor of workspaces x1
-work de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository reads identity_provider of accounts x1
 work de.tum.cit.aet.hephaestus.work.scm.domain.issuecomment.IssueCommentRepository reads identity_provider of accounts x4
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads identity_provider of accounts x4
 work de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemQueryRepository reads repository_to_monitor of workspaces x3

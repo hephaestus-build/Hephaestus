@@ -144,8 +144,13 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
-        // Default: GitLab names no missing issue as deleted, so it only gets a mark.
-        lenient().when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(true));
+        // Default: GitLab names no missing item as deleted, so it only gets a mark.
+        lenient()
+                .when(deletedIssues.eraseIssues(any(), any(), any(), any()))
+                .thenReturn(DeletedIssuesFixture.found(true));
+        lenient()
+                .when(deletedIssues.eraseMergeRequests(any(), any(), any(), any()))
+                .thenReturn(DeletedIssuesFixture.found(true));
         lenient()
                 .when(noteReconciliation.reconcileRepository(anyLong(), any(), any(), any()))
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
@@ -419,7 +424,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2, 3), List.of());
-            when(deletedIssues.erase(any(), any(), eq(Set.of(1)), any()))
+            when(deletedIssues.eraseIssues(any(), any(), eq(Set.of(1)), any()))
                     .thenReturn(DeletedIssuesFixture.found(true, 2));
             when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
                     .thenReturn(1);
@@ -436,7 +441,7 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
         void shouldEraseTheLastIssueOfAnEmptyList() {
             scriptEmptyUpstream();
             stubLocalNumbers(List.of(2), List.of());
-            when(deletedIssues.erase(any(), any(), eq(Set.of()), any()))
+            when(deletedIssues.eraseIssues(any(), any(), eq(Set.of()), any()))
                     .thenReturn(DeletedIssuesFixture.found(true, 2));
 
             var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
@@ -454,15 +459,70 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
-            verify(deletedIssues, never()).erase(any(), any(), any(), any());
+            verify(deletedIssues, never()).eraseIssues(any(), any(), any(), any());
         }
 
         @Test
-        void shouldReportASkippedPartWhenGitLabDidNotAnswer() {
+        void shouldMarkOnlyTheMissingMergeRequestsThatWereNotErased() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(1), false, 1)));
+            stubLocalNumbers(List.of(), List.of(1, 2, 3));
+            when(deletedIssues.eraseMergeRequests(any(), any(), eq(Set.of(1)), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+            when(issueRepository.tombstonePullRequestsByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                    .thenReturn(1);
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository)
+                    .tombstonePullRequestsByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
+            assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(2);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldAskForNoMergeRequestWhenTheListIsShort() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(1), false, 900)));
+            stubLocalNumbers(List.of(), List.of(1, 2));
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(deletedIssues, never()).eraseMergeRequests(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldEraseTheLastMergeRequestOfAProject() {
+            scriptEmptyUpstream();
+            stubLocalNumbers(List.of(), List.of(2));
+            when(deletedIssues.eraseMergeRequests(any(), any(), eq(Set.of()), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.mergeRequestsTombstoned()).isEqualTo(1);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldReportASkippedPartWhenGitLabDidNotAnswerForAnIssue() {
             scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
             scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
             stubLocalNumbers(List.of(1, 2), List.of());
-            when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(false));
+            when(deletedIssues.eraseIssues(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(false));
+
+            assertThat(service.sweepRepository(SCOPE_ID, repository(), handle).skipped())
+                    .isTrue();
+        }
+
+        @Test
+        void shouldReportASkippedPartWhenGitLabDidNotAnswerForAMergeRequest() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(), false, 0)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(1), false, 1)));
+            stubLocalNumbers(List.of(), List.of(1, 2));
+            when(deletedIssues.eraseMergeRequests(any(), any(), any(), any()))
+                    .thenReturn(DeletedIssuesFixture.found(false));
 
             assertThat(service.sweepRepository(SCOPE_ID, repository(), handle).skipped())
                     .isTrue();

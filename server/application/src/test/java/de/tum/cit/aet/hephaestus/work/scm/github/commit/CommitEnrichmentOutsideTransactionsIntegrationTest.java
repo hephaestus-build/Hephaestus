@@ -10,7 +10,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWritesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
@@ -128,7 +127,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                 context.getBean(GitHubGraphQlSyncCoordinator.class),
                 context.getBean(GitHubExceptionClassifier.class),
                 SourceWritesFixture.over(new TransactionTemplate(transactionManager)),
-                new ErasedCommitActors(commits, context.getBean(PersonDataWriteFence.class)));
+                context.getBean(ErasedCommitActors.class));
     }
 
     /** A pushed commit is enriched with no transaction open while GitHub answers, and its rows are stored. */

@@ -853,7 +853,8 @@ class GitLabWorkspaceEventRoutingIntegrationTest extends BaseIntegrationTest {
                                 invocation.<Long>getArgument(0),
                                 IntegrationKind.GITLAB,
                                 config -> ((GitLabConfig) config)
-                                        .withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+                                        .withTokenMetadata(
+                                                new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
                     }
                     return registerHook(invocation.getArgument(2));
                 });

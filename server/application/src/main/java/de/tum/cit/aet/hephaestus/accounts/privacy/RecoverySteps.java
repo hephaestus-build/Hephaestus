@@ -35,6 +35,12 @@ class RecoverySteps {
     private final RestoredSlackMessageChanges slackMessages;
     private final RestoredAccounts accounts;
     private final RestoredPersonalContextGrants personalContext;
+    private final RecoveryPeople people;
+
+    /** Reads the identities that the facts about accounts name, and refuses a malformed one before the first step. */
+    RecoveryPeople.Reach reach(List<Replay> replays) {
+        return people.reach(replays);
+    }
 
     /** Main's steps, in their order. Each is idempotent: a target that is gone or already erased does nothing. */
     void reapply(List<Replay> replays, Instant restorePoint) {
@@ -93,9 +99,9 @@ class RecoverySteps {
     }
 
     /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
-    void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
+    void reapplyAccountFacts(List<Replay> replays, Instant restorePoint, RecoveryPeople.Reach reach) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
-            accounts.blockAgain(RecoveryOrder.id(fact, "accountId"));
+            for (long accountId : reach.accountsOrNew(fact)) accounts.blockAgain(accountId);
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.SESSION_REVOKED)) {
             String target = (String) Objects.requireNonNull(fact.refs().get("target"));
             accounts.revokeAgain(
@@ -125,9 +131,10 @@ class RecoverySteps {
         }
         // Whatever the manifest lists: a backup cannot know which confirmations were withdrawn after it.
         accounts.withdrawPersonalAiScopes();
-        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.AI_CHOICE_NARROWED))
+        for (var fact : RecoveryOrder.aiChoicesNewestFirst(replays))
             accounts.narrowAiChoiceAgain(
                     RecoveryOrder.id(fact, "accountId"),
+                    reach.accountsOrNew(fact),
                     RecoveryOrder.text(fact, "choice"),
                     RecoveryOrder.instant(fact, "decidedAt"),
                     (String) fact.refs().get("wording"));

@@ -129,6 +129,11 @@ public class ReviewItem {
         };
     }
 
+    /** Whether selection already left this practice out, so that the review never took it up. */
+    public boolean leftOutAtSelection() {
+        return state == ReviewItemState.WITHHELD && jobId == null && attemptedAt == null;
+    }
+
     /** Ends this membership without a result, for a recorded reason. */
     public void withhold(String reason) {
         moveTo(ReviewItemState.WITHHELD);

@@ -3,12 +3,14 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.platform.errors.MaintenanceInProgressException;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Clock;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -193,10 +195,49 @@ public class ProviderResourceOperations {
                 .anyMatch(operation -> !operation.firstAttemptEnded());
     }
 
+    /** Whether {@code resource} is a token that only its owner could make again. */
+    boolean isPastedToken(ProviderResource resource) {
+        return adapter(resource.kind())
+                .filter(adapter -> adapter.isPastedToken(resource))
+                .isPresent();
+    }
+
+    /**
+     * Whether Hephaestus still tries to remove a webhook of one of these connections with their token. A webhook that waits
+     * for authorization or for a person does not count: the token could not remove it, or nothing tries again.
+     */
+    boolean webhooksPending(Collection<WorkspaceConnectionRef> owners) {
+        return owners.stream()
+                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+                .filter(operation -> !isPastedToken(operation.resource()))
+                .anyMatch(operation -> operation.getState() != ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                        && operation.getState() != ProviderResourceOperationState.CONFIRMATION_REQUIRED);
+    }
+
+    /**
+     * Starts the revocation of the tokens that waited for the last webhook of these connections. It runs in the
+     * transaction of its caller, so the wake commits with the end of that webhook.
+     */
+    void wakeTokens(Collection<WorkspaceConnectionRef> owners) {
+        if (webhooksPending(owners)) return;
+        owners.stream()
+                .flatMap(owner -> ofConnection(owner.workspaceId(), owner.connectionId()).stream())
+                .filter(operation -> isPastedToken(operation.resource()))
+                .forEach(operation -> events.publishEvent(new ProviderResourceCleanupRequested(operation.getId())));
+    }
+
+    /** How far a removal is. The epoch tells two attempts apart that end in the same state. */
+    public record Progress(UUID id, ProviderResourceOperationState state, long epoch, boolean running) {}
+
+    /** The open removals and registrations of a connection. A pasted token comes last, because the others need it. */
     @Transactional(readOnly = true)
-    public List<UUID> idsOf(long workspaceId, long connectionId) {
+    public List<Progress> progressOf(long workspaceId, long connectionId) {
         return ofConnection(workspaceId, connectionId).stream()
-                .map(ProviderResourceOperation::getId)
+                .sorted(Comparator.comparing(
+                                (ProviderResourceOperation operation) -> isPastedToken(operation.resource()))
+                        .thenComparing(ProviderResourceOperation::getId))
+                .map(operation -> new Progress(
+                        operation.getId(), operation.getState(), operation.getAttemptEpoch(), operation.isRunning()))
                 .toList();
     }
 

@@ -177,7 +177,6 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
             "review_setup",
             "review_setup_practice",
             "review_setup_team",
-            "team_feedback", // How a team review's feedback ended: a review, a state and a reason code.
             "workspace_practice_repository", // A repository item id and a directory.
             "review_scope_repository",
             "pull_request_closing_issue",
@@ -494,8 +493,8 @@ class PersonalDataMapArchTest extends BaseIntegrationTest {
     private static final Pattern END = Pattern.compile("(?i)\\bEND\\b");
 
     /** The parameters of a person's frozen scope ({@code JdbcPersonDataStore#parameters}). */
-    private static final Set<String> SCOPE_PARAMETERS =
-            Set.of("account", "users", "identities", "conversations", "documents", "items", "derivedJobs");
+    private static final Set<String> SCOPE_PARAMETERS = Set.of(
+            "account", "users", "identities", "conversations", "documents", "items", "derivedJobs", "derivedResults");
 
     /** The {@code table.column} pairs that the registered stores and their catalogs erase. */
     private static Set<String> erasedColumns(List<? extends PersonDataContributor> stores, List<?> catalogs) {

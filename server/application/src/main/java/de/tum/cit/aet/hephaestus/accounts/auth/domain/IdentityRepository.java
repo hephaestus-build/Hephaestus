@@ -160,6 +160,11 @@ public interface IdentityRepository extends JpaRepository<Identity, Long> {
             @Param("providerTeamId") String providerTeamId,
             @Param("date") Instant date);
 
+    /** Gives an identity that a restore recovery made the date that the lost one had. */
+    @Modifying
+    @Query(value = "UPDATE identity SET linked_at = :date WHERE id = :id", nativeQuery = true)
+    void restoreLinkedAt(@Param("id") long id, @Param("date") Instant date);
+
     /**
      * Active identity links in linking order, keeping the representative actor stable when another
      * is linked.

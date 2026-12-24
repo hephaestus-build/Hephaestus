@@ -403,7 +403,8 @@ export const SettingADirectory = meta.story({
 		await expect(directory).toHaveAttribute("placeholder", ".hephaestus/practices");
 		await userEvent.click(within(dialog).getByRole("combobox", { name: "Repository" }));
 		await userEvent.click(await screen.findByRole("option", { name: "acme/practices" }));
-		await userEvent.type(directory, "  practices  ");
+		await userEvent.click(directory);
+		await userEvent.paste("  practices  ");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Set practice repository" }));
 		await expect(args.setting.onSave).toHaveBeenCalledWith({
 			repositoryItemId: "7",
@@ -459,14 +460,16 @@ export const DirectoryNotValid = meta.story({
 		await userEvent.click(within(dialog).getByRole("combobox", { name: "Repository" }));
 		await userEvent.click(await screen.findByRole("option", { name: "acme/practices" }));
 		const directory = within(dialog).getByRole("textbox", { name: "Directory" });
-		await userEvent.type(directory, ".hephaestus/practices/");
+		await userEvent.click(directory);
+		await userEvent.paste(".hephaestus/practices/");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Set practice repository" }));
 		await expect(args.setting.onSave).not.toHaveBeenCalled();
 		await expect(directory).toHaveAttribute("aria-invalid", "true");
 		await expect(directory).toHaveAccessibleDescription(/with no slash at either end/u);
 
 		await userEvent.clear(directory);
-		await userEvent.type(directory, "practices/../secrets");
+		await userEvent.click(directory);
+		await userEvent.paste("practices/../secrets");
 		await userEvent.click(within(dialog).getByRole("button", { name: "Set practice repository" }));
 		await expect(args.setting.onSave).not.toHaveBeenCalled();
 		await expect(directory).toHaveAttribute("aria-invalid", "true");

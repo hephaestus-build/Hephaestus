@@ -328,9 +328,21 @@ The apply omits `--rollback-on-failure` when the target adds a migration guide e
 The previous workloads cannot use the database after such an entry.
 The journal then names each new entry.
 
-A host that follows commits starts the new server beside the old one, also when the commit adds a **Stop every role** entry.
-The old server runs until the new server is ready and its own work has drained.
-In that time, requests and jobs of the old server can fail. It can also write data that the new release cannot read or that stays wrong.
+When a commit adds a **Stop every role** entry, a host that follows commits stops its own servers first.
+It applies `server.stopped=true` and `migration.enabled=false` with the installed chart, waits until each server Pod is gone, then applies the commit.
+Hephaestus is not available from that stop until the new server is ready.
+
+If the upgrade then fails, no server of the earlier commit starts again.
+The next tick applies the target without a stop, because the target can be the repair.
+That new server can then run beside a server of the failed commit.
+
+If Helm refuses the commit before it makes a revision, no migration ran, and the servers stay stopped.
+Correct the site values, or promote a repaired commit.
+You can also promote the earlier commit again, with **allow-rollback** and without **freeze**. With **freeze**, its servers do not start.
+
+For each other commit, the host starts the new server beside the old one.
+The host knows only the entries in the migration guide and in the `.migration` fragments.
+If a change needs a stop and has no entry, the old server can write data that the new release cannot read.
 Use such a host only for data that you can lose or repair.
 
 After a failure, its next tick tries the upgrade again.
@@ -506,8 +518,7 @@ Use these steps when the journal tells you to follow this section. It does so in
 :::caution[CAUTION: Do not return to an earlier revision]
 `helm rollback` to an earlier revision starts the previous release again.
 The interrupted upgrade can already have changed the database, and the previous release cannot use it then.
-This host has no revision with stopped servers to return to.
-The only safe target is the interrupted revision itself.
+The procedure applies the interrupted revision again, so no earlier server starts.
 :::
 
 Set `release` to the Helm release name.

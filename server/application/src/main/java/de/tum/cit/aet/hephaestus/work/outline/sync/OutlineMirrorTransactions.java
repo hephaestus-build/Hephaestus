@@ -11,11 +11,11 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentSnapshot;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.time.Instant;
@@ -27,7 +27,6 @@ import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.orm.ObjectOptimisticLockingFailureException;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
@@ -56,7 +55,7 @@ public class OutlineMirrorTransactions {
     private final OutlineDocumentRepository documentRepository;
     private final OutlineCollectionRepository collectionRepository;
     private final OutlineRosterIdentityResolver people;
-    private final ApplicationEventPublisher events;
+    private final OutlineDocumentErasure erasure;
     private final StoredEvents inbox;
 
     @PersistenceContext
@@ -68,14 +67,14 @@ public class OutlineMirrorTransactions {
             OutlineDocumentRepository documentRepository,
             OutlineCollectionRepository collectionRepository,
             OutlineRosterIdentityResolver people,
-            ApplicationEventPublisher events,
+            OutlineDocumentErasure erasure,
             StoredEvents inbox) {
         this.access = access;
         this.locks = locks;
         this.documentRepository = documentRepository;
         this.collectionRepository = collectionRepository;
         this.people = people;
-        this.events = events;
+        this.erasure = erasure;
         this.inbox = inbox;
     }
 
@@ -141,8 +140,9 @@ public class OutlineMirrorTransactions {
 
     /**
      * Update an <em>existing</em> mirrored document — the tombstone and archive-stamp paths, which must
-     * never conjure a row for a document the mirror does not have. A write that tombstones the row publishes {@link
-     * OutlineDocumentsErasedEvent} after it, while this transaction holds the row.
+     * never conjure a row for a document the mirror does not have. A write that tombstones the row also
+     * erases the Mentor's answers that read the document, but not the results of its reviews
+     * ({@link OutlineDocumentErasure#deletedInOutline}).
      *
      * @return the snapshot as written, or {@code null} when the grant ended or the row is gone (hard-deleted by a
      *         concurrent collection erase); the caller treats that as "nothing left to do"
@@ -180,7 +180,9 @@ public class OutlineMirrorTransactions {
      * Clears our copy of a deleted document. It needs no grant, because it stores nothing new: the workspace can be
      * suspended, and Outline can refuse the key.
      *
-     * @param deletedAt when it was deleted: only an older copy is cleared. {@code null} clears every copy.
+     * @param deletedAt when it was deleted: a newer copy stays. A copy with the same time is cleared,
+     *     because an earlier notice that Outline sent late already has the time of the deletion. {@code null} clears every
+     *     copy.
      * @param collectionId the collection that was deleted with the document in it, or {@code null} when the document
      *     itself was deleted. A document that is in another collection by now stays, and one that is cleared keeps its
      *     version, because {@code deletedAt} is not a change of the document.
@@ -198,8 +200,7 @@ public class OutlineMirrorTransactions {
                 source.connectionId(),
                 documentId,
                 doc -> !doc.isDeleted()
-                        && (deletedAt == null
-                                || !ProviderStateVersion.cannotReplace(deletedAt, doc.getOutlineUpdatedAt()))
+                        && (deletedAt == null || !ProviderStateVersion.isOlder(deletedAt, doc.getOutlineUpdatedAt()))
                         && (collectionId == null || collectionId.equals(doc.getCollectionId())),
                 doc -> OutlineMirrorRetentionService.clear(doc, Instant.now(), collectionId == null ? deletedAt : null),
                 attempt);
@@ -236,10 +237,8 @@ public class OutlineMirrorTransactions {
                     boolean live = !doc.isDeleted();
                     mutator.accept(doc);
                     OutlineDocument written = documentRepository.saveAndFlush(doc);
-                    // Published after the row is held: the listener erases the readers of its words.
-                    if (live && written.isDeleted())
-                        events.publishEvent(
-                                new OutlineDocumentsErasedEvent(workspaceId, List.of(written.getId()), false));
+                    // After the flush, which holds the row: the other modules take their locks after it.
+                    if (live && written.isDeleted()) erasure.deletedInOutline(workspaceId, written.getId());
                     return OutlineDocumentSnapshot.of(written);
                 })
                 .orElse(null);

@@ -72,6 +72,7 @@ owns the executable transition table.
 These methods refuse illegal moves.
 
 `ReviewClosure` closes the children, freezes a scan report, records the end and publishes its notifications in the caller's transaction.
+Last, it tells the mentor (`ReviewEnded`), which writes the [feedback records](./practice-review-pipeline.mdx#one-record-for-each-audience) of the review.
 Every end path uses this closure, including selection refusal and replacement by a newer update.
 
 The database trigger `guard_review` also refuses a change to a terminal status.
@@ -144,18 +145,24 @@ These methods refuse an illegal move.
 ```mermaid
 stateDiagram-v2
     accTitle: Lifecycle of an account
-    accDescr: A roster creates an account in UNCLAIMED, and a sign-in creates one in ACTIVE. The first verified sign-in claims an unclaimed account. An instance admin blocks and unblocks an active account. A deletion moves an unclaimed, active or blocked account to DELETING, and the purge moves it to DELETED, which has no exit.
+    accDescr: A roster creates an account in UNCLAIMED, and a sign-in creates one in ACTIVE. The first verified sign-in claims an unclaimed account. An instance admin blocks and unblocks an active account. An erasure recovery can also block an unclaimed account, and unblocking it makes it unclaimed again. A deletion moves an unclaimed, active or blocked account to DELETING, and the purge moves it to DELETED, which has no exit.
     [*] --> UNCLAIMED: roster
     [*] --> ACTIVE: sign-in
     UNCLAIMED --> ACTIVE: claim
     ACTIVE --> BLOCKED: block
+    UNCLAIMED --> BLOCKED: erasure recovery
     BLOCKED --> ACTIVE: unblock
+    BLOCKED --> UNCLAIMED: unblock, never claimed
     UNCLAIMED --> DELETING: startDeletion
     ACTIVE --> DELETING: startDeletion
     BLOCKED --> DELETING: startDeletion
     DELETING --> DELETED: markDeleted
     DELETED --> [*]
 ```
+
+An instance admin cannot block an unclaimed account.
+Only an erasure recovery does, with SQL, when a restored backup holds a blocked person's identity under an unclaimed account.
+`AccountRepository.neverClaimed` tells `unblock` which state to go back to: a sign-in and a link mark the identity that they proved, and a roster marks none.
 
 A repeated purge finds the account deleted and leaves it so.
 The erasure in `PersonDataService` starts a deletion with SQL, because it locks the account row itself.
@@ -293,6 +300,7 @@ It also refuses a GitLab token that another active connection to the same server
 `SharedTokens` finds the connections that already shared a token. The index leaves them out while they report `CREDENTIAL_SHARED`.
 If the new credential replaces one that an active connection used, it adds an entry to that history.
 Then it publishes `ConnectionCredentialsReplacedEvent`, which ends a warning about the old credential and starts the waiting removals again.
+If the old credential was refused or unreadable, the event names that problem, and one sync starts after the check of the webhooks ([Sync lifecycle](./sync-lifecycle.mdx)).
 [Provider resource cleanup and adoption](./provider-resource-cleanup.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.

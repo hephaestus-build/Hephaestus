@@ -92,7 +92,8 @@ export const RefreshFailed = meta.story({
 		await expect(within(dialog).getByRole("button", { name: "Retry" })).toBeEnabled();
 		const name = within(dialog).getByLabelText("Display name");
 		await userEvent.clear(name);
-		await userEvent.type(name, "My OpenAI draft");
+		await userEvent.click(name);
+		await userEvent.paste("My OpenAI draft");
 		await expect(name).toHaveValue("My OpenAI draft");
 	},
 });

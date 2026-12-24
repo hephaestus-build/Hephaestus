@@ -68,6 +68,21 @@ export const SpacesAroundTheSlugMatch = meta.story({
 	},
 });
 
+/** The dialog does not know the kind of the GitLab token, so its words are true for each kind. */
+export const SaysWhatHappensToAccessTokens = meta.story({
+	play: async () => {
+		const dialog = within(await screen.findByRole("alertdialog"));
+		await expect(
+			dialog.getByText(/each GitLab access token that Hephaestus does not revoke/u),
+		).toBeVisible();
+		await expect(
+			dialog.getByText(
+				/only if it is a group or project access token that no other workspace uses\. Everything else that uses a revoked token loses access\./u,
+			),
+		).toBeVisible();
+	},
+});
+
 export const ComplexContentStartsFocused = meta.story({
 	render: (args) => <FocusStory {...args} />,
 	play: async () => {

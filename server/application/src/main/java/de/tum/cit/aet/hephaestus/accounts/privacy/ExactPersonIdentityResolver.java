@@ -60,8 +60,12 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                         Objects.requireNonNull(rs.getString(3))));
     }
 
+    // A caller takes the conflict as an answer and goes on in its own transaction. Nothing is written here to undo.
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ,
+            noRollbackFor = ResponseStatusException.class)
     public Optional<Long> accountFor(PersonIdentity identity) {
         var providers = providerRows();
         Set<PersonIdentity> identities = new LinkedHashSet<>(List.of(identity));
@@ -164,7 +168,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 union(person.outlineDocumentIds(), sources.outlineDocumentIds()),
                 union(person.scmArtifactIds(), sources.scmArtifactIds()),
                 person.derivedJobIds(),
-                person.names());
+                person.names(),
+                person.derivedResultIds());
     }
 
     private static <T> List<T> union(List<T> first, List<T> second) {
@@ -200,7 +205,8 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                 documents.stream().sorted().toList(),
                 scmSources.stream().sorted().toList(),
                 List.of(),
-                primary.names());
+                primary.names(),
+                List.of());
     }
 
     /** Provider rows may retain different spellings of the same exact network origin. */

@@ -81,16 +81,17 @@ class ErasedNamespaces {
 
     /**
      * The purge of a workspace, which holds the workspace row: erases the namespace that a person erasure left for the
-     * purge. A workspace with nothing pending, already erased or not personal stays as it is.
+     * purge, with the source connections that the workspace got after the request. A workspace with nothing pending,
+     * already erased or not personal stays as it is.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void erasePending(long workspaceId) {
         var locked = workspaces.lock(workspaceId);
         if (locked.isEmpty() || locked.get().erased() || !locked.get().personal()) return;
-        List<Long> awaiting = pending.findConnectionIds(workspaceId);
-        if (awaiting.isEmpty()) return;
-        eraseWorkspace(locked.get(), awaiting);
-        eraseConnections(workspaceId, awaiting);
+        if (pending.findConnectionIds(workspaceId).isEmpty()) return;
+        List<Long> named = connections.findIdsByWorkspaceIdAndKindIn(workspaceId, SourceConnectionReader.SOURCE_KINDS);
+        eraseWorkspace(locked.get(), named);
+        eraseConnections(workspaceId, named);
     }
 
     /**

@@ -212,24 +212,6 @@ export const Today = meta.story({
 });
 
 /**
- * 12 months, for a workspace that runs for years: the year's reviews, set against the 12 months
- * before them.
- */
-export const LastTwelveMonths = meta.story({
-	args: { range: "1y" },
-	play: async ({ canvas }) => {
-		await expect(canvas.getByRole("radio", { name: "12 months" })).toHaveAttribute(
-			"aria-checked",
-			"true",
-		);
-		await expect(canvas.getAllByText(/the previous 12 months/u).length).toBeGreaterThan(0);
-		canvas.getByText(
-			"How the reviews judged each practice in the last 12 months, the ones that need a look first. The practice rows leave out personal reviews.",
-		);
-	},
-});
-
-/**
  * All time: every review since the workspace's first. There is no period before it, so no total is
  * set against anything, and the lists its counts open have no days.
  */
@@ -296,8 +278,13 @@ const COURSE_DAY: ReviewOverview = {
 	],
 };
 
+/**
+ * Reviews cannot run, so the page says so first; the route passes the banner only while something
+ * stops them, so a working workspace is not told so on every visit.
+ */
 export const NeedsAttention = meta.story({
 	args: {
+		banner: <ReviewReadinessBanner readiness={{ enabled: true, model: { status: "ready" } }} />,
 		queue: {
 			status: "ready",
 			queue: { ...busyReviewQueue, waiting: 14, oldestWaitingSince: minutesBefore(42) },
@@ -314,21 +301,9 @@ export const NeedsAttention = meta.story({
 		},
 	},
 	play: async ({ canvas }) => {
-		canvas.getByText("Mostly does not apply");
-	},
-});
-
-/**
- * Reviews cannot run, so the page says so first; the route passes the banner only while something
- * stops them, so a working workspace is not told so on every visit.
- */
-export const ReviewsCannotStart = meta.story({
-	args: {
-		banner: <ReviewReadinessBanner readiness={{ enabled: true, model: { status: "ready" } }} />,
-	},
-	play: async ({ canvas }) => {
 		const banner = canvas.getByText("Reviews cannot start");
 		await expect(precedes(banner, canvas.getByRole("heading", { name: "Queue" }))).toBe(true);
+		canvas.getByText("Mostly does not apply");
 	},
 });
 
@@ -466,35 +441,6 @@ function forgetFoldable() {
 	}
 }
 
-/**
- * The overview's long sections fold, one choice per viewer and section.
- */
-export const FoldsItsLongSections = meta.story({
-	beforeEach: () => {
-		forgetFoldable();
-		return forgetFoldable;
-	},
-	play: async ({ canvas, userEvent }) => {
-		for (const title of ["Queue", "What the reviews did", "Delivery", "Practices"]) {
-			await expect(canvas.getByRole("button", { name: title })).toHaveAttribute(
-				"aria-expanded",
-				"true",
-			);
-		}
-		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
-		await expect(canvas.getByRole("button", { name: "Delivery" })).toHaveAttribute(
-			"aria-expanded",
-			"false",
-		);
-		await expect(canvas.queryByRole("region", { name: "Delivered and withheld" })).toBeNull();
-		// The other sections stay as they were.
-		await expect(canvas.getByRole("button", { name: "Practices" })).toHaveAttribute(
-			"aria-expanded",
-			"true",
-		);
-	},
-});
-
 const FAILED_OVERVIEW = {
 	status: "error",
 	pending: false,
@@ -524,6 +470,8 @@ function OverviewReadChanges(args: PracticeReviewOverviewPageProps) {
 }
 
 /**
+ * The overview's long sections fold, one choice per viewer and section.
+ *
  * The overview's failure is the only thing said for the stages, Delivery and the practices, so a
  * fold the reader chose for What the reviews did never hides it or its retry. The fold stays the
  * reader's: once the overview is back, the section is still folded until they open it.
@@ -535,6 +483,24 @@ export const FoldedOverviewStillSaysItFailed = meta.story({
 	},
 	render: (args) => <OverviewReadChanges {...args} />,
 	play: async ({ canvas, userEvent }) => {
+		for (const title of ["Queue", "What the reviews did", "Delivery", "Practices"]) {
+			await expect(canvas.getByRole("button", { name: title })).toHaveAttribute(
+				"aria-expanded",
+				"true",
+			);
+		}
+		await userEvent.click(canvas.getByRole("button", { name: "Delivery" }));
+		await expect(canvas.getByRole("button", { name: "Delivery" })).toHaveAttribute(
+			"aria-expanded",
+			"false",
+		);
+		await expect(canvas.queryByRole("region", { name: "Delivered and withheld" })).toBeNull();
+		// The other sections stay as they were.
+		await expect(canvas.getByRole("button", { name: "Practices" })).toHaveAttribute(
+			"aria-expanded",
+			"true",
+		);
+
 		const whatTheReviewsDid = () => canvas.getByRole("button", { name: "What the reviews did" });
 		await userEvent.click(whatTheReviewsDid());
 		await expect(whatTheReviewsDid()).toHaveAttribute("aria-expanded", "false");

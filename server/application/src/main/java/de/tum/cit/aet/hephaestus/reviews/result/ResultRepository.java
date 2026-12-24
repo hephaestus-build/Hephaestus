@@ -80,6 +80,12 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
 
+    /** The results about these items, without those of migrated history. */
+    @Query(
+            "SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds AND r.evidenceVersion <> "
+                    + EvidenceVersion.MIGRATED)
+    List<UUID> findIdsOfItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
     /** The ones among {@code ids} that are still stored. */
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
@@ -129,6 +135,14 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             @Param("endedReviews") String endedReviews);
 
     List<Result> findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(long workspaceId, UUID reviewId);
+
+    /** Whom the review's Not met results are about. A result can name nobody. */
+    @Query(value = """
+        SELECT r.person_account_id FROM result r
+        WHERE r.workspace_id = :workspaceId AND r.review_id = :reviewId AND r.outcome = 'NOT_MET'
+          AND r.person_account_id IS NOT NULL
+        """, nativeQuery = true)
+    List<Long> findPeopleOfNotMet(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
     /** The item's results that {@link #findForStaff} finds, newest first. */
     @Query(value = """

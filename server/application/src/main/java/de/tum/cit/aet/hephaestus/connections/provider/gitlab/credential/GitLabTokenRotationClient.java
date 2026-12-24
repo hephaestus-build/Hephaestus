@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabClient;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExempt;
 import de.tum.cit.aet.hephaestus.platform.provider.EgressExemption;
@@ -12,13 +13,14 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.http.HttpMethod;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import tools.jackson.databind.JsonNode;
 
 /**
- * REST client for GitLab Personal Access Token self-inspection and rotation.
+ * Client for what GitLab lets an access token do with itself: read it, rotate it and revoke it.
  *
  * <p>Uses the GitLab {@code /personal_access_tokens/self} endpoints to check
  * token expiry and rotate tokens before they expire. The self-rotation API
@@ -41,6 +43,12 @@ public class GitLabTokenRotationClient {
     public static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
     private static final String SELF_TOKEN_ENDPOINT = "/personal_access_tokens/self";
     private static final ParameterizedTypeReference<Map<String, Object>> FIELDS = new ParameterizedTypeReference<>() {};
+
+    /** Names the operation, because its limit has that name. */
+    private static final String USER_TYPE = "query GetTokenUserType { currentUser { type } }";
+
+    /** GitLab makes a user of this type for each group and each project access token, and for nothing else. */
+    private static final String PROJECT_BOT = "PROJECT_BOT";
 
     private final GitLabClient gitlab;
 
@@ -84,6 +92,55 @@ public class GitLabTokenRotationClient {
         LocalDate expiresAt = expiresAtStr != null ? LocalDate.parse(expiresAtStr) : null;
 
         return new TokenInfo(id, actingUserId, expiresAt);
+    }
+
+    /**
+     * Whether the token is a group or project access token. A bot user of another kind, such as a service account, has a
+     * type of its own, although the REST API calls each of them a bot.
+     *
+     * @throws IllegalStateException if GitLab does not name the type, as each version before 17.7
+     * @see <a href="https://docs.gitlab.com/api/graphql/reference/enums/#usertype">GitLab UserType</a>
+     * @see <a href="https://docs.gitlab.com/api/graphql/reference/objects/#currentuser">GitLab CurrentUser.type</a>
+     */
+    public boolean belongsToProjectBot(Credentials creds) {
+        requireNoTransaction();
+
+        ClientGraphQlResponse response = gitlab.ofToken(creds.serverUrl(), creds.token())
+                .graphQl(REQUEST_TIMEOUT)
+                .document(USER_TYPE)
+                .execute()
+                .block();
+        String type =
+                response == null ? null : response.field("currentUser.type").getValue();
+        if (type == null) {
+            throw new IllegalStateException("GitLab did not name the user type of the token");
+        }
+        return PROJECT_BOT.equals(type);
+    }
+
+    /**
+     * Revokes the token that it sends. GitLab lets a token of any scope do so. One call sends the request at most
+     * once, and after an outage it may have arrived.
+     *
+     * @param guard asked as the last step before the request leaves
+     * @return whether GitLab confirmed the revocation
+     * @see <a href="https://docs.gitlab.com/api/personal_access_tokens/#self-revoke">GitLab self-revoke</a>
+     */
+    public boolean revokeToken(Credentials creds, ProviderWriteGuard guard) {
+        requireNoTransaction();
+
+        return gitlab.ofToken(creds.serverUrl(), creds.token())
+                        .send(
+                                REQUEST_TIMEOUT,
+                                guard,
+                                "gitlab.token.revoke",
+                                HttpMethod.DELETE,
+                                null,
+                                Void.class,
+                                SELF_TOKEN_ENDPOINT)
+                        .getStatusCode()
+                        .value()
+                == 204;
     }
 
     private static long positiveId(@Nullable Object value, String field) {

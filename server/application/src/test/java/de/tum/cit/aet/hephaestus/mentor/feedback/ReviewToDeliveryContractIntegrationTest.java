@@ -1309,6 +1309,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(prompt.publicHistory()).contains(SUMMARY);
                 assertThat(prompt.historyPeople())
                         .as("the author of the earlier review, whose words its capture holds, and the reviewer")
+                        .extracting(person -> person.withMadeChange(null))
                         .containsExactlyInAnyOrder(
                                 new PersonCopyIdentity(
                                         "GITHUB",
@@ -1323,7 +1324,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(receipt.path("copiedJobs").toString())
                         .contains(earlier.identity().jobId().toString());
                 assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
-                        .contains(reviewer);
+                        .contains(reviewer.withMadeChange(false));
                 var person = new PersonScope(
                         null,
                         List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
@@ -1549,10 +1550,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-        // A receipt can gain people after the feedback was recorded, never lose them while the job is kept.
+        // Feedback says of nobody whether they made a change: its results do. A receipt can gain people after the
+        // feedback was recorded, never lose them while the job is kept.
         assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId)).get(feedbackId))
                 .isNotEmpty()
-                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities());
+                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities().stream()
+                        .map(person -> person.withMadeChange(null))
+                        .toList());
     }
 
     private UUID published(ClaimedReview review, String summary) {
@@ -2368,6 +2372,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(new PrepareResult.Refused(
                             MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
             assertThat(onWorkFeedback(review)).isEmpty();
+            // Readers of the work never learn that somebody's choice stopped it.
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT reason FROM review_feedback WHERE review_id=? AND audience='WORK'",
+                                    String.class,
+                                    review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
         }
     }
 

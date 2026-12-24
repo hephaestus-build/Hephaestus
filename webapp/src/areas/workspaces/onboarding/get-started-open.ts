@@ -87,6 +87,7 @@ export function reviewStepStatus(
 			return isAdmin ? "to-do" : undefined;
 		}
 		case "NO_AI":
+		case "NO_IN_HOUSE_MODEL":
 		case "PERSON_ERASED":
 		case "WORKSPACE_INACTIVE":
 		case "REVIEWS_OFF":

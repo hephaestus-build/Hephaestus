@@ -64,7 +64,8 @@ export type ResponseControl = "rating" | "answer" | "send" | "disagree";
 
 /**
  * An answer that resolves the feedback, the card's own way to close it beside the work coming back
- * clean. A disagreement leaves the feedback open, so it has its own Disagree button.
+ * clean. A disagreement closes the card without resolving the feedback, so it has its own Disagree
+ * button.
  */
 export type ResolvingAnswer = Exclude<KnownFeedbackResolution, "DISAGREE">;
 
@@ -199,7 +200,7 @@ export interface FeedbackRatingProps {
 	usefulness?: FeedbackUsefulness;
 	/**
 	 * The reader's answer, the one standing or the one being written. Addressed and Not applicable
-	 * press their button; a disagreement presses neither, and either press replaces it.
+	 * press their button; a disagreement presses neither.
 	 */
 	resolution?: FeedbackResolution;
 	/**
@@ -228,7 +229,7 @@ export interface FeedbackRatingProps {
 	/**
 	 * A press on Addressed or Not applicable, the chosen one included: the caller decides that a
 	 * second press takes the answer back. Without it the card has none of these buttons, and neither
-	 * has a card the work resolved or a practice change closed, which no answer can reopen.
+	 * has a card that the work resolved, or that a practice change or a disagreement closed.
 	 */
 	onResolve?: (answer: ResolvingAnswer) => void;
 }
@@ -331,7 +332,7 @@ const RESOLVING_ANSWERS: ResolvingAnswer[] = ["ADDRESSED", "NOT_APPLICABLE"];
  * The two answers in the student's words, each with what it does, said in its tooltip and as its
  * description. The registry's "Addressed" and "Not applicable" read as statuses, not as something
  * to press. Both close the card as "Marked by
- * you" and the clean work count goes on (`practice-review-glossary.mdx` § How feedback resolves);
+ * you" and the clean work count goes on (`docs/user/practice-profile.mdx` § Card states);
  * only "Not applicable" also leaves the same point out of later feedback on the same work
  * (`AnsweredProblemsQuery`), so only its line says so. A press on the chosen answer takes it back.
  */
@@ -351,7 +352,8 @@ const DisagreeIcon = FEEDBACK_RESOLUTION_DEFS.DISAGREE.icon;
 
 const DISAGREE = {
 	label: "Disagree",
-	description: "Say that this feedback is wrong. Only you see your answer.",
+	description:
+		"Say that this feedback is wrong. The card closes until you take your answer back, and only you see it.",
 } as const;
 
 /**
@@ -876,7 +878,7 @@ function WordedCard({
  * accent on its left edge, drawn as its own strip and not as a border, so it meets the rules above
  * and below square instead of in a mitred corner, and the band stays unpositioned under the card's
  * link. Once the work resolved the feedback, the band wears the success wash and leads with the
- * green tick. Feedback the reader marked, or a practice change closed, keeps the neutral ground
+ * green tick. Feedback the reader marked, or that closed unresolved, keeps the neutral ground
  * (`webapp/DESIGN.md` § Practice surfaces palette).
  */
 type NextStepTone = "open" | "resolved" | "closed";
