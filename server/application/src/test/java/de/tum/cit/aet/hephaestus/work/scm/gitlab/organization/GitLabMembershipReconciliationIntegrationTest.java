@@ -1830,7 +1830,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -1960,7 +1960,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                                                 null))));
                     } else {
                         organizationMembershipListener.onOrganizationMembershipsSynced(
-                                new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                                OrganizationSyncedEvent.complete(course.getId(), COURSE));
                     }
                 });
                 var blockedProvider = await().atMost(Duration.ofSeconds(20))
@@ -2020,7 +2020,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
         User student = users.save(TestUserFactory.createUser(STUDENT, "student", gitLab));
         roster.upsertMembership(course.getId(), student.getId(), OrganizationMemberRole.MEMBER);
         assertThat(workspaceRoleOf(student)).isEmpty();
-        OrganizationSyncedEvent queued = new OrganizationSyncedEvent(course.getId(), COURSE, true);
+        OrganizationSyncedEvent queued = OrganizationSyncedEvent.complete(course.getId(), COURSE);
 
         // The active connection now reads another GitLab group; a roster of the linked one is an old source.
         connectToGroup(COURSE_ID + 100);
@@ -2111,7 +2111,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
                     contender.complete(
                             Objects.requireNonNull(jdbc.queryForObject("SELECT pg_backend_pid()", Integer.class)));
                     organizationMembershipListener.onOrganizationMembershipsSynced(
-                            new OrganizationSyncedEvent(course.getId(), COURSE, true));
+                            OrganizationSyncedEvent.complete(course.getId(), COURSE));
                 }));
                 int contenderPid = contender.get(20, SECONDS);
                 await().atMost(Duration.ofSeconds(20))
@@ -2146,7 +2146,7 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
 
         roster.upsertMembership(replacementId, student.getId(), OrganizationMemberRole.MEMBER);
         organizationMembershipListener.onOrganizationMembershipsSynced(
-                new OrganizationSyncedEvent(replacementId, COURSE, true));
+                OrganizationSyncedEvent.complete(replacementId, COURSE));
 
         assertThat(workspaceRoleOf(student)).contains(WorkspaceRole.MEMBER);
     }

@@ -85,22 +85,27 @@ public class MembershipService {
     }
 
     /**
-     * Adds each provider member who is not a member yet. A person who takes no account, such as an erased one, is
-     * skipped, and a grant their stored account still holds ends: this is the one change besides additions that a
-     * partial listing may make (#6185). An account that an erasure is deleting keeps its grant, which the erasure
-     * removes (#6797).
+     * Adds each provider member who never was a member. One who was returns only if the provider listed them now, and
+     * not if they left themselves. A person who takes no account, such as an erased one, is skipped, and a grant their
+     * stored account still holds ends: this is the one change besides additions that a partial listing may make (#6185).
+     * An account that an erasure is deleting keeps its grant, which the erasure removes (#6797).
+     *
+     * @param scmUserIds the people whom the stored roster or teams name, also those whom the provider lists no more
+     * @param listedUserIds the people whom the provider listed in this sync
      */
-    public int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds) {
+    public int ensureMemberships(ProviderSync sync, Set<Long> scmUserIds, Set<Long> listedUserIds) {
         Workspace workspace = sync.workspace();
-        int inserted = 0;
+        boolean initialImport = isInitialImport(workspace);
+        int added = 0;
         var profiles = providers.actors(scmUserIds);
         for (long scmUserId : scmUserIds) {
             var actor = profiles.get(scmUserId);
             if (actor == null || !actor.human() || !sync.holds(actor)) continue;
             switch (humanFor(actor)) {
-                case HumanAccount.Ensured ensured ->
-                    inserted += memberships.insertIfAbsent(
-                            workspace.getId(), ensured.accountId(), Membership.WorkspaceRole.MEMBER.name(), false);
+                case HumanAccount.Ensured ensured -> {
+                    boolean listed = listedUserIds.contains(scmUserId);
+                    if (addProviderMember(workspace, ensured.accountId(), listed, initialImport)) added++;
+                }
                 case HumanAccount.Refused refused -> {
                     // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. An
                     // owner keeps the role, as everywhere in provider sync: the erasure's own membership step removes
@@ -120,7 +125,24 @@ public class MembershipService {
                 }
             }
         }
-        return inserted;
+        return added;
+    }
+
+    /** Whether this added the person. The role of a member stays, and so does the departure of one who left themselves. */
+    private boolean addProviderMember(Workspace workspace, long accountId, boolean listed, boolean initialImport) {
+        boolean inserted =
+                memberships.insertIfAbsent(workspace.getId(), accountId, Membership.WorkspaceRole.MEMBER.name(), false)
+                        == 1;
+        var member = memberships
+                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                .orElseThrow();
+        if (!inserted) {
+            if (!listed || member.getLeftAt() == null || member.endedByPerson()) return false;
+            applyProviderRole(member, Membership.WorkspaceRole.MEMBER, true);
+            member.setLeftAt(null);
+        }
+        recordProviderGrant(member, initialImport);
+        return true;
     }
 
     public void syncWorkspaceMembers(ProviderSync sync, Map<Long, Membership.WorkspaceRole> providerRoles) {
@@ -257,7 +279,7 @@ public class MembershipService {
                 Objects.requireNonNull(member.getAccountId()),
                 member.getWorkspace().getId(),
                 snapshot(member));
-        // Only the connection's initial full roster import is silent; later discoveries and returns are changes.
+        // Silent until the connection's first full roster is imported. Later discoveries and returns are changes.
         if (initialImport) audit.record(entry);
         else audit.roleChanged(entry, member, null, null);
     }

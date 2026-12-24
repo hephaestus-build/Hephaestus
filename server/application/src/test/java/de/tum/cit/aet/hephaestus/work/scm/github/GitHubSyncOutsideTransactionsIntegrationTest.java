@@ -1728,6 +1728,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var partial = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
 
         assertThat(partial.rosterComplete()).isFalse();
+        assertThat(jdbc.queryForList("SELECT native_id FROM \"user\" WHERE id = ANY(?)", Long.class, (Object)
+                        partial.listedUserIds().toArray(Long[]::new)))
+                .as("the stored member whom GitHub omits is not among the listed ones")
+                .containsExactlyInAnyOrder(shown, firstShown);
         assertThat(jdbc.queryForList(
                         "SELECT role FROM organization_membership WHERE organization_id=?",
                         String.class,
