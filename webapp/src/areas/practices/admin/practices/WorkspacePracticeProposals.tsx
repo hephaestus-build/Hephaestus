@@ -1,3 +1,5 @@
+import { useState } from "react";
+
 import type { PracticeProposal, PracticeVersion, Trial } from "@/api/types.gen";
 import {
 	FIELD_ORDER,
@@ -5,8 +7,10 @@ import {
 	definitionDifferences,
 } from "@/areas/practices/admin/practices/practice-definition-fields";
 import { PracticeDefinitionFieldValue } from "@/areas/practices/admin/practices/PracticeDefinitionFieldValue";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { PanelState } from "@/components/common/panel-state";
 import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { outcomeLabel } from "@/components/practice-vocabulary/outcome-defs";
 import { Button } from "@/components/ui/button";
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from "@/components/ui/collapsible";
@@ -27,10 +31,16 @@ export interface WorkspacePracticeProposalsProps {
 	pending: boolean;
 	/** A proposal is being dismissed. */
 	dismissing: boolean;
+	/** A draft is being deleted. */
+	deleting: boolean;
 	onSelect: (proposal: PracticeProposal | undefined) => void;
 	onPublish: (proposal: PracticeProposal) => void;
-	/** Takes a proposal for a practice in use out of the list. A draft has no such action: an admin deletes it. */
+	/** Takes a proposal for a practice in use out of the list. */
 	onDismiss: (proposal: PracticeProposal) => void;
+	/** Deletes a draft for good, with its trials. The admin confirmed it. */
+	onDelete: (proposal: PracticeProposal) => void;
+	/** The id of the element that takes focus once a deletion takes the draft and its button. */
+	deletedFocusId: string;
 }
 
 function publication(draft: boolean, older: boolean) {
@@ -95,10 +105,15 @@ export function WorkspacePracticeProposals({
 	result,
 	pending,
 	dismissing,
+	deleting,
 	onSelect,
 	onPublish,
 	onDismiss,
+	onDelete,
+	deletedFocusId,
 }: WorkspacePracticeProposalsProps) {
+	const [confirming, setConfirming] = useState<PracticeProposal | null>(null);
+	const keepFocusOnPage = useFocusOnLeave(deletedFocusId);
 	if (state.status === "loading") {
 		return <Skeleton className="h-16 w-full" />;
 	}
@@ -145,7 +160,9 @@ export function WorkspacePracticeProposals({
 					</ItemContent>
 					<ItemActions>
 						<CollapsibleTrigger
-							render={<Button variant="outline" size="sm" disabled={pending || dismissing} />}
+							render={
+								<Button variant="outline" size="sm" disabled={pending || dismissing || deleting} />
+							}
 						>
 							{open ? "Hide" : "Review"} version {number}
 							<span className="sr-only"> of {proposal.slug}</span>
@@ -197,13 +214,24 @@ export function WorkspacePracticeProposals({
 								<div className="flex flex-wrap gap-2">
 									<Button
 										pending={pending}
-										disabled={dismissing || (!draft && !current)}
+										disabled={dismissing || deleting || (!draft && !current)}
 										data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
 										onClick={() => onPublish(proposal)}
 									>
 										{pending ? "Saving…" : "Put in use"}
 									</Button>
-									{!draft && (
+									{draft ? (
+										<Button
+											ref={keepFocusOnPage}
+											variant="destructive"
+											data-agent-hidden=""
+											pending={deleting}
+											disabled={pending}
+											onClick={() => setConfirming(proposal)}
+										>
+											{deleting ? "Deleting…" : "Delete draft"}
+										</Button>
+									) : (
 										<Button
 											variant="outline"
 											pending={dismissing}
@@ -231,6 +259,15 @@ export function WorkspacePracticeProposals({
 					{earlier.map((proposal) => row(proposal, true))}
 				</details>
 			)}
+			<ConfirmDialog
+				subject={confirming}
+				title={(draft) => `Delete the draft “${draft.definition.name}”?`}
+				description="This deletes the draft with all its versions and trials, for every admin. You cannot undo this."
+				confirmLabel="Delete draft"
+				onConfirm={onDelete}
+				onClose={() => setConfirming(null)}
+				agentHidden
+			/>
 		</section>
 	);
 }
