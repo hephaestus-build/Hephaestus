@@ -390,6 +390,7 @@ If an admin ended that connection, the new installation waits as a pending reque
 
 A workspace that GitHub's uninstall closed does not hold a new installation back.
 A new installation of a personal account joins the workspace of the account's latest record, and a closed one reopens.
+It first waits while someone connects GitHub, because the person can be connecting the account to another workspace.
 It does not join when the person left that workspace, or when the workspace also has the record of another account.
 It also does not join while an owner's deletion of that workspace runs, because the deletion would uninstall it.
 
@@ -407,14 +408,15 @@ An uninstall deletes a record that waits.
 
 GitHub does not say which connect attempt an installation belongs to.
 If the webhook created a workspace at once, the person who returns to the callback would find the installation in use.
-So `GitHubInstallations#awaitsDecision` holds back each installation without a workspace while an attempt is open.
+So `GitHubInstallations#isSomeoneConnecting` holds back each installation without a workspace while an attempt is open.
 `OpenConnectAttempts` reads the attempts of the whole instance from `oauth_state_nonce`.
 An attempt is open from the issue of its state until `hephaestus.connections.oauth-state.ttl` and two more minutes ended.
 A consumed state counts too, because the callback reads GitHub before it stores the connection.
 
 If the callback does not arrive, `GitHubPendingInstallationJob` decides.
-It runs every five minutes and does nothing while an attempt is open or under `ADMIN_ONLY`.
-It reads each `PENDING` installation from GitHub and gives it to `GitHubInstallationBinding`, which decides again.
+It runs every five minutes and does nothing while an attempt is open.
+Under `ADMIN_ONLY` it decides only on a new installation of a personal account that joins an earlier workspace.
+It reads each `PENDING` installation that needs no person from GitHub and gives it to `GitHubInstallationBinding`, which decides again.
 A declined installation stays declined, and an installation of a disconnected workspace waits for its admin.
 An installation that is gone or suspended on GitHub changes nothing.
 

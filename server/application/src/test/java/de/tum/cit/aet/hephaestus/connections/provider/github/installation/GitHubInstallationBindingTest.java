@@ -248,6 +248,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
 
         assertThat(report(AccountType.USER).workspaceId()).isEqualTo(WORKSPACE);
 
+        verify(gitHubInstallations).reopen(WORKSPACE);
         verify(connector).toInstallation(WORKSPACE, APP, INSTALLATION, "acme", "install-bind-" + INSTALLATION);
         verify(gitHubInstallations).recordBound(INSTALLATION, ACCOUNT, AccountType.USER, WORKSPACE);
     }

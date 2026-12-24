@@ -517,7 +517,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
-    void shouldReopenTheWorkspaceOfAPersonalAccountWhileItsPersonConnectsAnotherOne() {
+    void shouldConnectTheOtherWorkspaceOfAPersonWhenTheWebhookArrivesBeforeTheirCallback() {
         var person = admin();
         var account = account("User", person);
         var closed = connectedWorkspace(person, account);
@@ -529,9 +529,10 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
 
         deliver(created(next, account));
 
-        assertThat(reload(closed).getClosingAt()).isNull();
-        assertThat(installationOf(closed)).isEqualTo(next);
-        assertThat(callback(state, next, account)).hasParameter("reason", "connected_elsewhere");
+        assertThat(status(next)).contains(GitHubInstallationStatus.PENDING);
+        assertThat(callback(state, next, account)).hasParameter("status", "success");
+        assertThat(installationOf(other)).isEqualTo(next);
+        assertThat(reload(closed).getClosingAt()).isNotNull();
     }
 
     @Test

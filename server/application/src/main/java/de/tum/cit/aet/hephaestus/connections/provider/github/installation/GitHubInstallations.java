@@ -89,7 +89,25 @@ public class GitHubInstallations {
      * a workspace to GitHub and the installation can be theirs.
      */
     public boolean awaitsDecision() {
-        return requiresApproval() || attempts.exist(IntegrationKind.GITHUB);
+        return requiresApproval() || isSomeoneConnecting();
+    }
+
+    /** Whether someone on the instance is connecting a workspace to GitHub. GitHub does not say which installation is theirs. */
+    public boolean isSomeoneConnecting() {
+        return attempts.exist(IntegrationKind.GITHUB);
+    }
+
+    /**
+     * Whether an installation that waits still needs a person after every connect attempt ended: an admin disconnected
+     * GitHub in its workspace, or an instance admin approves its new one.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean needsPerson(@Nullable Long accountId, AccountType kind) {
+        if (belongsToDisconnectedWorkspace(accountId, kind)) return true;
+        if (!requiresApproval()) return false;
+        return kind != AccountType.USER
+                || accountId == null
+                || lockWorkspaceOfPerson(accountId).isEmpty();
     }
 
     /** Whether the workspace's connection to the installation waits for a person to connect it again. */
@@ -151,11 +169,11 @@ public class GitHubInstallations {
 
     /**
      * The workspace that a new installation of the personal account joins, locked. GitHub permits one installation of
-     * the App on an account, so the new one replaces the one before it. A workspace that the uninstall closed reopens.
+     * the App on an account, so the new one replaces the one before it. A workspace that the uninstall closed is still
+     * closed: {@link #reopen}.
      *
      * <p>Empty when an admin disconnected the earlier installation, which only a person connects again. Also empty while
-     * an owner's deletion of the workspace runs, because it would uninstall the new installation too. As for an
-     * organization, someone who connects another workspace to GitHub at that moment holds nothing back.
+     * an owner's deletion of the workspace runs, because it would uninstall the new installation too.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> lockWorkspaceOfPerson(long accountId) {
@@ -170,9 +188,13 @@ public class GitHubInstallations {
                 && onlyAccount(workspaceId).isPresent()
                 && !hasLeft(workspaceId, accountId)
                 && (closing.isClosed(workspaceId) || !waits(workspaceId, earlier.getInstallationId()));
-        if (!joins) return Optional.empty();
+        return joins ? Optional.of(workspaceId) : Optional.empty();
+    }
+
+    /** Reopens the workspace if an uninstall closed it. The caller holds it and binds an installation to it. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void reopen(long workspaceId) {
         closing.reopen(workspaceId);
-        return Optional.of(workspaceId);
     }
 
     /**

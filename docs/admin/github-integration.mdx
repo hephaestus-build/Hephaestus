@@ -146,10 +146,10 @@ If the person stops, the wait ends without an action, about 17 minutes after the
 Hephaestus then creates the workspace.
 Each person who starts to connect in the meantime makes the wait longer.
 
-An installation that [reopens a closed workspace](#undo) does not wait.
-This is also true if the person of the account is connecting it to another workspace at that moment.
-If GitHub reports the installation first, the closed workspace gets it, and the other workspace shows that the account is already connected.
-The person must then disconnect GitHub in the reopened workspace before they connect the other one.
+A new installation on a personal account that [reopens a closed workspace](#undo) waits in the same way, under both values.
+If the person connects the account to another workspace, that workspace gets the installation, and the closed one stays closed.
+If not, the closed workspace reopens after the wait, without an approval.
+Under `ADMIN_ONLY`, **GitHub installations** lists it as **Waiting for approval** during the wait. **Adopt** reopens the workspace at once.
 
 Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
 An admin of that workspace can connect GitHub again there, but [only to its own GitHub account](/user/integrations#disconnect-an-integration).

@@ -258,6 +258,14 @@ public class GitHubInstallationBinding {
             workspaceId = gitHubInstallations
                     .lockWorkspaceOfPerson(Objects.requireNonNull(accountId))
                     .orElse(null);
+            if (workspaceId != null) {
+                // The person can be connecting the account to another workspace, which would refuse it after this.
+                if (adminAccountId == null && gitHubInstallations.isSomeoneConnecting()) {
+                    recordWaiting(installation);
+                    return Reported.UNBOUND;
+                }
+                gitHubInstallations.reopen(workspaceId);
+            }
         }
         if (workspaceId == null && adminAccountId == null && !getsWorkspace(installation)) return Reported.UNBOUND;
 
@@ -317,11 +325,18 @@ public class GitHubInstallationBinding {
         if (gitHubInstallations.awaitsDecision()
                 || gitHubInstallations.belongsToDisconnectedWorkspace(
                         installation.accountId(), installation.accountType())) {
-            gitHubInstallations.recordPending(
-                    installationId, installation.accountId(), login, installation.accountType());
-            log.info("Installation waits for a decision: installationId={}", installationId);
+            recordWaiting(installation);
             return false;
         }
         return true;
+    }
+
+    private void recordWaiting(InstallationData installation) {
+        gitHubInstallations.recordPending(
+                installation.installationId(),
+                installation.accountId(),
+                Objects.requireNonNull(installation.accountLogin()),
+                installation.accountType());
+        log.info("Installation waits for a decision: installationId={}", installation.installationId());
     }
 }
