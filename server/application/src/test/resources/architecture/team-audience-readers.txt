@@ -99,6 +99,7 @@ PracticesPrivacyRepository#lockReviews ALL_ROWS NEVER_SERVED an erasure locks ev
 PracticesPrivacyRepository#lockWorkspaceResults ALL_ROWS NEVER_SERVED the workspace purge locks every result before it deletes them
 PracticesPrivacyRepository#resultIds ALL_ROWS NEVER_SERVED erasure of the results of removed work, every audience
 PrivateReviewExportRepository#findObservations ALL_ROWS OWN_EXPORT_E2 the person's own export: the observations of the private reviews that the account asked for (decision E2)
+PrivateReviewExportRepository#findProblems ALL_ROWS OWN_EXPORT_E2 the person's own export: the problems of those observations (decision E2)
 ProblemLineageRepository#findByWorkspaceIdAndResultId ALL_ROWS NEVER_SERVED no production caller; ResultAdmissionIntegrationTest reads the lineage that the admission wrote
 ProblemLineageRepository#namesAny ALL_ROWS NEVER_SERVED the thread resolver job asks whether a result proved a cited problem gone; a boolean within one practice, item and person
 ProblemRepository#findByIdAndWorkspaceId CHECKED_IN_JAVA callers show a problem only through its result: history through its readable results, review lineage through findForStaff, the result route after ResultQueryFilter.forStaff; the preparation store reads one of the review being written

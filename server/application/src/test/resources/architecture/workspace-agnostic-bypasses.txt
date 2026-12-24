@@ -560,6 +560,8 @@ de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.expireDue(in
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
 de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExpirySweeper
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper
+de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.deleteDue()
+de.tum.cit.aet.hephaestus.work.submission.capture.CapturedVersionRepository.findHeldBy(long)
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController
 de.tum.cit.aet.hephaestus.mentor.contact.MentorCheckInTermsRepository
@@ -600,6 +602,8 @@ de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.lockAccount
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.lockAccountReviews(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.reassignMembers(long, long)
 de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository.reassignResults(long, long)
+de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.findObservations(long)
+de.tum.cit.aet.hephaestus.reviews.adapter.PrivateReviewExportRepository.findProblems(long)
 de.tum.cit.aet.hephaestus.practices.catalog.CatalogEntryRepository
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.absorbDeveloper(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository.deferDeveloperConstraints()
@@ -630,6 +634,7 @@ de.tum.cit.aet.hephaestus.reviews.result.PracticeStagingService.discardUnusable(
 de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService.purge()
 de.tum.cit.aet.hephaestus.reviews.review.ReviewItemRepository.countEndedPracticesByJob(java.util.List)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.activeScans(org.springframework.data.domain.Pageable)
+de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.findPrivateIdsOf(long)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.modelDigest(java.lang.String)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository.workspacesWithExpiredProof(java.time.Instant, java.time.Instant)
 de.tum.cit.aet.hephaestus.reviews.review.ReviewStagedPayloadRepository.discardUnusable(java.time.Instant, int)
