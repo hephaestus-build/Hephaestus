@@ -319,12 +319,55 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
             nativeQuery = true)
     List<UUID> lockInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
 
-    /** Shares the key lock of each result in id order, so a deletion of one waits for the feedback write that cites it. */
+    /**
+     * Share-locks the results in id order, until the transaction ends. An end and a mark take {@code FOR NO KEY UPDATE},
+     * which waits for this lock and not for {@code FOR KEY SHARE}.
+     */
     @Query(
             value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.id=ANY(CAST(:ids AS uuid[]))"
-                    + " ORDER BY r.id FOR KEY SHARE",
+                    + " ORDER BY r.id FOR SHARE",
             nativeQuery = true)
-    List<UUID> shareKeysInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+    List<UUID> shareInIdOrder(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    /** A migrated result {@code r} that holds no text any more, in the only shape that {@code guard_result_facts} admits. */
+    String EMPTIED = "r.evidence_version = " + EvidenceVersion.MIGRATED
+            + " AND coalesce(r.summary, '" + EvidenceVersion.CLEARED_SUMMARY + "') = '"
+            + EvidenceVersion.CLEARED_SUMMARY + "'"
+            + " AND r.explanation IS NULL AND r.example IS NULL AND r.coverage IS NULL"
+            + " AND r.evidence IS NOT DISTINCT FROM (CASE WHEN r.source_kinds IS NULL THEN "
+            + EvidenceVersion.CLEARED_EVIDENCE + " END)";
+
+    /** What decides whether each result stands, read after the caller locked it, past the loaded entities. */
+    @Query(value = """
+        SELECT r.id AS "id", r.end_reason AS "endReason",
+          EXISTS (SELECT 1 FROM result_mark m WHERE m.workspace_id = r.workspace_id AND m.result_id = r.id
+                    AND m.kind = 'INCORRECT' AND m.removed_at IS NULL) AS "markedIncorrect",
+          (""" + EMPTIED + """
+          ) AS "emptied"
+        FROM result r WHERE r.workspace_id = :workspaceId AND r.id = ANY(CAST(:ids AS uuid[]))
+        """, nativeQuery = true)
+    List<HeldState> heldStates(@Param("workspaceId") long workspaceId, @Param("ids") UUID[] ids);
+
+    interface HeldState {
+        UUID getId();
+
+        @Nullable
+        String getEndReason();
+
+        boolean getMarkedIncorrect();
+
+        boolean getEmptied();
+    }
+
+    /**
+     * Locks the open results of the item in id order, before a writer that holds the item ends some of them. The order in
+     * which an update meets its rows is not the id order in which a text's writer shares them.
+     */
+    @Query(
+            value = "SELECT r.id FROM result r WHERE r.workspace_id=:workspaceId AND r.item_id=:itemId"
+                    + " AND r.ended_at IS NULL ORDER BY r.id FOR NO KEY UPDATE",
+            nativeQuery = true)
+    List<UUID> lockOpenInIdOrder(@Param("workspaceId") long workspaceId, @Param("itemId") long itemId);
 
     /** Share-locks the team's results, and those of the problems, in id order, until the transaction ends. */
     @Query(

@@ -200,7 +200,7 @@ public class PracticesPersonDataCatalog
             + " b.feedback_id=f.id AND r.evidence_version=" + EvidenceVersion.MIGRATED + "))";
 
     /** Replaces the text of a migrated result and its children; guard_result_facts admits it on a migrated result. */
-    static final String ERASED_TEXT = "Erased text";
+    static final String ERASED_TEXT = EvidenceVersion.CLEARED_SUMMARY;
 
     private static final String ERASED = "'" + ERASED_TEXT + "'";
 
@@ -208,7 +208,7 @@ public class PracticesPersonDataCatalog
      * A migrated result keeps no derivable source kinds once its evidence is gone. When the upgrade could not record
      * them, the result stays withheld: a citation without a source kind withholds it as it did before.
      */
-    static final String WITHHELD_EVIDENCE = "CAST('{\"citations\":[{}]}' AS jsonb)";
+    static final String WITHHELD_EVIDENCE = EvidenceVersion.CLEARED_EVIDENCE;
 
     private static final String MIGRATED_RESULT_TEXT = "summary=CASE WHEN summary IS NULL THEN NULL ELSE " + ERASED
             + " END,explanation=NULL,example=NULL,coverage=NULL,evidence=CASE WHEN source_kinds IS NULL THEN "

@@ -19,6 +19,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSupersession;
+import de.tum.cit.aet.hephaestus.mentor.feedback.PreviousPracticePageFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
@@ -28,9 +29,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
 import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ProblemRepository;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultFactsQuery;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultEndReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
+import de.tum.cit.aet.hephaestus.reviews.spi.Results;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
@@ -71,6 +76,8 @@ class FeedbackPreparationServiceTest {
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
             results,
+            new ResultFactsQuery(results, mock(ProblemRepository.class)),
+            mock(Results.class),
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
@@ -218,6 +225,95 @@ class FeedbackPreparationServiceTest {
                 service.prepare(draft(List.of(resultId)), Optional.empty()).draft();
         assertThat(prepared.state()).isEqualTo(FeedbackState.WITHHELD);
         assertThat(prepared.stopReason()).isEqualTo(FeedbackStopReason.UNCORROBORATED);
+    }
+
+    /** The selection left the cited result out. Its mark or its end is the reason, unless another one has nothing to do with it. */
+    @ParameterizedTest
+    @CsvSource({
+        "ADMIT,,MARK,RESULT_MARKED_INCORRECT",
+        "ADMIT,,END,REVIEWED_VERSION_CHANGED",
+        "ADMIT,,NONE,EVIDENCE_NOT_PERMITTED",
+        "UNCORROBORATED,UNCORROBORATED,MARK,RESULT_MARKED_INCORRECT",
+        "UNCORROBORATED,UNCORROBORATED,END,REVIEWED_VERSION_CHANGED",
+        "UNCORROBORATED,UNCORROBORATED,NONE,UNCORROBORATED",
+        "RECENTLY_SURFACED,NOTHING_NEW,MARK,NOTHING_NEW",
+        "GATE_REFUSED,NO_AI,MARK,NO_AI"
+    })
+    void shouldNameTheFallOfACitedResultThatTheSelectionLeftOut(
+            PracticePageDecision decision,
+            @Nullable FeedbackStopReason decided,
+            String fall,
+            FeedbackStopReason expected) {
+        when(composition.pageDecision(any(), anyList(), any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.PageAdmission(decision, decided));
+
+        var selection = new PracticePageSupportReader.Selection(
+                Optional.empty(), List.of(result(UUID.randomUUID(), 4), result(UUID.randomUUID(), 5)));
+
+        assertThat(prepared(draft(List.of(resultId)), selection, fall))
+                .returns(FeedbackState.WITHHELD, FeedbackDraft::state)
+                .returns(expected, FeedbackDraft::stopReason);
+    }
+
+    /** The selection takes no result from before the previous card closed, so there the mark takes nothing away. */
+    @ParameterizedTest
+    @CsvSource({"120,RESULT_MARKED_INCORRECT", "30,NOTHING_NEW"})
+    void shouldNameTheMarkOnlyOfAResultFromAfterThePreviousCard(int closedSecondsAgo, FeedbackStopReason expected) {
+        when(composition.pageDecision(any(), anyList(), any(), any()))
+                .thenReturn(new FeedbackCompositionContextService.PageAdmission(
+                        PracticePageDecision.RECENTLY_SURFACED, FeedbackStopReason.NOTHING_NEW));
+        var previous = new PreviousPracticePageFeedback.Previous(
+                UUID.randomUUID(), now.minusSeconds(300), now.minusSeconds(closedSecondsAgo), false);
+        var selection = new PracticePageSupportReader.Selection(Optional.of(previous), List.of());
+
+        assertThat(prepared(draft(List.of(resultId)), selection, "MARK").stopReason())
+                .isEqualTo(expected);
+    }
+
+    /** The removal of a mark makes the feedback ready that names the mark, and this one has no text to show. */
+    @Test
+    void shouldKeepTheReasonOfACardThatWasWithheldBeforeItsResultWasMarked() {
+        var ready = draft(List.of(resultId));
+        var withheld = new FeedbackDraft(
+                ready.id(),
+                ready.workspaceId(),
+                ready.reviewId(),
+                null,
+                ready.developerId(),
+                ready.destination(),
+                FeedbackState.WITHHELD,
+                FeedbackStopReason.COMPOSER_WITHHELD,
+                null,
+                ready.basis(),
+                List.of(),
+                Map.of(),
+                null,
+                null);
+
+        assertThat(prepared(
+                                withheld,
+                                new PracticePageSupportReader.Selection(
+                                        Optional.empty(), List.of(result(UUID.randomUUID(), 4))),
+                                "MARK")
+                        .stopReason())
+                .isEqualTo(FeedbackStopReason.COMPOSER_WITHHELD);
+    }
+
+    private FeedbackDraft prepared(FeedbackDraft draft, PracticePageSupportReader.Selection selection, String fall) {
+        var card = new FeedbackPreparationService.Card(
+                selection, selection.evidence().stream().map(Result::getId).toList(), now);
+        Results.Held held = switch (fall) {
+            case "MARK" -> new Results.Held.MarkedIncorrect();
+            case "END" -> new Results.Held.Ended(ResultEndReason.WORK_CHANGED);
+            default -> new Results.Held.Stands();
+        };
+        return service.prepare(
+                        new FeedbackPreparationService.Proposal(draft, Optional.empty(), Optional.of(card)),
+                        Map.of(resultId, held),
+                        Optional.empty(),
+                        false,
+                        null)
+                .draft();
     }
 
     @Test

@@ -383,7 +383,13 @@ Each of these takes a pair of locks against the table. Do not add one without it
   It also stops the resumed composition of a review that has ended.
   When the access of a connection ends, before its data is erased, the same reviews stop, without the fence (`DerivedResultEraser.stop`).
   It holds the workspace row, which a new review also locks first, so it misses no review that commits before it.
-- Feedback composition and repair share the keys of every result that they cite before they lock any feedback.
+- Feedback composition and repair hold every result that a text rests on, and every result of the feedback that it replaces, before they lock any feedback (`Results.hold`).
+  The hold locks the results `FOR SHARE` in ID order, and then reads in a second statement which of them still stand.
+  A mark and an end of a result take `FOR NO KEY UPDATE`. They wait for `FOR SHARE`, but not for `FOR KEY SHARE`.
+  Composition selects the support of a practice-page card before the hold, so one statement locks all the results.
+- A writer that can end more than one result of an item locks the item, and then the open results of the item in ID order (`ResultRepository.lockOpenInIdOrder`).
+  An update alone takes them in no fixed order, and it can deadlock with a hold.
+  The end of a scan's results of removed files takes no such lock, because no feedback to a person rests on them.
 - Each exclusive hold stays well under two minutes, the time for which a turn's model call retries a busy fence.
   The target is 30 seconds. `conversation_context_fence_hold_seconds` measures each hold, and a longer hold is logged.
 - Another eraser waits for the fence at most the pool's `lock_timeout`, 10 seconds.
