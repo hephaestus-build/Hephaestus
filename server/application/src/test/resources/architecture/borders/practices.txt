@@ -7,5 +7,3 @@ Reviews StalePracticeReviewSettingsException x1
 Reviews TeamReviewSetupService x1
 Reviews WorkspaceReviewDefaults x5
 Reviews WorkspaceReviewDefaultsProvider x6
-Reviews result reads x1
-Reviews result writes x1

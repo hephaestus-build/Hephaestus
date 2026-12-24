@@ -38,6 +38,7 @@ import org.springframework.modulith.core.ApplicationModules;
  *   <li>SQL without a keyword in capitals, outside a query annotation
  *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
  *   <li>a path in JPQL that joins without the name of the entity
+ *   <li>a trigger that only the {@code prod} context of Liquibase creates, because the tests migrate without it
  * </ul>
  */
 final class TableUses {
