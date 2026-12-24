@@ -123,6 +123,7 @@ public class CatalogOriginPresenter {
                 current,
                 practice.getGroup() == null ? null : practice.getGroup().getSlug(),
                 practice.getPosition(),
+                practice.getState(),
                 new FeedbackModeAssignmentDTO(
                         practice.getFeedbackMode(),
                         effective.mode(),

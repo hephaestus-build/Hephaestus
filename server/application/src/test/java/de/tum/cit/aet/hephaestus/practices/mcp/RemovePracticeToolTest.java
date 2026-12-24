@@ -41,8 +41,7 @@ class RemovePracticeToolTest {
         assertThatThrownBy(() -> tool.call(Map.of("slug", "reviewed-before")))
                 .isInstanceOfSatisfying(ResponseStatusException.class, refused -> {
                     assertThat(refused.getStatusCode()).isEqualTo(HttpStatus.CONFLICT);
-                    assertThat(refused.getReason())
-                            .contains("review history", "Stop it", "update_practice", "set_practice_feedback_mode");
+                    assertThat(refused.getReason()).contains("review history", "Stop it", "set_practice_state");
                 });
     }
 }

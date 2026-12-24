@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositoryDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeRepositorySyncDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeSyncResultDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeSyncStatus;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -244,6 +245,36 @@ class PracticeRepositorySyncIntegrationTest extends BaseIntegrationTest {
                 null,
                 Objects.requireNonNull(original.getIdentityKey()),
                 digest.of(definition)));
+    }
+
+    /** The repository owns the definition, and the stop is the admin's: a sync changes only the first. */
+    @Test
+    void shouldUpdateRetireAndRestoreAStoppedPracticeAndLeaveItStopped() throws IOException {
+        folder("explain-why", "Explain why the change is needed.");
+        sync();
+        long before = currentVersionId("explain-why");
+        practiceService.setState(context(), "explain-why", PracticeState.STOPPED);
+        assertThat(currentVersionId("explain-why")).isEqualTo(before);
+
+        folder("explain-why", "Explain why the change is needed now.");
+        head = LATER;
+        assertThat(statuses(sync())).containsExactly(Map.entry("explain-why", PracticeSyncStatus.UPDATED));
+        assertThat(practiceRow("explain-why"))
+                .containsEntry("state", "STOPPED")
+                .containsEntry("edited_in", "REPOSITORY")
+                .containsEntry("source_commit", LATER);
+        assertThat(currentVersionId("explain-why")).isNotEqualTo(before);
+
+        FileSystemUtils.deleteRecursively(base().resolve("explain-why"));
+        write("README.md", "The practices of this repository.");
+        assertThat(statuses(sync())).containsExactly(Map.entry("explain-why", PracticeSyncStatus.RETIRED));
+        assertThat(practiceRow("explain-why")).containsEntry("state", "STOPPED").containsEntry("reviewed_by", "NOBODY");
+
+        folder("explain-why", "Explain why the change is needed now.");
+        assertThat(statuses(sync())).containsExactly(Map.entry("explain-why", PracticeSyncStatus.UPDATED));
+        assertThat(practiceRow("explain-why"))
+                .containsEntry("state", "STOPPED")
+                .containsEntry("reviewed_by", "HEPHAESTUS");
     }
 
     /** The folder's removal keeps the practice and its history; its return adds a version from the file again. */

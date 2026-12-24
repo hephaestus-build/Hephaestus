@@ -1239,6 +1239,9 @@ import type {
 	SetPracticeRepositoryData,
 	SetPracticeRepositoryErrors,
 	SetPracticeRepositoryResponses,
+	SetPracticeStateData,
+	SetPracticeStateErrors,
+	SetPracticeStateResponses,
 	SetReviewScheduleEnabledData,
 	SetReviewScheduleEnabledErrors,
 	SetReviewScheduleEnabledResponses,
@@ -11318,6 +11321,32 @@ export const getPracticeGuidance = <ThrowOnError extends boolean = false>(
 		url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/guidance",
 		...options,
 	});
+
+/**
+ * Stop or resume a practice
+ *
+ * A stopped practice starts no review and sends no feedback. It keeps its version, results, feedback mode and group. A resume starts nothing by itself: a review that was queued before the stop leaves the practice out, and feedback that waited is not sent.
+ */
+export const setPracticeState = <ThrowOnError extends boolean = false>(
+	options: Options<SetPracticeStateData, ThrowOnError>,
+): RequestResult<SetPracticeStateResponses, SetPracticeStateErrors, ThrowOnError> =>
+	(options.client ?? client).patch<SetPracticeStateResponses, SetPracticeStateErrors, ThrowOnError>(
+		{
+			security: [
+				{
+					key: "bearerAuth",
+					scheme: "bearer",
+					type: "http",
+				},
+			],
+			url: "/workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
+			...options,
+			headers: {
+				"Content-Type": "application/json",
+				...options.headers,
+			},
+		},
+	);
 
 export const listPracticeVersions = <ThrowOnError extends boolean = false>(
 	options: Options<ListPracticeVersionsData, ThrowOnError>,

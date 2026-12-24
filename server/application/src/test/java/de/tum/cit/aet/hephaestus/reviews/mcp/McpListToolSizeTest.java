@@ -275,6 +275,7 @@ class McpListToolSizeTest {
                         SLUG + index,
                         "A practice name that is as long as the longest catalog name gets",
                         "ITEM",
+                        false,
                         "a-group-slug-of-some-length",
                         index,
                         12,

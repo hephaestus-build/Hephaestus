@@ -1388,6 +1388,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "PATCH /workspaces/{workspaceSlug}/practices/{practiceSlug}/state",
+		"access": "internal"
+	},
+	{
 		"operation": "PATCH /workspaces/{workspaceSlug}/public-activity",
 		"access": "public",
 		"callers": [

@@ -68,7 +68,10 @@ public class ReviewHealthService {
                     new DeliveryEvidenceDTO(config.deliveryStatus()),
                     "get_review_settings"));
         }
-        var inUse = practices.inUse(workspaceId).stream().map(PracticeFacts::id).toList();
+        var inUse = practices.inUse(workspaceId).stream()
+                .filter(practice -> !practice.stopped())
+                .map(PracticeFacts::id)
+                .toList();
         var modes = feedbackModes.effectiveModes(workspaceId, inUse);
         long off = inUse.stream()
                 .filter(id -> modes.getOrDefault(id, FeedbackMode.OFF) == FeedbackMode.OFF)

@@ -101,7 +101,7 @@ class PracticeRepositorySync {
             for (var practice : existing.values()) {
                 var slug = practice.getSlug();
                 if (practice.getEditedIn() != PracticeEditedIn.REPOSITORY
-                        || practice.getState() != PracticeState.ACTIVE
+                        || practice.getState() == PracticeState.DRAFT
                         || reads.containsKey(slug)
                         || tree.unreadable().containsKey(slug)) continue;
                 // Moved to the repository, or given a version, after these folders were read: its folder may be
@@ -132,7 +132,7 @@ class PracticeRepositorySync {
         var document = read.document();
         if (document == null) return invalid(slug, read.problems());
         if (practice != null
-                && practice.getState() == PracticeState.ACTIVE
+                && practice.getState() != PracticeState.DRAFT
                 && practice.getEditedIn() == PracticeEditedIn.HEPHAESTUS)
             return result(slug, PracticeSyncStatus.EDITED_IN_HEPHAESTUS);
         var problem = problem(ctx, document, practice);

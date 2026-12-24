@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter;
 import de.tum.cit.aet.hephaestus.practices.PracticeCatalogController;
 import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeDTO;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
@@ -49,12 +50,13 @@ public class ListPracticesTool implements McpTool {
                   "type": "array",
                   "items": {
                     "type": "object",
-                    "required": ["slug", "name", "kind", "groupSlug", "position", "versionNumber", "versionId", "reviewedBy", "feedbackMode"],
+                    "required": ["slug", "name", "kind", "stopped", "groupSlug", "position", "versionNumber", "versionId", "reviewedBy", "feedbackMode"],
                     "additionalProperties": false,
                     "properties": {
                       "slug": {"type": "string"},
                       "name": {"type": ["string", "null"]},
                       "kind": {"type": "string", "description": "The item kind it reviews. create_practice lists each kind with its name"},
+                      "stopped": {"type": "boolean", "description": "true: an admin stopped it. set_practice_state changes it"},
                       "groupSlug": {"type": ["string", "null"]},
                       "position": {"type": "integer"},
                       "versionNumber": {"type": "integer"},
@@ -89,7 +91,7 @@ public class ListPracticesTool implements McpTool {
         this.definition = McpSchema.Tool.builder("list_practices", mapper, INPUT_SCHEMA)
                 .title("List workspace practices")
                 .description(
-                        "Lists the practices of this workspace with their version, group, reviewer and feedback mode,"
+                        "Lists the practices of this workspace with whether each is stopped, its version, group, reviewer and feedback mode,"
                                 + " 40 to a page.")
                 .outputSchema(mapper, OUTPUT_SCHEMA)
                 .annotations(new McpSchema.ToolAnnotations("List workspace practices", true, false, true, false, null))
@@ -129,6 +131,7 @@ public class ListPracticesTool implements McpTool {
                 practice.slug(),
                 version.name(),
                 practice.kind(),
+                practice.state() == PracticeState.STOPPED,
                 practice.groupSlug(),
                 practice.position(),
                 version.number(),
@@ -147,6 +150,7 @@ public class ListPracticesTool implements McpTool {
             String slug,
             @Nullable String name,
             String kind,
+            boolean stopped,
             @Nullable String groupSlug,
             int position,
             int versionNumber,

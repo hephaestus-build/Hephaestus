@@ -126,10 +126,11 @@ public class ReviewGate {
     }
 
     /**
-     * The definition of a practice that Hephaestus reviews, whose events and About role its item kind offers, and whose
-     * reads the current source catalog can capture for that kind.
+     * The definition of a practice that Hephaestus reviews and no admin stopped, whose events and About role its item
+     * kind offers, and whose reads the current source catalog can capture for that kind.
      */
     public Optional<PracticeDefinition> selectable(PracticeFacts practice, ItemDescriptor descriptor) {
+        if (practice.stopped()) return Optional.empty();
         return selectable(json.convertValue(practice.current().definition(), PracticeDefinition.class), descriptor);
     }
 

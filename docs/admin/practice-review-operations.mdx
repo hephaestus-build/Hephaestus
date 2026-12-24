@@ -105,6 +105,15 @@ The item event records why an event waits or does not start a review:
 
 [Select a review](/contributor/practice-review-pipeline#select-a-review) explains the selection.
 
+### Stopped practices
+
+A workspace admin can stop a practice in **Practice setup**.
+An event starts no review of a stopped practice.
+A queued review that starts after the stop leaves the practice out with the reason `PRACTICE_STOPPED`. Its other practices continue.
+
+Feedback that was not sent before the stop is refused with the same reason.
+A resume does not send that feedback and does not start those reviews. The next event or request on the work reviews the practice again.
+
 ### Review batch reports
 
 Workspace admins can read the skip counts in [Past work](/user/practice-reviews#review-past-work) or beside the [recurring check](/user/repository-reviews#review-repositories-on-a-schedule) in **Review settings**.

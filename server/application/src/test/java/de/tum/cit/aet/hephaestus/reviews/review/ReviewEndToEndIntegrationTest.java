@@ -18,8 +18,10 @@ import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeReadSource;
 import de.tum.cit.aet.hephaestus.practices.PracticeReads;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeService;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.practices.spi.ReadNeed;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
@@ -56,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
@@ -64,6 +67,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.review.setup.TeamReviewSetupDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
@@ -197,6 +201,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private PracticeRepository practices;
+
+    @Autowired
+    private PracticeService practiceService;
 
     @Autowired
     private ReviewService reviews;
@@ -879,6 +886,107 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 .as("a practice withheld on purpose is not a runtime that fell short")
                 .containsEntry("status", "PARTIAL")
                 .containsEntry("stop_reason", "READINESS_REFUSED");
+    }
+
+    /** An admin stops one practice while the review waits. The other one is measured, and the resume adds no review. */
+    @Test
+    void shouldMeasureOnlyTheActivePracticeWhenAnotherWasStoppedWhileTheReviewWaited() {
+        var work = work(IdentityProviderType.GITHUB);
+        var active = practice(work.workspace(), Reads.THE_WORK);
+        var stopped = practice(
+                work.workspace(), "stopped-meanwhile", AboutRole.AUTHOR, List.of(read("scm.pull-request.core")));
+        sandbox.prepare(() -> {});
+        UUID reviewId = requested(work, active, stopped);
+        assertThat(membership(reviewId, stopped)).containsEntry("state", "LISTED");
+
+        setState(work, stopped, PracticeState.STOPPED);
+        runtime.settle(reviewId);
+
+        assertThat(sandbox.calls)
+                .as("only the active practice starts")
+                .filteredOn(call -> call.path().equals("start-practice"))
+                .singleElement()
+                .satisfies(call -> assertThat(call.body()).contains(active.getSlug()));
+        assertThat(membership(reviewId, active)).containsEntry("state", "JUDGED");
+        assertThat(membership(reviewId, stopped))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "PRACTICE_STOPPED");
+        assertThat(practicesWithResults(work, reviewId)).containsExactly(active.getId());
+
+        setState(work, stopped, PracticeState.ACTIVE);
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** The resume comes before the queued review starts, and the review still leaves the practice out. */
+    @Test
+    void shouldEndAQueuedReviewWithoutAModelCallWhenItsOnlyPracticeWasStoppedAndResumed() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+        int providerRequests = runtime.modelRequests();
+        UUID reviewId = requested(work, practice);
+
+        setState(work, practice, PracticeState.STOPPED);
+        setState(work, practice, PracticeState.ACTIVE);
+        runtime.settle(reviewId);
+
+        assertCompletedWithoutMeasurement(reviewId, 0);
+        assertThat(runtime.modelRequests()).isEqualTo(providerRequests);
+        assertThat(membership(reviewId, practice))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "PRACTICE_STOPPED");
+        assertThat(reviewRow(reviewId)).containsEntry("status", "PARTIAL");
+        assertNoResultAndNoFeedback(work, reviewId);
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** No review of the item waits, so the stopped practice alone decides the refusal. */
+    @Test
+    void shouldRefuseARequestWhileItsOnlyPracticeIsStoppedAndReviewItAfterTheResume() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> {});
+
+        setState(work, practice, PracticeState.STOPPED);
+        assertThatThrownBy(() -> requested(work, practice))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        refusal -> assertThat(refusal.eventReason()).isEqualTo(ReviewRequestReason.NO_ACTIVE_PRACTICE));
+        assertThat(reviewsOf(work)).isEmpty();
+
+        setState(work, practice, PracticeState.ACTIVE);
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
+        assertThat(reviewsOf(work)).containsExactly(reviewId);
+    }
+
+    /** The stop comes after the capture: the review finishes with its result. */
+    @Test
+    void shouldFinishARunningReviewWhenItsPracticeIsStopped() {
+        var work = work(IdentityProviderType.GITHUB);
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        sandbox.prepare(() -> setState(work, practice, PracticeState.STOPPED));
+
+        UUID reviewId = requested(work, practice);
+        runtime.settle(reviewId);
+
+        assertThat(membership(reviewId, practice)).containsEntry("state", "JUDGED");
+        assertThat(practicesWithResults(work, reviewId)).containsExactly(practice.getId());
+        assertThat(reviewRow(reviewId)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+    }
+
+    private void setState(Work work, Practice practice, PracticeState state) {
+        practiceService.setState(
+                WorkspaceContext.fromWorkspace(work.workspace(), Set.of(), null), practice.getSlug(), state);
+    }
+
+    private List<@Nullable UUID> reviewsOf(Work work) {
+        return jdbc.queryForList(
+                "SELECT id FROM review WHERE workspace_id = ?",
+                UUID.class,
+                work.workspace().getId());
     }
 
     /** The mirror has not read the whole discussion, so a practice that requires it whole is not ready at capture. */

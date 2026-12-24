@@ -3088,6 +3088,7 @@ components:
         - RESTORE_HELD
         - LINEAGE_CLOSED
         - WRITTEN_BY_ANOTHER_ACCOUNT
+        - PRACTICE_STOPPED
     HostCoverage:
       allOf:
         - $ref: "#/components/schemas/ResultCoverage"

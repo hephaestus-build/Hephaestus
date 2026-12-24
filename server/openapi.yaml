@@ -20268,6 +20268,56 @@ paths:
           description: A problem. Its type names the kind.
       tags:
       - practice-catalog
+  /workspaces/{workspaceSlug}/practices/{practiceSlug}/state:
+    patch:
+      description: "A stopped practice starts no review and sends no feedback. It\
+        \ keeps its version, results, feedback mode and group. A resume starts nothing\
+        \ by itself: a review that was queued before the stop leaves the practice\
+        \ out, and feedback that waited is not sent."
+      operationId: setPracticeState
+      parameters:
+      - description: Workspace slug
+        in: path
+        name: workspaceSlug
+        required: true
+        schema:
+          type: string
+          maxLength: 51
+          minLength: 3
+          pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
+      - in: path
+        name: practiceSlug
+        required: true
+        schema:
+          type: string
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/SetPracticeStateRequest"
+        required: true
+      responses:
+        "200":
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Practice"
+          description: OK
+        "4XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+        "5XX":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: A problem. Its type names the kind.
+      summary: Stop or resume a practice
+      tags:
+      - practice-catalog
   /workspaces/{workspaceSlug}/practices/{practiceSlug}/versions:
     get:
       operationId: listPracticeVersions
@@ -27872,6 +27922,7 @@ components:
       - RESTORE_HELD
       - LINEAGE_CLOSED
       - WRITTEN_BY_ANOTHER_ACCOUNT
+      - PRACTICE_STOPPED
     FeedbackTriage:
       type: object
       properties:
@@ -31945,7 +31996,8 @@ components:
         editedIn:
           $ref: "#/components/schemas/PracticeEditedIn"
           description: "Where the practice is edited. A practice edited in the practice\
-            \ repository is read-only here, except for its feedback mode and position"
+            \ repository is read-only here, except for its state, feedback mode and\
+            \ position"
         feedbackMode:
           $ref: "#/components/schemas/FeedbackModeAssignment"
         groupSlug:
@@ -31976,6 +32028,10 @@ components:
           format: int32
         slug:
           type: string
+        state:
+          $ref: "#/components/schemas/PracticeState"
+          description: A stopped practice starts no review and sends no feedback until
+            an admin resumes it
         updatedAt:
           type:
           - string
@@ -31994,6 +32050,7 @@ components:
       - portable
       - position
       - slug
+      - state
       - updatedAt
     PracticeDefinition:
       type: object
@@ -33274,6 +33331,7 @@ components:
       type: string
       enum:
       - ACTIVE
+      - STOPPED
       - DRAFT
     PracticeSyncResult:
       type: object
@@ -39520,6 +39578,14 @@ components:
           pattern: "^[1-9][0-9]*$"
       required:
       - repositoryItemId
+    SetPracticeStateRequest:
+      type: object
+      description: Stops a practice in use (<code>STOPPED</code>) or resumes it (<code>ACTIVE</code>).
+      properties:
+        state:
+          $ref: "#/components/schemas/PracticeState"
+      required:
+      - state
     SetReviewScheduleEnabledRequest:
       type: object
       properties:

@@ -320,6 +320,21 @@ A request can bypass event selection, but cannot bypass scope, consent or eviden
 Feedback mode Off does not refuse an otherwise eligible review.
 Reviewed by People or Nobody prevents automated execution.
 
+A stopped practice has `practice.state` `STOPPED`. `ReviewGate` refuses it for an event, a request, a schedule and a scan, as it refuses a practice that people review.
+
+An admin can stop a practice after a review was asked for and before it starts.
+The review then starts without that practice, and its membership is withheld with the reason `PRACTICE_STOPPED`.
+If no other practice is left, the review ends without a model call.
+A review that already runs finishes its first attempt and records its observations.
+A retry withholds the practices that are still open.
+A scan runs one job for each file, so the files that have not started leave the practice out, also after a resume.
+
+A resume starts nothing by itself.
+`practice.stopped_at` keeps the time of the last stop, also after the resume.
+A review that was asked for before that time starts without the practice.
+No later review carries or owes what such a review left out.
+A trial of a stopped practice is permitted.
+
 An ITEM review pins one item.
 A provider pull request review is its own item, with its pull request as parent.
 The practice's role must resolve to exactly one eligible human account.
@@ -2523,10 +2538,10 @@ A developer's disagreement does not mark a result automatically.
 
 ### Draft practices
 
-A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.ACTIVE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
+A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.IN_USE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
 `PracticeDrafts` turns the filter off only for the admin paths that save, try, list, activate and delete drafts.
 
-Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state = 'ACTIVE'`.
+Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state <> 'DRAFT'`.
 It exempts only the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 

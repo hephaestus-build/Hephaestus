@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.web.MentoringCopy;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
@@ -30,6 +31,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
+import de.tum.cit.aet.hephaestus.reviews.spi.StoppedPractices;
 import de.tum.cit.aet.hephaestus.testconfig.AccountFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
@@ -139,6 +141,9 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private PracticeTrialService trials;
+
+    @Autowired
+    private StoppedPractices stoppedPractices;
 
     @Autowired
     private ReviewMemberAiPolicy aiPolicy;
@@ -892,7 +897,21 @@ class PracticeTrialTeamBoardIntegrationTest extends BaseIntegrationTest {
         refused(body, "trial.refused.other-kind");
     }
 
-    /** A stopped practice is reviewed by nobody, so a version copied from it cannot be tried until that changes. */
+    /** An admin asks for a trial, so a stop leaves no practice out of it. The stop holds back a requested review. */
+    @Test
+    void shouldTryAStoppedPracticeWithoutWithholdingIt() {
+        var first = submit(student, team, null);
+        long practice = course.practice().getId();
+        jdbc.update("UPDATE practice SET state = 'STOPPED', stopped_at = now() WHERE id = ?", practice);
+
+        var trial = started(trialOf(board(first), null));
+
+        assertThat(trial.practiceState()).isEqualTo(PracticeState.STOPPED);
+        jdbc.update("UPDATE practice SET stopped_at = clock_timestamp() WHERE id = ?", practice);
+        assertThat(stoppedPractices.ofReview(workspace(), trial.id())).isEmpty();
+    }
+
+    /** A version copied from a practice that nobody reviews cannot be tried until that changes. */
     @Test
     void shouldRefuseATrialOfAVersionThatHephaestusDoesNotReviewAndSaySo() {
         var first = submit(student, team, null);

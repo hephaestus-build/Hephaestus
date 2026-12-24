@@ -178,7 +178,8 @@ The cutover migration closed each draft that waited, and its planned copy, as `W
 A stored copy in `AWAITING_APPROVAL` or `REJECTED` stays as history, and nothing moves it.
 
 `WORK_COPY_OFF` is the stop reason when the feedback mode would post on the work and **Post on the work** is off.
-The gate checks the mode first, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
+The gate first checks whether an admin stopped the practice, which reports `PRACTICE_STOPPED`.
+It checks the mode before the switch, so a practice in Off reports `FEEDBACK_OFF`, and a practice in On request reports `FEEDBACK_ON_REQUEST`.
 A second refusal of the composer's guardrails withholds with the refusal reason.
 A merge, a close or a newer version acts on each of the two states in "No write started". A write that started ends that state.
 

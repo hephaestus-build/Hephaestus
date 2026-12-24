@@ -81,7 +81,11 @@ public enum FeedbackStopReason {
      * Another account than the workspace's current one wrote the comment, so Hephaestus did not change it. After a
      * withdrawal, a copy that is still posted carries this reason.
      */
-    WRITTEN_BY_ANOTHER_ACCOUNT;
+    WRITTEN_BY_ANOTHER_ACCOUNT,
+    /**
+     * An admin stopped the practice. Feedback of a review from before the stop stays unsent, also after a resume.
+     */
+    PRACTICE_STOPPED;
 
     /** The reasons that say that the work closed, merged or moved to a new version, so a copy on it is out of date. */
     public static final Set<FeedbackStopReason> WORK_MOVED_ON = Collections.unmodifiableSet(EnumSet.of(

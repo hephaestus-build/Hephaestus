@@ -46,8 +46,8 @@ public class ListPracticeProposalsTool implements McpTool {
                  "required": ["slug", "state", "versionNumber", "versionId", "expectedVersionId", "tried", "ownTrialId"],
                  "properties": {
                    "slug": {"type": "string"},
-                   "state": {"type": "string", "enum": ["DRAFT", "ACTIVE"],
-                     "description": "DRAFT: a draft practice, which put_practice_in_use puts in use. ACTIVE: a definition saved beside a practice in use, which an admin puts in use in Practice setup in the web app"},
+                   "state": {"type": "string", "enum": ["DRAFT", "ACTIVE", "STOPPED"],
+                     "description": "DRAFT: a draft practice, which put_practice_in_use puts in use. ACTIVE: a definition saved beside a practice in use, which an admin puts in use in Practice setup in the web app. STOPPED: the same for a stopped practice"},
                    "versionNumber": {"type": "integer",
                      "description": "Below the current version's number, it is an earlier definition: putting it in use replaces the newer edits"},
                    "versionId": {"type": "string", "description": "Pass it to try_practice as practiceVersionId"},

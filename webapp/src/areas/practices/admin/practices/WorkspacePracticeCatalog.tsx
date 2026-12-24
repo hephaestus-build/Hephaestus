@@ -27,6 +27,7 @@ import { PracticeListSkeleton } from "@/areas/practices/admin/practices/Practice
 import { WorkspaceAvailablePracticeList } from "@/areas/practices/admin/practices/WorkspaceAvailablePracticeList";
 import { FeedbackModeBadge } from "@/areas/practices/vocabulary/FeedbackModeBadge";
 import { PRACTICE_EDITED_IN_DEFS } from "@/areas/practices/vocabulary/practice-edited-in-defs";
+import { PRACTICE_STATE_DEFS } from "@/areas/practices/vocabulary/practice-state-defs";
 import { PROFILE_VISIBILITY_DEFS } from "@/areas/practices/vocabulary/profile-visibility-defs";
 import { WorkTypeLabel } from "@/areas/practices/vocabulary/WorkTypeLabel";
 import { FilterToggle } from "@/components/common/FilterToggle";
@@ -109,6 +110,9 @@ export interface WorkspacePracticeCatalogProps {
 	onReorderGroups: (orderedSlugs: string[]) => void;
 	onSetGroupVisual: (slug: string, patch: { icon?: string; color?: string }) => void;
 	onDeletePractice: (practice: Practice) => void;
+	/** Asks before the practice is stopped; see `WorkspaceStopPracticeDialog`. */
+	onStopPractice: (practice: Practice) => void;
+	onResumePractice: (practice: Practice) => void;
 	/** Saves the practice as a ZIP archive of its folder of files. */
 	onDownloadPractice: (practice: Practice) => void;
 	onMovePractice: (practiceSlug: string, groupSlug: string | null, position: number) => void;
@@ -130,6 +134,8 @@ export function WorkspacePracticeCatalog({
 	onReorderGroups,
 	onSetGroupVisual,
 	onDeletePractice,
+	onStopPractice,
+	onResumePractice,
 	onDownloadPractice,
 	onMovePractice,
 	library,
@@ -281,6 +287,8 @@ export function WorkspacePracticeCatalog({
 						actionTriggerRef={actionTriggerRef}
 						pending={pending.practiceSlugs.has(row.slug)}
 						onDelete={onDeletePractice}
+						onStop={onStopPractice}
+						onResume={onResumePractice}
 						onDownload={onDownloadPractice}
 					/>
 				)}
@@ -501,6 +509,8 @@ function PracticeActions({
 	actionTriggerRef,
 	pending,
 	onDelete,
+	onStop,
+	onResume,
 	onDownload,
 }: {
 	practice: Practice;
@@ -510,6 +520,8 @@ function PracticeActions({
 	actionTriggerRef: ActionTriggerRef;
 	pending: boolean;
 	onDelete: (practice: Practice) => void;
+	onStop: (practice: Practice) => void;
+	onResume: (practice: Practice) => void;
 	onDownload: (practice: Practice) => void;
 }) {
 	// The server refuses to change the definition, group or existence of a practice edited in the
@@ -603,6 +615,15 @@ function PracticeActions({
 					</DropdownMenuRadioGroup>
 				</DropdownMenuGroup>
 				<DropdownMenuSeparator />
+				{practice.state === "STOPPED" ? (
+					<DropdownMenuItem disabled={pending} onSelect={() => onResume(practice)}>
+						Resume practice
+					</DropdownMenuItem>
+				) : (
+					<DropdownMenuItem disabled={pending} onSelect={() => onStop(practice)}>
+						Stop practice
+					</DropdownMenuItem>
+				)}
 				<DropdownMenuItem
 					variant="destructive"
 					disabled={pending || editedInRepository}
@@ -648,6 +669,7 @@ function PracticeRowDetails({
 					]}
 					badges={
 						<>
+							{practice.state === "STOPPED" && <StatusBadge def={PRACTICE_STATE_DEFS.STOPPED} />}
 							<FeedbackModeBadge feedbackMode={practice.feedbackMode.effective} />
 							<WorkspaceCatalogOriginBadge origin={practice.catalogOrigin} kind="practice" />
 							{practice.editedIn === "REPOSITORY" && (

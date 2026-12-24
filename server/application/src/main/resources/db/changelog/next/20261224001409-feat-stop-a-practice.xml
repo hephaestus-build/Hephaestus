@@ -1,0 +1,140 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797928870555-1" author="hephaestus">
+        <comment>When an admin last stopped the practice (ADR 0118, amendment of 2026-12-22). It is null for a practice that was never stopped.</comment>
+        <addColumn tableName="practice">
+            <column name="stopped_at" type="TIMESTAMP(6) WITH TIME ZONE"/>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1797928870555-2" author="hephaestus">
+        <comment>A practice can be stopped (ADR 0118, amendment of 2026-12-22). NOT VALID adds the check without a table scan. No row changes: every practice keeps its state.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice DROP CONSTRAINT ck_practice_state,
+              ADD CONSTRAINT ck_practice_state
+              CHECK (state IN ('ACTIVE','STOPPED','DRAFT')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $stop_a_practice_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    IF EXISTS (SELECT 1 FROM practice WHERE state = 'STOPPED') THEN
+        RAISE EXCEPTION 'A practice is stopped, and the previous release cannot read that state. Resume each stopped practice, or restore the verified pre-upgrade database backup';
+    END IF;
+    ALTER TABLE practice DROP CONSTRAINT ck_practice_state,
+              ADD CONSTRAINT ck_practice_state
+              CHECK (state IN ('ACTIVE','DRAFT'));
+END
+$stop_a_practice_rollback$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-3" author="hephaestus">
+        <comment>The rows of practice that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice VALIDATE CONSTRAINT ck_practice_state;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE practice DROP CONSTRAINT ck_practice_state,
+              ADD CONSTRAINT ck_practice_state
+              CHECK (state IN ('ACTIVE','STOPPED','DRAFT')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-4" author="hephaestus">
+        <comment>A stopped practice knows since when: a resume leaves out what waited before that time.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE practice ADD CONSTRAINT ck_practice_stopped_at
+              CHECK (state &lt;&gt; 'STOPPED' OR stopped_at IS NOT NULL);
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE practice DROP CONSTRAINT ck_practice_stopped_at;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-5" author="hephaestus">
+        <comment>Allow feedback to record that it was not sent because an admin stopped its practice. NOT VALID adds the check without a table scan.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT','PRACTICE_STOPPED')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $stop_a_practice_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    IF EXISTS (SELECT 1 FROM feedback WHERE stop_reason = 'PRACTICE_STOPPED') THEN
+        RAISE EXCEPTION 'feedback holds rows that were not sent because a practice was stopped, and the previous release cannot read that reason. Restore the verified pre-upgrade database backup';
+    END IF;
+    ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT'));
+END
+$stop_a_practice_rollback$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-6" author="hephaestus">
+        <comment>The rows of feedback that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback VALIDATE CONSTRAINT ck_feedback_stop_reason;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE feedback DROP CONSTRAINT ck_feedback_stop_reason,
+              ADD CONSTRAINT ck_feedback_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT','PRACTICE_STOPPED')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-7" author="hephaestus">
+        <comment>Allow feedback_copy to record that it was not sent because an admin stopped its practice. NOT VALID adds the check without a table scan.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT','PRACTICE_STOPPED')) NOT VALID;
+        </sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DO $stop_a_practice_rollback$
+BEGIN
+    SET LOCAL lock_timeout = '5s';
+    IF EXISTS (SELECT 1 FROM feedback_copy WHERE stop_reason = 'PRACTICE_STOPPED') THEN
+        RAISE EXCEPTION 'feedback_copy holds rows that were not sent because a practice was stopped, and the previous release cannot read that reason. Restore the verified pre-upgrade database backup';
+    END IF;
+    ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT'));
+END
+$stop_a_practice_rollback$;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1797928870555-8" author="hephaestus">
+        <comment>The rows of feedback_copy that the check of the change set before admits are only those of the old list, so the validation finds none to refuse.</comment>
+        <sql>
+            SET LOCAL lock_timeout = '5s';
+            ALTER TABLE feedback_copy VALIDATE CONSTRAINT ck_feedback_copy_stop_reason;
+        </sql>
+        <rollback>
+            <sql>
+                SET LOCAL lock_timeout = '5s';
+                ALTER TABLE feedback_copy DROP CONSTRAINT ck_feedback_copy_stop_reason,
+              ADD CONSTRAINT ck_feedback_copy_stop_reason
+              CHECK (stop_reason IS NULL OR stop_reason IN ('VOLUME_CAPPED','COMPOSER_WITHHELD','NOTHING_NEW','REPEATS_DELIVERED_NOTE','REACTED_DISAGREE','REACTED_NOT_APPLICABLE','CONVERSATION_EXPIRED','DELIVERY_UNCONFIRMED','ITEM_GONE','ITEM_NOT_VISIBLE','CONSENT_WITHHELD','ITEM_CLOSED','ITEM_MERGED','ITEM_STATE_INELIGIBLE','ISSUE_SNAPSHOT_CHANGED','PUBLIC_SUBJECT_INELIGIBLE','NO_AI','DELIVERY_OFF','PERSON_SUPPRESSED','RECIPIENT_UNAVAILABLE','EMPTY_AFTER_SANITIZE','INSTANCE_SILENCED','FEEDBACK_OFF','FEEDBACK_ON_REQUEST','WORKSPACE_DISABLED','WORKSPACE_DELIVERY_PAUSED','STALE_ROLLOUT_REVISION','OUTSIDE_CURRENT_SCOPE','APPROVAL_STALE','PRACTICE_REQUIRES_APPROVAL','APPROVAL_RETIRED','WORK_COPY_OFF','BACKFILL_QUIET','RESULT_MARKED_INCORRECT','REVIEWED_VERSION_CHANGED','SOURCE_BRANCH_MISSING','REVIEW_CANCELLED','EVIDENCE_NOT_PERMITTED','NO_EVIDENCE','UNCORROBORATED','PUBLIC_HISTORY_CHANGED','PUBLIC_DELIVERY_UNRESOLVED','STEP_LIMIT','NOT_COMPOSED','NOT_SENT_AGAIN','DEADLINE_PASSED','RESTORE_HELD','LINEAGE_CLOSED','WRITTEN_BY_ANOTHER_ACCOUNT','PRACTICE_STOPPED')) NOT VALID;
+            </sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

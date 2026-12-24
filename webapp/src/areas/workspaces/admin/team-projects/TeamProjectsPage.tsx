@@ -25,7 +25,7 @@ export type TeamProjectsState =
 			teams: readonly TeamProjectRow[];
 			/** Every current workspace member, the only people a team can draw from. */
 			workspaceMembers: readonly TeamProjectPerson[];
-			/** Every active practice, to name each review setup's practices and show who reviews them. */
+			/** Every practice in use, to name each review setup's practices and show who reviews them. */
 			practices: readonly TeamReviewPractice[];
 	  };
 

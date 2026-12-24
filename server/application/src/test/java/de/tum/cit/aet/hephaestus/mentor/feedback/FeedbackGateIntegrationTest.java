@@ -158,6 +158,57 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
                 .isNotEqualTo(FeedbackStopReason.WORK_COPY_OFF);
     }
 
+    /**
+     * The stop reaches the copy on the work and the practice page. The resume opens neither again for feedback whose
+     * review was asked for before the stop, and what the person already got stays.
+     */
+    @Test
+    void shouldRefuseWaitingFeedbackOfAStoppedPracticeAndKeepItUnsentAfterTheResume() {
+        var result = resultWithStateFilter("state", "open");
+        supportOnWorkFeedback(result);
+        var page = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.READY, null);
+        bind(page, result);
+        var seen = piece(FeedbackDestination.PRACTICE_PAGE, FeedbackState.DELIVERED, AT);
+        bind(seen, result);
+        assertThat(check().allowed()).isTrue();
+        assertThat(reasonOf(page)).isNull();
+        assertThat(reasonOf(seen)).isNull();
+
+        jdbc.update("UPDATE practice SET state='STOPPED',stopped_at=now() WHERE id=?", supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(gate.evaluate(page, FeedbackCheckStage.COMPOSITION).reason())
+                .isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+
+        jdbc.update("UPDATE practice SET state='ACTIVE' WHERE id=?", supportedPracticeId);
+
+        assertThat(check().reason()).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(page)).isEqualTo(FeedbackStopReason.PRACTICE_STOPPED);
+        assertThat(reasonOf(seen)).as("already delivered").isNull();
+        prepare(page);
+        assertThat(deliveryOf(page)).isEqualTo("WITHHELD:PRACTICE_STOPPED");
+        prepare(Objects.requireNonNull(supportedFeedback));
+        assertThat(deliveryOf(supportedFeedback)).isEqualTo("WITHHELD:PRACTICE_STOPPED");
+        assertThat(sendsOf(supportedFeedback)).isEmpty();
+    }
+
+    /** A review that was asked for after the stop belongs to the resumed practice, so its feedback is sent. */
+    @Test
+    void shouldSendTheFeedbackOfAReviewThatWasAskedForAfterTheResume() {
+        supportOnWorkFeedback();
+        jdbc.update(
+                "UPDATE practice SET stopped_at=? WHERE id=?",
+                Timestamp.from(AT.minusSeconds(60)),
+                supportedPracticeId);
+
+        assertThat(check().allowed()).isTrue();
+    }
+
+    private @Nullable FeedbackStopReason reasonOf(Feedback row) {
+        return gate.evaluate(row, FeedbackCheckStage.EGRESS).reason();
+    }
+
     @AfterEach
     void restoreInstanceDeliveryBrake() {
         jdbc.update("UPDATE instance_settings SET silent_mode_engaged=true WHERE id=1");

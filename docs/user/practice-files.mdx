@@ -112,6 +112,7 @@ Hephaestus syncs when you ask it to:
 - An MCP client with permission to change practices uses the tool `sync_practice_repository`.
 - Automation calls `POST /api/workspaces/<slug>/practice-repository/sync`.
 
+A sync never resumes a [stopped practice](./practices.mdx#stop-a-practice). A changed folder still becomes its next version.
 A sync needs no recent sign-in, because it applies only what the default branch already holds.
 Syncing the same commit again changes nothing.
 Each change is in the configuration history, with the commit that it came from.

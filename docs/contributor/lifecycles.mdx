@@ -135,6 +135,21 @@ It keeps its budget pause until workspace funding permits another review.
 Its API rejects a fixed scan budget.
 The `review_batch` status CHECK includes `BUDGET_EXHAUSTED`.
 
+## Practice state
+
+`PracticeState` records whether a practice is in use. It continues, so it has no terminal state.
+
+| From | To | When |
+| --- | --- | --- |
+| `DRAFT` | `ACTIVE` | An admin puts the draft in use, or a sync takes it over. |
+| `ACTIVE` | `STOPPED` | An admin stops the practice. |
+| `STOPPED` | `ACTIVE` | An admin resumes the practice. |
+
+A new practice starts as `ACTIVE` or `DRAFT`.
+Each stop writes `practice.stopped_at`, and a CHECK requires it for a stopped practice.
+A resume keeps that time, because queued reviews and unsent feedback from before it stay out.
+The writer holds the workspace lock. A repeated stop or resume changes nothing.
+
 ## Account status
 
 `Account.Status` owns the transition table of an account.

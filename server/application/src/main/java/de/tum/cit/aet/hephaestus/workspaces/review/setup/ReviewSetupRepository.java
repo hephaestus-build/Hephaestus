@@ -59,9 +59,9 @@ public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
     /** The practice in use, held so that its delete waits for the caller's transaction or came before it. */
     @Query(
             value = "SELECT slug AS \"slug\", kind AS \"kind\" FROM practice"
-                    + " WHERE id = :practiceId AND workspace_id = :workspaceId AND state = 'ACTIVE' FOR KEY SHARE",
+                    + " WHERE id = :practiceId AND workspace_id = :workspaceId AND state <> 'DRAFT' FOR KEY SHARE",
             nativeQuery = true)
-    Optional<HeldPractice> holdActivePractice(
+    Optional<HeldPractice> holdPracticeInUse(
             @Param("workspaceId") long workspaceId, @Param("practiceId") long practiceId);
 
     /** The setup that an offer call with this key made, standing or removed. */
@@ -126,7 +126,7 @@ public interface ReviewSetupRepository extends Repository<ReviewSetup, UUID> {
           FROM review_setup_team t
           JOIN review_setup s ON s.id = t.setup_id AND s.workspace_id = t.workspace_id
           JOIN review_setup_practice sp ON sp.setup_id = s.id AND sp.workspace_id = s.workspace_id
-          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state = 'ACTIVE'
+          JOIN practice p ON p.id = sp.practice_id AND p.workspace_id = sp.workspace_id AND p.state <> 'DRAFT'
          WHERE t.workspace_id = :workspaceId AND t.team_id IN (:teamIds) AND s.removed_at IS NULL
          ORDER BY t.team_id, s.created_at, s.id, p.slug
         """, nativeQuery = true)

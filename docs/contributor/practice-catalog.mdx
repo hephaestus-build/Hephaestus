@@ -43,6 +43,17 @@ For a practice in use, the client saves changes to the review criteria, the name
 The admin can save that definition as a new current version.
 [ADR 0118](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) lists the fields and the exceptions.
 
+## Stop and resume
+
+An admin stops a practice in use with **Stop practice**, `PATCH .../practices/{practiceSlug}/state`, or the MCP tool `set_practice_state`.
+The state is a fact of the workspace, not of the definition.
+Thus, a stop writes no version, and the review digest, the results, the feedback mode and the group stay.
+
+It is also permitted for a practice that is edited in the practice repository.
+A sync gives a stopped practice its new versions, or retires it, and leaves it stopped.
+A practice in use never becomes a draft again.
+The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what a stop does to reviews.
+
 ## Workspace adoption lifecycle
 
 Adoption copies the selected instance definition into a new workspace practice version.

@@ -6,7 +6,7 @@
 
 **Amends:** [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md) (standing skips observations sealed in feedback mode Off), [ADR 0110](0110-a-workspace-admins-mcp-client-configures-practices-through-the-workspace-mcp-endpoint.md) (trial output, and practices that a repository writes)
 
-**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first.
+**Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-a-new-practice-version-and-standing) (accepted, Felix 2026-12-07, voice): a new practice version and standing. It changes decision 5 and [ADR 0085](0085-an-observation-has-one-of-four-outcomes-and-standing-reads-the-newest-decision.md)'s standing. The [amendment of 2026-12-09](#amendment-of-2026-12-09-a-trial-runs-on-one-item-or-on-one-case) (accepted, the coordinator 2026-12-09): a trial runs on one item or on one case. It changes decision 8, and ADR 0110's trial output for a case trial. The [amendment of 2026-12-15](#amendment-of-2026-12-15-an-mcp-client-proposes-changes-to-review-criteria) changes how an MCP client creates a practice and proposes edits. The [amendment of 2026-12-22](#amendment-of-2026-12-22-no-trial-is-mandatory) (accepted, the coordinator 2026-12-19) replaces its rule that a trial must finish first. The [amendment of 2026-12-22 on stopping](#amendment-of-2026-12-22-an-admin-stops-a-practice-and-resumes-it) adds a stopped state. It changes decision 7 and what a sync keeps.
 
 **Builds on:** [ADR 0028](0028-source-synced-practice-catalog.md) (catalog layers), [ADR 0055](0055-practice-scripts-use-one-result-contract.md) (the script contract), [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) (purses, caps and the AI ceiling), [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md) (review stages), [ADR 0105](0105-generated-text-carries-a-signed-provenance-record.md) (signed records)
 
@@ -345,6 +345,30 @@ A mandatory trial invites empty runs.
 - Each kind of work states in `ReviewCapabilities.triable` if an admin can try a practice on it. This replaces the rule for the item in the amendment of 2026-12-09. The kinds are the same.
 
 `McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
+
+## Amendment of 2026-12-22: an admin stops a practice and resumes it
+
+To stop a practice, an admin had to set Reviewed by to Nobody.
+That changed the definition, wrote a version, and was refused for a practice that is edited in the practice repository.
+This amends decision 7.
+
+- `practice.state` has a third value, `STOPPED`. The permitted moves are draft to active, active to stopped, and stopped to active. A practice in use never becomes a draft.
+- The state is not part of the definition. A stop and a resume keep the version, the review digest, the results, the feedback mode and the group.
+  They are permitted for a practice that is edited in the practice repository. A sync gives a stopped practice new versions or retires it, and never resumes it.
+- The framework filter hides drafts only. A stopped practice and its results stay visible. A native query says `state <> 'DRAFT'`.
+- A stopped practice acts like a practice that nobody reviews: no event, schedule, scan or request selects it, and it has no standing. A trial of it is permitted, because an admin asks for it.
+- A queued review starts without the practices that were stopped after it was asked for. Each is withheld with `PRACTICE_STOPPED`. A review with nothing else left ends without a model call.
+  A review that already runs finishes. A scan that already runs leaves the practice out of the files that it has not started.
+- The feedback gate refuses feedback of a stopped practice with `PRACTICE_STOPPED`, when it is composed and when it is sent. Delivered feedback stays readable.
+- A resume replays nothing. `practice.stopped_at` keeps the time of the last stop. A review that was asked for by then starts without the practice, and its undelivered feedback stays unsent.
+  Without that time, a card that waits for the person's next visit, or a review that waits in the queue, would come back after a stop and a resume.
+- Reviewed by Nobody stays for a practice that offers guidance only.
+
+`ReviewGateTest` fails when a request selects a stopped practice, `ScmEventReviewIntegrationTest` when an event does, and `ScanEndToEndIntegrationTest` when a scan does.
+`ReviewEndToEndIntegrationTest` fails when a queued review measures a stopped practice, also after a resume, or when a stop ends a review that already runs.
+`FeedbackGateIntegrationTest` fails when the gate permits waiting feedback of a stopped practice, also after a resume.
+`PracticeRepositorySyncIntegrationTest` fails when a sync resumes a stopped practice.
+`PracticeCatalogControllerIntegrationTest` fails when a stop changes the version, digest or feedback mode, or when a member or an admin of another workspace can stop a practice.
 
 ## Revisit trigger
 
