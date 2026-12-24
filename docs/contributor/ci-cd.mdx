@@ -1465,8 +1465,9 @@ An unreadable pull request also runs the full tier.
 
 When the layer below merges and the layer is retargeted to the default branch, `CI / Retarget` runs the head's CI/CD run again.
 The new attempt reads the new base and runs the ordinary pull-request tier.
-If that run verifies the queue tier (`ci:full`) and goes on, passed or failed, `CI / Retarget` starts nothing.
-A new attempt would test the same commit again.
+A run with `ci:full` records in its `Changes` job that it verifies the queue tier.
+If `CI / Retarget` can read this record of a running, passed or failed run, it starts nothing: a new attempt would test the same commit again.
+Otherwise, it repeats the run.
 A push to the retargeted pull request runs the ordinary pull-request tier as well.
 
 A push can follow the retarget within seconds, for example when a stack tool rebases the layer.
