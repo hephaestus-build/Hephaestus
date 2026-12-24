@@ -1570,6 +1570,10 @@ export const zGeneratedPathReview = z.object({
 	withheld: z.boolean(),
 });
 
+export const zGetStartedRequest = z.object({
+	hidden: z.boolean(),
+});
+
 export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 
 export const zGitHubInstallationClaimOutcome = z.enum([
@@ -8831,6 +8835,7 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
+	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),

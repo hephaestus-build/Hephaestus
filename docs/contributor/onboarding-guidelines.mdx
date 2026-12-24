@@ -48,7 +48,7 @@ Three facts shape onboarding in Hephaestus.
 4. **Derive guidance from state.** Choose the text from the person's real state, such as "no review yet" or "No AI".
    Guidance that follows state changes by itself.
    It needs no "seen" record, no dismissal, and no export or erasure entry.
-   Get started's record in the browser is the one record of this kind. [Get started](#get-started) says why.
+   Get started stores one fact, that the member hid it. [Get started](#get-started) says why.
 5. **Never invent a claim about someone's work.** Do not show sample feedback, a demo profile, or an invented review as the reader's own.
    Show an example only when it is clearly an example and is not about the reader.
    A practice's own guidance in its Guide tab is such an example.
@@ -128,7 +128,7 @@ After the reader opens or closes it, it stays in that state until the reader cha
 | Sample feedback or a demo profile on the reader's own page                               | Rule 5                                                                                                                                                                                                                                                                                                                                                                                                                     |
 | A mascot or a narrator                                                                   | Microsoft turned off its Office assistant by default in 2001 ([Microsoft](http://web.archive.org/web/20250401114434/https://news.microsoft.com/2001/04/11/farewell-clippy-whats-happening-to-the-infamous-office-assistant-in-office-xp/)). An assistant must be easy to call and easy to dismiss ([Amershi et al., CHI 2019](https://www.microsoft.com/en-us/research/publication/guidelines-for-human-ai-interaction/)). |
 | A beacon, a hotspot, or motion that loops to get attention                               | It pulls attention from the task. This ban is stricter than [WCAG 2.2.2](https://www.w3.org/WAI/WCAG22/Understanding/pause-stop-hide.html), which also allows a control to stop the motion.                                                                                                                                                                                                                                |
-| A "seen" flag in browser storage that decides whether guidance appears                   | The guidance comes back on each device. Use state, or the server. Get started's record is the one exception, because it decides only whether an offer shows, and a lost record costs one press.                                                                                                                                                                                                                         |
+| A "seen" flag in browser storage that decides whether guidance appears                   | The guidance comes back on each device. Use state, or the server. Get started keeps its one fact on the server.                                                                                                                                                                                                                         |
 | A tour library                                                                           | Some need an AGPL-3.0 or a paid license, such as [Shepherd.js](https://github.com/shipshapecode/shepherd) and [Intro.js](https://introjs.com/docs/getting-started/license). Hephaestus has no tour. |
 | A floating launcher, or a sheet over a drawer, on a narrow window | On a phone it covers content and focused controls ([Focus Not Obscured](https://www.w3.org/WAI/WCAG22/Understanding/focus-not-obscured-minimum.html), [Reflow](https://www.w3.org/WAI/WCAG22/Understanding/reflow.html)). A narrow window gets one line in the page flow that links to the Get started page. |
 | A step that a press ticks, or progress drawn as a ring or a percentage                   | A tick that did not happen breaks rule 5's promise. Progress that lags behind what people expect lowers completion ([Conrad et al. 2010](https://pmc.ncbi.nlm.nih.gov/articles/PMC2910434)), and a first review can take days.                                                                                                                                                                                                                                          |
@@ -196,10 +196,10 @@ They are a button in the sidebar on a wide window, a line on a narrow window, an
 - **No step reads feedback.** Reading the cards delivers them, so Get started never reads them and "read your first feedback" is not a step.
 - **The member can hide it, and undo that.** **Hide** takes it off their pages, and a toast offers **Undo**.
   **Get started** in the account menu leads to the Get started page, which has **Show it again**.
-- **Memory stays in the browser.** One record for each account and workspace says only that the member hid Get started.
-  A second record for each account says that the member followed the example to its end. Its row then shows **Done**. It never counts toward setup.
-  Both records decide only what the offer shows, never what is true.
-  A lost record shows the offer again on a new device, and only while a step is open. A server record would add a column, an export entry, and an erasure entry for that.
+- **The server stores one fact: the member hid it.** `membership.get_started_hidden_at` holds it for one member in one workspace, so Get started is the same on each of the member's devices.
+  It decides only whether the offer shows, never what is true.
+  Nothing else is stored, not even that the member followed the example. A mark that only one browser knows would make the list different on each device.
+- **A second workspace asks only for what is new there.** The AI choice and a linked account belong to the member's account, so their steps are already done.
 
 The entry comes from the start card in [#3402](https://github.com/hephaestus-build/Hephaestus/pull/3402) by Valentin Grüner.
 It has sections, a status on each step, the next step marked, and one way on.
@@ -225,8 +225,7 @@ It replaces the guided tour, which walked through the page with a spotlight over
   The member's own feedback feed is never read here, because a read of that feed delivers the feedback.
   The card draws no rating, no Disagree, and no comment box, and no piece of work has an address.
   Thus, nothing in it can write to the server, send, or leave the page.
-  Its only record is a mark in this browser.
-  On the last step, the mark notes that the member followed the example. Get started then shows it as done.
+  It keeps no record, in the browser or on the server.
 - **It starts nothing live.** The example sends no question to the AI and no feedback.
   A live request starts only from the person's own action on their own work, such as Send in Ask Hephaestus.
   Feedback that the person did not ask for must not reach them (the first [non-negotiable](https://github.com/hephaestus-build/Hephaestus/blob/main/AGENTS.md#what-we-will-not-compromise-on)).

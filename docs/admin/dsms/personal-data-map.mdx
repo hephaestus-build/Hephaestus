@@ -218,8 +218,10 @@ every workspace the account is a member of. A row exists only once the person ha
 account export includes it with the choice as that literal. Account erasure deletes it. Workspace purge never touches it.
 
 `membership` stores which settings revision an account
-finished or skipped a workspace's setup page at (`seen_revision`). It carries no choice and no free
-text, and is removed with account erasure and with workspace purge.
+finished or skipped a workspace's setup page at (`onboarding_seen_revision`).
+It also stores when the person hid **Get started** in the workspace (`get_started_hidden_at`), and no value while the list shows.
+Neither column carries a choice about AI or free text.
+The person export includes both, and account erasure and workspace purge remove them with the row.
 
 `workspace` names the owner of a personal space (`personal_account_id`). Only the owner can enter the space.
 Person export lists the space's slug and creation time. The stores of the data inside the space export that data.
