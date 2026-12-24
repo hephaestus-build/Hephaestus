@@ -7,12 +7,17 @@ Hephaestus is one figure everywhere: a calm flame with two tongues and two dark 
 
 ## Source and generation
 
-Two pictures in `webapp/brand/` are the source of every image of the figure:
+The figure is code. No picture of it is drawn by hand, and the repository has all that is necessary to make each one again:
 
-- `hephaestus.png` is the figure.
-- `hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
+| Source | What it makes | Command |
+| --- | --- | --- |
+| `BODY` in `webapp/src/components/brand/flame/form.ts` and `webapp/brand/flame-light.py` | `light.webp`, the color and the light on the body | `blender --background --factory-startup --python webapp/brand/flame-light.py` |
+| `webapp/src/components/brand/flame/` with `light.webp` | The living figure, and the two pictures `hephaestus.png` and `hephaestus-small.png` in `webapp/brand/` | `vp run --filter webapp export:assets --only figure` |
+| The two pictures in `webapp/brand/` | Every other image of the figure | `vp run --filter webapp export:assets` |
 
-One exporter makes every tracked browser, app, documentation, README, social-card, and external-profile image from them.
+`hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
+
+One exporter makes every tracked browser, app, documentation, README, social-card, and external-profile image from the two pictures.
 It embeds the pinned Inter font so raster output does not depend on fonts installed on a contributor's computer:
 
 ```bash
@@ -36,7 +41,25 @@ vp run --filter webapp export:assets --only figma
 
 `HephaestusFlame` draws the living figure with the code in `webapp/src/components/brand/flame/`.
 The two source pictures are one moment of it, and the living flame starts in that moment.
-Thus, after a change to that code, render the source pictures again and look at them:
+Edit the file that owns what you want to change:
+
+- `form.ts` has the shape of the body and of the two tongues.
+- `movement.ts` has the movement.
+- `shader.ts` has the grooves, the shine and the eyes. `drawing.ts` has the size and the place of the eyes.
+- `webapp/brand/flame-light.py` has the clay, its colors and the lamps.
+
+If you change `BODY` in `form.ts` or the clay, render the light first.
+This needs [Blender](https://www.blender.org/download/) 5.3. The repository does not install it. The render takes a few minutes on a laptop.
+To compare the new picture with the present one, write it to another path:
+
+```bash
+blender --background --factory-startup --python webapp/brand/flame-light.py -- /tmp/light.webp
+```
+
+Two renders of the same script differ a little, because the light is sampled.
+Thus, commit a new `light.webp` only when you change the figure.
+
+Then render the source pictures again and look at them:
 
 ```bash
 vp run --filter webapp export:assets --only figure
@@ -69,6 +92,14 @@ Changes to those stories, their component tree, or the shared theme also require
 
 An icon that must be opaque, such as an app icon or a profile picture, shows the figure on white.
 It keeps the figure clear of the corners, because the platform can crop the icon to a circle.
+
+### Add a render or a 3D model
+
+- A shipped render or model comes with its source in the same pull request.
+- One command makes it again from that source. Write the command in the table above.
+- The source is a script where a script can build it. Commit a `.blend` file only when it cannot.
+- Material from outside needs a license that lets us change and distribute it. Put its notice in `webapp/public/THIRD_PARTY_NOTICES/`.
+- Studies, trial renders and large intermediate files stay out of the repository.
 
 ## Usage
 
