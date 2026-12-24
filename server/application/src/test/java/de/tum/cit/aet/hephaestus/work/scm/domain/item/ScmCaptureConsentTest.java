@@ -561,7 +561,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setMergedBy(merger);
         work.getAssignees().add(merger);
 
-        var leftOut = people.contributors().require(work, null, Set.of(PullRequestContentSource.COMMENTS), List.of());
+        var leftOut = people.contributors()
+                .require(work, null, Set.of(PullRequestContentSource.COMMENTS), List.of(), List.of());
 
         assertThat(leftOut).containsExactly(22L);
         verify(people.copies, never()).recordIdentity(people.copyOf(refusing));
@@ -578,8 +579,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setId(456L);
         work.setAuthor(people.add(11, status, choice));
 
-        assertThatThrownBy(() ->
-                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+        assertThatThrownBy(() -> people.contributors()
+                        .require(work, null, Set.of(PullRequestContentSource.CORE), List.of(), List.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
@@ -598,7 +599,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         var review = new PullRequestReview();
         review.setAuthor(reviewer);
 
-        var leftOut = people.contributors().require(work, review, Set.of(PullRequestContentSource.CORE), List.of());
+        var leftOut = people.contributors()
+                .require(work, review, Set.of(PullRequestContentSource.CORE), List.of(), List.of());
 
         assertThat(leftOut).containsExactly(11L);
     }
@@ -615,8 +617,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setAuthor(author);
         work.setMergedBy(merger);
 
-        assertThatThrownBy(() ->
-                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+        assertThatThrownBy(() -> people.contributors()
+                        .require(work, null, Set.of(PullRequestContentSource.CORE), List.of(), List.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
@@ -635,8 +637,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         work.setAuthor(author);
         work.setMergedBy(merger);
 
-        assertThatThrownBy(() ->
-                        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), List.of()))
+        assertThatThrownBy(() -> people.contributors()
+                        .require(work, null, Set.of(PullRequestContentSource.CORE), List.of(), List.of()))
                 .isInstanceOfSatisfying(
                         ItemCaptureException.class,
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
@@ -671,7 +673,8 @@ class ScmCaptureConsentTest extends BaseUnitTest {
             return new ScmCaptureContributors(
                     users,
                     new ScmCaptureConsent(identities, accounts, suppression, copies, providers(provider)),
-                    queries);
+                    queries,
+                    mock(ScmRangeAuthors.class));
         }
 
         PersonCopyIdentity copyOf(User user) {
