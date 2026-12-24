@@ -1419,11 +1419,6 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         alsoCopied = List.of(commenter.identity());
         try (var first = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
             alsoCopied = List.of();
-            if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL) {
-                // Without the copy on the work, the mentor decides only the practice page.
-                jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", first.workspaceId());
-                pageModel = this::withholdThePage;
-            }
             reviewedBy(reader, first);
             try (var second = anotherPullRequest(first)) {
                 reviewedBy(reader, second);
@@ -1437,7 +1432,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                     if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL)
                         assertThat(asked)
                                 .extracting(ReviewModelCalls.Call::prompt)
-                                .hasSize(2)
+                                .hasSize(3)
                                 .hasOnlyElementsOfType(PracticePageCompositions.Prompt.class);
 
                     erase(commenter, erasure);
@@ -1601,6 +1596,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reviewedBy(Reader reader, ClaimedReview review) {
+        if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL) {
+            // Without the copy on the work, the mentor decides only the practice page. Each claimed review turns it on.
+            jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+            pageModel = this::withholdThePage;
+        }
         stage(review, request(review, notMetCandidate(SUMMARY)));
         if (reader == Reader.LEGACY_COMPOSITION) seal(review);
         else sealForTheMentor(review);
