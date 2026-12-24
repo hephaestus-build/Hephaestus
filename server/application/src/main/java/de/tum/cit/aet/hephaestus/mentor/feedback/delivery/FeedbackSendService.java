@@ -111,6 +111,11 @@ public class FeedbackSendService {
                 case READBACK -> {}
                 case EDIT -> {
                     var limit = editor.edit(attempt, target, owner, writes);
+                    if (writes.busy()) {
+                        if (!writes.started()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
+                        if (owner.attempt() < FeedbackSendQueue.MAX_ATTEMPTS) return new ActionResult.Reread(LIMITED);
+                        // As below, the finish of the last attempt fails the rest.
+                    }
                     if (limit != null) {
                         log.info(
                                 "Feedback edit waits for a limit of the provider: workspaceId={}, feedbackId={}",
@@ -316,6 +321,8 @@ public class FeedbackSendService {
         var publication = publication(attempt, planned);
         var result = writer.postPackage(
                 target, publication, new PackageFence(transactions, workspaceId, feedbackId, owner, writes));
+        // The hold comes with the first write, so no copy started: each stays planned.
+        if (writes.busy()) return new ActionResult.Retry(ActionExecutor.backoff(owner.attempt()));
         transactions.receipt(workspaceId, feedbackId, owner, result.receipts());
         // The copies that the refused write did not send stay planned: the outbox ends the action, and its end decides.
         if (writes.refusedByAction()) return new ActionResult.Abandoned();

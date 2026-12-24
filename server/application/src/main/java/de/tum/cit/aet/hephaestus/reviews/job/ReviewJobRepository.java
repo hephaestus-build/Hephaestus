@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewAttemptHistory.RetainedAttempt;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamAudience;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import jakarta.persistence.LockModeType;
 import java.time.Instant;
 import java.util.Collection;
@@ -49,7 +50,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     boolean existsByReviewIdAndWorkspaceIdAndCancellationReason(
             UUID reviewId, long workspaceId, ReviewJobCancellationReason cancellationReason);
 
-    /** Whether a boundary refused one of the review's jobs because the workspace's access narrowed (ADR 0134). */
+    /** Whether a boundary refused one of the review's jobs because its work could no longer go on (ADR 0134). */
     @Query(value = """
         SELECT EXISTS(SELECT 1 FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
           AND output->>'outcome'='AUTHORITY_CHANGED')
@@ -108,6 +109,30 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
 
     /** The job that a run drives, in the run's workspace. */
     Optional<ReviewJob> findByRunIdAndWorkspaceId(UUID runId, long workspaceId);
+
+    /** For whom a run reviews: one row for each developer of its job's assignments, or one row without a developer. */
+    interface ReviewedPerson {
+        Instant getRequestedAt();
+
+        ReviewAudience getAudience();
+
+        /** Null for a trial and a scan, which review nobody's own work. */
+        @Nullable
+        Long getAccountId();
+    }
+
+    @NativeQuery("""
+        SELECT DISTINCT r.created_at AS "requestedAt", r.audience AS "audience",
+            CASE WHEN r.kind = 'ITEM' THEN CAST(m.detail ->> 'developerId' AS bigint) END AS "accountId"
+        FROM review_job j
+        JOIN review r ON r.id = j.review_id AND r.workspace_id = j.workspace_id
+        LEFT JOIN review_item m ON m.review_id = r.id AND m.workspace_id = r.workspace_id
+            AND EXISTS (SELECT 1 FROM jsonb_array_elements(j.input -> 'assignments') a
+                        WHERE CAST(a ->> 'practiceId' AS bigint) = m.practice_id
+                          AND CAST(a ->> 'itemId' AS bigint) = m.item_id)
+        WHERE j.run_id = :runId AND j.workspace_id = :workspaceId
+        """)
+    List<ReviewedPerson> findReviewedPeople(@Param("runId") UUID runId, @Param("workspaceId") long workspaceId);
 
     /**
      * The fields of a review job that a sandbox request reads, without the capture. With a repository tree, the capture

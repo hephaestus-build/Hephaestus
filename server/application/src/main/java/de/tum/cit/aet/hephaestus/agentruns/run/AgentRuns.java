@@ -243,7 +243,7 @@ public class AgentRuns {
                 .map(this::leased);
     }
 
-    /** Whether the generation that the stamp names is still the current one, as {@link AgentRunAuthority} rechecks it. */
+    /** Whether the generation that the stamp names is still the current one. */
     private boolean authorityHolds(AgentRunRef run, AgentRunRepository.ServerStamp stamped) {
         AuthorizationStamp stamp = stamped.getStamp();
         Long requested = stamp.account();

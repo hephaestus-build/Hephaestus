@@ -341,6 +341,10 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Feedback composition and repair lock the review, then share the keys of every result that they cite, in id order, before they lock any feedback.
 
   Feedback composition, repair and a feedback send (`FeedbackSendTransactions.admit`) take the write fence after their review, item or feedback rows.
+  A send that creates copies then holds the workspace, the account and the membership of its developer in share mode (`Members.mayServeHeld`).
+  It waits for none of these rows, so this hold closes no cycle either.
+  If another transaction changes one of them, the fence rolls back and the send tries again a few times, each time in a new transaction.
+  Then the send ends as a normal retry.
   The retention sweeper takes the account `FOR SHARE` before the scope lock.
   These exceptions to step 1 close no cycle.
   The only exclusive holder of the write fence is a `DELETING` account, and the write fence does not wait for it.

@@ -29,10 +29,11 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The authorization recheck (ADR 0134): a narrowing of a workspace's authority refuses a run's next boundary with its
- * reason, and ends the run with its domain row. Each boundary has its case.
+ * The authorization recheck (ADR 0134): when the work of a run may not go on for its person, the run's next boundary
+ * refuses with its reason and ends the run with its domain row. The runs of others go on.
  */
 class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
 
@@ -54,6 +55,9 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
     @Autowired
     private JdbcTemplate jdbc;
 
+    @Autowired
+    private TransactionTemplate transactions;
+
     private Workspace workspace;
     private long asker;
     private Conversation conversation;
@@ -66,6 +70,7 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         User member = persistUser("fence-member-" + suffix);
         ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
         asker = accountId(member);
+        signInAndChooseCloud(asker);
         conversation = conversations.findOrCreateMain(workspace.getId(), asker);
     }
 
@@ -90,6 +95,77 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         ConversationTurn ended = turnRepository.findById(turn.getId()).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
         assertThat(ended.getError()).isEqualTo(ConversationTurnCompletion.ACCESS_CHANGED);
+    }
+
+    @Test
+    void shouldEndAQuestionWhenItsAskerIsBlockedButNotWhenAColleagueIs() {
+        long colleague = colleague();
+        ConversationTurn turn = runningTurn();
+
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", colleague);
+        assertThatCode(() -> authority.require(fence(turn), AuthorityBoundary.MODEL_DISPATCH))
+                .doesNotThrowAnyException();
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
+
+        jdbc.update("UPDATE account SET status = 'BLOCKED' WHERE id = ?", asker);
+        var refused = catchThrowableOfType(
+                AuthorityRefusedException.class,
+                () -> authority.require(fence(turn), AuthorityBoundary.MODEL_DISPATCH));
+        assertThat(refused.refusal().reason()).isEqualTo(AuthorityRefusal.Reason.ACCOUNT_AUTHORITY_NARROWED);
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.FAILED);
+    }
+
+    @Test
+    void shouldLetAQuestionGoOnWhenAColleagueLeaves() {
+        long colleague = colleague();
+        ConversationTurn turn = runningTurn();
+
+        leave(colleague);
+
+        assertThatCode(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
+    }
+
+    @Test
+    void shouldEndAQuestionWhoseAskerLeftAndCameBackAndAnswerTheirNextOne() {
+        ConversationTurn before = runningTurn();
+
+        leave(asker);
+        comeBack(asker);
+
+        assertThatThrownBy(() -> authority.require(fence(before), AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        assertThat(statusOf(before)).isEqualTo(ConversationTurn.Status.FAILED);
+
+        ConversationTurn after = runningTurn();
+        assertThatCode(() -> authority.require(fence(after), AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+    }
+
+    /** A claim joins two accounts, and the asker takes over the memberships of the other one. */
+    @Test
+    void shouldEndAQuestionWhenItsAskerTakesOverAMembershipThatEndedAfterIt() {
+        long joined = colleague();
+        ConversationTurn turn = runningTurn();
+        leave(joined);
+
+        transactions.executeWithoutResult(status -> workspaceMembershipRepository.absorbAccount(asker, joined));
+
+        assertThatThrownBy(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.FAILED);
+    }
+
+    @Test
+    void shouldEndAQuestionWhenItsWorkspaceIsPaused() {
+        ConversationTurn turn = runningTurn();
+
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", workspace.getId());
+
+        assertThatThrownBy(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.FAILED);
     }
 
     @Test
@@ -205,11 +281,48 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
                 "SELECT authority_generation FROM workspace WHERE id = ?", Long.class, workspace.getId()));
     }
 
+    private long colleague() {
+        User user =
+                persistUser("fence-colleague-" + UUID.randomUUID().toString().substring(0, 8));
+        ensureMembership(workspace, user, Membership.WorkspaceRole.MEMBER);
+        long account = accountId(user);
+        signInAndChooseCloud(account);
+        return account;
+    }
+
+    private void signInAndChooseCloud(long account) {
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                account);
+    }
+
+    private void leave(long account) {
+        jdbc.update(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
+    }
+
+    private void comeBack(long account) {
+        jdbc.update(
+                "UPDATE membership SET left_at = NULL WHERE workspace_id = ? AND account_id = ?",
+                workspace.getId(),
+                account);
+    }
+
+    private ConversationTurn.Status statusOf(ConversationTurn turn) {
+        return turnRepository.findById(turn.getId()).orElseThrow().getStatus();
+    }
+
     /** A question of the member, whose turn a sandbox holds now. */
     private ConversationTurn runningTurn() {
+        return runningTurn(conversation);
+    }
+
+    private ConversationTurn runningTurn(Conversation asked) {
         ConversationTurn queued = turns.submit(
                         workspace.getId(),
-                        conversation.getId(),
+                        asked.getId(),
                         new ConversationTurnService.Question(
                                 ConversationTurn.Surface.APP,
                                 "What changed?",

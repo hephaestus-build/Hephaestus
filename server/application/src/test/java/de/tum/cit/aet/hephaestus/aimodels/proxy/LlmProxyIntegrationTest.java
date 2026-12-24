@@ -98,6 +98,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import io.github.resilience4j.circuitbreaker.CircuitBreakerRegistry;
@@ -1569,15 +1570,17 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldRefuseAReviewsModelCallBeforeItLeavesWhenTheWorkspacesAuthorityNarrowed() throws Exception {
+    void shouldRefuseAReviewsModelCallBeforeItLeavesWhenItsPersonLeftAndCameBack() throws Exception {
         try (MockWebServer upstream = new MockWebServer()) {
             upstream.start();
             upstream.enqueue(json("{\"choices\":[]}"));
             ReviewJob job = reviewJob(upstream.url("/v1").toString());
-            // A narrowing after the review was requested, such as a member who left the workspace.
-            jdbc.update(
-                    "UPDATE workspace SET authority_generation = authority_generation + 1 WHERE id = ?",
-                    workspace.getId());
+            long person = reviewedPerson(job);
+            for (String leftAt : List.of("now()", "NULL"))
+                jdbc.update(
+                        "UPDATE membership SET left_at = " + leftAt + " WHERE workspace_id = ? AND account_id = ?",
+                        workspace.getId(),
+                        person);
             var request = new MockHttpServletRequest("POST", "/internal/llm/chat/completions");
             request.setRemoteAddr("127.0.0.1");
             request.addHeader("Authorization", "Bearer " + tokenFor(job));
@@ -2189,6 +2192,36 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(snapshot.toJson(objectMapper));
         return jobRepository.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job));
+    }
+
+    /** Makes the job's review one of the work of a new member. */
+    private long reviewedPerson(ReviewJob job) {
+        User member = persistUser("reviewed-" + UUID.randomUUID());
+        ensureMembership(workspace, member, Membership.WorkspaceRole.MEMBER);
+        long person = accountId(member);
+        long practice = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM practice WHERE workspace_id = ? AND slug = ?",
+                Long.class,
+                workspace.getId(),
+                PRACTICE));
+        jdbc.update(
+                "INSERT INTO review_practice(review_id, workspace_id, practice_id, practice_version_id, status, level)"
+                        + " SELECT ?, workspace_id, id, current_version_id, 'READY', 'ITEM' FROM practice WHERE id = ?",
+                job.getReviewId(),
+                practice);
+        jdbc.update(
+                "INSERT INTO review_item(review_id, workspace_id, practice_id, item_id, item_version, detail)"
+                        + " SELECT id, workspace_id, ?, item_id, item_version, jsonb_build_object('developerId', ?::bigint)"
+                        + " FROM review WHERE id = ?",
+                practice,
+                person,
+                job.getReviewId());
+        jdbc.update(
+                "UPDATE review_job SET input = jsonb_set(input, '{assignments,0,practiceId}', to_jsonb(?::bigint))"
+                        + " WHERE id = ?",
+                practice,
+                job.getId());
+        return person;
     }
 
     private LlmProxyService proxyService() {

@@ -115,6 +115,9 @@ public class FeedbackSendTransactions {
      * can only resolve a write this decision already saw as unresolved. The same transaction holds the developer's
      * person-data write fence and commits before the provider call, so no erasure or account change waits on the
      * provider. A refused hold withholds the feedback and returns false: the writers swallow an exception from here.
+     * A new create also holds the developer's place in the workspace, so a leave comes before the check or after the
+     * commit. It never waits for that hold: {@link FirstWrite.DeveloperBusy} rolls the fence back, and the send comes
+     * back later.
      * A send calls it inside the action's write fence ({@link FirstWrite}), so the copies' fences commit with the
      * action's start in one transaction, or neither commits. The generation floor is locked after the feedback rows
      * so enqueue, restore and a first write take those locks in the same order.
@@ -208,6 +211,7 @@ public class FeedbackSendTransactions {
                 }
             }
         }
+        if (!attempting.isEmpty() && !store.hold(row)) throw new FirstWrite.DeveloperBusy();
         var check = store.check(row);
         if (!check.allowed()) {
             store.withhold(row, Objects.requireNonNull(check.reason()));

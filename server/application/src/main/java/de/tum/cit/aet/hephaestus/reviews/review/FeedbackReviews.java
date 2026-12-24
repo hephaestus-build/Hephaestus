@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -23,6 +24,9 @@ public interface FeedbackReviews {
     /** The composition records of these reviews, read in one query. A missing review has no record. */
     List<CompositionTrace> traces(long workspaceId, Collection<UUID> reviewIds);
 
+    /** What a send of feedback of these reviews reads, in one query. A missing review has no entry. */
+    List<SendFacts> sendFacts(long workspaceId, Collection<UUID> reviewIds);
+
     /**
      * Reports that feedback for the work was withheld, or that the mentor decided about the work, so that a comment that
      * requested the review gets its answer. Call it in the transaction that writes this.
@@ -38,4 +42,9 @@ public interface FeedbackReviews {
     /** What occasioned the review and when it was ordered. */
     @NamedInterface(name = "review", propagate = false)
     record Timing(ReviewOrigin origin, Instant orderedAt) {}
+
+    /** @param requestedAt when somebody or something asked for the review */
+    @NamedInterface(name = "review", propagate = false)
+    record SendFacts(
+            UUID reviewId, ReviewStatus status, ReviewOrigin origin, long rolloutRevision, Instant requestedAt) {}
 }

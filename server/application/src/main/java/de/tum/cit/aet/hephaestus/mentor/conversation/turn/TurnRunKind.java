@@ -2,17 +2,21 @@ package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnProgress;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -36,7 +40,7 @@ import org.springframework.stereotype.Component;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class TurnRunKind implements AgentRunHandler {
+public class TurnRunKind implements WorkspaceRunHandler {
 
     private static final Logger log = LoggerFactory.getLogger(TurnRunKind.class);
 
@@ -48,6 +52,17 @@ public class TurnRunKind implements AgentRunHandler {
     @Override
     public AgentRunKind kind() {
         return AgentRunKind.TURN;
+    }
+
+    /** A turn answers the one person whose conversation it is in. */
+    @Override
+    public Optional<Members.Work> work(AgentRunRef run) {
+        return turns.findRequest(run.workspaceId(), run.id())
+                .map(request -> new Members.Work(
+                        run.workspaceId(),
+                        new Members.People(Set.of(request.accountId())),
+                        ServingUse.PERSONAL_QUESTION,
+                        request.createdAt()));
     }
 
     /** One automatic retry after a lost holder. */
@@ -126,7 +141,7 @@ public class TurnRunKind implements AgentRunHandler {
                                         : deadline
                                                 ? "its holder did not end it within " + TurnRunsAdapter.GRACE
                                                         + " after its deadline"
-                                                : "a boundary refused it because its authority narrowed",
+                                                : "a boundary refused it because it may no longer go on",
                                 null,
                                 progress.snapshotForSettlement(turn)));
             }

@@ -278,6 +278,30 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
     @Query(value = "SELECT status FROM account WHERE id = :id FOR SHARE SKIP LOCKED", nativeQuery = true)
     Optional<String> tryLockStatusForShare(@Param("id") long id);
 
+    interface StandingRow {
+        long getId();
+
+        Account.Status getStatus();
+
+        @Nullable
+        AiChoice getAiChoice();
+    }
+
+    /** Status and AI choice per account as last committed, never as a cached entity holds them; takes no lock. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)",
+            nativeQuery = true)
+    List<StandingRow> findStandings(@Param("ids") Collection<Long> ids);
+
+    /** {@link #findStandings} with every row share-locked in id order. It skips a row that another transaction holds. */
+    @Query(
+            value =
+                    "SELECT id AS \"id\", status AS \"status\", ai_choice AS \"aiChoice\" FROM account WHERE id IN (:ids)"
+                            + " ORDER BY id FOR SHARE SKIP LOCKED",
+            nativeQuery = true)
+    List<StandingRow> tryLockStandingsForShare(@Param("ids") Collection<Long> ids);
+
     /** Share-locks the account for a token issuance; whether it may be issued one. */
     default boolean lockForIssuance(Long id) {
         return lockStatusForShare(id).map(Account.Status.ACTIVE.name()::equals).orElse(false);

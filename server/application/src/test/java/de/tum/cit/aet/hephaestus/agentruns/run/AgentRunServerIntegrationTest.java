@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
 import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -42,6 +43,9 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AuthorityGenerations generations;
+
+    @Autowired
+    private Members members;
 
     @Autowired
     private AccountGenerations accountGenerations;
@@ -471,7 +475,7 @@ class AgentRunServerIntegrationTest extends BaseIntegrationTest {
 
     private AgentRunAuthority authority() {
         return new AgentRunAuthority(
-                runs, generations, accountGenerations, transactions, new SimpleMeterRegistry(), List.of(handler));
+                runs, members, accountGenerations, transactions, new SimpleMeterRegistry(), List.of(handler));
     }
 
     private AgentRunRef enqueue(RunScope scope, AgentRunKind kind, String subject, Instant deadline) {

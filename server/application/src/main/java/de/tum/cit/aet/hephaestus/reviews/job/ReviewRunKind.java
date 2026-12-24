@@ -4,13 +4,13 @@ import de.tum.cit.aet.hephaestus.agentruns.AgentCapacityProperties;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunBand;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunLease;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
+import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ReviewAttemptNumber;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
@@ -24,13 +24,18 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewFeedbackRepairs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -49,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @NamedInterface(name = "jobs", propagate = false)
-public class ReviewRunKind implements AgentRunHandler {
+public class ReviewRunKind implements WorkspaceRunHandler {
 
     /** How many attempts past the retry limit may withhold what an admitted review still has open. */
     static final int WITHHOLD_ATTEMPTS = 3;
@@ -61,8 +66,8 @@ public class ReviewRunKind implements AgentRunHandler {
     static final String RETRIES_EXHAUSTED =
             "The review's attempts ended without a result more often than its retry limit allows.";
 
-    /** A review whose workspace authority narrowed while it ran (ADR 0134). */
-    static final String AUTHORITY_CHANGED = "Access to the workspace changed while the review ran, so it stopped.";
+    /** A review that may no longer go on (ADR 0134). It names no cause: some causes are private to one person. */
+    static final String AUTHORITY_CHANGED = "Something changed while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
@@ -106,6 +111,23 @@ public class ReviewRunKind implements AgentRunHandler {
         this.lifecycle = lifecycle;
         compositionUnconfirmed(AgentRunStopReason.ATTEMPTS_EXHAUSTED);
         compositionUnconfirmed(AgentRunStopReason.DEADLINE);
+    }
+
+    /** Only the people whose work the job reviews. Who started the review does not count: the workspace asked for it. */
+    @Override
+    public Optional<Members.Work> work(AgentRunRef run) {
+        var rows = jobs.findReviewedPeople(run.id(), run.workspaceId());
+        if (rows.isEmpty()) return Optional.empty();
+        var review = rows.getFirst();
+        var people = rows.stream()
+                .map(ReviewJobRepository.ReviewedPerson::getAccountId)
+                .filter(Objects::nonNull)
+                .collect(Collectors.toUnmodifiableSet());
+        Members.Audience audience = review.getAudience() == ReviewAudience.TEAM
+                ? new Members.Team(null)
+                : people.isEmpty() ? new Members.Nobody() : new Members.People(people);
+        return Optional.of(
+                new Members.Work(run.workspaceId(), audience, ServingUse.STARTED_REVIEW, review.getRequestedAt()));
     }
 
     /** The band of a review's model calls: scheduled and backfilled reviews wait behind the ones that work or a person started. */

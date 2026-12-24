@@ -1,15 +1,17 @@
 package de.tum.cit.aet.hephaestus.mentor.job;
 
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
-import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHandler;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunKind;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunRef;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunStopReason;
+import de.tum.cit.aet.hephaestus.agentruns.run.WorkspaceRunHandler;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.context.ReviewAttemptCustody;
 import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.AdmissionIdentity;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import java.util.Optional;
 import java.util.UUID;
 import org.springframework.stereotype.Component;
 
@@ -23,7 +25,7 @@ import org.springframework.stereotype.Component;
  */
 @Component
 @ConditionalOnServerRole
-public class ReviewComposeRunKind implements AgentRunHandler {
+public class ReviewComposeRunKind implements WorkspaceRunHandler {
     private final ReviewRunKind review;
     private final ReviewJobRepository jobs;
     private final ReviewAttemptCustody custody;
@@ -42,6 +44,11 @@ public class ReviewComposeRunKind implements AgentRunHandler {
     @Override
     public int retries() {
         return review.retries();
+    }
+
+    @Override
+    public Optional<Members.Work> work(AgentRunRef run) {
+        return review.work(run);
     }
 
     @Override

@@ -56,6 +56,18 @@ class FeedbackReviewsService implements FeedbackReviews {
     }
 
     @Override
+    public List<SendFacts> sendFacts(long workspaceId, Collection<UUID> reviewIds) {
+        return reviews.findByWorkspaceIdAndIdIn(workspaceId, reviewIds).stream()
+                .map(review -> new SendFacts(
+                        review.getId(),
+                        review.getStatus(),
+                        review.getOrigin(),
+                        review.getRolloutRevision(),
+                        review.getCreatedAt()))
+                .toList();
+    }
+
+    @Override
     public UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content) {
         var review = reviews.findByIdAndWorkspaceId(reviewId, workspaceId)
                 .filter(row -> !row.isTrialOfAnother(readerAccountId))

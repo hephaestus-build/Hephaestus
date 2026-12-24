@@ -23,6 +23,7 @@ import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
@@ -35,6 +36,12 @@ public class FeedbackDeliveryPolicy {
     private final FeedbackCopyRepository copies;
     private final FeedbackGate gate;
     private final FeedbackSendQueue sendQueue;
+
+    /** {@link FeedbackGate#hold} for the send of the feedback. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(Feedback row) {
+        return gate.hold(row);
+    }
 
     public FeedbackCheck check(Feedback row, FeedbackCheckStage stage) {
         return record(row, gate.evaluate(row, stage));

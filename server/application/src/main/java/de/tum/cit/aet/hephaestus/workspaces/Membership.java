@@ -82,6 +82,14 @@ public class Membership {
     private @Nullable Instant leftAt;
 
     /**
+     * When the member last left, kept when they join again. Null when they never left. The trigger {@code
+     * membership_last_left} writes it for each end of a membership, so no other code does.
+     */
+    @Column(name = "last_left_at", insertable = false, updatable = false)
+    @Setter(AccessLevel.NONE)
+    private @Nullable Instant lastLeftAt;
+
+    /**
      * The row holds only {@link #hidden} for a contributor who never was a member. It grants nothing and is nobody's
      * former membership. The trigger {@code membership_join_ends_never_joined} clears it when {@code left_at} becomes
      * empty, so no current member has it.

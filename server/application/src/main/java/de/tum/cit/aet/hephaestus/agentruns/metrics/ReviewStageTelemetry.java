@@ -65,7 +65,7 @@ public final class ReviewStageTelemetry {
         PARTIAL,
         /** The composition stopped for a passing cause, and another attempt continues it. */
         HANDED_ON,
-        /** Access to the workspace narrowed while the stage ran, and a recheck stopped it (ADR 0134). */
+        /** The work could no longer go on while the stage ran, and a recheck stopped it (ADR 0134). */
         AUTHORITY_CHANGED;
 
         final String tag = name().toLowerCase(Locale.ROOT);

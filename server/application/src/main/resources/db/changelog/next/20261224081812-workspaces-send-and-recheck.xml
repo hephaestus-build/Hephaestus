@@ -1,0 +1,61 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798076731021-1" author="hephaestus">
+        <comment>When the member last left. A new join empties left_at and keeps this column.</comment>
+        <addColumn tableName="membership">
+            <column name="last_left_at" type="TIMESTAMP WITH TIME ZONE"/>
+        </addColumn>
+        <rollback>
+            <dropColumn tableName="membership" columnName="last_left_at"/>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-2" author="hephaestus">
+        <comment>The database writes the column for each writer of left_at. An end of a membership takes the clock after the row lock, so an end that waited for other work counts as later than that work. The mark of a contributor who never joined is no end. The trigger comes before the correction, so no end is missed between them.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE FUNCTION membership_last_left() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.left_at IS NULL THEN
+        NEW.last_left_at := GREATEST(NEW.last_left_at, NEW.left_at, clock_timestamp());
+    ELSE
+        NEW.last_left_at := GREATEST(NEW.last_left_at, NEW.left_at);
+    END IF;
+    RETURN NEW;
+END $$;
+CREATE TRIGGER membership_last_left BEFORE INSERT OR UPDATE OF left_at ON membership
+    FOR EACH ROW WHEN (NEW.left_at IS NOT NULL AND NOT NEW.never_joined)
+    EXECUTE FUNCTION membership_last_left();
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER membership_last_left ON membership;
+DROP FUNCTION membership_last_left();
+            ]]></sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798076731021-3" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="membership" columnName="left_at"/>
+            <columnExists tableName="membership" columnName="last_left_at"/>
+            <columnExists tableName="membership" columnName="never_joined"/>
+        </preConditions>
+        <comment>An ended membership ended at left_at, so that is its last end. A current membership keeps no value, because an earlier end is not recorded. A row that never was a membership has no end. The upgrade stops if a row differs from this.</comment>
+        <sql splitStatements="false"><![CDATA[
+UPDATE public.membership SET last_left_at = left_at
+WHERE left_at IS NOT NULL AND NOT never_joined AND last_left_at IS NULL;
+DO $$
+DECLARE wrong bigint;
+BEGIN
+    SELECT count(*) INTO wrong FROM public.membership
+    WHERE CASE WHEN never_joined THEN last_left_at IS NOT NULL
+               WHEN left_at IS NOT NULL THEN last_left_at IS NULL OR last_left_at < left_at
+               ELSE false END;
+    IF wrong > 0 THEN
+        RAISE EXCEPTION 'The last end of % memberships is not stored as expected', wrong;
+    END IF;
+END $$;
+        ]]></sql>
+        <rollback>
+            <sql>UPDATE membership SET last_left_at = NULL WHERE last_left_at IS NOT NULL;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

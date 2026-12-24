@@ -54,7 +54,7 @@ class ServingRequestTest extends BaseUnitTest {
             String answer,
             @Nullable String reason,
             @Nullable String models) {
-        var space = new Space(kind, state, !"practices".equals(off), !"team_mentor".equals(off));
+        var space = new Space(kind, state, !"practices".equals(off), !"team_mentor".equals(off), "held".equals(off));
         for (var part : uses.split(",", -1)) {
             var use = ServingUse.valueOf(part);
             if (answer.equals("ERROR")) {
@@ -65,6 +65,9 @@ class ServingRequestTest extends BaseUnitTest {
             assertThat(new ServingRequest(space, audience(audience, use, people), use, REQUESTED).answer())
                     .as(part)
                     .isEqualTo(expected(answer, reason, models, people));
+            // The rule asks for No AI before it asks the scope. Others ask the scope alone.
+            if ("NO_AI".equals(reason))
+                assertThat(use.scope(kind).models(AiChoice.NO_AI)).as(part).isEmpty();
         }
     }
 
@@ -133,6 +136,7 @@ class ServingRequestTest extends BaseUnitTest {
                         var shown = request + " for "
                                 + people.stream().map(ServingRequestTest::facts).toList();
                         assertThat(space.state()).as(shown).isEqualTo(SpaceState.ACTIVE);
+                        assertThat(space.heldNow()).as(shown).isFalse();
                         assertThat(people)
                                 .as(shown)
                                 .noneMatch(person -> person.aiChoice() == AiChoice.NO_AI
@@ -152,6 +156,24 @@ class ServingRequestTest extends BaseUnitTest {
                 }
             }
         }
+    }
+
+    @Test
+    void shouldAnswerAStartedReviewAsItsStartWithoutAskingWhetherThePersonIsHidden() {
+        for (var space : spaces()) {
+            for (var audience : audiences(space, ServingUse.STARTED_REVIEW)) {
+                var shown = audience instanceof People(var people)
+                        ? new People(List.of(shown(people.getFirst())))
+                        : audience;
+                assertThat(new ServingRequest(space, audience, ServingUse.STARTED_REVIEW, REQUESTED).answer())
+                        .isEqualTo(new ServingRequest(space, shown, ServingUse.REVIEW, REQUESTED).answer());
+            }
+        }
+    }
+
+    private static Person shown(Person person) {
+        return new Person(
+                person.accountId(), person.account(), person.workspace(), false, person.aiChoice(), person.heldNow());
     }
 
     /** The added people differ from a plain member in one fact each, which is enough because the rule reads each alone. */
@@ -184,8 +206,8 @@ class ServingRequestTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAnAudienceThatCannotHaveTheUse() {
-        var team = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
-        var personal = new Space(WorkspaceKind.PERSONAL, SpaceState.ACTIVE, true, true);
+        var team = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true, false);
+        var personal = new Space(WorkspaceKind.PERSONAL, SpaceState.ACTIVE, true, true, false);
         var asker = new Team(new TeamMember(PLAIN, MEMBER));
         assertRefused(team, new Nobody(), ServingUse.PERSONAL_QUESTION);
         assertRefused(team, new Nobody(), ServingUse.WROTE_IN);
@@ -204,7 +226,7 @@ class ServingRequestTest extends BaseUnitTest {
     @Test
     void shouldKeepNoAiOutOfEveryLineThatPrintsTheRequestOrTheAnswer() {
         var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI, false);
-        var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
+        var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true, false);
         var request = new ServingRequest(space, new People(List.of(person)), ServingUse.REVIEW, REQUESTED);
 
         assertThat(request.answer())
@@ -219,7 +241,8 @@ class ServingRequestTest extends BaseUnitTest {
             for (var state : SpaceState.values())
                 for (var practices : List.of(true, false))
                     for (var teamMentor : List.of(true, false))
-                        spaces.add(new Space(kind, state, practices, teamMentor));
+                        for (var held : List.of(true, false))
+                            spaces.add(new Space(kind, state, practices, teamMentor, held));
         return spaces;
     }
 
@@ -233,7 +256,7 @@ class ServingRequestTest extends BaseUnitTest {
         var audiences = persons()
                 .<Audience>map(person -> new People(List.of(person)))
                 .collect(Collectors.toCollection(ArrayList::new));
-        if (use == ServingUse.REVIEW) {
+        if (use.isReview()) {
             audiences.add(new Nobody());
             if (space.kind() == WorkspaceKind.TEAM) audiences.add(new Team(null));
         }

@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountStandings;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.FirstAgreementAnswers;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.InstanceRoleQuery;
@@ -41,6 +42,7 @@ import org.springframework.transaction.annotation.Transactional;
 public class AccountDirectoryService
         implements AccountDirectory,
                 AccountIssuanceHolds,
+                AccountStandings,
                 CommittedConsentQuery,
                 FirstAgreementAnswers,
                 InstanceRoleQuery,
@@ -78,6 +80,24 @@ public class AccountDirectoryService
         return accounts.findAllById(accountIds).stream()
                 .map(AccountDirectoryService::view)
                 .collect(Collectors.toUnmodifiableMap(AccountView::id, Function.identity()));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<Long, Standing> standings(Collection<Long> accountIds) {
+        return accountIds.isEmpty() ? Map.of() : standings(accounts.findStandings(accountIds));
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Map<Long, Standing> tryHoldStandings(Collection<Long> accountIds) {
+        return accountIds.isEmpty() ? Map.of() : standings(accounts.tryLockStandingsForShare(accountIds));
+    }
+
+    private static Map<Long, Standing> standings(List<AccountRepository.StandingRow> rows) {
+        return rows.stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        AccountRepository.StandingRow::getId, row -> new Standing(row.getStatus(), row.getAiChoice())));
     }
 
     @Override

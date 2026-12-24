@@ -34,6 +34,7 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -186,6 +187,15 @@ public class FeedbackStoreService implements FeedbackStore {
         if (children.stream().noneMatch(FeedbackCopy::removalRetryable))
             throw conflict("No withdrawn copy can be retried.");
         sendQueue.queue(row, FeedbackSendAction.RETRACT, FeedbackSendState.PENDING);
+    }
+
+    /**
+     * Holds what decides whether the feedback may reach its developer until the caller's transaction ends, so that the
+     * next {@link #check} still holds at the commit. False when somebody changes it now: ask again later.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean hold(Feedback row) {
+        return policy.hold(row);
     }
 
     public FeedbackCheck check(Feedback row) {
