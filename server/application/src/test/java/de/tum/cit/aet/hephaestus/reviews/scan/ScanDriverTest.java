@@ -42,6 +42,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -628,10 +629,14 @@ class ScanDriverTest extends BaseUnitTest {
                 .complete(eq(1L), eq(review.id()), any());
         var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
         when(inventory.prepare(other.review())).thenReturn(prepared);
+        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
+        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+                .when(inventory)
+                .record(any(), any());
 
         running().tick();
 
-        verify(inventory).record(other.review(), prepared);
+        assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
     }
 
     @ParameterizedTest
