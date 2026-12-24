@@ -25,7 +25,7 @@ The profile then reapplies each privacy fact in a manifest, in order.
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
-Then come people, account blocks, session revocations, deleted login providers and research consent withdrawals.
+Then come people, erased logins of purged workspaces, account blocks, session revocations, deleted login providers and research consent withdrawals.
 Last come research facts: owed and recorded removals, then erased mappings.
 
 Within a kind, facts replay in the order that the journal recorded them.
@@ -847,7 +847,8 @@ Recovery records no closure and no participant count for the missing disclosure.
 
 The recovery Pod logs `person_data.recovery.no_login_provider`.
 The `person_data.recovery.completed` record has `person_data.recovery.login_provider.available` with the value `false`.
-Recovery turned off the last login provider, because an admin deleted it after the backup.
+The restored data has no enabled login provider that signs people in.
+The usual cause: recovery turned off the last one, because an admin deleted it after the backup.
 For example, the admin added its replacement after the backup too, so the restore does not have the replacement.
 A passkey alone does not sign anybody in.
 

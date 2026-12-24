@@ -559,7 +559,7 @@ Leave on one login provider that you know, so that an instance admin can sign in
 1. List the login providers and the AI connections. Run these statements as in step 5 of [Recover the live installation](#recover-the-live-installation):
 
    ```sql
-   SELECT registration_id, type, base_url, enabled FROM login_provider ORDER BY registration_id;
+   SELECT id, registration_id, type, base_url, enabled FROM login_provider ORDER BY registration_id;
    SELECT id, slug, base_url, enabled FROM llm_connection ORDER BY id;
    SELECT c.id, w.slug AS workspace, c.slug, c.base_url, c.enabled
    FROM workspace_llm_connection c JOIN workspace w ON w.id = c.workspace_id ORDER BY c.id;
@@ -571,6 +571,10 @@ Leave on one login provider that you know, so that an instance admin can sign in
    UPDATE login_provider SET enabled = FALSE WHERE registration_id = '<registration id>';
    ```
 
+   This statement ends no session.
+   For a deleted login provider, you can add a `LOGIN_PROVIDER_DELETED` fact with its `id` to the manifest of step 7 instead.
+   The recovery then also ends the sessions.
+
 3. Turn off each AI connection that an admin deleted or turned off:
 
    ```sql
@@ -581,6 +585,7 @@ Leave on one login provider that you know, so that an instance admin can sign in
    Then run the statements of step 1 again, and check the `enabled` column.
 4. After you sign in as an instance admin, delete the login providers and the AI connections that were deleted before.
    If your site values configure a login provider, leave it turned off. The server adds a deleted one again at its next start.
+   If the server had already added it again before the failure, people used that new one. Then turn on the restored one.
 5. Tell the admins of each workspace the recovery point.
    Ask them to delete again each practice and each draft that they deleted after it.
 6. In **Workspace settings**, ask an admin to check the text under **Support resources**. The text can be older than the last change.
