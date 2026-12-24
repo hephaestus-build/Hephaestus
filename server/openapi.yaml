@@ -27277,6 +27277,7 @@ components:
       - WORK
       - DEVELOPER
       - PRACTICE_CHANGED
+      - DISAGREED
     FeedbackCopy:
       type: object
       properties:
