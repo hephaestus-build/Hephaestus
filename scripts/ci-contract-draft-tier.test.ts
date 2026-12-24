@@ -629,7 +629,7 @@ void describe("ci-contract: draft tier", () => {
 		for (const file of changes.values()) {
 			const group = simulate({ draft: false, full: "false" }, filterOutputs([file]), "merge_group");
 			const results = Object.fromEntries(gated.map((name) => [name, group.results[name] ?? ""]));
-			const run = await runStep(render(verdict, results, group.outputs), {
+			const run = await runStep(render(verdict, results, group.outputs, { event: "merge_group" }), {
 				NEEDS: JSON.stringify(jobsOf(results)),
 				MERGE_GROUP: "true",
 			});

@@ -428,7 +428,7 @@ export const runnerStepsOnly = { skip: runnerStepsSkipReason() };
 
 /**
  * Substitutes the workflow expressions a step's shell reads, as the runner substitutes them: by
- * text, before bash sees any of it. GitHub reads an unknown job or output as empty. Here it throws, so a
+ * text, before bash sees any of it. The runner reads an unknown reference as empty. Here it throws, so a
  * new one has to be taught instead of quietly leaving its case untested.
  */
 export function render(
@@ -441,13 +441,22 @@ export function render(
 		readonly inputs?: Readonly<Record<string, boolean>>;
 	} = {},
 ): string {
-	for (const [operand, name] of shell.matchAll(/\bneeds\.(?<name>[\w-]+)\.result\b/gu)) {
-		assert.ok(results[name ?? ""] !== undefined, `${operand} is not one of the job's needs`);
-	}
-	for (const [operand, name] of shell.matchAll(
-		/\bneeds\.detect-changes\.outputs\.(?<name>[\w-]+)/gu,
-	)) {
-		assert.ok(outputs[name ?? ""] !== undefined, `${operand} is not a detect-changes output`);
+	const inputs = { "eviction-drill": false, ...run.inputs };
+	const known = new Set([
+		"github.event_name",
+		"needs.*.result",
+		"needs.Image-build.outputs.amd64-digests",
+		...Object.keys(results).map((name) => `needs.${name}.result`),
+		...Object.keys(outputs).map((name) => `needs.detect-changes.outputs.${name}`),
+		...Object.keys(inputs).map((name) => `inputs.${name}`),
+	]);
+	for (const [expression] of shell.matchAll(/\$\{\{[\s\S]+?\}\}/gu)) {
+		// Without its strings, `needs['job']` is a reference that the set does not hold.
+		for (const [reference] of expression
+			.replaceAll(/'[^']*'/gu, "")
+			.matchAll(/(?<![\w.-])(?:github|inputs|needs)\b[\w.*[\]-]*/giu)) {
+			assert.ok(known.has(reference), `this test does not know \`${reference}\``);
+		}
 	}
 	// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
 	const pushed = results["Image-build"] === "success" && outputs.publishable === "true";
@@ -462,7 +471,7 @@ export function render(
 	return expandExpressions(shell, {
 		needs,
 		github: { event_name: run.event ?? "pull_request" },
-		inputs: run.inputs ?? {},
+		inputs,
 	});
 }
 

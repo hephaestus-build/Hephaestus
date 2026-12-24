@@ -304,6 +304,29 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 	);
 });
 
+void test("the simulated gate refuses a reference that it does not know", () => {
+	const results = { "detect-changes": "success", "Image-build": "success" };
+	const outputs = { publishable: "true" };
+	const known = "needs.Image-build.outputs.amd64-digests";
+	assert.equal(render(`\${{ ${known} != '' }}`, results, outputs), "true");
+	for (const unknown of [
+		"github.ref",
+		"inputs.typo",
+		"needs.Nope.result",
+		"needs['Nope'].result",
+		"needs.Nope.outputs.x",
+		"needs.Image-build.outputs.amd64-digest",
+		"needs.detect-changes.outputs.typo",
+		"needs.detect-changes.outputs['typo']",
+	]) {
+		assert.throws(
+			() => render(`\${{ ${unknown} != '' }}`, results, outputs),
+			/does not know/u,
+			unknown,
+		);
+	}
+});
+
 void test("the gate asks for Kubernetes with the selection of the job itself", () => {
 	const evaluate = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
 	const selection = /\$\{\{ (?<text>.+) && needs\.Kubernetes\.result != 'success' \}\}/u.exec(
