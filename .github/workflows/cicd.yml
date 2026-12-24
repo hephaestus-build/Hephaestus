@@ -87,6 +87,9 @@ jobs:
       seeded-upgrade: ${{ (github.event_name == 'merge_group' || github.event_name == 'push') && steps.filter.outputs.database-upgrade == 'true' }}
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
+      # The platforms whose server image starts when `queue-server-image` is true: always amd64, and arm64 too when
+      # `server-image-platform` selects it, a path is one that no leg names, or the group is a release candidate.
+      startup-platforms: ${{ (steps.filter.outputs.server-image-platform != 'false' || steps.unnamed_paths.outputs.found == 'true' || steps.release_candidate.outputs.release-candidate == 'true') && '["linux/amd64","linux/arm64"]' || '["linux/amd64"]' }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
       cluster-variants: ${{ steps.filter.outputs.cluster-variants }}
       kubernetes-recovery: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.kubernetes-recovery == 'true' }}
@@ -599,6 +602,14 @@ jobs:
               - 'server/application/src/main/java/**/aimodels/proxy/**'
               - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release,Slack}Properties.java'
+              # ci-server-image.test.ts checks that each path of `server-image-platform` names a file.
+              - 'server/application/{project.toml,build.gradle.kts,gradle.lockfile}'
+              - 'server/application/src/main/resources/application-cds-training.yml'
+              - 'server/{build,settings}.gradle.kts'
+              - 'server/{settings,buildscript}-gradle.lockfile'
+              - 'server/gradle.properties'
+              - 'server/gradle/**'
+              - 'server/gradlew*'
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
@@ -726,6 +737,7 @@ jobs:
               - 'scripts/summarize-buildpack-log.ts'
               # The startup check of the image: a change to it runs it.
               - 'scripts/server-image-startup.ts'
+              - '.github/actions/setup-helm/**'
               - 'scripts/lib/buildpack-descriptor.ts'
               - 'scripts/lib/postgres-container.ts'
               - 'scripts/lib/prometheus-text.ts'
@@ -744,6 +756,43 @@ jobs:
               - 'server/gradle.properties'
               - 'server/gradle/**'
               - 'server/gradlew*'
+            # What can break the start of the server image on one platform alone: the image definition, the JDK,
+            # the AOT cache's training run and options, the dependencies, the PostgreSQL image and the check.
+            # A Java source is not one of them. Both images hold the same class files from one JAR. The native code
+            # comes from the JDK and the dependencies: Netty's epoll library exists for amd64 only, so arm64 uses
+            # NIO. No source loads a library or calls an epoll class. The JVM rejects a cache for another JVM,
+            # class path, module set or option, and a source sets none of them. The arm64 image build still
+            # starts the application in its training run.
+            server-image-platform:
+              - '.java-version'
+              - '.github/ci-tools/pack.json'
+              - '.github/ci-tools/buildpack-*.json'
+              - '.github/workflows/reusable-docker-build.yml'
+              - 'scripts/buildpack-dependencies.ts'
+              - 'server/application/project.toml'
+              - 'server/application/src/main/resources/application-cds-training.yml'
+              - 'server/application/build.gradle.kts'
+              - 'server/application/gradle.lockfile'
+              - 'server/build.gradle.kts'
+              - 'server/settings.gradle.kts'
+              - 'server/settings-gradle.lockfile'
+              - 'server/buildscript-gradle.lockfile'
+              - 'server/gradle.properties'
+              - 'server/gradle/**'
+              - 'server/gradlew*'
+              # The chart's JVM options decide whether the cache loads.
+              - 'deploy/chart/hephaestus/{values.yaml,profiles/small.yaml}'
+              - 'deploy/chart/hephaestus/templates/{_helpers.tpl,migration.yaml,server.yaml}'
+              # The check starts the group's PostgreSQL image of the same platform.
+              - 'docker/postgres/**'
+              - 'docker/docker-bake.hcl'
+              # The job itself, with its runner and its tools.
+              - '.github/workflows/cicd.yml'
+              - '.github/actions/setup-{helm,toolchain}/**'
+              - '.github/ci-tools/helm.json'
+              - 'scripts/server-image-startup.ts'
+              - 'scripts/kubernetes-chart-render-support.ts'
+              - 'scripts/lib/{buildpack-descriptor,postgres-container,prometheus-text}.ts'
             e2e:
               - 'tsconfig.agent-runtime.json'
               - 'scripts/compile-agent-runtime.ts'
@@ -1855,8 +1904,9 @@ jobs:
   # The image's JVM settings rest on facts that a code or JDK change can break unseen: the AOT cache
   # loads under the chart's options, the memory calculator's class count covers a run without the
   # cache, and startup is no slower than main's image (ADR 0067, update "the image ships an AOT cache
-  # that every run mode loads"). Each platform of the group's image index starts on a runner of its own
-  # architecture, where a pull by digest resolves to that platform's image and its own AOT cache.
+  # that every run mode loads"). Each selected platform of the group's image index starts on a runner of its
+  # own architecture, where a pull by digest resolves to that platform's image and its own AOT cache. The
+  # `server-image-platform` filter owns the reason why most groups start amd64 alone.
   Server-image:
     name: "Server image startup"
     needs: [detect-changes, Docker]
@@ -1870,7 +1920,7 @@ jobs:
     # the whole job, stops the merge group at once.
     strategy:
       matrix:
-        platform: ${{ fromJSON(needs.detect-changes.outputs.platforms) }}
+        platform: ${{ fromJSON(needs.detect-changes.outputs.startup-platforms) }}
     permissions:
       contents: read
       packages: read

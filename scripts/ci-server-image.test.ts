@@ -2,10 +2,13 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { test } from "node:test";
 
+import { minimatch } from "minimatch";
 import { parse } from "yaml";
 
 import { pathFilters } from "./check-affected.ts";
+import { evaluateTierOutput, type TierRun } from "./ci-contract-support.ts";
 import { isRecord } from "./lib/json.ts";
+import { output } from "./lib/process.ts";
 
 const source = readFileSync(".github/workflows/cicd.yml", "utf8");
 const record = (value: unknown, what: string): Record<string, unknown> => {
@@ -45,14 +48,14 @@ void test("a merge group that changes the server image starts that image and its
 		assert.match(String(job.if), condition);
 	}
 
-	// Every platform of the merge group's image index starts on a runner of its own architecture.
+	// Every selected platform of the merge group's image index starts on a runner of its own architecture.
 	assert.match(String(outputs.platforms), /'\["linux\/amd64","linux\/arm64"\]'/u);
 	const strategy = record(job.strategy, "Server-image.strategy");
 	// fail-fast-Server-image waits for the whole job, so a failed leg must cancel the other one.
 	assert.equal(strategy["fail-fast"], undefined);
 	assert.match(
 		String(record(strategy.matrix, "Server-image.strategy.matrix").platform),
-		/^\$\{\{ fromJSON\(needs\.detect-changes\.outputs\.platforms\) \}\}$/u,
+		/^\$\{\{ fromJSON\(needs\.detect-changes\.outputs\.startup-platforms\) \}\}$/u,
 	);
 	assert.match(
 		String(job["runs-on"]),
@@ -91,5 +94,71 @@ void test("a merge group that changes the server image starts that image and its
 	assert.match(
 		JSON.stringify(gate.steps),
 		/needs\.detect-changes\.outputs\.queue-server-image == 'true' && needs\.Server-image\.result != 'success'/u,
+	);
+});
+
+void test("the arm64 image starts for a change that can break one platform alone, and when the selection is unknown", async () => {
+	const jobs = record(record(parse(source), "cicd.yml").jobs, "jobs");
+	const outputs = record(record(jobs["detect-changes"], "detect-changes").outputs, "outputs");
+	const platforms = (run: TierRun) =>
+		evaluateTierOutput(String(outputs["startup-platforms"]), "merge_group", run);
+	const both = '["linux/amd64","linux/arm64"]';
+	const unselected = { "server-image-platform": "false" };
+	assert.equal(platforms({ filter: unselected }), '["linux/amd64"]');
+	assert.equal(platforms({ filter: { "server-image-platform": "true" } }), both);
+	assert.equal(platforms({ filter: {} }), both, "a missing selection starts both");
+	assert.equal(platforms({ filter: unselected, unnamedPath: "true" }), both);
+	assert.equal(platforms({ filter: unselected, releaseCandidate: "true" }), both);
+
+	const filters = pathFilters(source);
+	const matches = (name: string, file: string) => {
+		const globs = filters[name] ?? [];
+		return (
+			globs.some((glob) => !glob.startsWith("!") && minimatch(file, glob, { dot: true })) &&
+			!globs.some((glob) => glob.startsWith("!") && minimatch(file, glob.slice(1), { dot: true }))
+		);
+	};
+	const listed = await output("git", ["ls-files"]);
+	const tracked = listed.split("\n");
+	for (const file of [
+		".github/actions/setup-helm/action.yml",
+		".github/ci-tools/helm.json",
+		".github/ci-tools/pack.json",
+		".github/workflows/cicd.yml",
+		".github/workflows/reusable-docker-build.yml",
+		".java-version",
+		"deploy/chart/hephaestus/profiles/small.yaml",
+		"deploy/chart/hephaestus/templates/_helpers.tpl",
+		"deploy/chart/hephaestus/templates/migration.yaml",
+		"deploy/chart/hephaestus/templates/server.yaml",
+		"deploy/chart/hephaestus/values.yaml",
+		"docker/docker-bake.hcl",
+		"docker/postgres/Dockerfile",
+		"scripts/buildpack-dependencies.ts",
+		"scripts/kubernetes-chart-render-support.ts",
+		"scripts/server-image-startup.ts",
+		"server/application/build.gradle.kts",
+		"server/application/gradle.lockfile",
+		"server/application/project.toml",
+		"server/application/src/main/resources/application-cds-training.yml",
+		"server/gradle/libs.versions.toml",
+	]) {
+		assert.ok(tracked.includes(file), file);
+		assert.ok(matches("server-image-platform", file), file);
+	}
+	for (const glob of filters["server-image-platform"] ?? []) {
+		const files = tracked.filter((file) => minimatch(file, glob, { dot: true }));
+		assert.ok(files.length > 0, `${glob} names no file`);
+		// The job runs only for these three filters, so each file must also match one of them.
+		for (const file of files) {
+			assert.ok(matches("tooling", file), `${file} does not run this test`);
+			assert.ok(
+				["server-image", "build-config", "kubernetes"].some((name) => matches(name, file)),
+				file,
+			);
+		}
+	}
+	assert.ok(
+		!tracked.some((file) => file.endsWith(".java") && matches("server-image-platform", file)),
 	);
 });
