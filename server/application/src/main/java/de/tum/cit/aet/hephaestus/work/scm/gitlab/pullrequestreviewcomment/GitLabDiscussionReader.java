@@ -80,6 +80,8 @@ public class GitLabDiscussionReader implements ScmDiscussionSource {
             return Outcome.COUNT_MISMATCH;
         return admission
                 .write(read, () -> {
+                    // Locked before the authors below, in the order the note webhook and the issue sync take the locks.
+                    issues.lockByRepositoryIdAndNumber(target.repositoryId(), target.number());
                     boolean internal = false;
                     boolean refused = false;
                     for (var node : nodes) {

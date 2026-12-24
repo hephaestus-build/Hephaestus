@@ -33,6 +33,7 @@ import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -57,6 +58,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -80,6 +82,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchExceptio
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabIssueProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.GitLabMergeRequestSyncService;
@@ -118,8 +121,10 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
@@ -307,23 +312,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 new ReviewRepositoryPreparer(git, pulls, sourceConnections, credentials, repositories, providerLookup);
         // Built on the provider double, so that linked work reads this test's mirror rather than a disabled one.
         var linked = new LinkedWorkItemContentSource(mapper, pulls, issues, git, preparer, consent);
-        var discussions = new GitLabDiscussionSyncService(
-                clients,
-                context.getBean(GitLabGraphQlResponseHandler.class),
-                context.getBean(GitLabPullRequestReviewThreadProcessor.class),
-                context.getBean(GitLabPullRequestReviewCommentProcessor.class),
-                context.getBean(GitLabIssueCommentProcessor.class),
-                context.getBean(GitLabReviewReconciler.class),
-                properties,
-                admission,
-                pulls);
-        var discussion = new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
         var workLookup = new ScmWorkLookup(
                 issues,
                 pulls,
                 reviews,
                 context.getBean(ErasedGitLabReviews.class),
-                List.of(discussion),
+                List.of(discussionReader()),
                 discussionMeters);
         var rangeAuthors = new ScmRangeAuthors(git, contributorQueries, authorResolver, providerLookup, addressRules);
         var capture = new ScmWorkCapture(
@@ -356,6 +350,20 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 service,
                 new ScmSourceFingerprints(service, capture, itemTransactions),
                 new ScmReviewHold(capture, preparer, rangeAuthors, itemTransactions));
+    }
+
+    private GitLabDiscussionReader discussionReader() {
+        var discussions = new GitLabDiscussionSyncService(
+                clients,
+                context.getBean(GitLabGraphQlResponseHandler.class),
+                context.getBean(GitLabPullRequestReviewThreadProcessor.class),
+                context.getBean(GitLabPullRequestReviewCommentProcessor.class),
+                context.getBean(GitLabIssueCommentProcessor.class),
+                context.getBean(GitLabReviewReconciler.class),
+                properties,
+                admission,
+                pulls);
+        return new GitLabDiscussionReader(clients, properties, admission, discussions, notes, issues);
     }
 
     private void answer(
@@ -684,6 +692,84 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                                             ? "INTERNAL_NOTE"
                                             : count == 1 && !replaced ? "NOTE_NOT_STORED" : "COMMENT_COUNT_UNKNOWN"));
         assertThat(captured.contentStates()).containsEntry(IssueContentSource.COMMENTS, SourceContentState.EMPTY);
+    }
+
+    /**
+     * The sync holds the issue and has not yet written its author, who also wrote the note. A reader that held the
+     * author's row while it waits for the issue would deadlock with the sync.
+     */
+    @Test
+    void shouldStoreTheNotesOfAGitLabIssueWhileASyncWritesTheirAuthor() throws Exception {
+        var fixture = fixture();
+        var item = issueItem(fixture);
+        var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        long issueId = Objects.requireNonNull(issue.getId());
+        long repositoryId = Objects.requireNonNull(fixture.repository().getId());
+        long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        String login = "author-" + authorId;
+        var note = Map.of(
+                "id",
+                "gid://gitlab/Note/" + ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "body",
+                "An issue note",
+                "internal",
+                false,
+                "system",
+                false,
+                "author",
+                Map.of("id", "gid://gitlab/User/" + authorId, "username", login, "name", "Author"));
+        var page = Map.of("count", 1, "nodes", List.of(note), "pageInfo", Map.of("hasNextPage", false));
+        answer(
+                item.workspaceId(),
+                "GetIssueNotes",
+                call -> Mono.just(GraphQlResponses.of(
+                        Map.of("project", Map.of("issue", Map.of("id", gitLabParentId(item), "notes", page))),
+                        List.of())));
+        var target = new ScmDiscussionSource.Target(
+                issueId, issue.getNumber(), false, fixture.repository().getNameWithOwner(), repositoryId);
+        var issueSync = context.getBean(GitLabIssueProcessor.class);
+        var synced = new GitLabIssueProcessor.SyncIssueData(
+                gitLabParentId(item),
+                String.valueOf(issue.getNumber()),
+                "Document the change again",
+                null,
+                "opened",
+                false,
+                issue.getHtmlUrl(),
+                Instant.now().toString(),
+                Instant.now().plusSeconds(1).toString(),
+                null,
+                "gid://gitlab/User/" + authorId,
+                login,
+                "Author",
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null,
+                null);
+
+        var sync = HeldTransaction.holdIn(
+                new TransactionTemplate(transactions),
+                jdbc,
+                () -> issues.lockByRepositoryIdAndNumber(repositoryId, issue.getNumber()),
+                () -> issueSync.processFromSync(
+                        synced,
+                        ProcessingContext.forSync(
+                                item.workspaceId(), fixture.repository(), IdentityProviderType.GITLAB)));
+        var reading = CompletableFuture.supplyAsync(() -> discussionReader().read(item.workspaceId(), target));
+        sync.commitAfter(
+                reading,
+                () -> assertThat(reading).as("the reader waits for the issue").isNotDone());
+
+        assertThat(reading.get(20, TimeUnit.SECONDS)).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        assertThat(issueComments.countByIssueId(issueId)).isOne();
+        var stored = issues.findById(issueId).orElseThrow();
+        assertThat(stored.getTitle()).isEqualTo("Document the change again");
+        assertThat(stored.getCommentsCount()).isOne();
     }
 
     @Test
