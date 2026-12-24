@@ -29,7 +29,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * A workspace admin offers a team project the practices that review its work (ADR 0165). Every route answers 404 while
- * team mentoring is off in the workspace, as the other team project routes do.
+ * team mentoring is off in the workspace.
  */
 @WorkspaceScopedController
 @TeamOnly

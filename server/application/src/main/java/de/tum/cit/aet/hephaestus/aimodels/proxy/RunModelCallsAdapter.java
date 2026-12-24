@@ -186,6 +186,9 @@ class RunModelCallsAdapter implements RunModelCalls {
                 if (ProxyRefusal.PERSONAL_NOT_GRANTED.name().equals(rule)
                         && response.getBody() instanceof String reason)
                     return new Answer.Refused(PERSONAL_GRANT + reason, true);
+                // The call left for the provider, which may bill it: the claim that made it is spent.
+                if (response.getHeaders().containsHeader(LlmProxyService.UNANSWERED_HEADER))
+                    return new Answer.Refused("NO_ANSWER", false);
                 return refused(status, rule);
             }
             byte[] bytes = bytes(response.getBody());

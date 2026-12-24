@@ -77,7 +77,6 @@ A new ADR adds only its own file, so two pull requests that each add an ADR do n
 To read the numbers, titles and statuses as one table, run `vp run report:decisions`.
 
 - [ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md) amends ADR 0123's Slack detail levels and DM fallback.
-- [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) amends ADR 0110's scopes and its grant guard.
 - [ADR 0172](0172-an-admins-mcp-client-reads-how-hephaestus-performs-in-aggregate-and-explains-one-review-only-with-consent.md) amends ADR 0110's data contract with workspace aggregates and a consented explanation of one review.
 - [ADR 0173](0173-hephaestus-claims-that-a-practice-was-applied-only-on-later-work-it-can-see-and-otherwise-asks-waits-or-stays-silent.md) amends ADR 0130 and ADR 0157: later work with no recorded help, and the help mode as the person's choice.
 - [ADR 0174](0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md) amends ADR 0092's build-time vulnerability verdict on a `main` push.
@@ -86,5 +85,6 @@ To read the numbers, titles and statuses as one table, run `vp run report:decisi
 - [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) amends ADR 0126 decision 7 with an archived state, and ADR 0178 R6 with the sponsorship period. Its caps and funding model stay open.
 - [ADR 0179](0179-an-expectation-records-what-a-workspace-asks-of-people-apart-from-practices-goals-and-assignments.md) would amend ADR 0162 decision 2: a selected practice links to an Expectation only when a person sets one (proposed). Its amendment of 2026-12-07 is accepted.
 - [ADR 0190](0190-a-change-is-judged-against-the-advisory-snapshot-that-it-pins-and-a-release-against-the-newest-advisories.md) amends ADR 0174: a change reads the advisory snapshot that it pins.
+- [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) amends ADR 0133 and ADR 0139 for messages about a Mentoring Plan, and ADR 0110's scopes: each tool has one.
 
 Template: [0000-template.md](0000-template.md).

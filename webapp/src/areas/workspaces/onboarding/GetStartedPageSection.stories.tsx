@@ -56,6 +56,14 @@ export const Hidden = meta.story({
 	},
 });
 
+/** Nothing applies to the reader here: no step, and no way to learn. */
+export const Empty = meta.story({
+	args: { state: { status: "ready", setup: [], learn: [] } },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Nothing to set up here.")).toBeVisible();
+	},
+});
+
 export const Loading = meta.story({ args: { state: { status: "loading" } } });
 
 export const ReadFailed = meta.story({

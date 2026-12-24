@@ -3,7 +3,7 @@
 # counterpart of GetRepositoryIssueNumbers; see that file for the full rationale.
 #
 # Distinct from GetRepositoryPullRequests.graphql (the content sync's query) on purpose: this one
-# selects `number` only, costing ~1 rate-limit point per page of 100.
+# selects `number` and `fullDatabaseId` only, costing ~1 rate-limit point per page of 100.
 #
 # GitHub emits no `pull_request.deleted` webhook — the action does not exist — so unlike issues,
 # this sweep is the ONLY mechanism by which a vanished pull request is ever noticed.
@@ -40,6 +40,7 @@ query GetRepositoryPullRequestNumbers($owner: String!, $name: String!, $first: I
             }
             nodes {
                 __typename
+                fullDatabaseId
                 number
             }
         }

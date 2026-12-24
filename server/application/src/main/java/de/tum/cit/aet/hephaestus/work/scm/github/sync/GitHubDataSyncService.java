@@ -6,9 +6,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.work.activity.spi.ActivityLedgerRepair;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
@@ -131,8 +128,6 @@ public class GitHubDataSyncService {
     private final CommitAuthorEnrichmentService commitAuthorEnrichmentService;
     private final CommitMetadataEnrichmentService commitMetadataEnrichmentService;
     private final GitHubExceptionClassifier exceptionClassifier;
-    private final SourceConnections sources;
-    private final GitHubApp app;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final SourceWrites sourceWrites;
 
@@ -157,8 +152,6 @@ public class GitHubDataSyncService {
             CommitAuthorEnrichmentService commitAuthorEnrichmentService,
             CommitMetadataEnrichmentService commitMetadataEnrichmentService,
             GitHubExceptionClassifier exceptionClassifier,
-            SourceConnections sources,
-            GitHubApp app,
             GitHubGraphQlClientProvider graphQlClientProvider,
             ActivityLedgerRepair activityLedgerRepair,
             GitHubIssueCommentSyncService commentSyncService,
@@ -183,8 +176,6 @@ public class GitHubDataSyncService {
         this.commitAuthorEnrichmentService = commitAuthorEnrichmentService;
         this.commitMetadataEnrichmentService = commitMetadataEnrichmentService;
         this.exceptionClassifier = exceptionClassifier;
-        this.sources = sources;
-        this.app = app;
         this.graphQlClientProvider = graphQlClientProvider;
         this.activityLedgerRepair = activityLedgerRepair;
         this.commentSyncService = commentSyncService;
@@ -566,18 +557,6 @@ public class GitHubDataSyncService {
      * @param handle  the tracked sync job's execution handle, or {@code null} for untracked callers
      */
     public void syncAllRepositories(Long scopeId, @Nullable SyncExecutionHandle handle) {
-        // Fail fast for a suspended installation so no threads are spawned for it at all.
-        Long installationId = sources.findActive(scopeId)
-                .map(SourceConnection::installationId)
-                .orElse(null);
-        if (installationId != null && app.isInstallationMarkedSuspended(installationId)) {
-            log.info(
-                    "Skipped all repository syncs: reason=installationSuspended, scopeId={}, installationId={}",
-                    scopeId,
-                    installationId);
-            return;
-        }
-
         if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
             log.debug("Skipped scope sync: reason=scopeNotActive, scopeId={}", scopeId);
             return;
@@ -625,9 +604,12 @@ public class GitHubDataSyncService {
                     handle.reportCancelled();
                     break;
                 }
-                // Check if installation became suspended mid-sync - abort remaining syncs
-                if (installationId != null && app.isInstallationMarkedSuspended(installationId)) {
-                    log.info("Aborting remaining syncs: reason=installationSuspended, scopeId={}", scopeId);
+                // The workspace pauses when GitHub suspends the installation, whichever server gets the event. It also
+                // pauses when an admin suspends it or GitHub refuses its token.
+                if (!syncTargetProvider.isScopeActiveForSync(scopeId)) {
+                    log.info("Aborting remaining syncs: reason=scopeNotActive, scopeId={}", scopeId);
+                    // The most stale repository comes first, so if this one is not due, no later one is.
+                    if (shouldSync(target)) reportIncomplete(target, handle);
                     break;
                 }
                 // Wait for rate limit reset instead of aborting — ensures all repos
@@ -668,14 +650,7 @@ public class GitHubDataSyncService {
                     }
                 }
                 if (shouldSync(target)) {
-                    if (!again(scopeId, () -> syncSyncTarget(target)) && handle != null) {
-                        handle.reportWarnings(SyncProgress.ofResource(
-                                SyncPhase.REPOSITORIES,
-                                "Repository refresh did not complete.",
-                                target.repositoryNameWithOwner(),
-                                null,
-                                null));
-                    }
+                    if (!again(scopeId, () -> syncSyncTarget(target))) reportIncomplete(target, handle);
                 }
                 reposProcessed++;
                 if (handle != null) {
@@ -706,6 +681,16 @@ public class GitHubDataSyncService {
             log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scopeId);
             if (handle != null) handle.reportCancelled();
         }
+    }
+
+    private static void reportIncomplete(SyncTarget target, @Nullable SyncExecutionHandle handle) {
+        if (handle == null) return;
+        handle.reportWarnings(SyncProgress.ofResource(
+                SyncPhase.REPOSITORIES,
+                "Repository refresh did not complete.",
+                target.repositoryNameWithOwner(),
+                null,
+                null));
     }
 
     /**

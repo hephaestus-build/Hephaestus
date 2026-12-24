@@ -160,9 +160,9 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
     @WorkspaceAgnostic("Account absorption spans workspaces")
     @Query(value = """
         INSERT INTO membership(workspace_id,account_id,role,role_source,hidden,review_selected,onboarding_seen_revision,
-            public_activity_seen,joined_at,left_at,never_joined)
-        SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,public_activity_seen,
-            joined_at,left_at,never_joined
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,never_joined)
+        SELECT workspace_id,:target,role,role_source,hidden,review_selected,onboarding_seen_revision,
+            get_started_hidden_at,public_activity_seen,joined_at,left_at,never_joined
         FROM membership WHERE account_id=:source
         ON CONFLICT(workspace_id,account_id) DO UPDATE SET
             role=CASE WHEN membership.role='OWNER' OR EXCLUDED.role='OWNER' THEN 'OWNER'
@@ -173,6 +173,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
             hidden=membership.hidden OR EXCLUDED.hidden,
             review_selected=membership.review_selected OR EXCLUDED.review_selected,
             onboarding_seen_revision=GREATEST(membership.onboarding_seen_revision,EXCLUDED.onboarding_seen_revision),
+            get_started_hidden_at=LEAST(membership.get_started_hidden_at,EXCLUDED.get_started_hidden_at),
             public_activity_seen=membership.public_activity_seen OR EXCLUDED.public_activity_seen,
             joined_at=LEAST(membership.joined_at,EXCLUDED.joined_at),
             left_at=CASE WHEN membership.left_at IS NULL OR EXCLUDED.left_at IS NULL THEN NULL
@@ -183,7 +184,7 @@ public interface MembershipRepository extends JpaRepository<Membership, Membersh
 
     Optional<Membership> findByWorkspace_IdAndId_AccountId(Long workspaceId, Long accountId);
 
-    /** The membership, locked so that an erasure cannot delete it while its role changes. */
+    /** The membership, locked so that an erasure cannot delete it while it changes. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT m FROM Membership m WHERE m.workspace.id = :workspaceId AND m.id.accountId = :accountId")
     Optional<Membership> lockMembership(@Param("workspaceId") long workspaceId, @Param("accountId") long accountId);

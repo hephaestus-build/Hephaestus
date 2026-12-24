@@ -269,9 +269,7 @@ public class MentorTeamAttempts {
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            int ended = attempts.settle(workspace, id, request, state.name(), reason.name());
-            settled += ended;
-            if (ended == 1) endings.ended(team, reason);
+            settled += attempts.settle(workspace, id, request, state.name(), reason.name());
             if (kind == MentorRequest.Kind.REVIEW) {
                 endings.withheldWithoutWaiting(team, review, request, reason);
                 // The post took the thread, the last lock: the team's next ending runs in its own transaction.

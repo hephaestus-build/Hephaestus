@@ -28,8 +28,6 @@ export interface GetStartedFacts {
 	review?: { facts: GetStartedReview; content: FirstRunContent | undefined };
 	/** Hephaestus can answer this member here: the same gate as the Ask Hephaestus button. */
 	conversation: boolean;
-	/** This account followed the example to its end, by this browser's record. */
-	exampleFollowed?: boolean;
 	/** The reader administers the workspace, by their own membership: setup gaps are then theirs. */
 	isAdmin?: boolean;
 	/** The workspace's source-control provider, from the workspace list; absent without a connection. */
@@ -77,7 +75,6 @@ export function getStartedRows(
 						summary:
 							"A made-up pull request: its feedback card, the lines the review cites, and the revised work.",
 						render: links.example,
-						done: facts.exampleFollowed === true,
 					},
 				];
 	const conversation: GetStartedLearnRow[] = facts.conversation
@@ -108,7 +105,7 @@ function nextStep(
 		}
 	}
 	const open = setup.some((row) => row.status !== "done");
-	const first = example.find((row) => row.done !== true);
+	const [first] = example;
 	return open && first !== undefined
 		? { rowId: first.id, about: first.title, render: first.render }
 		: undefined;
@@ -314,7 +311,6 @@ export interface GetStartedInputs {
 		content: FirstRunContent | undefined;
 	};
 	links: GetStartedLinks;
-	exampleFollowed?: boolean;
 	isAdmin?: boolean;
 	workspaceProvider?: string;
 }

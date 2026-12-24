@@ -1,4 +1,4 @@
-import type { ReactElement } from "react";
+import type { ReactElement, ReactNode } from "react";
 
 import { HIT_AREA_24 } from "@/components/common/focus";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -16,10 +16,12 @@ export interface YourTeamProjectsProps {
 	state: PanelState<{ teams: readonly OwnTeamProject[] }>;
 	/** Opens the page of one team, such as a router `Link`. */
 	teamLink: (team: OwnTeamProject) => ReactElement;
+	/** Only while the team mentor is off, when no team page opens: the way out of one team, see `LeaveTeamProject`. */
+	leaveWhileOff?: (team: OwnTeamProject) => ReactNode;
 }
 
 /** The team projects that the reader is in. It shows nothing to a reader who is in none. */
-export function YourTeamProjects({ state, teamLink }: YourTeamProjectsProps) {
+export function YourTeamProjects({ state, teamLink, leaveWhileOff }: YourTeamProjectsProps) {
 	if (state.status === "ready" && state.teams.length === 0) {
 		return null;
 	}
@@ -30,7 +32,7 @@ export function YourTeamProjects({ state, teamLink }: YourTeamProjectsProps) {
 					<h2>Your team projects</h2>
 				</CardTitle>
 			</CardHeader>
-			<CardContent>
+			<CardContent className="flex flex-col gap-3">
 				{state.status === "loading" && <Skeleton className="h-5 w-1/3" />}
 				{state.status === "error" && (
 					<QueryErrorAlert
@@ -40,7 +42,25 @@ export function YourTeamProjects({ state, teamLink }: YourTeamProjectsProps) {
 						onRetry={state.onRetry}
 					/>
 				)}
-				{state.status === "ready" && (
+				{state.status === "ready" && leaveWhileOff !== undefined && (
+					<>
+						<p className="text-sm text-muted-foreground">
+							This workspace turned its team mentor off, so you cannot open a team project now. You
+							can still leave one.
+						</p>
+						<ul aria-label="Your team projects" className="flex flex-col gap-3 text-sm">
+							{state.teams.map((team) => (
+								<li key={team.id} className="flex min-w-0 flex-col gap-2 break-words">
+									<span>
+										Team <bdi>{team.name}</bdi>
+									</span>
+									{leaveWhileOff(team)}
+								</li>
+							))}
+						</ul>
+					</>
+				)}
+				{state.status === "ready" && leaveWhileOff === undefined && (
 					<ul aria-label="Your team projects" className="flex flex-col gap-2 text-sm">
 						{state.teams.map((team) => (
 							<li key={team.id} className="min-w-0 break-words">

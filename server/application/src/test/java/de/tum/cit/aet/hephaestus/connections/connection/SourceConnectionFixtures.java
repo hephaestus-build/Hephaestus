@@ -13,6 +13,10 @@ public final class SourceConnectionFixtures {
     private SourceConnectionFixtures() {}
 
     public static SourceConnection gitHubApp(long id, @Nullable Long installationId) {
+        return gitHubApp(id, installationId, HEALTHY);
+    }
+
+    public static SourceConnection gitHubApp(long id, @Nullable Long installationId, Health health) {
         return source(
                 new ConnectionFencingToken(id, IntegrationKind.GITHUB, 0L, 0L),
                 AuthMode.INSTALLATION_APP,
@@ -20,7 +24,7 @@ public final class SourceConnectionFixtures {
                 installationId,
                 null,
                 installationId == null ? null : installationId.toString(),
-                new Health(false, false));
+                health);
     }
 
     public static SourceConnection gitHubToken(long id, String serverUrl) {

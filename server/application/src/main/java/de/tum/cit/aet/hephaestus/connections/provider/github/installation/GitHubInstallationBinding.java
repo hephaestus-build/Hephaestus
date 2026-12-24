@@ -6,14 +6,20 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemRecorde
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ProviderUninstalls;
 import de.tum.cit.aet.hephaestus.connections.connection.StoredConnectionQuery;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectRefusedException;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.AccountType;
 import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.util.Optional;
@@ -45,6 +51,7 @@ public class GitHubInstallationBinding {
     private final PersonDataCopyFence copies;
     private final GitHubInstallations gitHubInstallations;
     private final WorkspaceSummaryQuery workspaces;
+    private final WorkspaceProviderAccounts accounts;
     private final InstallationConnector connector;
     private final WorkspaceScopeFilter scopeFilter;
     private final StoredConnectionQuery connections;
@@ -64,19 +71,28 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public Reported report(InstallationData installation, @Nullable RepositorySelection selection) {
-        long installationId = installation.installationId();
-        String login = installation.accountLogin();
-        if (login == null) {
-            log.debug("Skipped installation: reason=missingAccountLogin, installationId={}", installationId);
+        if (installation.accountLogin() == null) {
+            log.debug(
+                    "Skipped installation: reason=missingAccountLogin, installationId={}",
+                    installation.installationId());
             return Reported.UNBOUND;
         }
-        if (!scopeFilter.isOrganizationAllowed(login)) {
-            log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
-            gitHubInstallations.recordFiltered(
-                    installationId, installation.accountId(), login, installation.accountType());
-            return new Reported(true, null);
-        }
-        return bind(installation, selection, null);
+        return recordIfFiltered(installation) ? new Reported(true, null) : bind(installation, selection, null);
+    }
+
+    /** GitHub reported an installation that it suspends. It binds no workspace, because a bound one starts to sync. */
+    @Transactional
+    public void reportSuspended(InstallationData installation) {
+        recordIfFiltered(installation);
+    }
+
+    private boolean recordIfFiltered(InstallationData installation) {
+        String login = installation.accountLogin();
+        if (login == null || scopeFilter.isOrganizationAllowed(login)) return false;
+        long installationId = installation.installationId();
+        log.debug("Skipped installation: reason=organizationFiltered, installationId={}", installationId);
+        gitHubInstallations.recordFiltered(installationId, installation.accountId(), login, installation.accountType());
+        return true;
     }
 
     /** GitHub listed the installation for the configured App, so a connection without an App ID gets the one of this App. */
@@ -89,6 +105,8 @@ public class GitHubInstallationBinding {
      * A person connects the workspace to the installation. The organization filter does not apply to their decision.
      * The workspace takes the account and its organization before {@code connection} stores the connection row, and the
      * binding is recorded after it. The caller holds the copy fence and no workspace.
+     *
+     * @throws ConnectRefusedException if the workspace was connected to another account before
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public <T> T connect(VerifiedInstallation verified, long workspaceId, Supplier<T> connection) {
@@ -97,10 +115,45 @@ public class GitHubInstallationBinding {
         Long accountId = installation.accountId();
         AccountType accountType = installation.accountType();
         boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
+        // Held before the comparison, so that of two people with two accounts the second sees the account of the first.
+        workspaces.findStateForUpdate(workspaceId);
+        requireSameAccount(workspaceId, installation);
         work.provision(installation, verified.repositorySelection(), workspaceId, null);
         T stored = connection.get();
         recordAccount(installation, recordable, workspaceId);
         return stored;
+    }
+
+    /**
+     * A disconnected workspace keeps its members, practices and settings, so it takes no other account. GitHub's ID
+     * decides, because the login can change. If no connection stored an ID, only the login is left, so an account that
+     * was renamed since is refused.
+     */
+    private void requireSameAccount(long workspaceId, InstallationData installation) {
+        var earlier = connections.findAll(workspaceId, IntegrationKind.GITHUB);
+        if (earlier.isEmpty()) return;
+        String expected = accounts.providerAccount(workspaceId).orElseThrow().accountLogin();
+        boolean same = earlier.stream()
+                .flatMap(connection -> accountId(connection.config()).stream())
+                .findFirst()
+                .map(stored -> stored.equals(installation.accountId()))
+                .orElseGet(() -> expected.equalsIgnoreCase(installation.accountLogin()));
+        if (same) return;
+        throw new ConnectRefusedException(
+                ConnectFailure.OTHER_ACCOUNT,
+                "This workspace was connected to the GitHub account " + expected + " before. The app is installed on "
+                        + installation.accountLogin()
+                        + ", and Hephaestus cannot confirm that this is the same account. Install the app on the"
+                        + " account from before.");
+    }
+
+    private Optional<Long> accountId(ConnectionConfig config) {
+        return switch (config) {
+            case GitHubPatConfig token -> Optional.ofNullable(token.accountId());
+            case GitHubAppConfig installed ->
+                Optional.ofNullable(installed.installationId()).flatMap(gitHubInstallations::findAccountId);
+            default -> Optional.empty();
+        };
     }
 
     /**
@@ -142,6 +195,7 @@ public class GitHubInstallationBinding {
      */
     @Transactional
     public void reportSuspension(long installationId, boolean suspended) {
+        appTokens.forget(installationId);
         lockKnownWorkspace(installationId)
                 .ifPresent(workspace -> connections
                         .findActive(workspace.id(), IntegrationKind.GITHUB)
@@ -157,12 +211,6 @@ public class GitHubInstallationBinding {
     private Reported bind(
             InstallationData installation, @Nullable RepositorySelection selection, @Nullable Long adminAccountId) {
         long installationId = installation.installationId();
-        // A replayed event must not start a suspended installation again.
-        if (appTokens.isInstallationMarkedSuspended(installationId)) {
-            log.info("Skipped installation: reason=installationSuspended, installationId={}", installationId);
-            return Reported.UNBOUND;
-        }
-
         // An erasure takes the copy fence and then the person's identity. The connection below takes the copy fence,
         // and a personal account's owner takes their identity, so take the copy fence before either (#6190).
         copies.holdForCapture();

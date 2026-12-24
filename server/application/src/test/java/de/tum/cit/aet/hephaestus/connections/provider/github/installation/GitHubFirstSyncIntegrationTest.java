@@ -318,6 +318,7 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         assertJobs(connected(), INITIAL);
         event("suspend", true);
         doReturn(true).when(appTokens).isAppConfigured();
+        doReturn(false).when(appTokens).isInstallationSuspended(installationId);
 
         startServer(mock(WorkspaceProvisioning.class), reconciler());
 
@@ -371,7 +372,6 @@ class GitHubFirstSyncIntegrationTest extends AbstractWorkspaceIntegrationTest {
         await().atMost(Duration.ofSeconds(30))
                 .untilAsserted(() -> verify(appTokens, times(2)).isInstallationSuspended(installationId));
         awaitStatus(workspace, WorkspaceStatus.ACTIVE);
-        assertThat(appTokens.isInstallationMarkedSuspended(installationId)).isFalse();
     }
 
     @Test

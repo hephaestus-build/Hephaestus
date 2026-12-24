@@ -1101,6 +1101,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     workspace, Objects.requireNonNull(saved.getId()), WorkspaceRole.MEMBER);
             member.setOnboardingSeenRevision(0L);
             member.setPublicActivitySeen(true);
+            member.setGetStartedHidden(true);
             workspaceMembershipRepository.saveAndFlush(member);
             var scope = new PersonScope(saved.getId(), List.of(), List.of());
             var accountStore = personDataRegistry.stores().stream()
@@ -1118,9 +1119,10 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                             .isFalse());
             assertThat(membershipStore.export(membershipStore.select(scope), scope))
                     .singleElement()
-                    .satisfies(
-                            row -> assertThat(row.path("public_activity_seen").asBoolean())
-                                    .isTrue());
+                    .satisfies(row -> {
+                        assertThat(row.path("public_activity_seen").asBoolean()).isTrue();
+                        assertThat(row.path("get_started_hidden_at").asString()).isNotBlank();
+                    });
         }
 
         @Test

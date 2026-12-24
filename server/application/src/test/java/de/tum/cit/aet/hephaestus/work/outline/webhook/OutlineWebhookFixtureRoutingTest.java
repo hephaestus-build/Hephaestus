@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,6 +15,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.V
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier.WebhookRequest;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineSubjectKeyDeriver;
@@ -23,6 +26,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
@@ -79,7 +83,13 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
     private OutlineAccess access;
 
     @Mock
+    private OutlineDeliveries deliveries;
+
+    @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
+
+    @Mock
+    private OutlineMirrorRetentionService retention;
 
     static Stream<Path> fixtures() throws IOException {
         if (!Files.isDirectory(FIXTURE_DIR)) {
@@ -145,9 +155,12 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
                 "team-1",
                 "https://wiki.example.com",
                 new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
-        when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
+        boolean deletes = event.equals("documents.delete");
+        if (deletes) when(deliveries.forDeletion(subscriptionId, ROUTE)).thenReturn(Optional.of(grant.ref()));
+        else when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(grant));
 
-        OutlineWebhookEventHandler handler = new OutlineWebhookEventHandler(access, syncScheduler, MAPPER);
+        OutlineWebhookEventHandler handler =
+                new OutlineWebhookEventHandler(access, deliveries, syncScheduler, retention, MAPPER);
 
         // Route the fixture bytes exactly as they arrive off the wire — the handler only trusts
         // event/payload.id for routing (never the document body), but feeding the
@@ -156,7 +169,15 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
 
         handle(handler, message);
 
-        if (event.startsWith("documents.")) {
+        if (deletes) {
+            // The recorded deletion of a real server carries its time, so nobody asks Outline about it.
+            var at = Instant.parse(
+                    MAPPER.readTree(rawBody).at("/payload/model/updatedAt").asString());
+            verify(retention)
+                    .applyDeletion(
+                            eq(grant.ref()), eq(new OutlineDeletion(OutlineEventType.DOCUMENT, payloadId, at)), any());
+            verifyNoInteractions(syncScheduler);
+        } else if (event.startsWith("documents.")) {
             ArgumentCaptor<OutlineDocumentModel> model = ArgumentCaptor.forClass(OutlineDocumentModel.class);
             verify(syncScheduler).refreshDocumentNow(eq(grant), eq(event), eq(payloadId), model.capture(), any());
             // Every committed fixture carries a full payload.model — the HMAC-authenticated metadata the
@@ -167,7 +188,7 @@ class OutlineWebhookFixtureRoutingTest extends BaseUnitTest {
             assertThat(model.getValue().getId()).isEqualTo(payloadId);
             assertThat(model.getValue().getCollectionId()).isNotBlank();
         } else if (event.startsWith("collections.")) {
-            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), eq(event), eq(payloadId), any());
+            verify(syncScheduler).refreshCollectionCatalogNow(eq(grant), any());
         } else {
             throw new AssertionError("Unhandled fixture event prefix: " + event);
         }
