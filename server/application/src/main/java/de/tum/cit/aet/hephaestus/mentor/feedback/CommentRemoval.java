@@ -117,7 +117,15 @@ public class CommentRemoval {
     }
 
     private List<FeedbackCopy> about(long workspaceId, UUID feedbackId, long developerId) {
-        var ids = copies.copyIdsAbout(workspaceId, developerId, List.of(feedbackId));
+        var asked = feedback.findByIdAndWorkspaceId(feedbackId, workspaceId).orElseThrow();
+        // A practice-page feedback names no item: its review does.
+        var items = asked.getItemId() != null
+                ? List.of(asked.getItemId())
+                : feedback.findReviewItems(workspaceId, List.of(asked.getReviewId())).stream()
+                        .map(FeedbackRepository.ReviewItem::getItemId)
+                        .toList();
+        if (items.isEmpty()) return List.of();
+        var ids = copies.copyIdsAbout(workspaceId, developerId, List.of(feedbackId), items);
         return ids.isEmpty() ? List.of() : copies.findByWorkspaceIdAndIdIn(workspaceId, ids);
     }
 }

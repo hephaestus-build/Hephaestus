@@ -184,11 +184,19 @@ public class FeedbackCardService {
         carded.cards().forEach((id, card) -> statuses.put(id, status(card, developerId, facts)));
         var candidates = statuses.entrySet().stream()
                 .filter(entry -> REMOVABLE.contains(entry.getValue().state()))
-                .map(Map.Entry::getKey)
-                .toList();
+                .collect(Collectors.toMap(
+                        Map.Entry::getKey,
+                        entry -> Objects.requireNonNull(carded.cards().get(entry.getKey()))
+                                .itemId()));
         var removable = candidates.isEmpty()
                 ? Set.<UUID>of()
-                : copyRows.withRemovableCopy(workspaceId, developerId, candidates);
+                : copyRows
+                        .withRemovableCopy(
+                                workspaceId, developerId, candidates.keySet(), Set.copyOf(candidates.values()))
+                        .stream()
+                        .filter(copy -> Objects.equals(candidates.get(copy.getFeedbackId()), copy.getItemId()))
+                        .map(FeedbackCopyRepository.RemovableCopy::getFeedbackId)
+                        .collect(Collectors.toSet());
         carded.cards().forEach((id, card) -> {
             var row = card.row();
             var status = Objects.requireNonNull(statuses.get(id));
@@ -217,6 +225,7 @@ public class FeedbackCardService {
      */
     private record Carded(
             Feedback page,
+            long itemId,
             ItemRefDTO item,
             @Nullable Feedback row,
             boolean replaced,
@@ -283,12 +292,14 @@ public class FeedbackCardService {
             if ((!readers.reading().contains(page.getId()) && !updatedLater)
                     || (!isReplaced && !asked.contains(page.getId()))) continue;
             Long itemId = itemIds.get(page.getReviewId());
-            var item = itemId == null ? null : references.get(itemId);
+            if (itemId == null) continue;
+            var item = references.get(itemId);
             if (item == null || !walk.takesCopy(item.ref().kind())) continue;
             carded.put(
                     page.getId(),
                     new Carded(
                             page,
+                            itemId,
                             item.reference(),
                             updatedLater ? null : rows.get(page.getId()),
                             isReplaced,

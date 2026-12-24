@@ -153,12 +153,11 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     boolean existsByIdAndWorkspaceIdAndRemovalAskedAtIsNotNull(UUID id, long workspaceId);
 
     /**
-     * The copies that rest on a problem of the {@code asked} feedback, on its own work. A card on the practice page also
-     * rests on results of earlier work, whose comments it does not reach.
+     * The copies on the work of {@code itemIds} that rest on a problem of the {@code asked} feedback. A card on the
+     * practice page also rests on results of earlier work, whose comments it does not reach.
      */
     String COPIES_ABOUT_A_CARD = """
-            FROM feedback asked JOIN review reviewed ON reviewed.id = asked.review_id AND reviewed.workspace_id = asked.workspace_id
-            JOIN feedback own ON own.workspace_id = asked.workspace_id AND own.item_id = COALESCE(asked.item_id, reviewed.item_id)
+            FROM feedback asked JOIN feedback own ON own.workspace_id = asked.workspace_id AND own.item_id IN (:itemIds)
             JOIN feedback_copy c ON c.feedback_id = own.id AND c.workspace_id = own.workspace_id
            WHERE asked.workspace_id = :workspaceId AND asked.id IN (:feedbackIds) AND own.person_account_id = :developerId
              AND own.destination = 'ON_WORK' AND c.kind <> 'CHAT_TURN'
@@ -191,21 +190,33 @@ public interface FeedbackCopyRepository extends JpaRepository<FeedbackCopy, UUID
     Set<UUID> copyIdsAbout(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
-            @Param("feedbackIds") Collection<UUID> feedbackIds);
+            @Param("feedbackIds") Collection<UUID> feedbackIds,
+            @Param("itemIds") Collection<Long> itemIds);
 
     /**
      * The feedback among {@code feedbackIds} with a comment that a removal can take off the work, or keep from getting
-     * there. A removal that ended for good is not tried again.
+     * there, with the work of the comment. The caller takes only the card's own work. A removal that ended for good is
+     * not tried again.
      */
-    @Query(value = "SELECT DISTINCT asked.id " + COPIES_ABOUT_A_CARD + """
+    @Query(
+            value = "SELECT DISTINCT asked.id AS \"feedbackId\", own.item_id AS \"itemId\" " + COPIES_ABOUT_A_CARD
+                    + """
              AND (c.state IN ('PLANNED','WRITE_STARTED')
                OR (c.state IN ('POSTED','RETRACTED') AND (c.removal_asked_at IS NULL OR c.readback = 'TRANSIENT'))
                OR (c.state = 'POSTED' AND (c.last_error IS NULL OR c.stop_reason = 'WRITTEN_BY_ANOTHER_ACCOUNT')))
-        """, nativeQuery = true)
-    Set<UUID> withRemovableCopy(
+        """,
+            nativeQuery = true)
+    List<RemovableCopy> withRemovableCopy(
             @Param("workspaceId") long workspaceId,
             @Param("developerId") long developerId,
-            @Param("feedbackIds") Collection<UUID> feedbackIds);
+            @Param("feedbackIds") Collection<UUID> feedbackIds,
+            @Param("itemIds") Collection<Long> itemIds);
+
+    interface RemovableCopy {
+        UUID getFeedbackId();
+
+        long getItemId();
+    }
 
     /**
      * Records that the developer asked to remove these copies. A posted copy gets a new try, without the error of an
