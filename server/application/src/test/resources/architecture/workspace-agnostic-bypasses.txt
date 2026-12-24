@@ -1,7 +1,7 @@
 # Every @WorkspaceAgnostic bypass, one per line, sorted: a type by its name, a method by its full name (WorkspaceAgnosticRatchetTest).
 de.tum.cit.aet.hephaestus.accounts.AccountPreferencesService
-de.tum.cit.aet.hephaestus.accounts.PersonalGoalController
-de.tum.cit.aet.hephaestus.accounts.PersonalGoalRepository
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalController
+de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalRepository
 de.tum.cit.aet.hephaestus.aimodels.config.PersonalAiSettingsService
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.backfillCommitActors(java.lang.Long, java.util.List)
 de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepository.deleteTargetEvents(java.lang.String, long)

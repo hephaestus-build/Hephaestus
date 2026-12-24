@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;

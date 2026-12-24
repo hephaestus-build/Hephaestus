@@ -3,8 +3,8 @@
 	"recordedAt": "2026-12-17T14:18:00.148Z",
 	"seconds": {
 		"de.tum.cit.aet.hephaestus.accounts.AccountControllerIntegrationTest": 2.9,
-		"de.tum.cit.aet.hephaestus.accounts.PersonalGoalIntegrationTest": 4.6,
-		"de.tum.cit.aet.hephaestus.accounts.PersonalGoalStorageIntegrationTest": 1.3,
+		"de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalIntegrationTest": 4.6,
+		"de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalStorageIntegrationTest": 1.3,
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepositoryIntegrationTest": 0.6,
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityEventServiceIntegrationTest": 5.7,
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerReconcilerIntegrationTest": 4.6,
@@ -751,8 +751,8 @@
 	},
 	"contexts": {
 		"de.tum.cit.aet.hephaestus.accounts.AccountControllerIntegrationTest": "de.tum.cit.aet.hephaestus.accounts.AccountControllerIntegrationTest",
-		"de.tum.cit.aet.hephaestus.accounts.PersonalGoalIntegrationTest": "de.tum.cit.aet.hephaestus.accounts.PersonalGoalIntegrationTest",
-		"de.tum.cit.aet.hephaestus.accounts.PersonalGoalStorageIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
+		"de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalIntegrationTest": "de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalIntegrationTest",
+		"de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalStorageIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityEventRepositoryIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityEventServiceIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
 		"de.tum.cit.aet.hephaestus.work.activity.ActivityLedgerReconcilerIntegrationTest": "de.tum.cit.aet.hephaestus.HephaestusApplicationIntegrationTest",
@@ -1486,7 +1486,7 @@
 	},
 	"boots": {
 		"de.tum.cit.aet.hephaestus.accounts.AccountControllerIntegrationTest": 16.2,
-		"de.tum.cit.aet.hephaestus.accounts.PersonalGoalIntegrationTest": 48.6,
+		"de.tum.cit.aet.hephaestus.mentor.memory.PersonalGoalIntegrationTest": 48.6,
 		"de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorizationIntegrationTest": 26,
 		"de.tum.cit.aet.hephaestus.mentor.conversation.host.SlackTurnReadsNoAppEntryIntegrationTest": 14.5,
 		"de.tum.cit.aet.hephaestus.mentor.conversation.host.TurnContextOutlineSourceIntegrationTest": 14.7,

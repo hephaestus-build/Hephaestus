@@ -53,7 +53,7 @@ class SpringTestContextArchitectureTest extends HephaestusArchitectureTest {
             assignment("AgentRuntimeOffIntegrationTest", "agent-off-e2e"),
             assignment("mentor.feedback.FeedbackRecipientRowSecurityIntegrationTest", "recipient-row-security"),
             assignment("accounts.privacy.PersonDataRecoveryStartupIntegrationTest", "erasure-recovery"),
-            assignment("accounts.PersonalGoalIntegrationTest", "personal-goal-export-race"),
+            assignment("mentor.memory.PersonalGoalIntegrationTest", "personal-goal-export-race"),
             assignment("accounts.privacy.PersonOutlineCopiesIntegrationTest", "outline-enabled"),
             assignment("accounts.privacy.LeftoverOutlineErasureIntegrationTest", "outline-enabled"),
             assignment("mentor.conversation.OutlineSourceErasureIntegrationTest", "outline-enabled"),

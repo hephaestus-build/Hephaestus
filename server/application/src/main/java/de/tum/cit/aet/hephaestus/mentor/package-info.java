@@ -18,7 +18,6 @@
             "accounts::event",
             "accounts::identity",
             "accounts::person-data",
-            "accounts::spi",
             "agentruns",
             "agentruns::catalog",
             "agentruns::gateway",

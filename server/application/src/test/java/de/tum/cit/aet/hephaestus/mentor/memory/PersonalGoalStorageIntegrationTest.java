@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -6,7 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.auth.AccountPurger;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
+import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import java.util.Objects;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -30,6 +34,15 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private AccountPurger purger;
+
+    @Autowired
+    private ConversationService conversations;
+
+    @Autowired
+    private WorkspaceRepository workspaces;
+
+    @Autowired
+    private WorkspaceLifecycleService lifecycle;
 
     @Test
     void shouldRequireTheAccountOwnerEvenWithoutAWorkspace() {
@@ -62,6 +75,34 @@ class PersonalGoalStorageIntegrationTest extends BaseIntegrationTest {
             return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
         });
         assertThat(allowed).containsExactly(words);
+    }
+
+    @Test
+    void shouldKeepTheGoalWhenAWorkspaceOfItsOwnerIsPurged() {
+        long owner =
+                Objects.requireNonNull(accounts.save(new Account("Goal owner")).getId());
+        String words = "Give specific review feedback.";
+        var tx = new TransactionTemplate(transactions);
+        tx.executeWithoutResult(status -> {
+            owners.ofJob(owner);
+            jdbc.update(
+                    "INSERT INTO personal_goal (account_id, goal_id, words, revision) VALUES (?, ?, ?, 1)",
+                    owner,
+                    UUID.randomUUID(),
+                    words);
+        });
+        var workspace = workspaces.save(TestEntities.activeWorkspace("goal-purge"));
+        var conversation = conversations.findOrCreateMain(Objects.requireNonNull(workspace.getId()), owner);
+
+        lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
+
+        assertThat(jdbc.queryForList("SELECT id FROM conversation WHERE id = ?", UUID.class, conversation.getId()))
+                .isEmpty();
+        var kept = tx.execute(status -> {
+            owners.ofJob(owner);
+            return jdbc.queryForList("SELECT words FROM personal_goal WHERE account_id = ?", String.class, owner);
+        });
+        assertThat(kept).containsExactly(words);
     }
 
     @Test

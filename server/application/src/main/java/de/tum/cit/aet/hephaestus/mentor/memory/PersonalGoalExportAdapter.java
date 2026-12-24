@@ -1,6 +1,5 @@
-package de.tum.cit.aet.hephaestus.accounts.adapter;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
-import de.tum.cit.aet.hephaestus.accounts.PersonalGoals;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalGoalExport;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import lombok.RequiredArgsConstructor;

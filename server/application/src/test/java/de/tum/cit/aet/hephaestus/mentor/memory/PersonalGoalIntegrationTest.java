@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.accounts;
+package de.tum.cit.aet.hephaestus.mentor.memory;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
