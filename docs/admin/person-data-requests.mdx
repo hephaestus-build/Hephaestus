@@ -162,8 +162,9 @@ If the record does not name the person and there is no such commit, the erasure 
 
 An erasure that ran in an earlier release did not use the stored commits to find such results.
 It also did not mark the commits whose text it removed.
-So Hephaestus can still show and use an older result about these commits.
-This ends if a later sync marks one of them as erased.
+The upgrade marks those that it recognizes, and a later sync can mark more.
+Hephaestus no longer shows or uses an older result about a marked commit if the result could read the change.
+It can still show and use an older result if none of its commits has the mark.
 
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
@@ -328,7 +329,7 @@ These limits apply:
   This also applies the other way round.
   If the commit names another person as author or committer, this person stays there.
   The email of the erased person in that role goes only if a contributor record links them to that role.
-  Without that record, the email stays.
+  Without that record, the upgrade keeps the email.
   The login of the signer also goes, even if another person signed the commit.
   There are two exceptions.
   In the first case, the erased person is only a co-author.
