@@ -145,30 +145,30 @@
 	 * changes a near-black surface. Page 0.15 < card 0.187 < overlay 0.218; a covered drawer level
 	 * recedes to 0.172, below the level in front of it.
 	 */
-	--background: oklch(0.15 0.004 50);
+	--background: oklch(0.15 0.002 50);
 	--foreground: oklch(0.97 0.004 70);
-	--card: oklch(0.187 0.005 50);
+	--card: oklch(0.187 0.0025 50);
 	--card-foreground: oklch(0.97 0.004 70);
-	--popover: oklch(0.218 0.006 50);
+	--popover: oklch(0.218 0.003 50);
 	--popover-foreground: oklch(0.97 0.004 70);
-	--popover-covered: oklch(0.172 0.005 50);
+	--popover-covered: oklch(0.172 0.0025 50);
 	--scrim: oklch(0 0 0 / 55%);
 	--primary: oklch(0.97 0.004 70);
 	--primary-foreground: oklch(0.2 0.008 50);
-	--secondary: oklch(0.275 0.007 50);
+	--secondary: oklch(0.275 0.004 50);
 	--secondary-foreground: oklch(0.97 0.004 70);
-	--muted: oklch(0.275 0.007 50);
+	--muted: oklch(0.275 0.004 50);
 	--muted-foreground: oklch(0.72 0.012 60);
-	--accent: oklch(0.275 0.007 50);
+	--accent: oklch(0.275 0.004 50);
 	--accent-foreground: oklch(0.97 0.004 70);
-	--destructive: oklch(0.7 0.18 12);
+	--destructive: oklch(0.7 0.18 15);
 	--destructive-foreground: oklch(0.17 0.008 50);
 	--success: oklch(0.78 0.14 165);
 	--success-foreground: oklch(0.17 0.008 50);
 	--warning: oklch(0.88 0.13 95);
 	--warning-foreground: oklch(0.17 0.008 50);
-	--border: oklch(0.31 0.007 50);
-	--input: oklch(0.34 0.008 50);
+	--border: oklch(0.31 0.004 50);
+	--input: oklch(0.34 0.005 50);
 	--control-edge: oklch(0.56 0.013 50);
 	--ring: oklch(0.87 0.008 60);
 	--chart-1: oklch(0.72 0.17 47);
@@ -176,16 +176,16 @@
 	--chart-3: oklch(0.82 0.015 60);
 	--chart-4: oklch(0.82 0.13 88);
 	--chart-5: oklch(0.7 0.13 330);
-	--sidebar: oklch(0.178 0.005 50);
+	--sidebar: oklch(0.178 0.0025 50);
 	--sidebar-foreground: oklch(0.97 0.004 70);
 	--sidebar-primary: oklch(0.97 0.004 70);
 	--sidebar-primary-foreground: oklch(0.2 0.008 50);
-	--sidebar-accent: oklch(0.255 0.007 50);
+	--sidebar-accent: oklch(0.255 0.004 50);
 	--sidebar-accent-foreground: oklch(0.97 0.004 70);
-	--sidebar-border: oklch(0.27 0.007 50);
+	--sidebar-border: oklch(0.27 0.004 50);
 	--sidebar-ring: oklch(0.87 0.008 60);
-	--code: oklch(0.168 0.005 50);
-	--code-header: oklch(0.218 0.006 50);
+	--code: oklch(0.168 0.0025 50);
+	--code-header: oklch(0.218 0.003 50);
 
 	--brand: oklch(0.71 0.18 45);
 	--brand-foreground: oklch(0.17 0.008 50);

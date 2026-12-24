@@ -117,7 +117,7 @@ export function PracticeProfilePageHeader({
 						)}
 					</div>
 				</div>
-				<p className="max-w-2xl text-sm text-pretty text-muted-foreground">
+				<p className="max-w-3xl text-sm text-pretty text-muted-foreground">
 					{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
 				</p>
 			</div>

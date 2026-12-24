@@ -5,7 +5,7 @@ import { expectNoPageOverflow } from "@/stories/reflow";
 import { expectTouchTarget } from "@/test/controls";
 
 import { getGroupVisual, groupMark } from "./group-visuals";
-import { PracticePill, PracticeTextPill, PracticeTitlePill } from "./PracticePill";
+import { PracticePill, PracticeTextPill, PracticeTitle } from "./PracticePill";
 
 /** A group as the pill shows it: its icon in its color. */
 const CYAN = groupMark(getGroupVisual("MessageSquareReply", "cyan"));
@@ -123,9 +123,9 @@ export const InRunningText = meta.story({
 });
 
 /**
- * A practice's level is headed by `PracticeTitlePill`, the gray pill at the heading's size with the
- * group's icon. At the longest name the catalog allows and 320 px, the name wraps inside the pill
- * and the heading stays inside the page.
+ * A practice's level is headed by `PracticeTitle`: the practice icon in the group's color, then the name.
+ * At the longest name the catalog allows and 320 px, the name wraps and the heading stays inside the
+ * page.
  */
 export const AsHeading = meta.story({
 	args: {
@@ -136,7 +136,7 @@ export const AsHeading = meta.story({
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
 		<h2 className="line-clamp-3 type-display text-2xl break-words">
-			<PracticeTitlePill name={args.name} group={args.group} />
+			<PracticeTitle name={args.name} group={args.group} />
 		</h2>
 	),
 	play: async ({ args, canvas }) => {

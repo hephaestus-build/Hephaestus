@@ -21,7 +21,7 @@ import {
 	PracticeFeedbackCardSkeleton,
 	type WorkObservation,
 } from "@/components/practice-vocabulary/PracticeFeedbackCard";
-import { PracticeTitlePill } from "@/components/practice-vocabulary/PracticePill";
+import { PracticeTitle } from "@/components/practice-vocabulary/PracticePill";
 import { Button } from "@/components/ui/button";
 import { DrawerBody } from "@/components/ui/drawer";
 import { Tabs, TabsContent } from "@/components/ui/tabs";
@@ -282,7 +282,7 @@ export function PracticeDetailLevel({
 				// As the practice is named in its group's table: the gray pill with the group's icon
 				// inside, at the heading's size.
 				title={
-					<PracticeTitlePill
+					<PracticeTitle
 						name={practice?.name ?? described?.name ?? "Practice"}
 						group={
 							group === undefined ? undefined : groupMark(getGroupVisual(group.icon, group.color))
