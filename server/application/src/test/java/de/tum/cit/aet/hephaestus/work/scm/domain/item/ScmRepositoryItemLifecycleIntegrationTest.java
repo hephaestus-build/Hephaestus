@@ -136,6 +136,9 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
         reconcile(monitor, fixture.repository());
         assertThat(repositoryItemIds(fixture)).containsExactly(itemId);
         assertActive(fixture.workspace(), itemId, true);
+        assertThat(monitoringChanges(fixture))
+                .as("A sync of an unchanged repository must not end the running answers of the workspace")
+                .isZero();
 
         var pull = new PullRequest();
         pull.setNativeId(randomId());

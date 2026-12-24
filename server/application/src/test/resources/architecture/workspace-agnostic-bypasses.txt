@@ -516,6 +516,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQuerie
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.workspacesConfirmedPublic(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.count()
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.deleteAll()

@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.CompletableFuture;
@@ -37,6 +39,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrationTest {
     private static final String NAME = "shared-org/shared-repo";
     private static final long OLD_ID = 771L;
+
+    @Autowired
+    private SharedEventRecorder events;
 
     @Autowired
     private RepositoryObservationStore observations;
@@ -131,6 +136,33 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                 .as("GitHub's event narrows every workspace that monitors the repository before its next sync")
                 .containsOnly("UNPROVEN PENDING AWAITING_READERS");
         assertThat(proofGeneration(foreign)).isEqualTo(foreignGeneration);
+        assertThat(List.of(contextChanges(first), contextChanges(second)))
+                .as("The running answers of both workspaces end")
+                .containsOnly(1);
+        assertThat(contextChanges(foreign)).isZero();
+
+        deliver(event("privatized", OLD_ID));
+
+        assertThat(List.of(contextChanges(first), contextChanges(second)))
+                .as("A repository that was already private ends no more answers")
+                .containsOnly(1);
+    }
+
+    @Test
+    void shouldEndRunningAnswersWhenAPublicCheckNoLongerFindsTheRepository() {
+        Repository stored = repository(ensureGitHubProvider(), OLD_ID);
+        long monitor = publicMonitor("no-longer-found");
+        assertThat(contextChanges(monitor)).isZero();
+
+        transactions.executeWithoutResult(status -> observations.restrictPublicAccess(
+                Objects.requireNonNull(ensureGitHubProvider().getId()), stored.getId(), observations.databaseTime()));
+
+        assertThat(contextChanges(monitor)).isEqualTo(1);
+    }
+
+    private int contextChanges(long monitorId) {
+        return events.of(AgentContextChangedEvent.class, AgentContextChangedEvent::workspaceId, monitorScope(monitorId))
+                .size();
     }
 
     /**

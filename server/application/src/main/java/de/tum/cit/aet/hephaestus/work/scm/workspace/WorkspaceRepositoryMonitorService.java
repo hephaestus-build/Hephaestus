@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
@@ -615,8 +616,8 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner));
             monitorCommands.rename(workspaceId, monitor.getId(), nameWithOwner);
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
+        eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(
+                workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
     }
 
     /** Whether the mirrored repository with this id now has the snapshot's path. */

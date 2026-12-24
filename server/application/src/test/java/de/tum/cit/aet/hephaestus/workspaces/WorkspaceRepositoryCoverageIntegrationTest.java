@@ -31,6 +31,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAp
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.credential.GitHubAppTokenService;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.StubInstallationRepositoryListing;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
@@ -52,6 +53,8 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJob;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobRepository;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.work.workspace.adapter.RepositorySyncTargets;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepository;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.VisibilityClass;
@@ -98,6 +101,9 @@ import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 
 class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
+    @Autowired
+    private SharedEventRecorder events;
+
     @Autowired
     private GitHubDataSyncTrigger githubTrigger;
 
@@ -583,6 +589,26 @@ class WorkspaceRepositoryCoverageIntegrationTest extends BaseIntegrationTest {
                 .isPresent();
         assertThat(repositoryRepository.findByNameWithOwner("HephaestusTest/Orphaned"))
                 .isEmpty();
+        assertThat(monitoringChanges(workspace)).isNotEmpty();
+        events.clear();
+
+        workspaceRepositoryMonitorService.ensureAllInstallationRepositoriesCovered(INSTALLATION_ID, null, true);
+
+        assertThat(monitoringChanges(workspace))
+                .as("A comparison that finds the same repositories must not end the running answers of the workspace")
+                .isEmpty();
+        assertThat(events.of(
+                        MonitoredRepositoriesConfirmedEvent.class,
+                        MonitoredRepositoriesConfirmedEvent::workspaceId,
+                        workspace.getId()))
+                .hasSize(2);
+    }
+
+    private List<RepositoryMonitoringChangedEvent> monitoringChanges(Workspace workspace) {
+        return events.of(
+                RepositoryMonitoringChangedEvent.class,
+                RepositoryMonitoringChangedEvent::workspaceId,
+                workspace.getId());
     }
 
     @Test

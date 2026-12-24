@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
 import java.time.Instant;
 import java.util.List;
+import java.util.Optional;
 import org.jspecify.annotations.Nullable;
 import org.springframework.data.jpa.repository.Modifying;
 import org.springframework.data.jpa.repository.Query;
@@ -58,6 +59,17 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("observation") String observation,
             @Param("visibility") @Nullable String visibility,
             @Param("patch") @Nullable String patch);
+
+    @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
+    @Query(value = """
+            SELECT DISTINCT m.workspace_id FROM public.repository_to_monitor AS m
+            WHERE m.native_id = :nativeId AND m.public_observation_at IS NOT NULL
+            ORDER BY m.workspace_id
+            """, nativeQuery = true)
+    List<Long> workspacesConfirmedPublic(@Param("nativeId") long nativeId);
+
+    @Query(value = "SELECT r.native_id FROM public.repository AS r WHERE r.id = :repositoryId", nativeQuery = true)
+    Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
 
     // The mirror trigger invalidates the matching public proofs in the same transaction.
     @WorkspaceAgnostic(

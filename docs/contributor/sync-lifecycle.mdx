@@ -48,6 +48,9 @@ Hephaestus reads every page and checks that the count of distinct repository IDs
 If the list is incomplete or empty, or the comparison fails, the sync job warns and keeps the existing monitors and mirrors.
 A scheduled or manual sync then continues with them.
 
+A sync that finds the same repositories publishes `MonitoredRepositoriesConfirmedEvent`, and running Hephaestus turns go on.
+It ends the running turns of the workspace only if a repository is added or removed (`RepositoryMonitoringChangedEvent`), or is no longer public (`AgentContextChangedEvent`).
+
 ### GitHub issue relationships
 
 The sync of blockers and sub-issues skips unavailable repositories.
