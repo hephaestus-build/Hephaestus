@@ -502,10 +502,11 @@ export function watchDocument() {
 				.join(name === "class" ? " " : "; ");
 			return kept === "" ? [] : [`<${element.localName}> ${name}="${kept}"`];
 		});
-	// A node that a tool adds once to a page and keeps: Storybook's highlight layer while it marks nothing, and
+	// A node that a tool adds once to a page and keeps: Storybook's highlight layer while it holds only
+	// its menu and its style, and
 	// the span in which Recharts measures text. A second one, or one of another shape, is a leftover.
 	const KEPT_BY_TOOLS = [
-		"div#storybook-highlights-root:empty",
+		"div#storybook-highlights-root:has(> #storybook-highlights-menu):not(:has(> :not(#storybook-highlights-menu, style)))",
 		'span#recharts_measurement_span[aria-hidden="true"]',
 	];
 	const isKeptByATool = (child: Element) =>
