@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798118160000-1" author="hephaestus">
+    <changeSet id="1798118500000-1" author="hephaestus">
         <comment>A Mentoring Plan of a workspace (ADR 0196): its draft, who it is for and which version is published. It holds no person.</comment>
         <createTable tableName="mentoring_plan">
             <column name="id" type="UUID">
@@ -27,7 +27,7 @@
             </column>
         </createTable>
     </changeSet>
-    <changeSet id="1798118160000-2" author="hephaestus">
+    <changeSet id="1798118500000-2" author="hephaestus">
         <comment>What an admin published. A version names no person, so a person can go and no version changes.</comment>
         <createTable tableName="mentoring_plan_version">
             <column name="plan_id" type="UUID">
@@ -47,7 +47,7 @@
             </column>
         </createTable>
     </changeSet>
-    <changeSet id="1798118160000-3" author="hephaestus">
+    <changeSet id="1798118500000-3" author="hephaestus">
         <comment>The people beside a plan: the named audience, the contact, and who published it last. These rows are the only place of the three tables that names a person.</comment>
         <createTable tableName="mentoring_plan_person">
             <column name="plan_id" type="UUID">
@@ -67,10 +67,10 @@
             </column>
         </createTable>
     </changeSet>
-    <changeSet id="1798118160000-4" author="hephaestus">
+    <changeSet id="1798118500000-4" author="hephaestus">
         <addUniqueConstraint columnNames="id, workspace_id" constraintName="uk_mentoring_plan_workspace" tableName="mentoring_plan"/>
     </changeSet>
-    <changeSet id="1798118160000-5" author="hephaestus">
+    <changeSet id="1798118500000-5" author="hephaestus">
         <createIndex indexName="idx_mentoring_plan_workspace" tableName="mentoring_plan">
             <column name="workspace_id"/>
         </createIndex>
@@ -91,7 +91,7 @@
             <column name="workspace_id"/>
         </createIndex>
     </changeSet>
-    <changeSet id="1798118160000-6" author="hephaestus">
+    <changeSet id="1798118500000-6" author="hephaestus">
         <comment>A plan has at most one contact and one last publisher. Only the bound workspace opens the rows. The database refuses each change of a published version.</comment>
         <sql splitStatements="false"><![CDATA[
 SET LOCAL lock_timeout = '5s';
@@ -155,7 +155,7 @@ CREATE TRIGGER mentoring_plan_version_immutable AFTER UPDATE ON public.mentoring
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118160000-7" author="hephaestus">
+    <changeSet id="1798118500000-7" author="hephaestus">
         <comment>An export or an erasure binds one account and spans workspaces, so it reaches the person's rows through these two functions. Who leaves a workspace is no longer named by its plans; who published stays until the erasure of the person.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE FUNCTION public.person_mentoring_plans()
@@ -197,7 +197,7 @@ CREATE TRIGGER membership_end_mentoring_plan_names AFTER UPDATE OF left_at ON pu
             </sql>
         </rollback>
     </changeSet>
-    <changeSet id="1798118160000-8" author="hephaestus">
+    <changeSet id="1798118500000-8" author="hephaestus">
         <comment>The two admitted rules of person_row_sweep take the plans too: a workspace purge deletes them, and a claimed account takes over the names of the unclaimed account.</comment>
         <sql splitStatements="false"><![CDATA[
 CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
@@ -417,7 +417,7 @@ $$;
         <rollback changeSetId="1798092312000-3" changeSetAuthor="hephaestus"
                   changeSetPath="db/changelog/next/20261224131550-feat-review-feedback.xml"/>
     </changeSet>
-    <changeSet id="1798118160000-9" author="hephaestus">
+    <changeSet id="1798118500000-9" author="hephaestus">
         <comment>The configuration audit admits a change of a Mentoring Plan.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event DROP CONSTRAINT ck_config_audit_event_entity_type, ADD CONSTRAINT ck_config_audit_event_entity_type CHECK (entity_type IN ('PROVIDER_RESOURCE_RELEASE', 'PRACTICE_REVIEW_SETTINGS', 'MODEL_ASSIGNMENT', 'AGENT_BINDING', 'AGENT_CONFIG', 'AI_CONFIG_BINDING', 'WORKSPACE_ROLE', 'ACTIVITY_AUTOMATION', 'WORKSPACE_FEATURES', 'WORKSPACE_STATUS', 'WORKSPACE_TOKEN', 'WORKSPACE_VISIBILITY', 'PRACTICE_ACTIVE', 'PRACTICE_USAGE', 'PRACTICE_DEFINITION', 'PRACTICE_GROUP', 'PRACTICE_REPOSITORY', 'CATALOG_PRACTICE', 'CATALOG_GROUP', 'WORKSPACE_INSTANCE_LLM_BUDGET', 'WORKSPACE_OWN_PROVIDER_LLM_BUDGET', 'WORKSPACE_LLM_BUDGET', 'WORKSPACE_BYO_LLM_BUDGET', 'REVIEW_BATCH', 'REVIEW_SCHEDULE', 'FEEDBACK_DELIVERY_RECHECK', 'WORKSPACE_LLM_CONNECTION', 'WORKSPACE_LLM_MODEL', 'TEAM_PROJECT', 'WORKSPACE_SUPPORT_RESOURCES', 'TEAM_WORK_RETENTION', 'TEAM_PROJECT_WORK_END', 'PROJECT_SELECTION', 'STOPPED_PROJECT_WORK', 'MENTORING_PLAN')) NOT VALID</sql>
         <rollback><sql splitStatements="false"><![CDATA[
@@ -433,7 +433,7 @@ END
 $mentoring_plan_config_audit_event_rollback$;
         ]]></sql></rollback>
     </changeSet>
-    <changeSet id="1798118160000-10" author="hephaestus">
+    <changeSet id="1798118500000-10" author="hephaestus">
         <comment>Validates the wider check apart from its change, so the trail is not locked during the scan.</comment>
         <sql>SET LOCAL lock_timeout = '5s'; ALTER TABLE config_audit_event VALIDATE CONSTRAINT ck_config_audit_event_entity_type</sql>
         <!-- Validation adds nothing that the rollback of the change set before it does not undo. -->
