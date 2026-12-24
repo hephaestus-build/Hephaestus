@@ -892,8 +892,7 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(all)
                 .extracting(ConversationSearch.SearchHit::entryId)
-                .containsExactlyInAnyOrder(answer.getId(), inThread.getId());
-        assertThat(all).allSatisfy(hit -> assertThat(hit.excerpt()).containsIgnoringCase("rebase"));
+                .containsExactlyInAnyOrder(answer.getId(), inThread.getId(), turnQuestion(turn));
         assertThat(mainOnly).extracting(ConversationSearch.SearchHit::entryId).containsExactly(answer.getId());
         assertThat(recent)
                 .extracting(ConversationSearch.SearchHit::kind)
@@ -991,7 +990,128 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(String.join("\n", plan)).contains("ix_conversation_entry_text_search");
         assertThat(search("reword"))
                 .extracting(ConversationSearch.SearchHit::entryId)
-                .containsExactly(answers.shown());
+                .contains(answers.shown());
+    }
+
+    /** #7710: what a person concluded holds none of the words that they remember. */
+    @Test
+    void shouldReturnTheTalkAroundAHitInItsOrderWhenOnlyTheFirstMessageHoldsTheWords() {
+        List<UUID> talk = talk(
+                main,
+                "2026-09-16T08:14:00Z",
+                "What does SKIP LOCKED do?",
+                "It steps over a locked row. Why is that fine for your worker?",
+                "Because the mails don't depend on each other.",
+                "Right. Each mail stands alone.");
+        talk(main, "2026-09-18T08:14:00Z", "Another day, another question", "And its answer");
+
+        assertThat(search("SKIP LOCKED"))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactlyElementsOf(talk);
+    }
+
+    @Test
+    void shouldFindAMessageWithAnyOfTheWordsUnlessTheQueryHasAnOperator() {
+        List<UUID> talk =
+                talk(main, "2026-09-17T08:14:00Z", "Is it dangerous that our client retries a request?", "It can be.");
+
+        for (String query :
+                List.of("retries retry September", "retry OR retries", "\"client retries\"", "retries -September")) {
+            assertThat(search(query))
+                    .as(query)
+                    .extracting(ConversationSearch.SearchHit::entryId)
+                    .containsExactlyElementsOf(talk);
+        }
+        for (String query : List.of("\"retries client\"", "retries -client", "retry September")) {
+            assertThat(search(query)).as(query).isEmpty();
+        }
+    }
+
+    /** A neighbour passes the same checks as a hit. */
+    @Test
+    void shouldLeaveOutEachNeighbourThatASearchMayNotReturn() {
+        List<UUID> talk = talk(main, "2026-09-16T08:14:00Z", "What does ponderosa do?", "An erased answer", "Kept");
+        redaction.redact(List.of(talk.get(1)));
+        Conversation foreign =
+                conversations.findOrCreateMain(workspace.getId(), accountId(persistUser("ask-entries-neighbour")));
+        talk(foreign, "2026-09-16T08:15:00Z", "Another person's words");
+        List<UUID> inSlack = talk(main, "2026-09-16T08:20:00Z", "Written in Slack", "An answer without a basis");
+        jdbcTemplate.update("UPDATE conversation_entry SET surface = 'SLACK' WHERE id = ?", inSlack.getFirst());
+        jdbcTemplate.update("UPDATE conversation_entry SET basis_id = NULL WHERE id = ?", inSlack.getLast());
+
+        assertThat(search("ponderosa"))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactly(talk.getFirst(), talk.getLast(), inSlack.getFirst());
+        assertThat(searches.search(
+                        workspace.getId(),
+                        main.getId(),
+                        new ConversationSearch.SearchQuery("Slack", ConversationSearch.SearchScope.ALL, null, null, 20),
+                        ConversationTurn.Surface.SLACK.readable()))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactly(inSlack.getFirst());
+        assertThat(searches.search(
+                        workspace.getId(),
+                        main.getId(),
+                        new ConversationSearch.SearchQuery(
+                                "ponderosa",
+                                ConversationSearch.SearchScope.ALL,
+                                Instant.parse("2026-09-16T08:15:30Z"),
+                                null,
+                                20),
+                        EVERY_SURFACE))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactly(talk.getFirst());
+    }
+
+    @Test
+    void shouldReturnAtMostTheLimitWhenEachHitHasATalkAroundIt() {
+        for (int day = 10; day < 20; day++) {
+            talk(main, "2026-09-" + day + "T08:14:00Z", "Before", "A ponderosa", "After", "x".repeat(2_000));
+        }
+
+        List<ConversationSearch.SearchHit> hits = search("ponderosa");
+
+        assertThat(hits).hasSize(ConversationSearch.MAX_SEARCH_HITS).doesNotHaveDuplicates();
+        assertThat(hits).allSatisfy(hit -> assertThat(hit.excerpt()).hasSizeLessThanOrEqualTo(300));
+        assertThat(searches.search(
+                        workspace.getId(),
+                        main.getId(),
+                        new ConversationSearch.SearchQuery(
+                                "ponderosa", ConversationSearch.SearchScope.ALL, null, null, 2),
+                        EVERY_SURFACE))
+                .extracting(ConversationSearch.SearchHit::excerpt)
+                .containsExactly("A ponderosa", "A ponderosa");
+    }
+
+    /** Messages of the person and Hephaestus in turn, one minute apart. */
+    private List<UUID> talk(Conversation conversation, String start, String... texts) {
+        List<UUID> ids = new ArrayList<>();
+        for (String text : texts) {
+            UUID id = UUID.randomUUID();
+            boolean question = ids.size() % 2 == 0;
+            jdbcTemplate.update(
+                    """
+                    INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,
+                        search_text,created_at,basis_id)
+                    SELECT ?,c.workspace_id,c.id,c.account_id,
+                        1 + COALESCE((SELECT max(e.seq) FROM conversation_entry e WHERE e.conversation_id = c.id), 0),
+                        ?,'APP',?,?,?,?
+                    FROM conversation c WHERE c.id = ?
+                    """,
+                    id,
+                    question ? "USER" : "ANSWER",
+                    text,
+                    text,
+                    Timestamp.from(Instant.parse(start).plusSeconds(60L * ids.size())),
+                    question ? null : UUID.randomUUID(),
+                    conversation.getId());
+            ids.add(id);
+        }
+        return ids;
+    }
+
+    private UUID turnQuestion(ConversationTurn turn) {
+        return entryRepository.findStimulus(turn.getWorkspaceId(), turn.getId()).getId();
     }
 
     private record LinkAnswers(UUID shown, UUID failed) {}

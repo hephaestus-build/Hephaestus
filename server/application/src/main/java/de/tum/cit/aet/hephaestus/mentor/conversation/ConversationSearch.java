@@ -4,12 +4,16 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /** Searches the messages of a conversation and its threads. Callers authorize the developer before they call. */
 public interface ConversationSearch {
-    /** The most hits {@code search_conversation} returns. */
+    /** The most messages {@code search_conversation} returns, the ones around a hit included. */
     int MAX_SEARCH_HITS = 20;
+
+    /** How many messages a search for words adds before a hit, and how many after it. */
+    int MESSAGES_AROUND_HIT = 3;
 
     enum SearchScope {
         MAIN,
@@ -31,8 +35,21 @@ public interface ConversationSearch {
             @Nullable Instant before,
             @Nullable Instant after,
             int limit) {
+        private static final Pattern OPERATOR =
+                Pattern.compile("\"|(?:^|\\s)-|(?:^|\\s)or(?:\\s|$)", Pattern.CASE_INSENSITIVE);
+
         public SearchQuery {
             if (query != null && query.isBlank()) query = null;
+        }
+
+        /**
+         * The same search for a message with any of the words. PostgreSQL asks for all of them, and no message says
+         * "retries" and "retry" and "September". A query with an operator stays as it is.
+         */
+        SearchQuery anyWord() {
+            return query == null || OPERATOR.matcher(query).find()
+                    ? this
+                    : new SearchQuery(String.join(" OR ", query.strip().split("\\s+")), scope, before, after, limit);
         }
     }
 
@@ -56,7 +73,9 @@ public interface ConversationSearch {
 
     /**
      * Full-text search over the entries on these surfaces of a conversation tree ({@link
-     * ConversationEntryRepository#searchByWorkspaceId}). It reads in the caller's transaction, if there is one: {@link
+     * ConversationEntryRepository#searchByWorkspaceId}). A search for words finds the messages with any of them, best
+     * match first, each with the messages around it in the order of the conversation: what a person concluded often
+     * stands two messages after the words that they remember. It reads in the caller's transaction, if there is one: {@link
      * #searchForTurn} holds the tree's lock through it.
      */
     List<SearchHit> search(

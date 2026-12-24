@@ -1099,7 +1099,9 @@ function turnTools(
 		name: "search_conversation",
 		label: "Search Conversation",
 		description:
-			"Search the messages of this conversation and its threads: the developer's and yours. " +
+			"Search the messages of this conversation and its threads, the developer's and yours, also the old ones " +
+			"that you do not see. A message matches with any of the words. The best match comes first, each with the " +
+			"messages around it. " +
 			"`branch` is `main` (the main conversation), `this` (where you are) or `all` (the default). Without a " +
 			"query the newest messages come first. Dates are ISO-8601. Cite what you use with its date.",
 		parameters: {
@@ -1108,7 +1110,8 @@ function turnTools(
 			properties: {
 				query: {
 					type: "string",
-					description: "Words to find; quotes and OR work as in a web search.",
+					description:
+						"Words to find, in the language of the talk; quotes, OR and - work as in a web search.",
 				},
 				branch: { type: "string", enum: ["main", "this", "all"] },
 				before: { type: "string", description: "Only messages written before this instant." },

@@ -264,7 +264,9 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(path.get(2)).endsWith(" Later app question");
         assertThat(path.get(3)).isEqualTo("Later app answer");
         assertThat(found(turn, "slack")).isEmpty();
-        assertThat(found(turn, "early")).containsExactly("Early app question");
+        assertThat(found(turn, "early"))
+                .contains("Early app question", "Running app question")
+                .doesNotContain("Early app answer", "Slack question", "Slack answer", "Running app answer");
 
         ConnectionFixtures.reachState(slack, ConnectionState.ACTIVE);
         connections.saveAndFlush(slack);
@@ -272,7 +274,8 @@ class ConversationContextPathBuilderIntegrationTest extends AbstractWorkspaceInt
         assertThat(texts(paths.forTurn(workspace.getId(), turn.getId(), BERLIN).entries()))
                 .hasSize(8)
                 .contains("Early app answer", "Slack answer", "Running app answer");
-        assertThat(found(turn, "slack")).hasSize(2);
+        assertThat(found(turn, "slack"))
+                .contains("Early app answer", "Slack question", "Slack answer", "Running app answer");
     }
 
     @Test
