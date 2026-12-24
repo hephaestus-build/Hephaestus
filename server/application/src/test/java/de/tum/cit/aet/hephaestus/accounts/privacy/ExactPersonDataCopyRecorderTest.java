@@ -41,6 +41,52 @@ class ExactPersonDataCopyRecorderTest {
         verifyNoInteractions(jdbc);
     }
 
+    /** A person whose words were copied is a writer; a person who is only named is not. Words win over the name. */
+    @Test
+    void shouldKeepThePeopleWhoWroteApartFromThoseWhoAreOnlyNamed() {
+        try (var capture = recorder.begin()) {
+            recorder.recordIdentity(first);
+            recorder.recordIdentity(second);
+            assertThat(capture.writers()).isEmpty();
+
+            recorder.recordWriter(second);
+            recorder.recordIdentity(second);
+            assertThat(capture.identities()).containsExactly(first, second);
+            assertThat(capture.writers()).containsExactly(second);
+            assertThatThrownBy(() -> capture.writers().clear()).isInstanceOf(UnsupportedOperationException.class);
+        }
+    }
+
+    /** One entry for each person, whatever the copy says about them. */
+    @Test
+    void shouldKeepAWriterWhoMadeTheChangeOnceInEachList() {
+        try (var capture = recorder.begin()) {
+            recorder.recordWriter(first.named());
+            recorder.recordChangeMaker(first);
+            recorder.recordWriter(first);
+
+            assertThat(capture.identities()).containsExactly(first.withMadeChange(true));
+            assertThat(capture.writers()).containsExactly(first);
+        }
+    }
+
+    /** The receipt is written before the content, also when a named person turns out to have written. */
+    @Test
+    void shouldUpdateTheOuterReceiptWhenANamedPersonAlsoWrote() {
+        var receipts = new ArrayList<List<PersonCopyIdentity>>();
+        try (var outer = recorder.begin()) {
+            recorder.recordIdentity(first);
+            outer.onChange(() -> receipts.add(outer.writers()));
+            try (var inner = recorder.begin()) {
+                recorder.recordWriter(first);
+                assertThat(inner.writers()).containsExactly(first);
+                recorder.recordWriter(first);
+                assertThat(inner.writers()).containsExactly(first);
+            }
+            assertThat(receipts).containsExactly(List.of(first));
+        }
+    }
+
     @Test
     void nestedCaptureReturnsItsOwnKeysAndMergesIntoItsParent() {
         try (var outer = recorder.begin()) {

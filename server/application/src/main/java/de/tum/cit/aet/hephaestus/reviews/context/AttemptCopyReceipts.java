@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.reviews.context;
 
 import static de.tum.cit.aet.hephaestus.reviews.context.EvidenceFolders.directory;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAiChoices;
 import de.tum.cit.aet.hephaestus.agentruns.context.HistoryCopy;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunAuthority;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
@@ -19,6 +20,7 @@ import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
+import java.util.Collection;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -46,6 +48,7 @@ public class AttemptCopyReceipts {
     private final AgentRunAuthority authority;
     private final ReviewWriteGuard writeGuard;
     private final TransactionTemplate transactions;
+    private final PersonAiChoices choices;
 
     public AttemptCopyReceipts(
             EvidenceReceipts receipts,
@@ -55,7 +58,8 @@ public class AttemptCopyReceipts {
             ReviewJobRepository jobs,
             AgentRunAuthority authority,
             ReviewWriteGuard writeGuard,
-            TransactionTemplate transactions) {
+            TransactionTemplate transactions,
+            PersonAiChoices choices) {
         this.receipts = receipts;
         this.captures = captures;
         this.folders = folders;
@@ -64,6 +68,7 @@ public class AttemptCopyReceipts {
         this.authority = authority;
         this.writeGuard = writeGuard;
         this.transactions = transactions;
+        this.choices = choices;
     }
 
     /**
@@ -133,6 +138,24 @@ public class AttemptCopyReceipts {
     /** See {@link EvidenceReceipts#captureAttempt}. */
     public Optional<Integer> captureAttempt(UUID jobId, long workspaceId, int sealedAttempt) {
         return receipts.captureAttempt(jobId, workspaceId, sealedAttempt);
+    }
+
+    /**
+     * Whether somebody whose words or changes the latest capture up to {@code attempt} copied refuses AI now. It is asked before
+     * each call to a model that reads these words. For a sealed review, {@code attempt} is the one that sealed it.
+     */
+    public boolean writerRefusesAi(UUID jobId, long workspaceId, int attempt) {
+        return choices.anyRefusesAi(receipts.writers(jobId, workspaceId, attempt));
+    }
+
+    /** The same for the captures that the job sealed its results from. */
+    public boolean writerRefusesAi(ReviewJob sealed) {
+        return writerRefusesAi(sealed.getId(), sealed.getWorkspaceId(), ResultAdmissionService.citationAttempt(sealed));
+    }
+
+    /** See {@link EvidenceCaptures#adoptWriters}. */
+    public void adoptWriters(ResultAdmissionService.AdmissionIdentity identity, Collection<UUID> stagedCopies) {
+        captures.adoptWriters(identity.jobId(), identity.workspaceId(), identity.attempt(), stagedCopies);
     }
 
     /** See {@link EvidenceReceipts#vouchesForOriginalCopy}. */

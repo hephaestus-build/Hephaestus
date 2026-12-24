@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunFence;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRuns;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -34,20 +35,26 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.spi.ConversationTurnAccess;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorCallSources;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorDispatchFence;
 import de.tum.cit.aet.hephaestus.reviews.call.ReviewCallFixtures;
+import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobStateConflictException;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -82,6 +89,15 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
     private ReviewJobLifecycleService lifecycle;
 
     @Mock
+    private AttemptCopyReceipts receipts;
+
+    @Mock
+    private ReviewRunKind reviewRuns;
+
+    @Mock
+    private SealedAdmissions admissions;
+
+    @Mock
     private MentorCallSources mentorCalls;
 
     @Mock
@@ -98,7 +114,7 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 mock(LlmModelResolver.class),
                 egress,
                 CallOwnerFixtures.owners(
-                        ReviewCallFixtures.calls(jobs, reviews, teamAi, lifecycle),
+                        ReviewCallFixtures.calls(jobs, reviews, teamAi, lifecycle, receipts, reviewRuns),
                         TurnCallFixtures.calls(
                                 turns,
                                 mock(ConversationScopeFence.class),
@@ -112,7 +128,8 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                                 models,
                                 teamAi,
                                 mock(ReviewSnapshotQuery.class),
-                                mock(RunModelUsage.class))));
+                                mock(RunModelUsage.class),
+                                admissions)));
     }
 
     private ProxyRouting request(UsageSourceType source) {
@@ -197,6 +214,69 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         policy.teamWorkRefused(request(UsageSourceType.CONVERSATION_TURN));
 
         verifyNoInteractions(lifecycle);
+    }
+
+    /**
+     * Each call asks the people who wrote what the attempt captured. While the review has no seal, the attempt's run
+     * goes back to the queue and spends a retry, so that its next attempt captures again.
+     */
+    @Test
+    void shouldEndTheAttemptOfACallWhoseCaptureHoldsWordsOfAPersonWhoRefusesAi() {
+        var job = reviewJob(null);
+        when(receipts.writerRefusesAi(id, 1L, 2)).thenReturn(false, true);
+
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.INPUTS_OUTDATED);
+        verifyNoInteractions(reviewRuns);
+
+        policy.inputsOutdated(request(UsageSourceType.REVIEW_JOB));
+        verify(reviewRuns)
+                .requeue(
+                        job.id(),
+                        new AgentRunFence(LEASE, 1L, ReviewRunKind.epoch(0)),
+                        AgentRuns.Charge.SPEND,
+                        Duration.ZERO,
+                        null);
+    }
+
+    /** A composition reads the capture that the review was sealed on, whichever attempt composes it. */
+    @Test
+    void shouldRefuseTheInputsOfASealedReviewWhenAWriterOfItsCaptureRefusesAi() {
+        reviewJob(1);
+        when(receipts.writerRefusesAi(id, 1L, 1)).thenReturn(false, true);
+
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isNull();
+        assertThat(policy.refusal(request(UsageSourceType.REVIEW_JOB))).isEqualTo(ProxyRefusal.INPUTS_GONE);
+        verify(receipts, never()).writerRefusesAi(id, 1L, 2);
+        verifyNoInteractions(reviewRuns);
+    }
+
+    /** The mentor's call of a person, a team and a work place asks the writers of the sealed review alike. */
+    @Test
+    void shouldRefuseAMentorCallWhenAWriterOfItsSealedReviewRefusesAi() {
+        UUID review = UUID.randomUUID();
+        var route = new ModelRoute(1L, 3L, UsageFundingSource.INSTANCE, DataHandlingTier.IN_HOUSE, model);
+        when(teamAi.permits(1L, review)).thenReturn(true);
+        when(routing.allowsInReview(1L, 5L, model)).thenReturn(true);
+        when(routing.allowsInReview(1L, null, model)).thenReturn(true);
+        when(routing.route(1L, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(route));
+        when(routing.isTeamModel(1L, model)).thenReturn(true);
+        when(models.pinIfAvailable(route)).thenReturn(Optional.of(mock(ModelPin.class)));
+
+        for (var source : List.of(
+                new MentorCallSources.Source.Personal(5L, 1L, review),
+                new MentorCallSources.Source.Team(1L, UUID.randomUUID(), review),
+                new MentorCallSources.Source.WorkPlace(1L, review))) {
+            when(mentorCalls.source(id, 0)).thenReturn(Optional.of(source));
+            when(admissions.writerRefusesAi(1L, review)).thenReturn(false, true);
+
+            assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
+                    .as("%s", source)
+                    .isNull();
+            assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
+                    .as("%s", source)
+                    .isEqualTo(ProxyRefusal.INPUTS_GONE);
+        }
     }
 
     /**
@@ -299,6 +379,23 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
         for (int call = 0; call < 4; call++)
             assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
         verifyNoInteractions(routing, models);
+    }
+
+    /** The second attempt of a permitted review; {@code admitted} is the attempt that sealed it, or null. */
+    private ReviewJobRepository.ReviewJobCall reviewJob(@Nullable Integer admitted) {
+        var entity = new ReviewJob();
+        entity.setId(id);
+        RuntimeJobTestData.initialize(entity, 1L);
+        RuntimeJobTestData.attempt(entity, 2);
+        if (admitted != null) {
+            entity.setAdmissionAttempt(admitted);
+            entity.setAdmissionDigest("admitted");
+        }
+        var job = RuntimeJobTestData.call(entity);
+        when(jobs.findCall(id, 1L)).thenReturn(Optional.of(job));
+        when(teamAi.permits(1L, job.reviewId())).thenReturn(true);
+        when(reviews.allows(job, model)).thenReturn(true);
+        return job;
     }
 
     private ReviewJobRepository.ReviewJobCall reviewJob() {

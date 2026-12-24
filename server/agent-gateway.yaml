@@ -3515,6 +3515,8 @@ components:
         - ATTEMPT_ENDED
         - AUTHORITY_CHANGED
         - TEAM_AI_NOT_PERMITTED
+        - INPUTS_OUTDATED
+        - INPUTS_GONE
         - CAPACITY
         - CALLS_IN_FLIGHT
         - NOT_COMPOSER_REQUEST

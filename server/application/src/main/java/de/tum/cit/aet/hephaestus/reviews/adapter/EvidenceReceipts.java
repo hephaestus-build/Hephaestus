@@ -18,6 +18,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.JdbcOperations;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -39,6 +40,12 @@ public class EvidenceReceipts {
     static final String DEPENDENCIES = "dependencies";
 
     static final String COMPLETE = "COMPLETE";
+
+    /**
+     * The people whose AI choice the capture asked, because it copied their words or changes. The seal adds the writers
+     * of the captures that it takes over, who need not be among {@code identities}.
+     */
+    static final String WRITERS = "writers";
 
     private final FabricLayout layout;
     private final JdbcTemplate jdbc;
@@ -318,6 +325,39 @@ public class EvidenceReceipts {
                 SELECT max(CAST(payload->>'attempt' AS integer)) FROM person_evidence_copy
                 WHERE job_id=? AND workspace_id=? AND CAST(payload->>'attempt' AS integer) <= ?
                 """, Integer.class, jobId, workspaceId, sealedAttempt));
+    }
+
+    /**
+     * The {@link #WRITERS} of the latest capture up to {@code attempt}. Empty when no attempt captured, or an
+     * erasure took the receipt: the custody checks decide about those.
+     */
+    public List<PersonCopyIdentity> writers(UUID jobId, long workspaceId, int attempt) {
+        return jdbc
+                .query(
+                        """
+                        SELECT payload::text FROM person_evidence_copy
+                        WHERE job_id=? AND workspace_id=? AND state='READY'
+                          AND CAST(payload->>'attempt' AS integer) <= ?
+                        ORDER BY CAST(payload->>'attempt' AS integer) DESC LIMIT 1
+                        """,
+                        (rs, row) -> writers(mapper.readTree(Objects.requireNonNull(rs.getString(1)))),
+                        jobId,
+                        workspaceId,
+                        attempt)
+                .stream()
+                .flatMap(writers -> Stream.of(mapper.convertValue(writers, PersonCopyIdentity[].class)))
+                .map(PersonCopyIdentity::person)
+                .distinct()
+                .toList();
+    }
+
+    /**
+     * A receipt from before the capture marked writers names them only among its {@code identities}. Every person in it
+     * then counts as a writer: it cannot tell a writer from a person whom the capture only names.
+     */
+    static JsonNode writers(JsonNode receipt) {
+        var writers = receipt.path(WRITERS);
+        return writers.isArray() ? writers : receipt.path("identities");
     }
 
     /** A durable original receipt can vouch for retained inputs, whichever server wrote them. */

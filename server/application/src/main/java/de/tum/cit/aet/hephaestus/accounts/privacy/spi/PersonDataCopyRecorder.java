@@ -19,6 +19,12 @@ public interface PersonDataCopyRecorder {
      */
     void recordChangeMaker(PersonCopyIdentity identity);
 
+    /**
+     * The capture asked this person's AI choice, because the copied row holds their words or changes. A committer counts
+     * too, also one whom the copy only names. It records their identity too.
+     */
+    void recordWriter(PersonCopyIdentity identity);
+
     void recordRepository(long repositoryId);
 
     /**
@@ -33,6 +39,9 @@ public interface PersonDataCopyRecorder {
     interface Capture extends AutoCloseable {
         /** Each person once. Those of {@link #recordChangeMaker} have the mark, and the others have none. */
         List<PersonCopyIdentity> identities();
+
+        /** The people of {@link #identities} whose AI choice the capture asked, without what the copy says about them. */
+        List<PersonCopyIdentity> writers();
 
         List<Long> repositoryIds();
 

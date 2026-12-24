@@ -94,6 +94,11 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("reviewId") UUID reviewId,
             @Param("digest") String digest);
 
+    /** The jobs of the review that admitted results. */
+    @Query(CALL + "WHERE j.reviewId = :reviewId AND j.workspaceId = :workspaceId"
+            + " AND j.admissionAttempt IS NOT NULL AND j.admissionDigest IS NOT NULL")
+    List<ReviewJobCall> findAdmitted(@Param("reviewId") UUID reviewId, @Param("workspaceId") long workspaceId);
+
     /** The capture manifest that each job retains, read without the rest of its capture, input and output. */
     @Query(value = """
         SELECT j.id,j.review_id AS "reviewId",CAST(j.capture->'manifest' AS text) AS manifest

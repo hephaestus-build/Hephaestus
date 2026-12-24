@@ -103,6 +103,9 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
 
     private final AtomicLong sourceIds = new AtomicLong();
 
+    /** A server of this test alone, so that no other test has a receipt with its people. */
+    private final String writersOrigin = "https://writers-" + UUID.randomUUID() + ".example";
+
     @Autowired
     private PracticeModelTestFixtures modelFixtures;
 
@@ -260,6 +263,119 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         } finally {
             evidence.captures().abortCapture(job);
         }
+    }
+
+    /**
+     * The receipt names who wrote what the capture copied, apart from who is only named and from the people of the
+     * copied history. The latest capture up to the attempt answers.
+     */
+    @Test
+    void shouldNameTheWritersOfTheLatestCaptureApartFromTheOtherPeopleOfItsReceipt() throws Exception {
+        var job = RuntimeJobTestData.attempt(job("capture-writers"), 1);
+        var writer = writer("42");
+        var named = writer("43");
+        var quoted = writer("44");
+        var source = legacyCopy(workspaces.findById(job.getWorkspaceId()).orElseThrow(), quoted);
+        var recorder = new ExactPersonDataCopyRecorder();
+        var evidence = evidence(root, recorder);
+        receipt(job, "READY", Map.of("attempt", 0, "identities", List.of(named), "writers", List.of(named)));
+        evidence.captures().beginCapture(job);
+        recorder.recordIdentity(named);
+        recorder.recordWriter(writer);
+        recorder.recordCopiedJob(source.getId());
+        try (var lease = evidence.captures().finishCapture(job)) {
+            assertThat(lease).isNotNull();
+        }
+
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), 1))
+                .containsExactly(writer);
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), 4))
+                .containsExactly(writer);
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), 0))
+                .containsExactly(named);
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId() + 1, 1))
+                .isEmpty();
+        assertThat(jdbc.queryForObject(
+                        "SELECT jsonb_array_length(payload->'identities') FROM person_evidence_copy"
+                                + " WHERE job_id=? AND payload->>'attempt'='1'",
+                        Integer.class,
+                        job.getId()))
+                .isEqualTo(3);
+    }
+
+    /** A receipt that marks no writers counts each of its people as one. */
+    @Test
+    void shouldTakeEachPersonOfAReceiptWithoutAMarkAsAWriter() {
+        var job = legacyCopy(
+                workspaces.saveAndFlush(WorkspaceTestFixtures.activeWorkspace("unmarked-writers")), writer("42"));
+        var receipts = evidence(root, new ExactPersonDataCopyRecorder()).receipts();
+
+        assertThat(receipts.writers(job.getId(), job.getWorkspaceId(), 0)).containsExactly(writer("42"));
+    }
+
+    /** A seal takes over practices that earlier attempts staged, so its receipt names the writers of those captures too. */
+    @Test
+    void shouldAdoptTheWritersOfTheCapturesThatASealTakesOver() {
+        var job = job("adopted-writers");
+        int sealing = job.getAttempt() + 2;
+        UUID unmarked = receipt(
+                job, "READY", Map.of("attempt", job.getAttempt(), "identities", List.of(writer("41"), writer("42"))));
+        receipt(
+                job,
+                "READY",
+                Map.of(
+                        "attempt",
+                        job.getAttempt() + 1,
+                        "identities",
+                        List.of(writer("49")),
+                        "writers",
+                        List.of(writer("49"))));
+        UUID sealed = receipt(
+                job,
+                "READY",
+                Map.of(
+                        "attempt",
+                        sealing,
+                        "identities",
+                        List.of(writer("42"), writer("43"), writer("44")),
+                        "writers",
+                        List.of(writer("42"), writer("43"))));
+        var evidence = evidence(root, new ExactPersonDataCopyRecorder());
+
+        // The attempt that seals never finished its own capture, so later calls read the receipt before it.
+        receipt(job, "CAPTURING", Map.of("attempt", sealing + 1, "identities", List.of()));
+        evidence.captures().adoptWriters(job.getId(), job.getWorkspaceId(), sealing + 1, List.of(sealed, unmarked));
+
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing + 1))
+                .containsExactlyInAnyOrder(writer("41"), writer("42"), writer("43"));
+        assertThat(evidence.receipts().writers(job.getId(), job.getWorkspaceId(), sealing - 1))
+                .containsExactly(writer("49"));
+    }
+
+    /** A seal can name a person only as a writer, so their erasure must find that receipt too. */
+    @Test
+    void shouldEmptyAReceiptThatNamesThePersonOnlyAsAWriter() {
+        var provider = providers.saveAndFlush(new IdentityProvider(IdentityProviderType.GITLAB, writersOrigin));
+        UUID sealed = receipt(
+                job("erased-writer"),
+                "READY",
+                Map.of("attempt", 0, "identities", List.of(writer("42")), "writers", List.of(writer("41"))));
+        var store = evidence(root, new ExactPersonDataCopyRecorder())
+                .catalog()
+                .contributors()
+                .getFirst();
+        var person = new PersonScope(
+                null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "41", null)), List.of());
+
+        var selected = store.select(person);
+        store.prepareErasure(selected, person);
+
+        assertThat(store.erase(selected, person)).isEqualTo(1);
+        assertThat(receiptRow(sealed)).isEqualTo("ERASED {}");
+    }
+
+    private PersonCopyIdentity writer(String subject) {
+        return new PersonCopyIdentity("GITLAB", writersOrigin, subject, null);
     }
 
     @Test
