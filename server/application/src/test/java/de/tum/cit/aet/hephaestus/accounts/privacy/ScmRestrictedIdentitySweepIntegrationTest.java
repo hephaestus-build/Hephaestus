@@ -221,6 +221,8 @@ class ScmRestrictedIdentitySweepIntegrationTest extends BaseIntegrationTest {
                                 provider,
                                 "native_id",
                                 id,
+                                "organization_id",
+                                organization(),
                                 "name",
                                 "sweep-team",
                                 "slug",

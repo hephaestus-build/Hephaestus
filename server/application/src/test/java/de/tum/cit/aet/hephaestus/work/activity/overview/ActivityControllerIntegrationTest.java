@@ -3382,6 +3382,8 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         private static final String ORGANIZATION = "activity-org-now";
 
+        private Organization home;
+
         private Team platform;
 
         /** A sub-team of {@link #platform}; Zoe is its member and it can write to the monitored repository. */
@@ -3389,15 +3391,9 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
         @BeforeEach
         void seedTeams() {
-            Organization organization = new Organization();
-            organization.setNativeId(nativeIds.incrementAndGet());
             // The workspace can still store the login that the organization had before.
-            organization.setLogin(ORGANIZATION);
-            organization.setHtmlUrl("https://github.com/" + ORGANIZATION);
-            organization.setProviderId(
-                    Objects.requireNonNull(ensureGitHubProvider().getId()));
-            workspace.setOrganizationId(
-                    organizationRepository.save(organization).getId());
+            home = organization(ORGANIZATION);
+            workspace.setOrganizationId(home.getId());
             workspace = workspaceRepository.save(workspace);
 
             platform = team("platform", null);
@@ -3567,11 +3563,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
             Workspace other = createWorkspace(
                     "activity-other", "Other", "other-org", AccountType.ORG, persistUser("other-owner"));
             Team elsewhere = team("elsewhere", null);
-            elsewhere.setOrganization(other.getAccountLogin());
+            elsewhere.setOrganization(organization(other.getAccountLogin()));
             elsewhere = teamRepository.save(elsewhere);
             // Another organization has the login that this workspace stored.
             Team atTheStoredLogin = team("at-the-stored-login", null);
-            atTheStoredLogin.setOrganization(workspace.getAccountLogin());
+            atTheStoredLogin.setOrganization(organization(workspace.getAccountLogin()));
             atTheStoredLogin = teamRepository.save(atTheStoredLogin);
 
             for (String key : List.of(elsewhere.getSlug(), atTheStoredLogin.getSlug())) {
@@ -3822,7 +3818,7 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
         @Test
         void shouldLeaveOutARequestToATeamOutsideTheWorkspaceWhenTheMemberIsInIt() {
             Team outside = team("outside", null);
-            outside.setOrganization("other-org");
+            outside.setOrganization(organization("other-org"));
             outside = teamRepository.save(outside);
             teamMembershipRepository.save(new TeamMembership(outside, zoe, TeamMembership.Role.MEMBER));
             PullRequest asking = pullRequest(ada, monitored, requestingTeam(outside));
@@ -3832,12 +3828,22 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .doesNotContain(asking.getId());
         }
 
+        private Organization organization(String login) {
+            Organization organization = new Organization();
+            organization.setNativeId(nativeIds.incrementAndGet());
+            organization.setLogin(login);
+            organization.setHtmlUrl("https://github.com/" + login);
+            organization.setProviderId(
+                    Objects.requireNonNull(ensureGitHubProvider().getId()));
+            return organizationRepository.save(organization);
+        }
+
         private Team team(String name, @Nullable Long parentId) {
             Team team = new Team();
             team.setNativeId(nativeIds.incrementAndGet());
             team.setName(name);
             team.setSlug(name);
-            team.setOrganization(ORGANIZATION);
+            team.setOrganization(home);
             team.setHtmlUrl("https://github.com/orgs/" + ORGANIZATION + "/teams/" + name);
             team.setPrivacy(Team.Privacy.VISIBLE);
             team.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));

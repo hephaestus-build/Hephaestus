@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryReposi
 import de.tum.cit.aet.hephaestus.workspaces.spi.ActiveWorkspaceIds;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.time.Instant;
 import java.util.List;
 import java.util.Optional;
 import java.util.Set;
@@ -114,8 +115,8 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
     }
 
     @Override
-    public Optional<OrganizationScope> organizationScope(long workspaceId) {
-        return workspaces.findById(workspaceId).map(workspace -> new OrganizationScope(workspace.getOrganizationId()));
+    public Optional<Long> organizationId(long workspaceId) {
+        return workspaces.findById(workspaceId).map(Workspace::getOrganizationId);
     }
 
     @Override
@@ -123,6 +124,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
         return workspaces
                 .findMonitorPolicy(workspaceId)
                 .map(policy -> new ProviderAccount(policy.getAccountLogin(), policy.getRepositorySelection()));
+    }
+
+    @Override
+    public Optional<Instant> teamsSyncedAt(long workspaceId) {
+        return workspaces.findById(workspaceId).map(Workspace::getTeamsSyncedAt);
     }
 
     @Override

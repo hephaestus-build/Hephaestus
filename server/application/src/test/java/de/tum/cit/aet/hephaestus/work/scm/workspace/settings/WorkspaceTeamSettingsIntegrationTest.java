@@ -97,9 +97,10 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         String org = "team-settings-org-" + System.nanoTime();
         workspace = createWorkspace("team-settings-" + System.nanoTime(), "Team settings", org, AccountType.ORG, owner);
         // The organization has another login than the workspace stored.
-        String organization = org + "-now";
-        linkSyncedOrganization(organization);
-        team = createTeam("platform", organization);
+        String login = org + "-now";
+        workspace.setOrganizationId(organization(login).getId());
+        workspace = workspaceRepository.save(workspace);
+        team = createTeam("platform", login);
         repository = createRepository(org + "/service");
         label = createLabel("backend", repository);
         connectActivitySource(workspace, ensureGitHubProvider());
@@ -169,10 +170,11 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
     void shouldListTeamsWithAConstantNumberOfReadsAndNoReadThatPairsRepositoriesWithMembers() {
         staff(team, repository);
         var small = requests.measure(webTestClient, client -> listedTeams(client));
-        Team second = createTeam("web", team.getOrganization());
-        Team third = createTeam("data", team.getOrganization());
-        staff(second, createRepository(team.getOrganization() + "/web"));
-        staff(third, createRepository(team.getOrganization() + "/data"));
+        String login = Objects.requireNonNull(team.getOrganizationLogin());
+        Team second = createTeam("web", login);
+        Team third = createTeam("data", login);
+        staff(second, createRepository(login + "/web"));
+        staff(third, createRepository(login + "/data"));
 
         var larger = requests.measure(webTestClient, client -> listedTeams(client));
 
@@ -494,14 +496,20 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
                 .orElseThrow();
     }
 
-    private void linkSyncedOrganization(String login) {
+    private Organization organization(String login) {
+        long providerId = Objects.requireNonNull(ensureGitHubProvider().getId());
+        return organizationRepository
+                .findByLoginIgnoreCaseAndProviderId(login, providerId)
+                .orElseGet(() -> storeOrganization(login, providerId));
+    }
+
+    private Organization storeOrganization(String login, long providerId) {
         Organization organization = new Organization();
         organization.setNativeId(nativeIds.incrementAndGet());
         organization.setLogin(login);
         organization.setHtmlUrl("https://github.com/" + login);
-        organization.setProviderId(Objects.requireNonNull(ensureGitHubProvider().getId()));
-        workspace.setOrganizationId(organizationRepository.save(organization).getId());
-        workspace = workspaceRepository.save(workspace);
+        organization.setProviderId(providerId);
+        return organizationRepository.save(organization);
     }
 
     private Team createTeam(String name, String organization) {
@@ -509,7 +517,7 @@ class WorkspaceTeamSettingsIntegrationTest extends AbstractWorkspaceIntegrationT
         created.setNativeId(nativeIds.incrementAndGet());
         created.setName(name);
         created.setSlug(name);
-        created.setOrganization(organization);
+        created.setOrganization(organization(organization));
         created.setDescription("Team " + name);
         created.setHtmlUrl("https://github.com/orgs/" + organization + "/teams/" + name);
         created.setPrivacy(Team.Privacy.VISIBLE);

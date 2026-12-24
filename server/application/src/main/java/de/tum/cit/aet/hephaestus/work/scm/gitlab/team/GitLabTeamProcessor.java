@@ -1,13 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.team;
 
-import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabDescendantGroupResponse;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabGroupResponse;
 import java.time.Instant;
 import java.util.Locale;
+import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -23,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
  * <ul>
  *   <li>{@code name} = display name (e.g., "alpha")</li>
  *   <li>{@code slug} = relative path from root group (e.g., "group1/alpha")</li>
- *   <li>{@code organization} = root group full path (e.g., "training.fixture.invalid/workshop")</li>
+ *   <li>{@code organization} = the connected group that stored the team first and still contains it</li>
  * </ul>
  */
 @Service
@@ -33,155 +33,101 @@ public class GitLabTeamProcessor {
     private static final Logger log = LoggerFactory.getLogger(GitLabTeamProcessor.class);
 
     private final TeamRepository teamRepository;
-    private final OrganizationRepository organizationRepository;
 
-    public GitLabTeamProcessor(TeamRepository teamRepository, OrganizationRepository organizationRepository) {
+    public GitLabTeamProcessor(TeamRepository teamRepository) {
         this.teamRepository = teamRepository;
-        this.organizationRepository = organizationRepository;
     }
 
     /**
-     * Processes a GitLab descendant group into a Team entity (upsert).
+     * Stores the connected group or one of its subgroups as a team. A new team, or one that no organization holds,
+     * goes to {@code organization}. A team of another connected group stays there. The root team anchors the parent
+     * chain and carries the staff-wide direct members that GitLab inherits down to every subgroup.
      *
-     * @param group         the GraphQL descendant group response
-     * @param rootFullPath  the root group full path (workspace account login)
-     * @param providerId    the connected GitLab instance
-     * @return the persisted Team, or null if the input is invalid or no organization has the root path
+     * @param group              the group that GitLab reports
+     * @param organization       the organization of the connected group
+     * @param leftOrganizationId the organization that the team is known to have left, or null if it left none
+     * @return the persisted team, or null if the group cannot be read
      */
     @Transactional
     @Nullable
-    public Team process(GitLabDescendantGroupResponse group, String rootFullPath, long providerId) {
-        if (group == null
-                || group.id() == null
-                || group.fullPath() == null
-                || group.name() == null
-                || group.webUrl() == null
-                || group.name().isBlank()) {
-            log.warn("Skipped team processing: reason=nullOrMissingId");
+    public Team process(
+            GitLabDescendantGroupResponse group, Organization organization, @Nullable Long leftOrganizationId) {
+        if (!isReadable(group)) {
+            log.warn("Skipped team processing: reason=unreadable");
             return null;
         }
+        long nativeId = GitLabSyncConstants.extractNumericId(group.id());
+        Organization holder = teamRepository
+                .findByNativeIdAndProviderId(nativeId, organization.getProviderId())
+                .map(Team::getOrganization)
+                .filter(present -> !Objects.equals(present.getId(), leftOrganizationId))
+                .orElse(organization);
 
-        long nativeId;
-        try {
-            nativeId = GitLabSyncConstants.extractNumericId(group.id());
-        } catch (IllegalArgumentException e) {
-            log.warn("Skipped team processing: reason=invalidGlobalId, gid={}", group.id());
-            return null;
+        Team team = teamRepository.findOrCreateForWrite(nativeId, holder, slugIn(holder.getLogin(), group.fullPath()));
+        if (team.getSlug() == null) {
+            team.setSlug(group.fullPath());
         }
-
-        if (isWithoutOrganization(rootFullPath, providerId)) {
-            return null;
-        }
-
-        String slug = computeRelativePath(group.fullPath(), rootFullPath);
-
-        Team team = teamForWrite(nativeId, providerId, group.fullPath(), rootFullPath, slug);
 
         // Update fields
         team.setName(group.name());
-        team.setHtmlUrl(group.webUrl());
+        team.setHtmlUrl(Objects.requireNonNull(group.webUrl()));
         team.setPrivacy(mapVisibility(group.visibility()));
         team.setLastSyncAt(Instant.now());
 
         if (group.description() != null) {
             team.setDescription(group.description());
         }
+        updateParent(team, group);
 
         var saved = teamRepository.save(team);
         log.debug("Stored GitLab team: teamId={}", saved.getId());
         return saved;
     }
 
-    /**
-     * Processes the root group as a Team entity (upsert).
-     * <p>
-     * Mirrors {@link #process(GitLabDescendantGroupResponse, String, long)} but
-     * sources data from {@link GitLabGroupResponse} (which is what the {@code GetGroup}
-     * query returns for a single group by fullPath). The root team anchors the
-     * parent chain for descendants and carries the staff-wide direct members
-     * (instructors, TAs, group access tokens) that GitLab inherits down to every
-     * subgroup — they belong on the root, not replicated into every child.
-     *
-     * @param group         the root group payload
-     * @param rootFullPath  the root group full path (also the Team.organization)
-     * @param providerId    the connected GitLab instance
-     * @return the persisted Team, or null if the input is invalid or no organization has the root path
-     */
-    @Transactional
-    @Nullable
-    public Team processRoot(GitLabGroupResponse group, String rootFullPath, long providerId) {
-        if (group == null
-                || group.id() == null
-                || group.fullPath() == null
-                || group.name() == null
-                || group.webUrl() == null) {
-            log.warn("Skipped root team processing: reason=nullOrMissingId");
-            return null;
+    /** A parent that GitLab does not show says nothing about the stored one. */
+    private void updateParent(Team team, GitLabDescendantGroupResponse group) {
+        Long parentNativeId = parentNativeId(group);
+        if (parentNativeId != null) {
+            team.setParentId(teamRepository
+                    .findByNativeIdAndProviderId(parentNativeId, team.getProviderId())
+                    .map(Team::getId)
+                    .orElse(null));
+        } else if (isTopLevel(group)) {
+            team.setParentId(null);
         }
-
-        long nativeId;
-        try {
-            nativeId = GitLabSyncConstants.extractNumericId(group.id());
-        } catch (IllegalArgumentException e) {
-            log.warn("Skipped root team processing: reason=invalidGlobalId, gid={}", group.id());
-            return null;
-        }
-
-        if (isWithoutOrganization(rootFullPath, providerId)) {
-            return null;
-        }
-
-        String slug = rootSlug(group.fullPath());
-
-        Team team = teamForWrite(nativeId, providerId, group.fullPath(), rootFullPath, slug);
-
-        team.setName(group.name());
-        team.setHtmlUrl(group.webUrl());
-        team.setPrivacy(mapVisibility(group.visibility()));
-        team.setLastSyncAt(Instant.now());
-
-        if (group.description() != null) {
-            team.setDescription(group.description());
-        }
-
-        var saved = teamRepository.save(team);
-        log.debug("Stored GitLab root team: teamId={}", saved.getId());
-        return saved;
     }
 
-    /**
-     * The row of the team with this ID. The teams of a group move with its path, so a row below a path that no group has
-     * now was written by a sync that read the earlier path. It moves to the present one. A row below another group stays
-     * there: only a sync of that group finds out whether the team left it.
-     */
-    private Team teamForWrite(long nativeId, long providerId, String fullPath, String rootFullPath, String slug) {
-        teamRepository
-                .findByNativeIdAndProviderId(nativeId, providerId)
-                .filter(team -> !isAtOrBelow(fullPath, team.getOrganization()))
-                .filter(team -> team.getOrganization() == null
-                        || organizationRepository
-                                .findByLoginIgnoreCaseAndProviderId(team.getOrganization(), providerId)
-                                .isEmpty())
-                .ifPresent(team -> teamRepository.moveForWrite(team, providerId, rootFullPath, slug));
-        return teamRepository.findOrCreateForWrite(nativeId, providerId, rootFullPath, slug);
+    /** Whether the group has all that a team needs. */
+    static boolean isReadable(@Nullable GitLabDescendantGroupResponse group) {
+        return group != null
+                && isGroupId(group.id())
+                && group.fullPath() != null
+                && group.name() != null
+                && !group.name().isBlank()
+                && group.webUrl() != null;
     }
 
-    /**
-     * Only the organization at a path shows whose teams the rows below that path are, so no team is stored before the
-     * project sync stored the organization. The next team sync lists the team again.
-     */
-    private boolean isWithoutOrganization(String rootFullPath, long providerId) {
-        if (organizationRepository
-                .findByLoginIgnoreCaseAndProviderId(rootFullPath, providerId)
-                .isPresent()) {
+    /** Whether GitLab reports no parent and the path has room for none. A path with a parent part has a hidden one. */
+    static boolean isTopLevel(GitLabDescendantGroupResponse group) {
+        return group.parent() == null && group.fullPath().indexOf('/') < 0;
+    }
+
+    /** The ID of the parent group, or null when it is missing or is not the ID of a group. */
+    static @Nullable Long parentNativeId(GitLabDescendantGroupResponse group) {
+        GitLabDescendantGroupResponse.ParentRef parent = group.parent();
+        return parent == null || !isGroupId(parent.id()) ? null : GitLabSyncConstants.extractNumericId(parent.id());
+    }
+
+    private static boolean isGroupId(@Nullable String globalId) {
+        if (globalId == null) {
             return false;
         }
-        log.warn("Skipped team processing: reason=organizationNotStored, groupPath={}", rootFullPath);
-        return true;
-    }
-
-    private static boolean isAtOrBelow(String fullPath, @Nullable String groupPath) {
-        return groupPath != null && (fullPath + "/").regionMatches(true, 0, groupPath + "/", 0, groupPath.length() + 1);
+        try {
+            GitLabSyncConstants.extractNumericId(globalId);
+            return true;
+        } catch (IllegalArgumentException e) {
+            return false;
+        }
     }
 
     /**
@@ -221,31 +167,18 @@ public class GitLabTeamProcessor {
     }
 
     /**
-     * Computes the relative path from the root group.
+     * The label of a team in its organization: the path below the connected group, or the last segment for that group
+     * itself. Null when the path lies outside, so that the stored label stays.
      * <p>
-     * Example: fullPath = "training.fixture.invalid/workshop/group1/alpha",
-     * rootFullPath = "training.fixture.invalid/workshop"
-     * → returns "group1/alpha"
+     * Example: {@code training.fixture.invalid/workshop/group1/alpha} in {@code training.fixture.invalid/workshop} is
+     * {@code group1/alpha}.
      */
-    static String computeRelativePath(String fullPath, String rootFullPath) {
-        if (fullPath.startsWith(rootFullPath + "/")) {
-            return fullPath.substring(rootFullPath.length() + 1);
+    static @Nullable String slugIn(String groupPath, String fullPath) {
+        if (fullPath.equalsIgnoreCase(groupPath)) {
+            return fullPath.substring(fullPath.lastIndexOf('/') + 1);
         }
-        // Fallback: return the full path if it doesn't start with root
-        return fullPath;
-    }
-
-    /**
-     * Slug for the root Team: the last segment of its fullPath. Chosen so the
-     * {@code (provider_id, organization, slug)} unique constraint still holds
-     * when descendant teams (whose slugs are the relative path below the root)
-     * share the same organization.
-     */
-    static String rootSlug(@Nullable String fullPath) {
-        if (fullPath == null || fullPath.isBlank()) {
-            return "";
-        }
-        int idx = fullPath.lastIndexOf('/');
-        return idx < 0 ? fullPath : fullPath.substring(idx + 1);
+        return fullPath.regionMatches(true, 0, groupPath + "/", 0, groupPath.length() + 1)
+                ? fullPath.substring(groupPath.length() + 1)
+                : null;
     }
 }
