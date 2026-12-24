@@ -75,6 +75,7 @@ export async function reviewedWorkspace() {
 		id: workspace.projectId,
 		path: workspace.project,
 		mergeRequest: mergeRequest.provider,
+		people: workspace.people,
 	});
 	const place = `/workspaces/${workspace.slug}`;
 	const practiceSlug = `practice-${workspace.id}`;
