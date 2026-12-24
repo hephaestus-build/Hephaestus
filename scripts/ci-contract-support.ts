@@ -443,6 +443,12 @@ export function render(
 			assert.ok(conclusion !== undefined, `${operand} is not one of the job's needs`);
 			return conclusion;
 		}
+		// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
+		if (operand === "needs.Image-build.outputs.amd64-digests") {
+			return results["Image-build"] === "success" && outputs.publishable === "true"
+				? "digests"
+				: "";
+		}
 		const output = /^needs\.detect-changes\.outputs\.(?<name>[\w-]+)$/u.exec(operand)?.groups?.name;
 		if (output !== undefined) {
 			const declared = outputs[output];
@@ -802,9 +808,10 @@ export const CANCEL_WORKFLOW = ".github/workflows/merge-group-cancel.yml";
 export const isCancelWorker = (worker: Record<string, unknown>) =>
 	worker.name === "Stop the merge group early" && worker.uses === `./${CANCEL_WORKFLOW}`;
 
-// The leg that publishes images, and those that install or judge what it published. They start only
-// after Security passed or was not selected.
+// The leg that pushes images, the one that signs them, and those that install or judge them. They start
+// only after Security passed or was not selected.
 export const PUBLISHED_IMAGE_LEGS = [
+	"Image-build",
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
@@ -825,6 +832,7 @@ export const RUN_ORDER = [
 	"Test",
 	"Build",
 	"Browser-tests",
+	"Image-build",
 	"Docker",
 	"Kubernetes",
 	"Release-preflight",
@@ -850,6 +858,7 @@ export function simulateRun(
 		"queue-images-complete": "false",
 		"light-tier": "false",
 		"queue-run": "",
+		"queue-images": "[]",
 		"alias-base": "",
 	};
 	const outputs = Object.fromEntries(
@@ -863,8 +872,21 @@ export function simulateRun(
 		if (jobRuns(workflow, name, event, completions)) {
 			result = name === "Security" ? security : "success";
 		}
-		const digest = name === "Docker" && result === "success" ? "sha256:image" : "";
-		completions[name] = { result, outputs: { "server-digest": digest, "agent-digest": digest } };
+		const passed = result === "success";
+		const digest = passed && name === "Docker" ? "sha256:image" : "";
+		const digests =
+			passed && name === "Image-build"
+				? '{"server":"sha256:image","agent":"sha256:image","postgres":"sha256:image"}'
+				: "";
+		completions[name] = {
+			result,
+			outputs: {
+				"server-digest": digest,
+				"agent-digest": digest,
+				"amd64-digests": digests,
+				"arm64-digests": digests,
+			},
+		};
 	}
 	return Object.fromEntries(
 		Object.entries(completions).map(([name, completion]) => [name, completion.result] as const),
@@ -937,6 +959,14 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"all-images",
 	],
 	"upstream-images": ["release-images", "release-preflight", "unfiltered"],
+	"Image-build": [
+		"server-image",
+		"agent-images",
+		"postgres-image",
+		"docker-config",
+		"kubernetes",
+		"all-images",
+	],
 	Docker: [
 		"server-image",
 		"agent-images",

@@ -9,7 +9,7 @@ on:
   workflow_call:
     inputs:
       commit:
-        description: The commit whose images the Docker jobs published under its tag
+        description: The commit whose tag names each image that `built-images` does not
         type: string
         required: true
       queue:
@@ -20,6 +20,10 @@ on:
         description: Whether the queue's legs include the lowest minor on amd64 and kind with Calico
         type: boolean
         default: true
+      built-images:
+        description: Digests that this run's build pushed, a JSON object keyed by image name; any other image resolves by the commit tag
+        type: string
+        default: ""
       image-digests:
         description: Captured release image digests as an object keyed by image name; empty resolves the commit tag
         type: string
@@ -112,6 +116,7 @@ jobs:
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then
@@ -322,6 +327,7 @@ jobs:
       - name: Resolve this run's images
         env:
           RELEASE_IMAGE_DIGESTS: ${{ inputs.image-digests }}
+          BUILT_IMAGES: ${{ inputs.built-images }}
           COMMIT: ${{ inputs.commit }}
         run: |
           if [ -n "$RELEASE_IMAGE_DIGESTS" ]; then

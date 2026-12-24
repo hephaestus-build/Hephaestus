@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { spawnSync, type SpawnSyncReturns } from "node:child_process";
 import { existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -32,11 +32,18 @@ void test("image provenance can persist storage records through every reusable-w
 		if (file !== "reusable-docker-build.yml") {
 			continue;
 		}
-		// A platform build only pushes by digest; the merge job alone signs and attests.
-		// It reads Actions to download the packaged server and the advisory database of its run.
-		const build = workflow.getIn(["jobs", "build", "permissions"]);
-		assert.ok(isMap(build));
-		assert.deepEqual(build.toJSON(), { contents: "read", actions: "read", packages: "write" });
+		// A platform build only pushes by digest, and the scan writes nothing; the merge job alone signs and
+		// attests. Both read Actions: the packaged server, and the advisory database of the run.
+		const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+		for (const [called, job, packages] of [
+			[building, "build", "write"],
+			[building, "build-arm64", "write"],
+			[workflow, "scan", "read"],
+		] as const) {
+			const granted = called.getIn(["jobs", job, "permissions"]);
+			assert.ok(isMap(granted), job);
+			assert.deepEqual(granted.toJSON(), { contents: "read", actions: "read", packages }, job);
+		}
 		for (const job of jobs) {
 			const steps = workflow.getIn(["jobs", job, "steps"]);
 			assert.ok(isSeq(steps));
@@ -166,7 +173,7 @@ const immutable = `${image}@${digest}`;
 const verificationSites = [
 	{ file: "reusable-docker-build.yml", job: "merge", step: "Verify signatures + attestations" },
 	{
-		file: "reusable-docker-build.yml",
+		file: "ci-images.yml",
 		job: "tag-unchanged-images",
 		step: "Verify and tag unchanged images",
 	},
@@ -644,7 +651,8 @@ void test("canonical tags are withheld until verification for both image builder
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
 	// A platform build pushes by digest alone; only the verified index is ever tagged.
-	const buildSteps = workflow.getIn(["jobs", "build", "steps"]);
+	const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
+	const buildSteps = building.getIn(["jobs", "build", "steps"]);
 	assert.ok(isSeq(buildSteps));
 	const build = asArray(buildSteps.toJSON(), "steps").map((step) => asRecord(step, "step"));
 	assert.equal(
@@ -763,6 +771,12 @@ for (const scenario of [
 		final: [platformLeaf("amd64", buildIndex), platformLeaf("arm64", armLeaf)],
 		refused: true,
 	},
+	{
+		// The Server image is a single manifest that names no platform, so only the index shows the mistake.
+		name: "the arm64 build handed over an amd64 leaf",
+		final: [platformLeaf("amd64", digest), platformLeaf("amd64", armLeaf)],
+		refused: true,
+	},
 	{ name: "missing final platform", final: [platformLeaf("amd64", digest)], refused: true },
 	{
 		name: "duplicate final platform",
@@ -796,37 +810,30 @@ for (const scenario of [
 		beforeCreate: true,
 	},
 	{
-		name: "missing build artifact",
+		name: "missing build digest",
 		final: finalLeaves,
-		artifact: "missing",
+		digests: { "linux/amd64": {}, "linux/arm64": { agent: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
 	{
-		name: "multiple build digest files",
+		name: "malformed build digest",
 		final: finalLeaves,
-		artifact: "multiple",
+		digests: { "linux/amd64": { agent: "sha256:bad" }, "linux/arm64": { agent: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
 	{
-		name: "malformed build digest filename",
+		name: "a digest of another image only",
 		final: finalLeaves,
-		artifact: "malformed",
-		refused: true,
-		beforeCreate: true,
-	},
-	{
-		name: "extra artifact directory",
-		final: finalLeaves,
-		artifact: "extra",
+		digests: { "linux/amd64": { server: buildIndex }, "linux/arm64": { agent: armLeaf } },
 		refused: true,
 		beforeCreate: true,
 	},
 	{
 		name: "a pull request's amd64-only index",
 		platforms: ["linux/amd64"],
-		artifactArchitectures: ["amd64"],
+		builtArchitectures: ["amd64"],
 		final: [platformLeaf("amd64", digest)],
 	},
 	{
@@ -838,7 +845,7 @@ for (const scenario of [
 	},
 	{
 		name: "an amd64-only index where both platforms were requested",
-		artifactArchitectures: ["amd64"],
+		builtArchitectures: ["amd64"],
 		final: [platformLeaf("amd64", digest)],
 		refused: true,
 		beforeCreate: true,
@@ -846,7 +853,7 @@ for (const scenario of [
 	{
 		name: "an unsupported requested platform",
 		platforms: ["linux/386"],
-		artifactArchitectures: ["386"],
+		builtArchitectures: ["386"],
 		final: [platformLeaf("386", digest)],
 		refused: true,
 		beforeCreate: true,
@@ -854,7 +861,7 @@ for (const scenario of [
 	{
 		name: "an empty platform list",
 		platforms: [],
-		artifactArchitectures: [],
+		builtArchitectures: [],
 		final: [],
 		refused: true,
 		beforeCreate: true,
@@ -863,8 +870,8 @@ for (const scenario of [
 	const platforms: readonly string[] = ("platforms" in scenario
 		? scenario.platforms
 		: undefined) ?? ["linux/amd64", "linux/arm64"];
-	const architectures: readonly string[] = ("artifactArchitectures" in scenario
-		? scenario.artifactArchitectures
+	const architectures: readonly string[] = ("builtArchitectures" in scenario
+		? scenario.builtArchitectures
 		: undefined) ?? ["amd64", "arm64"];
 	void test(
 		`manifest leaf custody: ${scenario.name}`,
@@ -881,29 +888,15 @@ for (const scenario of [
 			assert.ok(isMap(create));
 			const directory = await mkdtemp(path.join(tmpdir(), "manifest-leaf-custody-"));
 			t.after(async () => rm(directory, { recursive: true, force: true }));
-			const artifactRoot = path.join(directory, "digests");
-			// One directory per image, holding one directory per platform.
-			const imageRoot = path.join(artifactRoot, "agent");
-			await mkdir(imageRoot, { recursive: true });
-			for (const arch of architectures) {
-				const sourceDigest = arch === "arm64" ? armLeaf : buildIndex;
-				const artifactDirectory = path.join(imageRoot, `linux-${arch}`);
-				await mkdir(artifactDirectory);
-				if ("artifact" in scenario && scenario.artifact === "missing" && arch === "amd64") {
-					continue;
-				}
-				const file =
-					"artifact" in scenario && scenario.artifact === "malformed" && arch === "amd64"
-						? "bad"
-						: sourceDigest.slice(7);
-				await writeFile(path.join(artifactDirectory, file), "");
-				if ("artifact" in scenario && scenario.artifact === "multiple" && arch === "amd64") {
-					await writeFile(path.join(artifactDirectory, digest.slice(7)), "");
-				}
-			}
-			if ("artifact" in scenario && scenario.artifact === "extra") {
-				await mkdir(path.join(imageRoot, "unexpected"));
-			}
+			const built =
+				"digests" in scenario
+					? scenario.digests
+					: Object.fromEntries(
+							architectures.map((arch) => [
+								`linux/${arch}`,
+								{ agent: arch === "arm64" ? armLeaf : buildIndex },
+							]),
+						);
 			const docker = path.join(directory, "docker");
 			await writeFile(
 				docker,
@@ -937,7 +930,6 @@ process.stdout.write(ref.endsWith(process.env.MERGED_DIGEST) ? process.env.FINAL
 			const callLog = path.join(directory, "calls");
 			await writeFile(callLog, "");
 			const result = spawnSync("bash", ["-e", "-c", String(create.get("run"))], {
-				cwd: artifactRoot,
 				encoding: "utf8",
 				env: {
 					...process.env,
@@ -946,6 +938,7 @@ process.stdout.write(ref.endsWith(process.env.MERGED_DIGEST) ? process.env.FINAL
 					INPUTS_REGISTRY: "ghcr.io",
 					IMAGE_NAMES: String(workflow.getIn(["env", "IMAGE_NAMES"])),
 					BUILT: JSON.stringify(["agent"]),
+					BUILT_DIGESTS: JSON.stringify(built),
 					PLATFORMS: JSON.stringify(platforms),
 					GITHUB_RUN_ID: "77",
 					GITHUB_RUN_ATTEMPT: "1",
@@ -1147,31 +1140,25 @@ void test("a reused image skips only building, merging and attesting", async () 
 	const workflow = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
+	const building = parseDocument(await readFile(".github/workflows/ci-images.yml", "utf8"));
 	// The manifest job verifies the reused images itself; no job waits for a runner only to check.
 	assert.equal(workflow.hasIn(["jobs", "reuse"]), false);
-	assert.equal(workflow.hasIn(["jobs", "build", "needs"]), false);
-	const buildCondition = String(workflow.getIn(["jobs", "build", "if"]));
-	for (const name of ["server", "agent", "postgres"]) {
-		assert.ok(
-			buildCondition.includes(
-				`(inputs.${name} && !contains(fromJSON(inputs.reuse-images), '${name}'))`,
-			),
-			name,
-		);
+	assert.equal(building.hasIn(["jobs", "build", "needs"]), false);
+	// The queue run already scanned the image it built, and its verdict gated the merge.
+	for (const [called, job] of [
+		[building, "build"],
+		[building, "build-arm64"],
+		[workflow, "scan"],
+	] as const) {
+		for (const name of ["server", "agent", "postgres"]) {
+			assert.ok(
+				String(called.getIn(["jobs", job, "if"])).includes(
+					`(inputs.${name} && !contains(fromJSON(inputs.reuse-images), '${name}'))`,
+				),
+				`${job}: ${name}`,
+			);
+		}
 	}
-	const caller = parseDocument(
-		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
-	);
-	const dependencies = caller.getIn(["jobs", "merge", "needs"]);
-	assert.ok(isSeq(dependencies));
-	assert.deepEqual(dependencies.toJSON(), ["build", "build-arm64"]);
-	assert.equal(
-		workflow.getIn(["jobs", "merge", "if"]),
-		`\${{ (inputs.server || inputs.agent || inputs.postgres) && inputs.publish && !cancelled() && !contains(needs.*.result, 'failure') && !contains(needs.*.result, 'cancelled') }}`,
-	);
-	// The queue run already scanned the image it built, in the build this skips, and its verdict
-	// gated the merge.
-	assert.equal(workflow.hasIn(["jobs", "scan"]), false);
 	const steps = workflow.getIn(["jobs", "merge", "steps"]);
 	assert.ok(isSeq(steps));
 	const values = asArray(steps.toJSON(), "steps").map((step) => asRecord(step, "step"));
@@ -1191,9 +1178,7 @@ void test("a reused image skips only building, merging and attesting", async () 
 		asRecord(values[at("Capture manifest digests")]?.env, "capture environment").REUSED_DIGESTS,
 		`\${{ steps.reuse.outputs.digests || '{}' }}`,
 	);
-	for (const skipped of ["Download digests", "Create manifests and push"]) {
-		assert.equal(conditions[skipped], "steps.prep.outputs.built != '[]'", skipped);
-	}
+	assert.equal(conditions["Create manifests and push"], "steps.prep.outputs.built != '[]'");
 	for (const name of ["server", "agent", "postgres"]) {
 		assert.equal(
 			conditions[`Attest the ${name} image`],

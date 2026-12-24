@@ -1,4 +1,4 @@
-# The Dockerfile images that `.github/workflows/reusable-docker-build.yml` builds for one platform
+# The Dockerfile images that `.github/workflows/ci-images.yml` builds for one platform
 # in one job. The workflow sets the variables below from the environment and the platform with
 # `--set *.platform=…`. The labels are written here and not by docker/metadata-action, which needs the
 # GitHub API to learn the repository and the commit, so the build would fail with that API.

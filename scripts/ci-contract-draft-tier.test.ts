@@ -375,11 +375,14 @@ function simulate(pullRequest: PullRequest, change = CHANGE, eventName = "pull_r
 			continue;
 		}
 		const runs = jobRuns(cicd, name, eventName, completions);
-		// A leg that published an image reports its digest, as the image build does.
-		const digests = { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" };
+		// The build reports what it pushed, and the publication the index that it signed.
+		const digests: Record<string, Record<string, string>> = {
+			"Image-build": { "amd64-digests": '{"server":"sha256:server","postgres":"sha256:postgres"}' },
+			Docker: { "server-digest": "sha256:index" },
+		};
 		completions[name] = {
 			result: runs ? "success" : "skipped",
-			outputs: name === "Docker" && runs ? digests : {},
+			outputs: runs ? (digests[name] ?? {}) : {},
 		};
 		if (!runs) {
 			continue;
@@ -477,7 +480,7 @@ const QUEUE_ONLY = [
 /** The legs of a ready layer of a stack that package, test or run the server. */
 function layerServerLegs(change: Record<string, string>): string[] {
 	return simulate({ draft: false, full: "false", layer: true }, change).legs.filter((leg) =>
-		/^(?:Build|Browser tests|Images|Server)\b/u.test(leg),
+		/^(?:Build|Browser tests|Images|Image publication|Server)\b/u.test(leg),
 	);
 }
 

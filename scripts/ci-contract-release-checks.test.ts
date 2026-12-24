@@ -53,6 +53,7 @@ const BROKE = {
 	// entry; #4848 then changed only the SBOM check.
 	"release-evidence": [
 		"docker/docker-bake.hcl",
+		".github/workflows/ci-images.yml",
 		".github/workflows/reusable-docker-build.yml",
 		"scripts/check-release-sbom.ts",
 		"scripts/generate-release-evidence.ts",
@@ -166,7 +167,12 @@ async function gateFails(
 
 void test("a merge group fails when a stage that its change selects was skipped", async () => {
 	for (const [stage, outputs] of Object.entries(OUTPUTS_BY_STAGE)) {
-		const skipped = { [stage]: "skipped" };
+		// A run that publishes nothing built nothing either: the test below has the other case.
+		const skipped = {
+			[stage]: "skipped",
+			...(stage === "Docker" ? { "Image-build": "skipped" } : {}),
+			...(stage === "Image-build" ? { Docker: "skipped" } : {}),
+		};
 		assert.equal(await gateFails(skipped, {}, true), false, `${stage}: nothing selects it`);
 		for (const output of outputs) {
 			const label = `${output}: ${stage}`;
@@ -175,6 +181,28 @@ void test("a merge group fails when a stage that its change selects was skipped"
 			assert.equal(await gateFails(skipped, { [output]: "true" }), false, label);
 		}
 	}
+});
+
+// The scan and the signature run beside the tests of an image. So the gate asks for both stages itself, also
+// when every test passed.
+void test("an image that is built but not scanned and signed fails the gate, and so does one that is not built", async () => {
+	for (const image of ["server-image", "agent-images", "postgres-image", "docker-config"]) {
+		const selected = { [image]: "true" };
+		assert.equal(await gateFails({}, selected, true), false, image);
+		for (const result of ["skipped", "failure", "cancelled"]) {
+			assert.ok(await gateFails({ Docker: result }, selected, true), `publication ${result}`);
+			assert.ok(
+				await gateFails({ "Image-build": result, Docker: "skipped" }, selected, true),
+				`build ${result}`,
+			);
+			assert.ok(await gateFails({ "Image-build": result }, selected, true), `only build ${result}`);
+		}
+	}
+	// On a pull request too, an image that this run pushed needs its scan.
+	assert.ok(await gateFails({ Docker: "skipped" }, {}));
+	assert.equal(await gateFails({ "Image-build": "skipped", Docker: "skipped" }, {}), false);
+	// A fork builds and pushes nothing.
+	assert.equal(await gateFails({ Docker: "skipped" }, { publishable: "false" }), false);
 });
 
 void test("a selected release check that did not pass fails the gate, a skipped one only where intended", async () => {
@@ -199,14 +227,19 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 	// A run that published no image, such as a draft or a fork, skips them on purpose.
 	assert.equal(
 		await gateFails(
-			{ Docker: "skipped", "Chart-upgrade": "skipped", "Sandbox-qualification": "skipped" },
+			{
+				"Image-build": "skipped",
+				Docker: "skipped",
+				"Chart-upgrade": "skipped",
+				"Sandbox-qualification": "skipped",
+			},
 			{ "chart-upgrade": "true", "sandbox-qualification": "true" },
 		),
 		false,
 	);
 	assert.equal(
 		await gateFails(
-			{ "Chart-upgrade": "skipped" },
+			{ Docker: "skipped", "Chart-upgrade": "skipped" },
 			{ "chart-upgrade": "true", publishable: "false" },
 		),
 		false,
