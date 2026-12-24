@@ -92,12 +92,12 @@ class LoginProviderServiceTest extends BaseUnitTest {
     }
 
     private LoginProviderService service(Map<String, AuthProperties.LoginProviderSeed> providers) {
+        AuthProperties properties = AuthPropertiesFixture.withLoginProviders(providers);
         return new LoginProviderService(
                 repository,
-                identities,
-                providerRegistry,
+                new SignInProviders(repository, identities, providerRegistry, registrationCache, properties),
                 registrationCache,
-                AuthPropertiesFixture.withLoginProviders(providers),
+                properties,
                 authEventLogger,
                 new ObjectMapper(),
                 new OutlineOriginPolicy(Set.of("https://wiki.example.com", "https://wiki.acme.test")),
