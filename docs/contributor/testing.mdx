@@ -378,16 +378,14 @@ The shared integration PostgreSQL container keeps its ephemeral data directory o
 cleanup empties every application table in one transaction, in a superuser session that no row policy,
 foreign key or ordinary trigger stops. Those checks stay on for the sessions of the application. This container does not prove storage durability across container restarts.
 
-`vp run test:server:selection` runs dedicated Gradle/JUnit inventory tasks without executing tests.
-They use the same tier and shard selectors as the execution tasks.
+`vp run test:server:selection` finds the tests of every tier and integration shard in one JVM, and runs none of them.
+The Gradle task `testSelections` reads the class files and the tags from the test tasks themselves.
+It fails when a test task selects by a name filter or an engine, because the discovery does not read those.
 The command proves that non-live tests belong to a required tier and that integration shards are disjoint and complete.
 `vp run verify` runs this proof before the real suites, and the CI job `Architecture` runs it beside its tests.
 Discovery writes only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
 
-A dry run does not expand a `@ParameterizedClass`, so the inventory counts the whole class as one test.
-The inventory finds the class by its name. Do not put `@DisplayName` on such a class.
-Put the annotation on the class itself, not on a base class.
-The inventory refuses two top-level classes of this kind with the same name.
+Discovery does not expand a parameterized method or class, so each one counts as one test.
 
 ## Web app requests
 

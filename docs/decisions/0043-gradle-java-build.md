@@ -67,3 +67,10 @@ policy. Splitting domain packages into separate projects is not required for thi
 - [Gradle's Maven migration guide](https://docs.gradle.org/current/userguide/migrating_from_maven.html)
 - [Spring Boot dependency management](https://docs.spring.io/spring-boot/gradle-plugin/managing-dependencies.html)
 - [Gradle dependency verification](https://docs.gradle.org/current/userguide/dependency_verification.html)
+
+## Update — 2026-12-24: one JVM finds the tests of every selection
+
+A Gradle dry run starts one JVM for each selection, which made fourteen of them.
+The task `testSelections` now starts one JVM, which sends JUnit one discovery request for each selection.
+It reads the class files and the tags from the test tasks, so it copies no selector.
+Gradle's name filters are its own semantics. The integration shards therefore select class files, and the task fails when a tier or shard selects by a name filter or an engine.
