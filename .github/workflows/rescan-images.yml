@@ -72,7 +72,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: node scripts/report-vulnerability-drift.ts reports
 
-      # Findings go to the drift issue above, so only a crash fails this job, and nothing else reports it.
+      # Findings go to the drift issue above, so only a crash fails this job. This issue names the failed rescan, and the main status issue does too.
       - name: Report a failed rescan
         if: failure()
         env:
@@ -252,7 +252,7 @@ jobs:
           fi
 
   # Pull requests keep judging an old snapshot while its bump waits, and nothing else fails for that.
-  # scheduled-failures.yml opens the issue, because this job has no reporter of its own.
+  # main-status.yml shows the failure, because this job has no reporter of its own.
   advisory-snapshot:
     name: Check the age of the advisory snapshot
     runs-on: ubuntu-latest

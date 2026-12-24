@@ -174,4 +174,4 @@ In CI, that run fails. A local run exits 0, so that you can run the command with
 The command follows no redirect, so the token goes to Figma's API only.
 
 The workflow `CI / Figma plugin REST oracle` runs the command on demand on `main`, with the repository secrets of the same names.
-The pull request that commits the first recordings adds a weekly schedule and the entry in `scheduled-failures.yml`.
+The pull request that commits the first recordings adds a weekly schedule and the entry in `main-status.yml`.

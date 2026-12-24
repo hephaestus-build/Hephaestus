@@ -7,6 +7,8 @@ name: CI / Retarget
 # A push can also follow the retarget within seconds. Its own run then covers the new head, and a
 # re-run of the old head would join CI/CD's concurrency group and cancel it, so the job re-reads the
 # head before it acts.
+# A run that recorded the queue tier (`ci:full`) did not use the light tier. The job leaves it alone while
+# it goes on and after it passed or failed: a new attempt would test the same commit again.
 
 on:
   pull_request:
@@ -56,12 +58,23 @@ jobs:
           }
           exit_if_head_moved
           run=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow cicd.yml --event pull_request --commit "$HEAD_SHA" \
-            --limit 1 --json databaseId,status --jq '.[0] // empty | "\(.databaseId) \(.status)"')
+            --limit 1 --json databaseId,status,conclusion --jq '.[0] // empty | "\(.databaseId) \(.status) \(.conclusion)"')
           if [ -z "$run" ]; then
             echo "No CI/CD run of $HEAD_SHA yet; the next push runs the full tier."
             exit 0
           fi
-          read -r id status <<< "$run"
+          read -r id status conclusion <<< "$run"
+          # `Changes` records the queue tier in a step, so a run that has not reached it is run again. So is a
+          # run that cannot be read: a repeated run costs minutes, and a missing one leaves the light tier.
+          if [ "$status" != completed ] || [ "$conclusion" = success ] || [ "$conclusion" = failure ]; then
+            full=$(gh run view "$id" --repo "$GITHUB_REPOSITORY" --json jobs --jq '
+              .jobs[] | select(.name == "Changes") | .steps[]
+              | select(.name == "Record that this run verifies the queue tier") | .conclusion') || full=
+            if [ "$full" = success ]; then
+              echo "CI/CD run $id already verifies the queue tier for $HEAD_SHA."
+              exit 0
+            fi
+          fi
           # A run cannot be run again before it ends. A light run of a pull request carries no merge verdict.
           if [ "$status" != completed ]; then
             gh run cancel "$id" --repo "$GITHUB_REPOSITORY"
