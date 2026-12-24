@@ -158,11 +158,11 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
         assertThat(classes.stream()
                         .flatMap(type -> type.getAccessesFromSelf().stream())
                         .filter(access -> access.getTargetOwner().equals(repository)
-                                || interfaces.contains(access.getTargetOwner())
+                                || (interfaces.contains(access.getTargetOwner())
                                         && access.getOriginOwner().getDirectDependenciesFromSelf().stream()
                                                 .anyMatch(dependency -> dependency
                                                         .getTargetClass()
-                                                        .equals(repository)))
+                                                        .equals(repository))))
                         .filter(access ->
                                 !declared.contains(access.getName()) && !INHERITED_WRITES.contains(access.getName()))
                         .map(access -> access.getOrigin().getFullName() + " reads " + access.getName()))
