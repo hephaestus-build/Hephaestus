@@ -28,6 +28,10 @@ On one host with k3s, do these steps:
 
 1. Keep the wildcard DNS record, the wildcard certificate and its DNS-01 issuer.
 2. On each later run of the installer, pass the installed certificates with `--certificates FILE`. [Run the installer](https://docs.hephaestus.build/admin/k3s#2-run-the-installer) shows how to copy them.
+   The installer refuses `--extra-host NAME` together with `--certificates`. If you use an extra host name, do these steps too:
+   - Add `NAME` to `dnsNames` of the certificate `hephaestus-tls` in the file. The DNS-01 issuer must have access to the DNS zone of `NAME`.
+   - Set `sectionName: websecure` in the route of `NAME`.
+   - Leave out `--extra-host NAME`.
 3. Apply one route for each workspace. Replace `acme` and `hephaestus.example.com`.
 
    ```yaml
