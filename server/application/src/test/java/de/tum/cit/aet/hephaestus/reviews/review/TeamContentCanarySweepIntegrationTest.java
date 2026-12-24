@@ -214,6 +214,9 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
                     W + "/activity/people/{userId}/work",
                     "Provider activity of a provider user; it holds no review content (ADR 0045)."),
             Map.entry(
+                    W + "/activity/people/{userId}/work/list",
+                    "Provider activity of a provider user; it holds no review content (ADR 0045)."),
+            Map.entry(
                     W + "/connections/{connectionId}/provider-resource-cleanup",
                     "An integration connection; no review content."),
             Map.entry(W + "/connections/{connectionId}/sync", "An integration connection; no review content."),
@@ -318,9 +321,15 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             Map.entry(
                     W + "/activity/me/work",
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/me/work/list",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/activity/people", "ActivityPeopleDTO: provider activity counts by person (ADR 0045)."),
             Map.entry(
                     W + "/activity/work",
+                    "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
+            Map.entry(
+                    W + "/activity/work/list",
                     "ActivityWorkDTO: provider work titles and actions, never review text (ADR 0045)."),
             Map.entry(W + "/context-echo", "A test controller (testconfig) that echoes the workspace context."),
             Map.entry(W + "/members", "WorkspaceMembershipDTO: accounts, roles and join times."),

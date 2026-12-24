@@ -21,7 +21,10 @@ public interface RunModelRoutes {
     /** Whether any assignment of the workspace for this use is ready, whoever it may serve. */
     boolean hasReadyModel(long workspaceId, RunModelUse use);
 
-    /** Whether a person's choice, not an outage, rules out every ready assignment for this use. */
+    /**
+     * Whether a person's choice rules out every ready assignment for this use. For a team's review, a choice that limits
+     * its models is also the cause if nothing is ready and no assignment is within the choice.
+     */
     boolean choiceExcludesEveryReadyModel(long workspaceId, RunModelUse use, List<@Nullable Long> people);
 
     /**

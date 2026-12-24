@@ -77,7 +77,11 @@ import {
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import { PracticeStandingChips } from "@/areas/reviews/practice-profile/PracticeStandingChips";
-import { firstRunApplies, ProfileFirstRun } from "@/areas/reviews/practice-profile/ProfileFirstRun";
+import {
+	AiChoiceStopsReviews,
+	firstRunApplies,
+	ProfileFirstRun,
+} from "@/areas/reviews/practice-profile/ProfileFirstRun";
 import { ProfileReviewLevel } from "@/areas/reviews/practice-profile/ProfileReviewLevel";
 import { ProfileReviewsLevel } from "@/areas/reviews/practice-profile/ProfileReviewsLevel";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
@@ -371,6 +375,7 @@ function PracticeProfile() {
 			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
 				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
 			) : undefined,
+		aiChoiceNotice: firstRun && <AiChoiceStopsReviews {...firstRun} reviewed={reviewed} />,
 		state: page,
 	} satisfies PracticeProfilePageProps;
 

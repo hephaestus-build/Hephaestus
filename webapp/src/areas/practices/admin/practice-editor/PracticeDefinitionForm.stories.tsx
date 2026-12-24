@@ -182,55 +182,36 @@ export const ReadsCompleteVersusRequired = meta.story({
 	},
 });
 
-export const GoingWell = meta.story({
-	args: editing(),
-	play: async ({ canvas, userEvent }) => {
-		const field = canvas.getByRole("textbox", { name: "Going well" });
-		await expect(field).toHaveValue("You keep each change small enough to review in one sitting.");
-		await userEvent.clear(field);
-		await userEvent.type(field, "You keep every change to one purpose.");
-		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
-		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
-		await expect(lastSaved()?.definition.guidance.goingWell).toBe(
-			"You keep every change to one purpose.",
-		);
-	},
-});
-
-export const SavedScan = meta.story({
-	args: editing(practiceValueOf({ scan: mockScan })),
-	play: async ({ canvas, userEvent }) => {
-		await expect(
-			canvas.queryByRole("switch", { name: "Include in scans" }),
-		).not.toBeInTheDocument();
-		const name = canvas.getByRole("textbox", { name: /^Name/u });
-		await userEvent.clear(name);
-		await userEvent.type(name, "Explain every change");
-		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
-		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
-		await expect(lastSaved()?.definition.scan).toEqual(mockScan);
-	},
-});
-
-/** The form does not edit a practice's questions, so it says that they exist and keeps them on save. */
-export const KeepsQuestions = meta.story({
+/** The form does not edit a practice's questions, so it says that they exist. A save keeps them and the scan. */
+export const KeepsQuestionsAndScan = meta.story({
 	args: editing(
 		practiceValueOf({
 			questions: [{ key: "names-goal", text: "Does the description name the goal?" }],
+			scan: mockScan,
 		}),
 	),
 	play: async ({ canvas, userEvent }) => {
 		await expect(
 			canvas.getByText(/This practice also asks questions, and their answers decide the outcome/u),
 		).toBeVisible();
-		const name = canvas.getByRole("textbox", { name: /^Name/u });
-		await userEvent.clear(name);
-		await userEvent.type(name, "Explain every change");
+		await expect(
+			canvas.queryByRole("switch", { name: "Include in scans" }),
+		).not.toBeInTheDocument();
+		const goingWell = canvas.getByRole("textbox", { name: "Going well" });
+		await expect(goingWell).toHaveValue(
+			"You keep each change small enough to review in one sitting.",
+		);
+		await userEvent.clear(goingWell);
+		await userEvent.paste("You keep every change to one purpose.");
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
 		await waitFor(async () => expect(submit).toHaveBeenCalledOnce());
 		await expect(lastSaved()?.definition.questions).toEqual([
 			{ key: "names-goal", text: "Does the description name the goal?" },
 		]);
+		await expect(lastSaved()?.definition.scan).toEqual(mockScan);
+		await expect(lastSaved()?.definition.guidance.goingWell).toBe(
+			"You keep every change to one purpose.",
+		);
 	},
 });
 
@@ -255,7 +236,7 @@ export const SaveFailure = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		const name = canvas.getByRole("textbox", { name: /^Name/u });
 		await userEvent.clear(name);
-		await userEvent.type(name, "Small, reviewable changes");
+		await userEvent.paste("Small, reviewable changes");
 		await userEvent.click(canvas.getByRole("button", { name: "Save changes" }));
 		await expect(name).toHaveValue("Small, reviewable changes");
 		await expect(canvas.getByRole("button", { name: "Save changes" })).toBeEnabled();

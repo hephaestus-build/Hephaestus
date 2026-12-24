@@ -237,11 +237,10 @@ export const CreateSends = meta.story({
 	play: async () => {
 		await settledDrawerPanel();
 		createSubmit.mockClear();
-		await userEvent.type(screen.getByRole("textbox", { name: /Name/u }), "Clear review context");
-		await userEvent.type(
-			screen.getByRole("textbox", { name: /What to look for/u }),
-			"Check whether the reviewed work explains its purpose.",
-		);
+		await userEvent.click(screen.getByRole("textbox", { name: /Name/u }));
+		await userEvent.paste("Clear review context");
+		await userEvent.click(screen.getByRole("textbox", { name: /What to look for/u }));
+		await userEvent.paste("Check whether the reviewed work explains its purpose.");
 		await userEvent.click(screen.getByRole("button", { name: "Choose sources" }));
 		await userEvent.click(
 			within(

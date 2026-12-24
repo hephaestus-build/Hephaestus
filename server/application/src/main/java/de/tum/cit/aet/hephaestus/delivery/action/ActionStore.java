@@ -380,11 +380,16 @@ class ActionStore {
     }
 
     @Transactional(propagation = Propagation.MANDATORY)
-    public void forgetEnded(long workspaceId, Collection<String> keys) {
-        if (keys.isEmpty()) return;
+    public Map<String, String> forgetEnded(long workspaceId, Collection<String> keys) {
+        if (keys.isEmpty()) return Map.of();
         // Redaction may commit while a terminal action is still uncommitted. Read its state after that end commits.
         actions.lockByKeys(workspaceId, keys);
-        actions.deleteEndedByKeys(workspaceId, keys);
+        var receipts = new HashMap<String, String>();
+        for (var row : actions.deleteEndedByKeys(workspaceId, keys)) {
+            String receipt = row.getReadbackRef();
+            if (receipt != null) receipts.put(row.getIdempotencyKey(), receipt);
+        }
+        return receipts;
     }
 
     /** Deletes what ended more than {@code retention} ago. */

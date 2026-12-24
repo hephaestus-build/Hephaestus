@@ -8,7 +8,8 @@ import org.jspecify.annotations.Nullable;
  * {@link SlackMessageRepository#findThreadMessages} returns to {@code SlackThreadProjector}. Author fields
  * fall back to {@code null} when the Slack sender never linked to a workspace member ({@code authorAccountId} is
  * {@code null}) — the {@code LEFT JOIN User} then contributes no row, so {@code authorLogin}/{@code authorName}
- * are {@code null} rather than failing the whole projection.
+ * are {@code null} rather than failing the whole projection. {@code text} is {@code null} only when the author chose
+ * No AI: such a turn may be marked, and nothing else about it may be shown.
  */
 public record SlackThreadMessageRow(
         String slackTs,

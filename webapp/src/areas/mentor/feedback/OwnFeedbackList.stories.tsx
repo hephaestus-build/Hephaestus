@@ -112,10 +112,8 @@ export const RecordsAResponse = meta.story({
 		await expect(canvas.queryByRole("textbox")).toBeNull();
 
 		await userEvent.click(canvas.getByRole("button", { name: "Not applicable" }));
-		await userEvent.type(
-			canvas.getByRole("textbox", { name: "Anything to add?" }),
-			"Adopted in the follow-up.",
-		);
+		await userEvent.click(canvas.getByRole("textbox", { name: "Anything to add?" }));
+		await userEvent.paste("Adopted in the follow-up.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(canvas.getByRole("button", { name: "Not applicable" })).toHaveAttribute(
 			"aria-pressed",
@@ -133,7 +131,8 @@ export const DisagreementWithAReason = meta.story({
 		const field = canvas.getByRole("textbox", { name: "Why do you disagree?" });
 		await expect(field).not.toBeRequired();
 		await expect(field).not.toHaveAccessibleDescription(/admin/u);
-		await userEvent.type(field, "The value is derived, not chosen.");
+		await userEvent.click(field);
+		await userEvent.paste("The value is derived, not chosen.");
 		await userEvent.click(canvas.getByRole("button", { name: "Send" }));
 		await expect(canvas.getByRole("button", { name: "Disagree" })).toHaveAttribute(
 			"aria-pressed",

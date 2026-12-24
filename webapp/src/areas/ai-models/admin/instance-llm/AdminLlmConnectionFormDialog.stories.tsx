@@ -107,7 +107,8 @@ export const DiscoveryUnsupported = meta.story({
 	play: async () => {
 		const baseUrl = await screen.findByLabelText("Base URL");
 		await userEvent.clear(baseUrl);
-		await userEvent.type(baseUrl, "https://example.com");
+		await userEvent.click(baseUrl);
+		await userEvent.paste("https://example.com");
 		await userEvent.click(screen.getByRole("button", { name: "Test and fetch models" }));
 		await expectSettledVisible(await screen.findByText(/could not fetch the model list/iu));
 		await expect(screen.getByRole("button", { name: "Add connection" })).toBeEnabled();

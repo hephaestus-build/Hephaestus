@@ -13,5 +13,5 @@ public interface MemberAiReadiness {
      *
      * @return empty when a model may review the account's work now
      */
-    Optional<AiRefusalReason> practiceReviewRefusal(long workspaceId, long accountId);
+    Optional<ReviewAiRefusal> practiceReviewRefusal(long workspaceId, long accountId);
 }

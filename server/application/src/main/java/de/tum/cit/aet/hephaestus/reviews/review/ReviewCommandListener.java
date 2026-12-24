@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.events.BotCommandReceivedEvent;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewRequestOutcomeDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
@@ -48,12 +49,7 @@ public class ReviewCommandListener {
         var answer = new ReviewRequest.CommentAnswer(command.kind(), command.commentId(), command.replyAddress());
         String refusal;
         try {
-            var outcome = requests.requestByComment(
-                    command.workspaceId(),
-                    command.itemId(),
-                    new PersonIdentity(command.providerId(), Long.toString(command.authorNativeId()), null),
-                    key,
-                    answer);
+            var outcome = ask(command, key, answer);
             log.info(
                     "Review command: status={}, reason={}, reviewId={}, workspaceId={}, itemId={}",
                     outcome.status(),
@@ -155,20 +151,37 @@ public class ReviewCommandListener {
         };
     }
 
+    /**
+     * The reply is public on the work, and a log line names the work. A person's AI choice is private, the choice of the
+     * person who asked too. So here each choice becomes a missing model.
+     */
+    private ReviewRequestOutcomeDTO ask(BotCommandReceivedEvent command, UUID key, ReviewRequest.CommentAnswer answer) {
+        try {
+            var outcome = requests.requestByComment(
+                    command.workspaceId(),
+                    command.itemId(),
+                    new PersonIdentity(command.providerId(), Long.toString(command.authorNativeId()), null),
+                    key,
+                    answer);
+            return outcome.reason() == ReviewRequestReason.MEMBER_AI_DECLINED ? modelUnavailable() : outcome;
+        } catch (ReviewRequestRejected rejected) {
+            return switch (rejected.reason()) {
+                case MEMBER_AI_DECLINED, MODEL_UNAVAILABLE -> modelUnavailable();
+                default -> throw rejected;
+            };
+        }
+    }
+
+    private static ReviewRequestOutcomeDTO modelUnavailable() {
+        return new ReviewRequestOutcomeDTO(ReviewRequestStatus.REFUSED, null, ReviewRequestReason.MODEL_UNAVAILABLE);
+    }
+
     private static void refused(BotCommandReceivedEvent command, RuntimeException reason) {
         log.warn(
                 "Review command refused: workspaceId={}, itemId={}, reasonType={}",
                 command.workspaceId(),
                 command.itemId(),
                 reason.getClass().getName());
-    }
-
-    /**
-     * The reply is public on the work. A person's AI choice is private, the choice of the person who asked too, so it
-     * gets the reply of a missing model.
-     */
-    private static String notAvailable(IntegrationKind kind) {
-        return "an AI review is not available for this " + work(kind) + " now.";
     }
 
     /** The provider's own word for the work a command comment is on. */
@@ -188,7 +201,7 @@ public class ReviewCommandListener {
             case REQUESTER_QUOTA_EXHAUSTED ->
                 "you have asked for the most reviews allowed in one hour. Ask again later.";
             case CONCURRENT_DUPLICATE -> "a review of this " + work(kind) + " is already running.";
-            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> notAvailable(kind);
+            case MODEL_UNAVAILABLE -> "an AI review is not available for this " + work(kind) + " now.";
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BOT_AUTHOR, BOT_REVIEWER -> "it does not review work by bots.";
             case OUT_OF_REVIEW_SCOPE ->
@@ -208,7 +221,6 @@ public class ReviewCommandListener {
         return switch (rejected.reason()) {
             case WORKSPACE_INACTIVE -> "the workspace is not active.";
             case BUDGET_UNAVAILABLE -> "the workspace's review budget is used up.";
-            case MODEL_UNAVAILABLE, MEMBER_AI_DECLINED -> notAvailable(kind);
             case ITEM_INELIGIBLE ->
                 rejected.eventReason() == null
                         ? "no practice reviews this " + work(kind) + "."

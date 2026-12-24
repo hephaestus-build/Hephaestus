@@ -4,7 +4,6 @@ import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type IncomingHttpHeaders } from "node:http";
-import { createServer as createNetServer } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
@@ -14,18 +13,6 @@ import { liveUpstream } from "./team-proof-live-proxy.ts";
 
 /** A key-shaped value that must reach the upstream and nothing else. */
 const KEY = "sk-team-proof-test-0123456789";
-
-async function freePort(): Promise<number> {
-	const server = createNetServer();
-	server.listen(0, "127.0.0.1");
-	await once(server, "listening");
-	const address = server.address();
-	server.close();
-	if (address === null || typeof address === "string") {
-		throw new TypeError("no port");
-	}
-	return address.port;
-}
 
 interface Received {
 	method: string | undefined;
@@ -93,21 +80,25 @@ async function withUpstream(
 
 /** Starts the forwarder and returns its base URL and everything it printed so far. */
 async function startForwarder(upstream: string, extra: readonly string[] = []) {
-	const port = await freePort();
 	const child = spawn(
 		process.execPath,
-		["scripts/team-proof-live-proxy.ts", "--upstream", upstream, "--port", String(port), ...extra],
+		["scripts/team-proof-live-proxy.ts", "--upstream", upstream, "--port", "0", ...extra],
 		{ stdio: ["ignore", "pipe", "pipe"] },
 	);
 	let printed = "";
 	child.stdout.on("data", (chunk: Buffer) => {
 		printed += chunk.toString("utf8");
 	});
-	const started = once(child.stderr, "data");
 	child.stderr.on("data", (chunk: Buffer) => {
 		printed += chunk.toString("utf8");
 	});
-	await started;
+	const closed = once(child, "close");
+	let port: string | undefined;
+	while (port === undefined) {
+		await Promise.race([once(child.stderr, "data"), closed]);
+		assert.equal(child.exitCode, null, `the forwarder did not start: ${printed}`);
+		port = /(?<=listening on )\d+(?=\n)/u.exec(printed)?.[0];
+	}
 	return { base: `http://127.0.0.1:${port}`, printed: () => printed, stop: () => child.kill() };
 }
 
@@ -398,7 +389,8 @@ await test("no credential reaches a record, /requests, the output or an error an
 			forwarder.stop();
 		}
 	});
-	const unreachable = await startForwarder(`http://127.0.0.1:${await freePort()}/v1`);
+	// Nothing listens on port 1.
+	const unreachable = await startForwarder("http://127.0.0.1:1/v1");
 	try {
 		const answer = await fetch(`${unreachable.base}/v1/chat/completions`, {
 			method: "POST",
