@@ -155,39 +155,8 @@ describe("requestSchema", () => {
 		{ type: "open-action", workspaceSlug: "team", action: { kind: "cancel-review", jobId: "1" } },
 		{ type: "confirm-action", intent: "short" },
 		{ type: "confirm-action", intent: INTENT, action: { kind: "request-review" } },
-	])("refuses %o", (value) => {
-		expect(requestSchema.safeParse(value).success).toBe(false);
-	});
-});
-
-describe("the subject of a read", () => {
-	const ROW = { kind: "list-row", url: "https://github.com/octo/app/pull/12" };
-
-	it.each([
-		{ type: "get-context", subject: ROW },
-		{ type: "get-work-feedback", workspaceSlug: "team", subject: ROW },
-		{ type: "get-context", subject: { kind: "page" } },
-	])("accepts %o", (value) => {
-		expect(requestSchema.safeParse(value).success).toBe(true);
-	});
-
-	it.each([
-		{ type: "get-context", subject: { kind: "list-row", url: "javascript:alert(1)" } },
-		{ type: "get-context", subject: { kind: "list-row", url: "chrome-extension://x/inline.html" } },
-		{ type: "get-context", subject: { kind: "list-row" } },
-		{ type: "get-context", subject: { kind: "tab", id: 4 } },
-		{ type: "get-context", subject: { ...ROW, tabId: 4 } },
-		// A list row's preview reads only the line and the reader's comments.
-		{ type: "list-results", workspaceSlug: "team", subject: ROW },
-		// Changes and remembered choices are the page's own: a list row cannot name them.
-		{
-			type: "open-action",
-			workspaceSlug: "team",
-			action: { kind: "request-review" },
-			subject: ROW,
-		},
-		{ type: "set-report-view", generation: 1, expanded: true, subject: ROW },
-		{ type: "get-report-view", subject: ROW },
+		// A read names no work: the worker takes it from the sender's tab.
+		{ type: "get-context", url: "https://github.com/octo/app/pull/12" },
 	])("refuses %o", (value) => {
 		expect(requestSchema.safeParse(value).success).toBe(false);
 	});

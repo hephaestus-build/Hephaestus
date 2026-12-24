@@ -1,4 +1,4 @@
-import { fireEvent, screen } from "@testing-library/react";
+import { fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { HttpResponse, http } from "msw";
 import { beforeAll, expect, it } from "vitest";
 
@@ -46,6 +46,14 @@ async function review(saved: PracticeProposal, versionNumber = 1) {
 		),
 		http.delete("*/workspaces/acme/practice-drafts/proposals/:versionId", ({ params }) => {
 			writes.push({ dismissed: params.versionId });
+			return new HttpResponse(null, { status: 204 });
+		}),
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", async () => {
+			// The question closes and gives focus back before the draft and its button leave.
+			await waitFor(() =>
+				expect(document.activeElement).toBe(screen.getByRole("button", { name: "Deleting…" })),
+			);
+			writes.push({ deleted: "explain-the-change" });
 			return new HttpResponse(null, { status: 204 });
 		}),
 		...practicesHandlers(draft ? [] : [practice]),
@@ -140,4 +148,40 @@ it("says why a proposal was not dismissed and keeps it in the list", async () =>
 	);
 	screen.getByRole("button", { name: /version 5/u });
 	expect(writes).toStrictEqual([]);
+});
+
+const savedDraft: PracticeProposal = { ...proposal, state: "DRAFT", expectedVersionId: "505" };
+
+async function answerDelete(button: "Cancel" | "Delete draft") {
+	const trigger = screen.getByRole("button", { name: "Delete draft" });
+	trigger.focus();
+	fireEvent.click(trigger);
+	const dialog = await screen.findByRole("alertdialog");
+	fireEvent.click(within(dialog).getByRole("button", { name: button }));
+	await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+}
+
+it("deletes a draft only after the admin confirms", async () => {
+	const writes = await review(savedDraft);
+	await answerDelete("Cancel");
+	expect(writes).toStrictEqual([]);
+	await answerDelete("Delete draft");
+	await screen.findByText("No drafts to review.", {}, ROUTE_RENDER_WAIT);
+	expect(writes).toStrictEqual([{ deleted: "explain-the-change" }]);
+	expect(document.activeElement).toBe(screen.getByRole("button", { name: "Review drafts" }));
+});
+
+it("says why a draft was not deleted and keeps it in the list", async () => {
+	await review(savedDraft);
+	server.use(
+		http.delete("*/workspaces/acme/practice-drafts/explain-the-change", () =>
+			HttpResponse.json(
+				{ status: 409, detail: "This practice is in use." },
+				{ status: 409, headers: { "Content-Type": "application/problem+json" } },
+			),
+		),
+	);
+	await answerDelete("Delete draft");
+	await screen.findByText("This practice is in use.", {}, ROUTE_RENDER_WAIT);
+	screen.getByRole("button", { name: /version 5/u });
 });

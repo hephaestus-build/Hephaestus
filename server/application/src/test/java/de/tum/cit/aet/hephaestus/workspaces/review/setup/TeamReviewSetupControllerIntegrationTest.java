@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.review.setup;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -469,7 +470,12 @@ class TeamReviewSetupControllerIntegrationTest extends BaseIntegrationTest {
         data.resultInSetup(reviewed, ResultOutcome.MET, Instant.now(), "v1", setup.id(), true);
         var before = audit(team);
 
-        deletePractice(practice).expectStatus().isEqualTo(409).expectBody(Void.class);
+        deletePractice(practice)
+                .expectStatus()
+                .isEqualTo(409)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri().toString());
 
         assertThat(standing(team)).containsExactly(setup.id());
         assertThat(practicesOf(setup.id())).containsExactly(practice);

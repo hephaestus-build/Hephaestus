@@ -35,10 +35,10 @@ final class McpRefusals {
     }
 
     /**
-     * The detail of the client error that the controller's request would answer, or empty when it would answer a
+     * The problem of the client error that the controller's request would answer, or empty when it would answer a
      * server error or no handler has a plain mapping for the exception.
      */
-    Optional<String> clientError(Class<?> controller, Exception exception) {
+    Optional<ProblemDetail> clientError(Class<?> controller, Exception exception) {
         var asked = advices.stream()
                 .filter(advice -> advice.bean().isApplicableToBeanType(controller))
                 .map(advice -> new Handlers(advice.bean()::resolveBean, advice.resolver()))
@@ -75,11 +75,7 @@ final class McpRefusals {
         return answer instanceof ErrorResponse response ? response.getBody() : null;
     }
 
-    private static Optional<String> clientError(ProblemDetail problem) {
-        if (problem.getStatus() < 400 || problem.getStatus() >= 500) {
-            return Optional.empty();
-        }
-        String detail = problem.getDetail() != null ? problem.getDetail() : problem.getTitle();
-        return Optional.of(detail == null ? "The request was refused." : detail);
+    private static Optional<ProblemDetail> clientError(ProblemDetail problem) {
+        return problem.getStatus() >= 400 && problem.getStatus() < 500 ? Optional.of(problem) : Optional.empty();
     }
 }

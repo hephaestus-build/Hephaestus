@@ -492,7 +492,7 @@ describe("the reader's own results on the tab's item", () => {
 			id: "2b3c4d5e-0000-4000-8000-000000000003",
 			severity: "CRITICAL",
 			summary: "The change drops the error.",
-			explanation: "A longer text that a list row never carries.",
+			explanation: "A longer text that the report never carries.",
 		} as const;
 		api.ownResults.mockResolvedValue(resultResponse([ownRow({ problems: [wider] })]));
 		const page = await resultPage(env, 10, "team");
@@ -539,103 +539,6 @@ describe("the reader's own results on the tab's item", () => {
 			await expect(resultPage(env, 10, "team")).rejects.toMatchObject({ code: "server" });
 		},
 	);
-});
-
-function listRow(url: string) {
-	return { kind: "list-row" as const, url };
-}
-
-describe("a row of the list the tab shows", () => {
-	const LIST = "https://gitlab.example.test/team/app/-/merge_requests?state=opened";
-
-	it("resolves the row's work when the tab really shows that repository's list", async () => {
-		const { env, api, navigate } = detailsEnvironment();
-		navigate(LIST);
-		const context = await resolveContext(env, 10, undefined, listRow(MR1));
-		expect(context).toMatchObject({ status: "ready", pageUrl: MR1, view: "overview" });
-		expect(api.work).toHaveBeenCalledWith(MR1);
-	});
-
-	it.each([
-		["another repository", "https://gitlab.example.test/team/other/-/merge_requests/1"],
-		["another origin", "https://gitlab.evil.test/team/app/-/merge_requests/1"],
-		["another kind", "https://gitlab.example.test/team/app/-/issues/1"],
-		["a sub-page", `${MR1}/diffs`],
-		["a query", `${MR1}?x=1`],
-	])("refuses a row selector for %s without asking any server", async (_name, url) => {
-		const { env, api, navigate } = detailsEnvironment();
-		navigate(LIST);
-		await expect(resolveContext(env, 10, undefined, listRow(url))).resolves.toStrictEqual({
-			status: "unsupported-page",
-		});
-		expect(api.work).not.toHaveBeenCalled();
-	});
-
-	it("refuses a row selector when the tab shows a work page, not a list", async () => {
-		const { env, api } = detailsEnvironment();
-		await expect(resolveContext(env, 10, undefined, listRow(MR2))).resolves.toStrictEqual({
-			status: "unsupported-page",
-		});
-		expect(api.work).not.toHaveBeenCalled();
-	});
-
-	it("drops the answer when the tab left that list while it loaded", async () => {
-		const { env, api, navigate } = detailsEnvironment();
-		navigate(LIST);
-		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
-		api.work.mockReturnValueOnce(answer.promise);
-		const pending = resolveContext(env, 10, undefined, listRow(MR1));
-		await vi.waitFor(() => {
-			expect(api.work).toHaveBeenCalledOnce();
-		});
-		navigate("https://gitlab.example.test/team/app/-/issues");
-		answer.resolve(workAnswer(inWorkspace(dto("101"))));
-		await expect(pending).rejects.toMatchObject({ code: "stale" });
-	});
-
-	it.each([
-		["another filter", "https://gitlab.example.test/team/app/-/merge_requests?state=merged"],
-		["another page", `${LIST}&page=2`],
-	])(
-		"drops the answer when the tab moved to %s of the same list while it loaded",
-		async (_name, url) => {
-			const { env, api, navigate } = detailsEnvironment();
-			navigate(LIST);
-			const answer = Promise.withResolvers<DeliveredWorkFeedback>();
-			api.workFeedback.mockReturnValueOnce(answer.promise);
-			const pending = workFeedback(env, 10, "team", listRow(MR1));
-			await vi.waitFor(() => {
-				expect(api.workFeedback).toHaveBeenCalledOnce();
-			});
-			navigate(url);
-			answer.resolve({ item: ITEM, feedback: [] });
-			await expect(pending).rejects.toMatchObject({ code: "stale" });
-		},
-	);
-
-	it("keeps the answer when only the list's fragment changed", async () => {
-		const { env, api, navigate } = detailsEnvironment();
-		navigate(LIST);
-		const answer = Promise.withResolvers<WorkAcrossWorkspaces>();
-		api.work.mockReturnValueOnce(answer.promise);
-		const pending = resolveContext(env, 10, undefined, listRow(MR1));
-		await vi.waitFor(() => {
-			expect(api.work).toHaveBeenCalledOnce();
-		});
-		navigate(`${LIST}#top`);
-		answer.resolve(workAnswer(inWorkspace(dto("101"))));
-		await expect(pending).resolves.toMatchObject({ status: "ready" });
-	});
-
-	it("reads the reader's comments on the row's work, bound to the same list row", async () => {
-		const { env, api, navigate } = detailsEnvironment();
-		navigate(LIST);
-		await expect(workFeedback(env, 10, "team", listRow(MR1))).resolves.toMatchObject({
-			comments: [],
-		});
-		expect(api.resolve).toHaveBeenCalledWith("team", MR1);
-		expect(api.workFeedback).toHaveBeenCalledWith("team", MR1);
-	});
 });
 
 function delivered(overrides: Partial<DeliveredWorkFeedbackItem> = {}): DeliveredWorkFeedbackItem {

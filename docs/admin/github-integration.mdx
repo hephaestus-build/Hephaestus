@@ -106,6 +106,7 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 
 To change the repositories later, change the installation on GitHub.
 Hephaestus syncs the repositories that the installation can read.
+Each sync first reads that list. If the list is empty or Hephaestus cannot read it, the workspace keeps its repositories. The sync job then shows a warning, and the next sync reads it again.
 It never syncs the private repository of [product feedback](./product-feedback.mdx), even when the installation covers all repositories.
 
 An installation belongs to one workspace.
@@ -170,7 +171,7 @@ Hephaestus stores no other repository event that arrives during the suspension. 
 An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
 
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
-If it cannot read them, it keeps the repositories that it has until the next server start or resume.
+If it cannot read them, it keeps the repositories that it has. The next sync reads them again.
 
 After the upgrade, an admin must resume a workspace that was already suspended because the previous version did not record who suspended it.
 

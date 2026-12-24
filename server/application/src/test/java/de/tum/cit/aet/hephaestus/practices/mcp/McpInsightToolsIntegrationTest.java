@@ -206,6 +206,19 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
     }
 
     @Test
+    void shouldNameThePracticeThatAMissingReviewModelStops() {
+        var noModel = result(HEALTH, "{}")
+                .path("problems")
+                .valueStream()
+                .filter(problem -> problem.path("code").asString().equals("NO_MODEL"))
+                .findFirst()
+                .orElseThrow();
+
+        assertThat(noModel.path("evidence").path("slugs").valueStream().map(JsonNode::asString))
+                .contains(local.practice().getSlug());
+    }
+
+    @Test
     void shouldRefuseReviewItemAndPersonFilters() {
         for (String tool : List.of(QUEUE, TIMING, HEALTH)) {
             for (String key : List.of("reviewId", "itemId", "accountId", "personId", "workspaceId")) {
@@ -270,6 +283,11 @@ class McpInsightToolsIntegrationTest extends RealAuthIntegrationTest {
                         .containsExactlyInAnyOrder(
                                 "QUEUE_STALLED",
                                 "QUEUE_HELD_FOR_BUDGET",
+                                "REVIEWS_OFF",
+                                "AUTOMATIC_REVIEWS_OFF",
+                                "NO_MODEL",
+                                "UNOFFERED_CAPABILITIES",
+                                "UNCAPTURABLE_READS",
                                 "DELIVERY_PAUSED",
                                 "FEEDBACK_OFF",
                                 "NOTHING_IN_SCOPE");

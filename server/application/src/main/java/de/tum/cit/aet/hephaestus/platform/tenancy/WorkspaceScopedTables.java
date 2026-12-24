@@ -88,9 +88,6 @@ public class WorkspaceScopedTables {
             "mentor_owner",
             "mentor_request",
             "mentor_source",
-            // A person's support share: it belongs to the person and its one recipient, not to the workspace it
-            // names (ADR 0164).
-            "support_share",
             // Instance-wide rights requests and exact provider-identity controls.
             "person_data_request",
             "person_data_reply_deletion",

@@ -1,47 +1,56 @@
-/** Every read that the API description offers, asked as one person. */
+/** Asks the operations of the API description as one person. */
 import { strict as assert } from "node:assert";
-import { readFile } from "node:fs/promises";
-import path from "node:path";
 
-import { parse } from "yaml";
-
-import { asArray, asRecord, asString } from "../lib/json.ts";
+import {
+	OPERATIONS,
+	requestFor,
+	SIGN_IN,
+	type Input,
+	type Operation,
+	type Request,
+} from "./api-description.ts";
 import type { Answer, Person } from "./server.ts";
 
 /** The values to ask with for each path or required query parameter, by its name in the API description. */
 export type Ids = Readonly<Record<string, string | readonly string[]>>;
+
+export type Values = Readonly<Record<string, string>>;
 
 export interface Read extends Answer {
 	route: string;
 }
 
 const AT_ONCE = 8;
-/** The parameter of this one is optional in the description. The server counts the requests by address. */
-const SIGN_IN = "/mcp/oauth/authorize";
 
-/** The GET routes of `server/openapi.yaml`, with the parameters that a request must fill. */
-async function reads(): Promise<{ route: string; query: string[] }[]> {
-	const file = path.join(import.meta.dirname, "..", "..", "server", "openapi.yaml");
-	const description = asRecord(parse(await readFile(file, "utf8")), "the API description");
-	return Object.entries(asRecord(description.paths, "paths")).flatMap(([route, operations]) => {
-		const { get } = asRecord(operations, route);
-		if (get === undefined) {
-			return [];
-		}
-		const query = asArray(asRecord(get, route).parameters ?? [], `${route} parameters`)
-			.map((parameter) => asRecord(parameter, `${route} parameter`))
-			.filter((parameter) => parameter.in === "query" && parameter.required === true)
-			.map((parameter) => asString(parameter.name, `${route} parameter name`));
-		return [{ route, query }];
-	});
+/** Does `work` for each item, eight at a time. */
+async function each<T>(items: Iterable<T>, work: (item: T) => Promise<void>): Promise<void> {
+	const queue = [...items].values();
+	await Promise.all(
+		Array.from({ length: AT_ONCE }, async () => {
+			for (const item of queue) {
+				await work(item);
+			}
+		}),
+	);
+}
+
+async function ask(
+	person: Person,
+	method: string,
+	{ at, body, headers }: Partial<Request> & { at: string },
+): Promise<Answer> {
+	const answer = await person.request(method, at, body, headers);
+	// An answer that failed shows nothing, so a search in it proves nothing.
+	assert.ok(answer.status < 500 && answer.status !== 429, `${method} ${at}: ${answer.status}`);
+	return answer;
 }
 
 /** Every way to give each of `names` one of its values. */
-function combinations(names: readonly string[], ids: Ids): Map<string, string>[] {
-	let made = [new Map<string, string>()];
+function combinations(names: readonly string[], ids: Ids): Values[] {
+	let made: Values[] = [{}];
 	for (const name of names) {
 		const values = [ids[name] ?? []].flat();
-		made = made.flatMap((chosen) => values.map((value) => new Map([...chosen, [name, value]])));
+		made = made.flatMap((chosen) => values.map((value) => ({ ...chosen, [name]: value })));
 	}
 	return made;
 }
@@ -55,37 +64,94 @@ export async function readEverything(
 	ids: Ids,
 	more: readonly string[] = [],
 ): Promise<{ answers: Read[]; notAsked: string[] }> {
-	const notAsked: string[] = [];
-	const requests = more.map((address) => ({ route: address, address }));
-	for (const { route, query } of await reads()) {
-		const names = [...route.matchAll(/\{(?<name>\w+)\}/gu)].map(
-			(match) => match.groups?.name ?? "",
-		);
-		const needed = [...names, ...query];
-		if (route === SIGN_IN || needed.some((name) => ids[name] === undefined)) {
-			notAsked.push(route);
+	const notAsked = [SIGN_IN];
+	const requests: { route: string; at: string }[] = more.map((at) => ({ route: at, at }));
+	for (const operation of OPERATIONS.filter(({ method }) => method === "GET")) {
+		const needed = operation.parameters
+			.filter((parameter) => parameter.required && parameter.in !== "header")
+			.map(({ name }) => name);
+		if (needed.some((name) => ids[name] === undefined)) {
+			notAsked.push(operation.route);
 			continue;
 		}
 		for (const values of combinations(needed, ids)) {
-			const value = (name: string) => values.get(name) ?? "";
-			const filled = route.replaceAll(/\{(?<name>\w+)\}/gu, (_, name: string) =>
-				encodeURIComponent(value(name)),
-			);
-			const search = new URLSearchParams(query.map((name) => [name, value(name)]));
-			requests.push({ route, address: query.length === 0 ? filled : `${filled}?${search}` });
+			requests.push({
+				route: operation.route,
+				...requestFor(operation, ({ name }) => values[name]),
+			});
 		}
 	}
 	const answers: Read[] = [];
-	const queue = requests.values();
-	await Promise.all(
-		Array.from({ length: AT_ONCE }, async () => {
-			for (const { route, address } of queue) {
-				const answer = await person.request("GET", address);
-				// An answer that failed shows nothing, so a search in it proves nothing.
-				assert.ok(answer.status < 500 && answer.status !== 429, `${address}: ${answer.status}`);
-				answers.push({ route, ...answer });
-			}
-		}),
-	);
+	await each(requests, async ({ route, at }) => {
+		answers.push({ route, ...(await ask(person, "GET", { at })) });
+	});
 	return { answers, notAsked };
+}
+
+/** One request twice, with the values that `first` and `second` give. */
+export interface Pair {
+	operation: Operation;
+	/** The input that the two requests are about. */
+	input?: Input;
+	first: Values;
+	second: Values;
+	valueOf: (values: Values, operation: Operation, input: Input) => string | undefined;
+}
+
+/** Refusals for another cause than the thing: the form, the person, the version, a limit, or a failure of the server. */
+const OTHER_CAUSE = /^(?:400|401|403|409|412|422|428|429|5)/u;
+
+/**
+ * Sends both requests of each pair as `person`. `different` has the pairs whose answers differ in more than the values,
+ * and `hidden` those that the server refused for another cause, so that their answers say nothing about the thing.
+ */
+export async function tellsApart(
+	person: Person,
+	pairs: readonly Pair[],
+): Promise<{ different: string[]; hidden: string[] }> {
+	const different: string[] = [];
+	const hidden: string[] = [];
+	await each(pairs, async ({ operation, input, first, second, valueOf }) => {
+		const asked = Object.keys(first)
+			.map((kind) => [first[kind] ?? "", second[kind] ?? ""])
+			.filter(([one, other]) => one !== other)
+			.flat();
+		const answerTo = async (values: Values) => {
+			const request = requestFor(operation, (one) => valueOf(values, operation, one), input);
+			const { status, text } = await person.request(
+				operation.method,
+				request.at,
+				request.body,
+				request.headers,
+			);
+			return `${status} ${without(asked, text)}`;
+		};
+		const [one, other] = [await answerTo(first), await answerTo(second)];
+		const about = `${operation.name} ${input === undefined ? "" : `${input.in} ${input.name}`}`;
+		if (OTHER_CAUSE.test(other)) {
+			hidden.push(`${about}: ${other.slice(0, 160)}`);
+		}
+		if (one !== other) {
+			different.push(`${about}: ${one.slice(0, 200)} != ${other.slice(0, 200)}`);
+		}
+	});
+	return { different: different.toSorted(), hidden: hidden.toSorted() };
+}
+
+/** The text with "it" for each value, so that two answers can be the same although each names what it was asked for. */
+function without(values: readonly string[], text: string): string {
+	let told = text
+		.replaceAll(/"requestId":"[^"]*"/gu, "")
+		.replaceAll(/[\da-f]{8}(?:-[\da-f]{4}){3}-[\da-f]{12}/gu, "it")
+		// A thing that the request made has another number and time than the one before.
+		.replaceAll(/(?<="\w*[iI]d":"?)\d+/gu, "it")
+		.replaceAll(/\d{4}-\d\d-\d\dT[\d:.]+Z/gu, "it");
+	for (const value of values) {
+		// The whole value only, and no number of its own: a short number is also a part of other numbers, or a count.
+		told = told.replaceAll(
+			new RegExp(`(?<![\\w-]|":)${RegExp.escape(value)}(?![\\w-])`, "gu"),
+			"it",
+		);
+	}
+	return told;
 }

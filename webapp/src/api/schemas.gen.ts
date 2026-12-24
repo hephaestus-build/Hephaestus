@@ -13010,6 +13010,10 @@ export const ProblemTypeSchema = {
 		"https://docs.hephaestus.build/contributor/api-error-handling#pairing-unavailable",
 		"https://docs.hephaestus.build/contributor/api-error-handling#passkey-required",
 		"https://docs.hephaestus.build/contributor/api-error-handling#personal-model-unusable",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-has-review-history",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-not-a-draft",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-slug-conflict",
+		"https://docs.hephaestus.build/contributor/api-error-handling#practice-version-changed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#public-address-not-confirmed",
 		"https://docs.hephaestus.build/contributor/api-error-handling#request-key-reused",
 		"https://docs.hephaestus.build/contributor/api-error-handling#research-too-few-participants",
@@ -16928,6 +16932,11 @@ export const ReviewHealthCodeSchema = {
 	enum: [
 		"QUEUE_STALLED",
 		"QUEUE_HELD_FOR_BUDGET",
+		"REVIEWS_OFF",
+		"AUTOMATIC_REVIEWS_OFF",
+		"NO_MODEL",
+		"UNOFFERED_CAPABILITIES",
+		"UNCAPTURABLE_READS",
 		"DELIVERY_PAUSED",
 		"FEEDBACK_OFF",
 		"NOTHING_IN_SCOPE",
@@ -16941,6 +16950,9 @@ export const ReviewHealthEvidenceSchema = {
 		},
 		{
 			$ref: "#/components/schemas/QueueBudgetEvidence",
+		},
+		{
+			$ref: "#/components/schemas/StoppedPracticesEvidence",
 		},
 		{
 			$ref: "#/components/schemas/DeliveryEvidence",
@@ -20389,6 +20401,25 @@ export const StopRestoreChecksRequestSchema = {
 	required: ["heldSince"],
 } as const;
 
+export const StoppedPracticesEvidenceSchema = {
+	type: "object",
+	properties: {
+		practicesStopped: {
+			type: "integer",
+			format: "int64",
+			description: "How many practices the problem stops, of those that Hephaestus reviews",
+		},
+		slugs: {
+			type: "array",
+			description: "The slugs of the first 20 of them",
+			items: {
+				type: "string",
+			},
+		},
+	},
+	required: ["practicesStopped", "slugs"],
+} as const;
+
 export const SubmittedVersionSchema = {
 	allOf: [
 		{
@@ -20434,293 +20465,6 @@ export const SupportResourcesSchema = {
 export const SupportResourcesSourceSchema = {
 	type: "string",
 	enum: ["WORKSPACE", "INSTANCE"],
-} as const;
-
-export const SupportShareSchema = {
-	type: "object",
-	description:
-		"A share as the person who made it sees it: to whom, until when, and how often it was read.",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		includesText: {
-			type: "boolean",
-		},
-		lastReadAt: {
-			type: "string",
-			format: "date-time",
-		},
-		readCount: {
-			type: "integer",
-			format: "int32",
-		},
-		recipient: {
-			$ref: "#/components/schemas/SupportShareRecipient",
-		},
-		revokedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		state: {
-			$ref: "#/components/schemas/SupportShareState",
-		},
-		turnId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspaceSlug: {
-			type: "string",
-			description: "The slug of the workspace of the shared turn",
-		},
-	},
-	required: [
-		"createdAt",
-		"expiresAt",
-		"id",
-		"includesText",
-		"readCount",
-		"recipient",
-		"state",
-		"turnId",
-		"workspaceSlug",
-	],
-} as const;
-
-export const SupportShareMessageSchema = {
-	type: "object",
-	description: "One message of a shared turn, exactly as the person saw it when they shared it.",
-	properties: {
-		author: {
-			$ref: "#/components/schemas/SupportShareMessageAuthor",
-			description: "QUESTION: the person wrote it. ANSWER: Hephaestus wrote it.",
-		},
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		entryId: {
-			type: "string",
-			format: "uuid",
-		},
-		text: {
-			type: "string",
-		},
-	},
-	required: ["author", "createdAt", "entryId", "text"],
-} as const;
-
-export const SupportShareMessageAuthorSchema = {
-	type: "string",
-	enum: ["QUESTION", "ANSWER"],
-} as const;
-
-export const SupportSharePreviewSchema = {
-	type: "object",
-	description: "Exactly what the recipient will read, before the person shares it.",
-	properties: {
-		messages: {
-			type: "array",
-			description:
-				"The messages that the share shows. Empty when the person shares only diagnostics.",
-			items: {
-				$ref: "#/components/schemas/SupportShareMessage",
-			},
-		},
-		recipients: {
-			type: "array",
-			description: "The instance admins who can receive the share",
-			items: {
-				$ref: "#/components/schemas/SupportShareRecipient",
-			},
-		},
-		textDigest: {
-			type: "string",
-			description: "Confirms these exact messages when the person shares. Absent without messages.",
-		},
-		turn: {
-			$ref: "#/components/schemas/SupportShareTurn",
-		},
-		validForDays: {
-			type: "integer",
-			format: "int32",
-			description: "How many days the recipient can read the share",
-		},
-	},
-	required: ["messages", "recipients", "turn", "validForDays"],
-} as const;
-
-export const SupportSharePreviewRequestSchema = {
-	type: "object",
-	properties: {
-		includeText: {
-			type: "boolean",
-			description: "Whether the share shows the turn's messages, or only its diagnostics",
-		},
-	},
-	required: ["includeText"],
-} as const;
-
-export const SupportShareReceivedSchema = {
-	type: "object",
-	description:
-		"A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing\n else about them.",
-	properties: {
-		createdAt: {
-			type: "string",
-			format: "date-time",
-		},
-		expiresAt: {
-			type: "string",
-			format: "date-time",
-		},
-		id: {
-			type: "string",
-			format: "uuid",
-		},
-		includesText: {
-			type: "boolean",
-		},
-		messages: {
-			type: "array",
-			description:
-				"The shared messages. Empty in the list, without text, or when the text is withheld.",
-			items: {
-				$ref: "#/components/schemas/SupportShareMessage",
-			},
-		},
-		sharedBy: {
-			type: "string",
-			description: "The person who shared the turn",
-		},
-		textWithheld: {
-			type: "boolean",
-			description:
-				"True when the person shared text that was deleted or changed since. The share then shows no text.",
-		},
-		turn: {
-			$ref: "#/components/schemas/SupportShareTurn",
-			description:
-				"The turn's diagnostics. Absent in the list, and when the turn no longer exists.",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: [
-		"createdAt",
-		"expiresAt",
-		"id",
-		"includesText",
-		"messages",
-		"sharedBy",
-		"textWithheld",
-		"workspaceSlug",
-	],
-} as const;
-
-export const SupportShareRecipientSchema = {
-	type: "object",
-	description: "An instance admin who can receive a support share.",
-	properties: {
-		accountId: {
-			type: "string",
-		},
-		displayName: {
-			type: "string",
-		},
-	},
-	required: ["accountId", "displayName"],
-} as const;
-
-export const SupportShareRequestSchema = {
-	type: "object",
-	properties: {
-		includeText: {
-			type: "boolean",
-		},
-		recipientAccountId: {
-			type: "string",
-			description: "The instance admin who can read the share",
-			pattern: "[1-9][0-9]{0,18}",
-		},
-		textDigest: {
-			type: "string",
-			description: "The preview's text digest; required when the share includes text",
-			maxLength: 64,
-			minLength: 64,
-		},
-	},
-	required: ["includeText", "recipientAccountId"],
-} as const;
-
-export const SupportShareStateSchema = {
-	type: "string",
-	enum: ["ACTIVE", "EXPIRED", "REVOKED"],
-} as const;
-
-export const SupportShareTurnSchema = {
-	type: "object",
-	description: "The diagnostics of one conversation turn. It holds no text.",
-	properties: {
-		attempt: {
-			type: "integer",
-			format: "int32",
-		},
-		failedCall: {
-			type: "string",
-			description: "The kind of the last model call that failed, as the LLM proxy names it",
-		},
-		failedCallStatus: {
-			type: "integer",
-			format: "int32",
-			description: "The status that the provider answered the failed call with",
-		},
-		failureReason: {
-			$ref: "#/components/schemas/ConversationTurnFailureReason",
-			description: "Why the turn failed, as a closed kind. Absent unless the turn failed.",
-		},
-		finishedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		queuedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		runId: {
-			type: "string",
-			format: "uuid",
-			description: "The run that executed the turn: the key of its server logs",
-		},
-		startedAt: {
-			type: "string",
-			format: "date-time",
-		},
-		status: {
-			$ref: "#/components/schemas/ConversationTurnStatus",
-		},
-		surface: {
-			$ref: "#/components/schemas/ConversationTurnSurface",
-		},
-		turnId: {
-			type: "string",
-			format: "uuid",
-		},
-		workspaceSlug: {
-			type: "string",
-		},
-	},
-	required: ["attempt", "queuedAt", "runId", "status", "surface", "turnId", "workspaceSlug"],
 } as const;
 
 export const SyncFreshnessSchema = {

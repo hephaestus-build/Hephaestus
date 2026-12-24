@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import com.tngtech.archunit.core.domain.JavaClass;
 import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivateContent;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryDTO;
 import de.tum.cit.aet.hephaestus.reviews.result.dto.ResultListDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
@@ -20,7 +19,6 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
-import java.util.TreeSet;
 import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
@@ -35,12 +33,8 @@ import org.springframework.web.bind.annotation.RestController;
  * and workspace owners.
  *
  * <p>Private content is found from the routes that serve it, not listed by hand. Each type that a route of the person's
- * own conversation, Practice profile, personal goal or support shares returns is private, and so is each
- * {@link PrivateContent} type. Then the response of every staff handler is walked, field by field, and must reach none
- * of them. A new type on a person's route is private from its first route.
- *
- * <p>One staff route returns a person's words: the read of a support share, which the person addressed to that admin and
- * can revoke ({@link #SANCTIONED}).
+ * own conversation, Practice profile or personal goal returns is private. Then the response of every staff handler is
+ * walked, field by field, and must reach none of them. A new type on a person's route is private from its first route.
  */
 class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
@@ -52,16 +46,7 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
             "/practice-groups/standings",
             "/practices/results",
             "/practices/feedback/practice-page",
-            "/support-shares",
-            "/user/personal-goal",
-            "/user/support-shares");
-
-    /** The staff handlers that return a person's content, each with the act of the person that allows it. */
-    private static final Map<String, String> SANCTIONED = Map.of(
-            "SupportShareAdminController.list",
-            "lists the shares that people addressed to this admin; it shows no messages",
-            "SupportShareAdminController.read",
-            "reads one turn that its person shared with this admin, while the person lets it run");
+            "/user/personal-goal");
 
     /**
      * Shapes that a person's route returns and that carry nothing of the person: the route makes them private by
@@ -80,21 +65,15 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
                 .contains(ConversationEntryDTO.class);
 
         Map<String, String> found = new TreeMap<>();
-        Set<String> sanctionedAndFound = new TreeSet<>();
         StaffResponses.staffHandlers(classes).forEach(handler -> {
             String route = handler.getDeclaringClass().getSimpleName() + "." + handler.getName();
-            reached(ResolvableType.forMethodReturnType(handler), privateTypes).ifPresent(type -> {
-                if (SANCTIONED.containsKey(route)) sanctionedAndFound.add(route);
-                else found.put(route, type.getSimpleName());
-            });
+            reached(ResolvableType.forMethodReturnType(handler), privateTypes)
+                    .ifPresent(type -> found.put(route, type.getSimpleName()));
         });
 
         assertThat(found)
                 .as("staff routes that return a person's private content, with the private type each reaches")
                 .isEmpty();
-        assertThat(sanctionedAndFound)
-                .as("sanctioned routes that no longer return private content: remove them from SANCTIONED")
-                .containsExactlyInAnyOrderElementsOf(SANCTIONED.keySet());
     }
 
     /** A field that carries a developer's answer to feedback, by its type or by its name. */
@@ -192,10 +171,6 @@ class StaffRoutesReturnNoPrivateContentTest extends HephaestusArchitectureTest {
 
     private static Set<Class<?>> privateTypes() {
         Set<Class<?>> types = new HashSet<>();
-        classes.stream()
-                .filter(type -> type.isAnnotatedWith(PrivateContent.class))
-                .map(JavaClass::reflect)
-                .forEach(types::add);
         StaffResponses.handlers(classes)
                 .filter(StaffRoutesReturnNoPrivateContentTest::isPrivateRoute)
                 .filter(handler -> !StaffResponses.isStaff(handler))

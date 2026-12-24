@@ -17,11 +17,6 @@ import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
-import liquibase.Liquibase;
-import liquibase.database.DatabaseFactory;
-import liquibase.database.jvm.JdbcConnection;
-import liquibase.exception.DatabaseException;
-import liquibase.resource.ClassLoaderResourceAccessor;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
@@ -37,10 +32,6 @@ import org.springframework.jdbc.datasource.SingleConnectionDataSource;
 @Tag("database")
 class DatabaseRolesDatabaseTest {
 
-    private static final String INVOKER_QUALIFICATION = "-fix-db-invoker-relation-qualification.xml";
-    private static final String TEMPORARY_ROLE_GRAPH = "-fix-db-temporary-role-graph.xml";
-    private static final String QUALIFICATION_PROBE =
-            "SELECT prosrc FROM pg_proc WHERE oid = 'public.guard_personal_membership()'::regprocedure";
     private static final String IDENTIFIER = "(?:\"[\\w$]+\"|[a-z_][\\w$]*)";
     private static final Pattern COMMENTS_AND_STRINGS =
             Pattern.compile("--[^\\n]*|/\\*.*?\\*/|'(?:''|[^'])*'", Pattern.DOTALL);
@@ -157,65 +148,10 @@ class DatabaseRolesDatabaseTest {
                 """, Boolean.class)).isFalse();
     }
 
-    @Test
-    void shouldRefuseATemporaryGrantReachableThroughSetRoleAndSupportRollback() throws Exception {
-        String name = "hephaestus_roles_temp_upgrade";
-        TestDatabase database = TestDatabaseCleanup.createDatabase(name);
-        PostgreSQLTestContainer.applyDatabaseRoles(name);
-        TestDatabase owner = PostgreSQLTestContainer.asOwner(database);
-        PracticeMigrationFixture.upgradeBefore(owner, "dev,prod", INVOKER_QUALIFICATION);
-
-        try (Connection administrator = connect(database)) {
-            var grants = jdbc(administrator);
-            grants.execute("CREATE ROLE roles_temp_group");
-            try {
-                grants.execute("GRANT TEMPORARY ON DATABASE hephaestus_roles_temp_upgrade TO roles_temp_group");
-                grants.execute("GRANT roles_temp_group TO hephaestus_app WITH INHERIT FALSE, SET TRUE");
-                try (Connection connection = connect(owner);
-                        Liquibase liquibase = liquibase(connection)) {
-                    assertThatThrownBy(() ->
-                                    PracticeMigrationFixture.upgradeOnly(liquibase, "dev,prod", INVOKER_QUALIFICATION))
-                            .hasStackTraceContaining("Hephaestus database roles still have the TEMPORARY privilege");
-                }
-                assertThat(grants.queryForObject(QUALIFICATION_PROBE, String.class))
-                        .contains("FROM workspace");
-            } finally {
-                grants.execute("REVOKE TEMPORARY ON DATABASE hephaestus_roles_temp_upgrade FROM roles_temp_group");
-                grants.execute("DROP ROLE roles_temp_group");
-            }
-
-            try (Connection connection = connect(owner);
-                    Liquibase liquibase = liquibase(connection)) {
-                PracticeMigrationFixture.upgradeOnly(liquibase, "dev,prod", INVOKER_QUALIFICATION);
-                assertNoTemporaryGrants(grants);
-                assertThat(grants.queryForObject(QUALIFICATION_PROBE, String.class))
-                        .contains("FROM public.workspace");
-
-                PracticeMigrationFixture.rollbackOnly(liquibase, "dev,prod", INVOKER_QUALIFICATION);
-                assertThat(grants.queryForObject(QUALIFICATION_PROBE, String.class))
-                        .contains("FROM workspace");
-                assertThat(grants.queryForObject(
-                                "SELECT has_database_privilege('hephaestus_owner', current_database(), 'TEMPORARY')",
-                                Boolean.class))
-                        .isTrue();
-                assertThat(grants.queryForObject(
-                                "SELECT has_database_privilege('hephaestus_app', current_database(), 'TEMPORARY')",
-                                Boolean.class))
-                        .isFalse();
-                assertNoPublicTemporaryGrant(grants);
-
-                PracticeMigrationFixture.upgradeOnly(liquibase, "dev,prod", INVOKER_QUALIFICATION);
-                assertNoTemporaryGrants(grants);
-                assertThat(grants.queryForObject(QUALIFICATION_PROBE, String.class))
-                        .contains("FROM public.workspace");
-            }
-        }
-    }
-
     /**
      * The application can SET ROLE to a role whose INHERIT membership holds TEMPORARY. Each kind of membership alone
-     * gives nothing, so only a walk that follows SET and then INHERIT finds the grant. The migration stops while the path
-     * remains, and runs once the grant is gone.
+     * gives nothing, so only a walk that follows SET and then INHERIT finds the grant. The installation stops while the
+     * path remains, and runs once the grant is gone.
      */
     @Test
     void shouldRefuseATemporaryGrantInheritedByARoleTheApplicationCanAssume() throws Exception {
@@ -223,7 +159,6 @@ class DatabaseRolesDatabaseTest {
         TestDatabase database = TestDatabaseCleanup.createDatabase(name);
         PostgreSQLTestContainer.applyDatabaseRoles(name);
         TestDatabase owner = PostgreSQLTestContainer.asOwner(database);
-        PracticeMigrationFixture.upgradeBefore(owner, "dev,prod", TEMPORARY_ROLE_GRAPH);
 
         try (Connection administrator = connect(database)) {
             var grants = jdbc(administrator);
@@ -247,38 +182,19 @@ class DatabaseRolesDatabaseTest {
                             .as("the role it can assume inherits TEMPORARY")
                             .isTrue();
                 }
-                try (Connection connection = connect(owner);
-                        Liquibase liquibase = liquibase(connection)) {
-                    assertThatThrownBy(() ->
-                                    PracticeMigrationFixture.upgradeOnly(liquibase, "dev,prod", TEMPORARY_ROLE_GRAPH))
-                            .hasStackTraceContaining("Hephaestus database roles still have the TEMPORARY privilege");
-                }
+                assertThatThrownBy(() -> PostgreSQLTestContainer.migrateDatabase(owner, "dev,prod"))
+                        .hasStackTraceContaining("Hephaestus database roles still have the TEMPORARY privilege");
 
                 grants.execute(
                         "REVOKE TEMPORARY ON DATABASE hephaestus_roles_temp_inherited FROM roles_temp_inherited");
-                try (Connection connection = connect(owner);
-                        Liquibase liquibase = liquibase(connection)) {
-                    PracticeMigrationFixture.upgradeOnly(liquibase, "dev,prod", TEMPORARY_ROLE_GRAPH);
-                }
-                assertThat(grants.queryForObject(
-                                "SELECT count(*) FROM databasechangelog WHERE filename LIKE ?",
-                                Long.class,
-                                "%" + TEMPORARY_ROLE_GRAPH))
-                        .as("the migration runs once no path to TEMPORARY remains")
-                        .isEqualTo(1L);
+                PostgreSQLTestContainer.migrateDatabase(owner, "dev,prod");
+                assertNoTemporaryGrants(grants);
             } finally {
                 grants.execute(
                         "REVOKE TEMPORARY ON DATABASE hephaestus_roles_temp_inherited FROM roles_temp_inherited");
                 grants.execute("DROP ROLE roles_temp_switch, roles_temp_inherited");
             }
         }
-    }
-
-    private static Liquibase liquibase(Connection connection) throws DatabaseException {
-        return new Liquibase(
-                "db/master.xml",
-                new ClassLoaderResourceAccessor(),
-                DatabaseFactory.getInstance().findCorrectDatabaseImplementation(new JdbcConnection(connection)));
     }
 
     @Test
