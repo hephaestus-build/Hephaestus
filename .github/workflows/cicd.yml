@@ -602,6 +602,8 @@ jobs:
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
+              # vite.config.ts loads this file through webapp/tools/jsonc.ts.
+              - 'webapp/src/lib/is-record.ts'
               # Node runs these files of the two apps, and only the Windows leg shows that they run there too.
               - '{webapp,extension}/*.{ts,json,jsonc}'
               - '{webapp,extension}/.storybook/**'
@@ -689,6 +691,10 @@ jobs:
               - 'scripts/lib/process.ts'
               - 'scripts/lib/task-graph.ts'
               - 'scripts/lib/toolchain-pins.ts'
+              # check-toolchain.ts loads vite.config.ts, and these are what that file loads.
+              - '.oxfmtrc.json'
+              - 'webapp/tools/jsonc.ts'
+              - 'webapp/src/lib/is-record.ts'
             server-image:
               # The server packages the built web app (ADR 0100).
               - '.vale/**'

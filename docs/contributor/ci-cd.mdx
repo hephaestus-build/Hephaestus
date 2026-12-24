@@ -223,6 +223,7 @@ The checkout on Windows refuses a file name that Windows does not accept.
 ### Clean install
 
 **Clean install** runs when a package manifest, the lockfile, a pnpm setting, a patch or one of its two scripts changes.
+A change to `vite.config.ts`, or to a file that it loads, runs it too.
 The runs that select every leg also run it.
 `gate:toolchain` runs in the tooling leg for each change of that scope.
 
@@ -1581,7 +1582,7 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
 | Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
 | Quality → Windows | The Tooling and docs paths without the trees that the [Windows leg](#windows-leg) section names |
-| Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts` and their imports ([Clean install](#clean-install)) |
+| Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
 | Quality → Webapp story plays | `webapp/.storybook/**`, `webapp/vite.config.ts`, `scripts/check-story-plays.ts`, `.github/playwright-image.json`, `ci-quality-gates.yml`. Never on a push to `main`: its merge group ran the plays, and `CI / Story plays nightly` repeats them ([Story plays in a plain frame](#story-plays-in-a-plain-frame)) |
 | Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the `mentor/composer` and `reviews/composer` packages, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |

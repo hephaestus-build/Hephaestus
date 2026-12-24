@@ -196,6 +196,9 @@ void test("each package, patch and script of a first install starts the clean in
 		".github/workflows/ci-quality-gates.yml",
 		...(await importClosure("scripts/enable-hooks.ts")),
 		...(await importClosure("scripts/check-toolchain.ts")),
+		// check-toolchain.ts loads this file at run time, so its own imports do not name it.
+		...(await importClosure("vite.config.ts")),
+		".oxfmtrc.json",
 	];
 	for (const file of inputs) {
 		assert.equal(cleanInstall([file]), "true", file);
