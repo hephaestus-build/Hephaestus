@@ -68,14 +68,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
-		"access": "internal"
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/admin/team-projects/{teamId}",
 		"access": "internal"
 	},
@@ -143,10 +135,6 @@
 	},
 	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/members/{accountId}/role-override",
-		"access": "internal"
-	},
-	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/mentoring-plans/{planId}/contact",
 		"access": "internal"
 	},
 	{
@@ -706,26 +694,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/preview",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/versions/{number}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/admin/team-projects",
 		"access": "internal"
 	},
@@ -855,14 +823,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/mentoring-plans/{planId}",
-		"access": "internal"
-	},
-	{
 		"operation": "GET /workspaces/{workspaceSlug}/model-assignments",
 		"access": "internal"
 	},
@@ -974,10 +934,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "PATCH /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/status",
-		"access": "internal"
-	},
-	{
 		"operation": "POST /admin/research-disclosures/reserved-days",
 		"access": "public",
 		"callers": [
@@ -990,10 +946,6 @@
 		"callers": [
 			"webapp"
 		]
-	},
-	{
-		"operation": "POST /workspaces/{workspaceSlug}/admin/mentoring-plans",
-		"access": "internal"
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
@@ -2090,18 +2042,6 @@
 	},
 	{
 		"operation": "PUT /user/restore-notice",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/audience",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/contact",
-		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/admin/mentoring-plans/{planId}/draft",
 		"access": "internal"
 	},
 	{
