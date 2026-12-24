@@ -47,7 +47,7 @@ FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention loc
 FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
 FeedbackCopyRepository#removalAskedOfComment ALL_ROWS NEVER_SERVED an edit asks whether its comment is to be removed; a boolean
-FeedbackCopyRepository#withRemovableCopy CHECKED_IN_JAVA FeedbackCardService passes the developer's own cards that findShownByIds or findPracticePageOnTheSameWork returned; ids of these cards only
+FeedbackCopyRepository#withRemovableCopy CHECKED_IN_JAVA FeedbackCardService passes the developer's own cards that findShownByIds or findPracticePageOnTheSameWork returned; ids of these cards and of their work only
 FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
