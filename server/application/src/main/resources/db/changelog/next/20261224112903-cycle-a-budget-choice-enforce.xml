@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1797844500000-1" author="hephaestus">
+        <comment>
+            Existing workspaces keep their budgets. Each empty budget keeps no limit, even if the instance has a
+            default for new workspaces. Rollback does nothing. The UPGRADE marks stay, and the previous release
+            reads them as no limit.
+        </comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+UPDATE public.workspace
+SET monthly_llm_budget_unlimited_origin = 'UPGRADE'
+WHERE monthly_llm_budget_usd IS NULL AND monthly_llm_budget_unlimited_origin IS NULL;
+UPDATE public.workspace
+SET monthly_byo_llm_budget_unlimited_origin = 'UPGRADE'
+WHERE monthly_byo_llm_budget_usd IS NULL AND monthly_byo_llm_budget_unlimited_origin IS NULL;
+        ]]></sql>
+        <rollback>
+            <sql>SELECT 1;</sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

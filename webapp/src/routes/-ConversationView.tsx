@@ -1,4 +1,4 @@
-import { lazy, type ReactNode, Suspense, useState } from "react";
+import { type ReactNode, useState } from "react";
 
 import { ConversationComposer } from "@/areas/mentor/conversation/ConversationComposer";
 import {
@@ -22,14 +22,11 @@ import {
 	useConversationTimeline,
 	useMarkConversationRead,
 } from "@/areas/mentor/hooks/use-conversation";
-import { useSupportShare } from "@/areas/mentor/hooks/use-support-share";
-import { rememberCarriedPage, useCarriedPages } from "@/areas/mentor/lib/carried-pages";
 import {
 	mainConversationDraftKey,
 	useHasDraft,
 	writeDraft,
 } from "@/areas/mentor/lib/composer-drafts";
-import type { SupportShareDialogProps } from "@/areas/mentor/support-share/SupportShareDialog";
 import { Marker, MarkerContent } from "@/components/ui/marker";
 import { useActiveWorkspaceSlug } from "@/hooks/use-active-workspace";
 import { copyToClipboard } from "@/lib/clipboard";
@@ -42,29 +39,6 @@ import { useAuth } from "@/runtime/auth/AuthContext";
  */
 
 const copy = (text: string) => copyToClipboard(text, "Message copied");
-
-// A person shares a question with support rarely, so the dialog's code loads on its first open, not with the
-// conversation.
-const SupportShareDialog = lazy(async () => {
-	const { SupportShareDialog: dialog } =
-		await import("@/areas/mentor/support-share/SupportShareDialog");
-	return { default: dialog };
-});
-
-// **Attach this page** shows only while `PAGE_TOOLS` is on, so its toggle's code loads with the first
-// page that offers it, not with every conversation.
-const AttachPageToggle = lazy(async () => {
-	const { AttachPageToggle: toggle } = await import("@/areas/mentor/conversation/AttachPageToggle");
-	return { default: toggle };
-});
-
-function LazySupportShareDialog(props: SupportShareDialogProps) {
-	return props.open ? (
-		<Suspense fallback={null}>
-			<SupportShareDialog {...props} />
-		</Suspense>
-	) : null;
-}
 
 /**
  * The name of the workspace whose conversation this is, for the AI disclosure. The workspace list is
@@ -86,16 +60,10 @@ function useDeveloper(): MessageAuthor {
 
 /**
  * The writes the conversation offers: no asking again — Reply in thread, Try again, Retry — while
- * the developer cannot ask Hephaestus. A question already asked can always be shared with support.
+ * the developer cannot ask Hephaestus.
  */
-function offeredActions(
-	actions: ConversationActions,
-	canAsk: boolean,
-	onShareWithSupport: (turnId: string) => void,
-) {
-	return canAsk
-		? { ...actions, onShareWithSupport }
-		: { ...actions, ask: undefined, onShareWithSupport };
+function offeredActions(actions: ConversationActions, canAsk: boolean) {
+	return canAsk ? actions : { ...actions, ask: undefined };
 }
 
 /**
@@ -124,11 +92,6 @@ export interface MainConversationProps extends ConversationAccess {
 	threads: TimelineThreads;
 	/** The page the developer asks from, sent with each message while the chip stays. */
 	pageContext?: { label: string; chip: ReactNode };
-	/**
-	 * The page that a question can carry, on an attachable page while `PAGE_TOOLS` is on (ADR 0170
-	 * decision 6): the composer offers **Attach this page**.
-	 */
-	attachablePage?: { name: string };
 	jumpTo?: string;
 	/** The Hephaestus panel was just opened, so its composer takes focus. */
 	focusComposer?: boolean;
@@ -142,7 +105,6 @@ export function MainConversation({
 	livePaused,
 	threads,
 	pageContext,
-	attachablePage,
 	jumpTo,
 	focusComposer = false,
 	focusRequest = 0,
@@ -151,7 +113,6 @@ export function MainConversation({
 	const workspaceName = useWorkspaceName(workspaceSlug);
 	const state = useConversationTimeline(workspaceSlug);
 	const actions = useConversationActions(workspaceSlug);
-	const support = useSupportShare(workspaceSlug);
 	// Reading the conversation here, on the conversation page or in the Hephaestus panel, clears the
 	// header button's dot, for answers in its threads too.
 	useMarkConversationRead(workspaceSlug);
@@ -159,67 +120,44 @@ export function MainConversation({
 	const draftKey = mainConversationDraftKey(workspaceSlug);
 	const drafting = useHasDraft(draftKey);
 	const [exampleFocusRequest, setExampleFocusRequest] = useState(0);
-	// Each question chooses again: the page goes only with the question it was attached to.
-	const [attached, setAttached] = useState(false);
-	const carriedPages = useCarriedPages();
 	const askExample = (question: string) => {
 		writeDraft(draftKey, question);
 		setExampleFocusRequest((request) => request + 1);
 	};
 	return (
-		<>
-			<ConversationTimeline
-				label="Your conversation"
-				workspaceSlug={workspaceSlug}
-				workspaceName={workspaceName}
-				state={state}
-				developer={developer}
-				onCopy={copy}
-				threads={threads}
-				livePaused={livePaused}
-				jumpTo={jumpTo}
-				carriedPages={carriedPages}
-				actions={offeredActions(actions, canAsk, support.open)}
-				empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
-				composer={
-					canAsk ? (
-						<ConversationComposer
-							label="Message Hephaestus"
-							placeholder="Message Hephaestus"
-							focusOnMount={focusComposer || exampleFocusRequest > 0}
-							focusRequest={focusRequest + exampleFocusRequest}
-							draftKey={draftKey}
-							context={
-								attachablePage ? (
-									<div className="flex min-w-0 flex-wrap items-center gap-1 *:min-w-0">
-										{pageContext?.chip}
-										<Suspense fallback={null}>
-											<AttachPageToggle attached={attached} onAttachedChange={setAttached} />
-										</Suspense>
-									</div>
-								) : (
-									pageContext?.chip
-								)
-							}
-							onSend={(text) => {
-								const requestId = actions.send(text, { pageContext: pageContext?.label });
-								// The page snapshot goes with the question once the model side reads it.
-								if (attachablePage && attached) {
-									rememberCarriedPage(requestId, attachablePage.name);
-									setAttached(false);
-								}
-							}}
-							stop={
-								stoppable === undefined
-									? undefined
-									: { label: "Stop answer", onStop: () => actions.onStop(stoppable) }
-							}
-						/>
-					) : undefined
-				}
-			/>
-			<LazySupportShareDialog {...support.dialog} />
-		</>
+		<ConversationTimeline
+			label="Your conversation"
+			workspaceSlug={workspaceSlug}
+			workspaceName={workspaceName}
+			state={state}
+			developer={developer}
+			onCopy={copy}
+			threads={threads}
+			livePaused={livePaused}
+			jumpTo={jumpTo}
+			actions={offeredActions(actions, canAsk)}
+			empty={emptyConversation(canAsk, drafting ? undefined : askExample)}
+			composer={
+				canAsk ? (
+					<ConversationComposer
+						label="Message Hephaestus"
+						placeholder="Message Hephaestus"
+						focusOnMount={focusComposer || exampleFocusRequest > 0}
+						focusRequest={focusRequest + exampleFocusRequest}
+						draftKey={draftKey}
+						context={pageContext?.chip}
+						onSend={(text) => {
+							actions.send(text, { pageContext: pageContext?.label });
+						}}
+						stop={
+							stoppable === undefined
+								? undefined
+								: { label: "Stop answer", onStop: () => actions.onStop(stoppable) }
+						}
+					/>
+				) : undefined
+			}
+		/>
 	);
 }
 
@@ -244,7 +182,6 @@ export function ThreadConversation({
 	const workspaceName = useWorkspaceName(workspaceSlug);
 	const thread = useConversationThread(workspaceSlug, parentEntryId);
 	const actions = useConversationActions(workspaceSlug);
-	const support = useSupportShare(workspaceSlug);
 	switch (thread.status) {
 		case "loading": {
 			return <ConversationTimelineSkeleton rows={2} label="Loading the thread…" />;
@@ -273,61 +210,56 @@ export function ThreadConversation({
 			// in, and a running answer keeps Stop on its own line.
 			const canAskHere = canAsk && !parent.deleted;
 			return (
-				<>
-					<ConversationTimeline
-						label="Thread"
-						workspaceSlug={workspaceSlug}
-						workspaceName={workspaceName}
-						state={timeline}
-						developer={developer}
-						onCopy={copy}
-						livePaused={livePaused}
-						jumpTo={jumpTo}
-						lead={
-							<div className="flex flex-col gap-4">
-								<ConversationMessage
-									message={parent}
-									developer={developer}
-									workspaceSlug={workspaceSlug}
-								>
-									{parent.kind === "DIGEST" && !parent.deleted && (
-										<WeeklyDigestCard digest={parent.digest} workspaceSlug={workspaceSlug} />
-									)}
-								</ConversationMessage>
-								{replies > 0 && (
-									<Marker variant="separator">
-										<MarkerContent>
-											{replies === 1 ? "1 reply" : `${replies} replies`}
-										</MarkerContent>
-									</Marker>
+				<ConversationTimeline
+					label="Thread"
+					workspaceSlug={workspaceSlug}
+					workspaceName={workspaceName}
+					state={timeline}
+					developer={developer}
+					onCopy={copy}
+					livePaused={livePaused}
+					jumpTo={jumpTo}
+					lead={
+						<div className="flex flex-col gap-4">
+							<ConversationMessage
+								message={parent}
+								developer={developer}
+								workspaceSlug={workspaceSlug}
+							>
+								{parent.kind === "DIGEST" && !parent.deleted && (
+									<WeeklyDigestCard digest={parent.digest} workspaceSlug={workspaceSlug} />
 								)}
-							</div>
-						}
-						actions={offeredActions(actions, canAskHere, support.open)}
-						composer={
-							canAskHere ? (
-								<ConversationComposer
-									label="Reply in thread"
-									placeholder="Reply in thread"
-									focusOnMount={focusComposer}
-									draftKey={`${workspaceSlug}:thread:${parentEntryId}`}
-									onSend={(text) => {
-										actions.send(text, { parentEntryId: parent.id });
-									}}
-									stop={
-										stoppable === undefined
-											? undefined
-											: {
-													label: "Stop answer in this thread",
-													onStop: () => actions.onStop(stoppable),
-												}
-									}
-								/>
-							) : undefined
-						}
-					/>
-					<LazySupportShareDialog {...support.dialog} />
-				</>
+							</ConversationMessage>
+							{replies > 0 && (
+								<Marker variant="separator">
+									<MarkerContent>{replies === 1 ? "1 reply" : `${replies} replies`}</MarkerContent>
+								</Marker>
+							)}
+						</div>
+					}
+					actions={offeredActions(actions, canAskHere)}
+					composer={
+						canAskHere ? (
+							<ConversationComposer
+								label="Reply in thread"
+								placeholder="Reply in thread"
+								focusOnMount={focusComposer}
+								draftKey={`${workspaceSlug}:thread:${parentEntryId}`}
+								onSend={(text) => {
+									actions.send(text, { parentEntryId: parent.id });
+								}}
+								stop={
+									stoppable === undefined
+										? undefined
+										: {
+												label: "Stop answer in this thread",
+												onStop: () => actions.onStop(stoppable),
+											}
+								}
+							/>
+						) : undefined
+					}
+				/>
 			);
 		}
 	}

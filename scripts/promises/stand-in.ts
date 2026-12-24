@@ -262,6 +262,8 @@ function standIn() {
 export async function startStandIn(): Promise<() => void> {
 	const { hostname, port } = new URL(STAND_IN);
 	const server = standIn();
+	// Node ends a connection after five idle seconds. A request that arrives at that moment would get no answer.
+	server.keepAliveTimeout = 0;
 	server.listen(Number(port), hostname);
 	await once(server, "listening");
 	return () => {

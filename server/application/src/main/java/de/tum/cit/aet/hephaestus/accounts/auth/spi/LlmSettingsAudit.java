@@ -19,4 +19,10 @@ public interface LlmSettingsAudit {
             @Nullable Long cloudModelId,
             @Nullable BigDecimal monthlyBudgetUsd,
             @Nullable BigDecimal personMonthlyBudgetUsd);
+
+    /**
+     * The shared-model budget that a new workspace starts with was replaced: an amount, no limit, or neither when the
+     * default was cleared.
+     */
+    void newWorkspaceBudgetChanged(@Nullable BigDecimal monthlyBudgetUsd, boolean unlimited);
 }

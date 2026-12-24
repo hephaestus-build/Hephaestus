@@ -2462,6 +2462,16 @@ export const zLlmApiProtocol = z.enum([
 
 export const zLlmAuthMode = z.enum(["BEARER", "API_KEY"]);
 
+/**
+ * What a monthly budget is. LIMIT: the monthly amount is the limit, and zero pauses paid calls. NO_LIMIT: a person chose no limit. NO_LIMIT_NOT_CHOSEN_BY_PERSON: the upgrade kept the no limit that an empty budget meant before, and an admin should choose. NOT_CHOSEN: nobody chose yet.
+ */
+export const zLlmBudgetChoice = z.enum([
+	"NOT_CHOSEN",
+	"LIMIT",
+	"NO_LIMIT",
+	"NO_LIMIT_NOT_CHOSEN_BY_PERSON",
+]);
+
 export const zLlmBudgetVerdict = z.enum(["WITHIN", "EXHAUSTED", "UNVERIFIABLE"]);
 
 /**
@@ -2631,11 +2641,13 @@ export const zLlmUnmeasuredUsage = z.object({
 export const zAdminWorkspaceLlmUsage = z.object({
 	displayName: z.string(),
 	events: z.int(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),
@@ -2862,6 +2874,14 @@ export const zMovePracticeRequest = z.object({
 		.int()
 		.gte(0)
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+/**
+ * The shared-model budget that a new workspace starts with. It applies only to workspaces created after it is set; each existing workspace keeps its own budget.
+ */
+export const zNewWorkspaceBudget = z.object({
+	choice: zLlmBudgetChoice,
+	monthlyBudgetUsd: z.number().optional(),
 });
 
 export const zNotificationPreferences = z.object({
@@ -6602,113 +6622,6 @@ export const zSupportResources = z.object({
 	text: z.string().optional(),
 });
 
-export const zSupportShareMessageAuthor = z.enum(["QUESTION", "ANSWER"]);
-
-/**
- * One message of a shared turn, exactly as the person saw it when they shared it.
- */
-export const zSupportShareMessage = z.object({
-	author: zSupportShareMessageAuthor,
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	entryId: z.uuid(),
-	text: z.string(),
-});
-
-export const zSupportSharePreviewRequest = z.object({
-	includeText: z.boolean(),
-});
-
-/**
- * An instance admin who can receive a support share.
- */
-export const zSupportShareRecipient = z.object({
-	accountId: z.string(),
-	displayName: z.string(),
-});
-
-export const zSupportShareRequest = z.object({
-	includeText: z.boolean(),
-	recipientAccountId: z.string().regex(/[1-9][0-9]{0,18}/),
-	textDigest: z.string().length(64).optional(),
-});
-
-export const zSupportShareState = z.enum(["ACTIVE", "EXPIRED", "REVOKED"]);
-
-/**
- * A share as the person who made it sees it: to whom, until when, and how often it was read.
- */
-export const zSupportShare = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	lastReadAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	readCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	recipient: zSupportShareRecipient,
-	revokedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	state: zSupportShareState,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * The diagnostics of one conversation turn. It holds no text.
- */
-export const zSupportShareTurn = z.object({
-	attempt: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	failedCall: z.string().optional(),
-	failedCallStatus: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.optional(),
-	failureReason: zConversationTurnFailureReason.optional(),
-	finishedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	queuedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	runId: z.uuid(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	status: zConversationTurnStatus,
-	surface: zConversationTurnSurface,
-	turnId: z.uuid(),
-	workspaceSlug: z.string(),
-});
-
-/**
- * Exactly what the recipient will read, before the person shares it.
- */
-export const zSupportSharePreview = z.object({
-	messages: z.array(zSupportShareMessage),
-	recipients: z.array(zSupportShareRecipient),
-	textDigest: z.string().optional(),
-	turn: zSupportShareTurn,
-	validForDays: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-/**
- * A share as its recipient reads it. The person chose to show their name and this turn; the share shows nothing
- * else about them.
- */
-export const zSupportShareReceived = z.object({
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	expiresAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	includesText: z.boolean(),
-	messages: z.array(zSupportShareMessage),
-	sharedBy: z.string(),
-	textWithheld: z.boolean(),
-	turn: zSupportShareTurn.optional(),
-	workspaceSlug: z.string(),
-});
-
 export const zSyncFreshness = z.enum(["NEVER", "UNKNOWN", "FRESH", "STALE", "VERY_STALE"]);
 
 /**
@@ -7929,10 +7842,11 @@ export const zUpdateInstanceLlmSettingsRequest = z.object({
 });
 
 /**
- * Set or clear a monthly LLM budget cap
+ * Choose a monthly LLM budget: send exactly one of a monthly amount, or unlimited: true for no limit. Both together, or neither, answers 422 budget-choice-required and changes nothing.
  */
 export const zUpdateLlmBudgetRequest = z.object({
 	monthlyBudgetUsd: z.number().gte(0).optional(),
+	unlimited: z.boolean().optional(),
 });
 
 /**
@@ -8778,12 +8692,14 @@ export const zWorkspaceLlmUsageReport = z.object({
 	byDay: z.array(zLlmUsageByDay),
 	byJobType: z.array(zLlmUsageByJobType),
 	fx: zFxRateInfo.optional(),
+	instanceBudgetChoice: zLlmBudgetChoice,
 	instanceBudgetVerdict: zLlmBudgetVerdict,
 	instanceMonthlyBudgetUsd: z.number().optional(),
 	instancePaused: z.boolean(),
 	instanceTotalCostUsd: z.number(),
 	instanceUnmeasured: zLlmUnmeasuredUsage,
 	month: z.string(),
+	ownProviderBudgetChoice: zLlmBudgetChoice,
 	ownProviderBudgetVerdict: zLlmBudgetVerdict,
 	ownProviderInUse: z.boolean(),
 	ownProviderMonthlyBudgetUsd: z.number().optional(),

@@ -289,10 +289,12 @@ class AttemptTokenTest extends BaseUnitTest {
                 .withIssuedAt(issued)
                 .withExpiresAt(expires);
         claims.forEach((name, value) -> {
-            if (value instanceof Absent) builder.withNullClaim(name);
-            else if (value instanceof Instant instant) builder.withClaim(name, instant);
-            else if (value instanceof Integer number) builder.withClaim(name, number);
-            else builder.withClaim(name, value.toString());
+            switch (value) {
+                case Absent _ -> builder.withNullClaim(name);
+                case Instant instant -> builder.withClaim(name, instant);
+                case Integer number -> builder.withClaim(name, number);
+                default -> builder.withClaim(name, value.toString());
+            }
         });
         return builder.sign(Algorithm.RSA256(active.publicKey(), active.privateKey()));
     }

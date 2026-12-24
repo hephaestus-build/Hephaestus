@@ -375,6 +375,43 @@ Model tests never require a budget choice.
 Only `NO_CHARGE` bypasses a finite budget.
 See [Installation budget](/admin/ai-providers#installation-budget) for the upgrade rule.
 
+## Rule 13 — A budget is a choice
+
+Each of the two budgets is one of four states, which the reports give as `LlmBudgetChoice`:
+
+| State | Stored on `workspace` | Words |
+| --- | --- | --- |
+| `LIMIT` | An amount. Zero pauses paid calls | The amount |
+| `NO_LIMIT` | No amount, origin `ADMIN` | No limit |
+| `NO_LIMIT_NOT_CHOSEN_BY_PERSON` | No amount, origin `UPGRADE` | No limit (not chosen by a person) |
+| `NOT_CHOSEN` | No amount, no origin | Not chosen |
+
+An empty amount alone is not "no limit". The budget request takes either an amount or `"unlimited": true`. It refuses both together, and neither, with 422 `budget-choice-required`.
+Only the upgrade writes `UPGRADE`, for each budget that was empty before it. A person's choice writes `ADMIN`.
+
+A new workspace copies the instance default into its shared-model budget: `LIMIT` for an amount, `NO_LIMIT` for no limit.
+Without a default, it starts with `NOT_CHOSEN`. Its provider cap always starts with `NOT_CHOSEN`.
+
+An amount wins over an origin.
+The previous release writes only the amount, so during an upgrade or after a rollback a row can hold both.
+If the previous release removes an amount in that time, the row holds neither, and it reads as `NOT_CHOSEN`.
+The database checks only the origin's values, not the pair.
+
+A `NOT_CHOSEN` budget refuses every call that it pays for, except a call of a `NO_CHARGE` model.
+An `UNPRICED` model's call is refused too, because nobody chose to pay for an unknown cost.
+Admission refuses with the verdict `NOT_CHOSEN` only for a known route, so a check without a model skips it.
+A repository review is refused before it starts, and an open one waits until its deadline.
+
+`LlmBudgetService#hold` refuses the same call before it opens its row, and before it takes the purse's lock.
+The proxy maps that hold to its `BUDGET` refusal.
+A capability probe is the one paid call that a `NOT_CHOSEN` budget lets open, so an admin can test a model first.
+
+An instance admin chooses the shared-model budget. A workspace admin chooses the provider cap.
+The upgrade writes `UPGRADE` for each budget that is still `NOT_CHOSEN`.
+The instance default applies only when Hephaestus creates a workspace.
+During a rolling upgrade, the previous release can create a workspace after the migration.
+The new release enforces any budget that still has the state `NOT_CHOSEN`.
+
 ## Where the words are enforced
 
 | Concern | Owner |
@@ -382,6 +419,9 @@ See [Installation budget](/admin/ai-providers#installation-budget) for the upgra
 | Price wording (rules 1, 4) | `webapp/src/areas/ai-models/lib/llm-pricing.ts` |
 | USD rendering (rules 1, 5) | `webapp/src/lib/money.ts` |
 | Which purse, and whether it pauses (rules 2, 4) | `LlmBudgetVerdict`, `UsageFundingSource`, `LlmBudgetService` |
+| What a budget is (rule 13) | `LlmBudgetChoice`, `LlmBudgetOrigin`, `UpdateLlmBudgetRequestDTO`, `webapp/src/areas/ai-models/vocabulary/cap-state-defs.ts` |
+| The budget a new workspace starts with (rule 13) | `Workspace#create`, `NewWorkspaceBudgets` |
+| Which calls wait for a choice (rule 13) | `LlmBudgetService#verdict`, `LlmBudgetService#hold`, `ModelCharges` |
 | Measurement acceptance and repair eligibility (rule 9) | `MeasurementVerification`, `LlmUsageRecorder`, `LlmUsageRepricer`, `LlmUsageEventRepository` |
 | One row per model call, settlement, late calls (rule 10) | `LlmUsageRecorder`, `ProxyCallLedger`, `AgentRuns` |
 | The upper bound and what a row adds to a total (rule 11) | `OutputLimit`, `LlmPriceSnapshot#upperBound`, `LlmUsageEventRepository#SPEND`, `LlmUsageEventRepository#CONFIRMED`, `LlmBudgetService#hold` |

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.UsagePricingState;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.proxy.drafting.ProductFeedbackDraftCalls;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmAdmissionService;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceJson;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmPriceSnapshot;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
@@ -172,24 +174,26 @@ class TurnCallLedgerTest extends BaseUnitTest {
 
         ledger.open(routing, new ProxyCallLedger.Bound(80, 100L), "model-1", null);
 
-        verify(budgetGate).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+        verify(budgetGate).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any(), any());
     }
 
     /**
-     * A turn at unknown rates opens an instance-funded row on an own-provider route. The hold judges the instance purse
-     * that the row counts under, not the route's, so a capped instance purse refuses it and names itself.
+     * A turn with unreadable rates opens an instance-funded row on an own-provider route.
+     * The hold checks the instance budget and names it when it refuses the call.
      */
     @Test
     void shouldHoldATurnAtUnknownRatesAgainstTheInstancePurseOnAnOwnProviderRoute() {
         var routing = routing(unreadableRates());
-        when(budgetGate.holdRefusal(routing, UsageFundingSource.INSTANCE, null)).thenReturn(ProxyRefusal.BUDGET);
+        when(budgetGate.holdRefusal(eq(routing), eq(UsageFundingSource.INSTANCE), any(), isNull()))
+                .thenReturn(new ProxyBudgetGate.HoldRefusal(ProxyRefusal.BUDGET, LlmBudgetHold.NOT_CHOSEN));
 
         assertThatThrownBy(() -> ledger.open(routing, new ProxyCallLedger.Bound(80, null), "model-1", null))
                 .isInstanceOfSatisfying(ProxyCallLedger.BudgetHeld.class, held -> {
                     assertThat(held.refusal).isEqualTo(ProxyRefusal.BUDGET);
+                    assertThat(held.reason).isEqualTo(LlmBudgetHold.NOT_CHOSEN);
                     assertThat(held.purse).isEqualTo(UsageFundingSource.INSTANCE);
                 });
-        verify(budgetGate, never()).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any());
+        verify(budgetGate, never()).holdRefusal(eq(routing), eq(UsageFundingSource.WORKSPACE), any(), any());
         verify(recorder, never()).open(any());
     }
 }

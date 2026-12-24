@@ -41,7 +41,7 @@ import {
 	writeReportView,
 } from "~/background/storage";
 import { originPattern } from "~/shared/instance-url";
-import type { ReviewContext, WorkSubject } from "~/shared/review-context";
+import type { ReviewContext } from "~/shared/review-context";
 import {
 	type AccountSummary,
 	type AppState,
@@ -323,11 +323,7 @@ function requireTab(tabId: number | undefined): number {
 }
 
 /** `get-context` answers every expected state as a state, so a view has one thing to render. */
-async function context(
-	tabId: number,
-	workspaceSlug?: string,
-	subject?: WorkSubject,
-): Promise<ReviewContext> {
+async function context(tabId: number, workspaceSlug?: string): Promise<ReviewContext> {
 	const instance = await readInstance();
 	if (instance === undefined) {
 		return { status: "not-configured" };
@@ -338,7 +334,7 @@ async function context(
 		return { status: "server-too-old", instanceHost, ...tooOld };
 	}
 	try {
-		return await resolveContext(await environment(), tabId, workspaceSlug, subject);
+		return await resolveContext(await environment(), tabId, workspaceSlug);
 	} catch (error) {
 		if (!(error instanceof WorkerError)) {
 			throw error;
@@ -459,16 +455,10 @@ const handlers: { [K in keyof RpcResponses]: Handler<K> } = {
 		return siteAccessEntries(sites, await grantedPatterns());
 	},
 
-	"get-context": async (request, tabId) =>
-		context(requireTab(tabId), request.workspaceSlug, request.subject),
+	"get-context": async (request, tabId) => context(requireTab(tabId), request.workspaceSlug),
 
 	async "get-work-feedback"(request, tabId) {
-		return workFeedback(
-			await environment(),
-			requireTab(tabId),
-			request.workspaceSlug,
-			request.subject,
-		);
+		return workFeedback(await environment(), requireTab(tabId), request.workspaceSlug);
 	},
 
 	async "list-results"(request, tabId) {

@@ -119,14 +119,13 @@ export async function loadRouteCode(...paths: string[]): Promise<void> {
 	// These React.lazy modules load outside the router's split route chunks: the root layout mounts
 	// the conversation panel, Get started, the restore notice and the shortcuts, any page that shows
 	// Markdown mounts the renderers, Practice setup mounts the practice repository card and the
-	// proposals, a review sheet mounts its files tree, a team's reviews mount the question and decision
-	// forms, and a conversation mounts the support share dialog.
+	// proposals, a review sheet mounts its files tree, and a team's reviews mount the question and
+	// decision forms.
 	await import("@/routes/-GlobalConversationPanel");
 	await import("@/routes/-GetStartedOfferContainer");
 	await import("@/routes/-RestoreNoticeContainer");
 	await import("@/routes/-KeyboardShortcutsContainer");
 	await import("@/routes/_authenticated/w/$workspaceSlug/admin/practices/-PracticeProposals");
-	await import("@/areas/mentor/support-share/SupportShareDialog");
 	await loadMarkdownRenderer();
 	await loadFeedbackMarkdown();
 	await loadFileCoverageTree();

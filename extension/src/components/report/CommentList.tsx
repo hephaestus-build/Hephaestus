@@ -43,7 +43,7 @@ function Comment({
 	now: string;
 }) {
 	const Icon = statusDefOr(FEEDBACK_COPY_KIND_DEFS, comment.kind).icon;
-	const label = where(comment, false);
+	const label = where(comment);
 	const { postedAt } = comment;
 	return (
 		<li className={cn(INDENT, "flex min-w-0 items-start gap-2 py-1.5 text-sm")}>

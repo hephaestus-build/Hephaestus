@@ -226,13 +226,13 @@ The story column groups them: **A** who speaks and when, **B** who owns and read
 | 0161 | A verified Slack direct message can use personal context with a grant. | B | Proposed |
 | 0162 | A team owns its growth record in its workspace. | B | Proposed |
 | 0163 | The mentor builds a context packet from current source refs. | B | Proposed |
-| 0164 | Staff see no person's private content, and support starts with the person. | B | Accepted |
 | 0165 | A team reviews immutable submitted versions within its own scope. | B | Proposed |
 | 0167 | A project has one Reviews workflow. | P | Accepted |
 | 0172 | An admin's MCP client reads how Hephaestus performs in aggregate, and explains one review only with consent. | B | Proposed |
 | 0173 | Hephaestus claims that a practice was applied only on later work it can see. Otherwise it asks, waits or stays silent. | A | Accepted |
 | 0175 | An editor host pairs in one click, and its session is a client session that covers the member's team projects. It supersedes ADR 0166. | B | Accepted |
 | 0196 | A Mentoring Plan is shared, and Hephaestus writes first only after the person's yes. | B | Accepted |
+| 0197 | No staff route returns a person's private content, and a conversation cannot be shared with an admin. It supersedes ADR 0164. | B | Accepted |
 
 ADRs 0136, 0143, 0144, 0148 and 0152 are proposed for after 1.0.
 The [decision records](https://github.com/hephaestus-build/Hephaestus/tree/main/docs/decisions) hold the full text.
@@ -559,9 +559,8 @@ Hephaestus has no path from one person to the employer, so that it stays outside
 | --- | --- | --- |
 | The person | Everything about themselves: conversation, memory, goals, check-ins, private checks and feedback | Planned |
 | Workspace admins | Each month, one practice outcome for each practice, from observations on the work only | Planned |
-| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
-| Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0164](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0164-staff-see-no-private-content-and-support-starts-with-the-person.md)) |
-| Support | Only a support share: one conversation turn that the person shares with one instance admin for 7 days and can revoke | Exists |
+| Workspace admins | Items inside an approval or a correction, with exact fields and an expiry | A disagreement is the person's alone: staff see neither its reason nor that it exists ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)). The observation lists, without names, stay until the monthly practice outcome replaces them. |
+| Instance admins | No person's pages, conversation or data download. The read-only user view and the names in the results of workspace admins are removed. | Exists ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)) |
 | Readers of the work | The copy on the work, which names the work and its author | Exists |
 | The instance operator | Whatever its servers, database, backups and model endpoints hold | A fact that no application can change |
 
@@ -581,7 +580,6 @@ Each consent is a separate decision, and Settings can change each one:
 - Product use.
 - Learning across workspaces: the person's acts, under the source and destination policies.
 - The **Full** Slack detail level, and a Slack place for a check-in, after one export notice.
-- A support share, for each turn that the person shares.
 - [Research use](./mentoring-evaluation.mdx#research-datasets-and-consent), only when the operator names a research organization.
 
 Hephaestus never asks for consent in a conversation or a notification.
@@ -772,7 +770,7 @@ This table answers what continues, and for whom. Look at the last column: each c
 The three rows keep self-regulation, co-regulation and shared regulation apart ([Järvelä and Hadwin 2013](https://doi.org/10.1080/00461520.2012.748006)).
 
 - Shared work never shows the contribution or the ability of one member (ADR 0165 decision 7).
-- No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0164).
+- No private intent reaches shared feedback, a channel or an admin view (ADR 0121, ADR 0197).
 - Access checks, revocation and erasure apply at the source and at each destination. This includes citations and derived text (ADR 0128, ADR 0163).
 - A private answer that uses team evidence is deleted only in two cases. The version ends, or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels (ADR 0165).
 - After the person edits a goal, an earlier answer stays visible, marked as given under an earlier goal. It is never current context again (ADR 0173 decision 4).

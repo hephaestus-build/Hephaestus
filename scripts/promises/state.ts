@@ -71,6 +71,12 @@ export async function teamWorkspace(
 		[gitlab],
 	);
 	const providerId = String(provider?.id);
+	const group = await insert(
+		`INSERT INTO organization (login, name, html_url, native_id, provider_id, created_at, updated_at)
+		VALUES ($1::text, $1::text, $2, $3, $4, now(), now())`,
+		[slug, `${gitlab}/${slug}`, native, providerId],
+	);
+	await query("UPDATE workspace SET organization_id = $2 WHERE id = $1", [id, group]);
 	const connectionId = await insert(
 		`INSERT INTO connection (workspace_id, kind, credentials_associated_data, state, server_url, origin,
 			gitlab_group_id, config, created_at, updated_at, version)
@@ -127,7 +133,6 @@ export interface MergeRequest {
 	itemId: string;
 	/** Its id, number and head commit at the provider. */
 	provider: { id: string; number: number; head: string };
-	url: string;
 	userId: string;
 }
 
@@ -150,7 +155,7 @@ export async function openMergeRequest(
 		SELECT 'PULL_REQUEST', now(), now(), 0, r.html_url || '/-/merge_requests/' || $1::int, false, $1::int, 'OPEN',
 			'Add the login screen', false, false, 1, 12, 3, 1, 'main', $2, 'login', $3, $4, r.id, $5, r.provider_id
 		FROM repository r JOIN item i ON i.source_id = r.id WHERE i.id = $6
-		RETURNING id, html_url`,
+		RETURNING id`,
 		[number, base, head, author?.id, native, workspace.repositoryId],
 	);
 	const itemId = await insert(
@@ -160,7 +165,6 @@ export async function openMergeRequest(
 	return {
 		itemId,
 		provider: { id: native, number, head },
-		url: String(work?.html_url),
 		userId: String(author?.id),
 	};
 }
@@ -174,20 +178,11 @@ export interface FinishedReview {
 	privateIds: string[];
 }
 
-/** Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
- * in each place. */
-export async function finishReview(
+/** The result of a review that is not met, with its one problem, both with the text `summary`. */
+async function endReview(
 	reviewId: string,
-	developer: Person,
-	source: string,
-	texts: ReviewTexts,
-): Promise<FinishedReview> {
-	const account = await accountOf(developer);
-	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
-		reviewId,
-	]);
-	const workspace = review?.workspace_id;
-	const itemId = review?.item_id;
+	{ person, source, summary }: { person: string | null; source: string; summary: string },
+): Promise<{ resultId: string; problemId: string }> {
 	const resultId = randomUUID();
 	const problemId = randomUUID();
 	const quote = "A comment on the change";
@@ -215,27 +210,32 @@ export async function finishReview(
 		[reviewId],
 	);
 	await query("UPDATE review_practice SET status = 'DONE' WHERE review_id = $1", [reviewId]);
-	await query("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = $1", [
-		reviewId,
-	]);
+	await query(
+		`UPDATE review SET status = 'COMPLETE', completed_at = now(),
+			sealed_at = CASE WHEN audience = 'TEAM' THEN now() END,
+			feedback_producer = CASE WHEN audience = 'TEAM' THEN 'TEAM' ELSE feedback_producer END
+		WHERE id = $1`,
+		[reviewId],
+	);
 	// One statement, because a result that is not met needs its problem when the transaction ends.
 	await query(
 		`WITH found AS (
 			INSERT INTO result (id, workspace_id, review_id, practice_id, practice_version_id, item_id, item_version,
-				person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds, recorded_at)
+				lineage_setup_id, person_account_id, outcome, summary, explanation, evidence, coverage, source_kinds,
+				recorded_at)
 			SELECT $1::uuid, r.workspace_id, r.id, p.practice_id, p.practice_version_id, r.item_id, r.item_version,
-				$3::bigint, 'NOT_MET', $4::text, $4::text,
+				r.lineage_setup_id, $3::bigint, 'NOT_MET', $4::text, $4::text,
 				jsonb_build_object('citations', $5::jsonb, 'openQuestions', '[]'::jsonb),
 				'{"source":"host","complete":true,"reads":1,"truncatedReads":0,"failedReads":0,"receipts":[]}'::jsonb,
 				ARRAY[$7::text], now()
 			FROM review r JOIN review_practice p ON p.review_id = r.id WHERE r.id = $2
 			RETURNING id, workspace_id
 		)
-		INSERT INTO problem (id, workspace_id, result_id, position, severity, summary, explanation, citations, basis)
-		SELECT $6::uuid, workspace_id, id, 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
+		INSERT INTO problem (id, workspace_id, result_id, key, identity, position, severity, summary, explanation, citations, basis)
+		SELECT $6::uuid, workspace_id, id, 'no-reason', 'no-reason', 0, 'MAJOR', $4::text, $4::text, $5::jsonb,
 			'{"type":"duty","criterionQuote":"Explain why.","event":0,"explanation":"The change has no reason."}'::jsonb
 		FROM found`,
-		[resultId, reviewId, account, texts.result, citations, problemId, source],
+		[resultId, reviewId, person, summary, citations, problemId, source],
 	);
 	await query(
 		`UPDATE review_item SET state = 'JUDGED', result_id = $1, attempted_at = now(),
@@ -244,6 +244,93 @@ export async function finishReview(
 		WHERE review_id = $2`,
 		[resultId, reviewId],
 	);
+	return { resultId, problemId };
+}
+
+/** Ends the queued review of a team's work with a result about the work, and with a question of `member` about it. */
+export async function finishTeamReview(
+	reviewId: string,
+	member: Person,
+	source: string,
+): Promise<{ resultId: string; problemId: string; questionId: string }> {
+	const ended = await endReview(reviewId, {
+		person: null,
+		source,
+		summary: "The plan has no owner.",
+	});
+	await query(
+		`INSERT INTO team_result (result_id, team_id, workspace_id)
+		SELECT $1, audience_team_id, workspace_id FROM review WHERE id = $2`,
+		[ended.resultId, reviewId],
+	);
+	const questionId = randomUUID();
+	await query(
+		`INSERT INTO team_thread (id, workspace_id, team_id, kind, review_id, last_seq, created_at)
+		SELECT $1, workspace_id, audience_team_id, 'REVIEW', id, 1, now() FROM review WHERE id = $2`,
+		[randomUUID(), reviewId],
+	);
+	await query(
+		`INSERT INTO team_message (id, workspace_id, team_id, thread_id, seq, kind, author_account_id, body, created_at)
+		SELECT $1, workspace_id, team_id, id, 1, 'MEMBER', $2, 'Why?', now() FROM team_thread WHERE review_id = $3`,
+		[questionId, await accountOf(member), reviewId],
+	);
+	return { ...ended, questionId };
+}
+
+/** A team at the provider with `member`, with one label and the workspace's repository. */
+export async function teamAtProvider(
+	workspace: TeamWorkspace,
+	member: Person,
+): Promise<{ id: string; name: string; labelId: string; repositoryId: string }> {
+	const name = `team-${workspace.id}`;
+	const native = String(400_000_000 + Number(workspace.id));
+	const id = await insert(
+		`INSERT INTO team (name, slug, organization_id, privacy, native_id, provider_id, created_at, updated_at)
+		SELECT $1::text, $1::text, organization_id, 'VISIBLE', $2, $3, now(), now() FROM workspace WHERE id = $4`,
+		[name, native, workspace.providerId, workspace.id],
+	);
+	const [repository] = await query("SELECT source_id FROM item WHERE id = $1", [
+		workspace.repositoryId,
+	]);
+	const repositoryId = String(repository?.source_id);
+	await query(
+		"INSERT INTO team_repository_permission (team_id, repository_id, permission) VALUES ($1, $2, 'WRITE')",
+		[id, repositoryId],
+	);
+	await query(
+		`INSERT INTO team_membership (team_id, user_id, role)
+		SELECT $1, id, 'MEMBER' FROM "user" WHERE provider_id = $2 AND login = $3`,
+		[id, workspace.providerId, member.name],
+	);
+	const labelId = await insert(
+		`INSERT INTO label (name, color, repository_id, native_id, provider_id, created_at, updated_at)
+		VALUES ($1, 'ffffff', $2, $3, $4, now(), now())`,
+		[name, repositoryId, native, workspace.providerId],
+	);
+	return { id, name, labelId, repositoryId };
+}
+
+/**
+ * Ends the queued review as its sandbox and the delivery would: a result that cites `source`, its problem, and feedback
+ * in each place.
+ */
+export async function finishReview(
+	reviewId: string,
+	developer: Person,
+	source: string,
+	texts: ReviewTexts,
+): Promise<FinishedReview> {
+	const account = await accountOf(developer);
+	const [review] = await query("SELECT workspace_id, item_id FROM review WHERE id = $1", [
+		reviewId,
+	]);
+	const workspace = review?.workspace_id;
+	const itemId = review?.item_id;
+	const { resultId, problemId } = await endReview(reviewId, {
+		person: account,
+		source,
+		summary: texts.result,
+	});
 
 	const feedback = async (destination: string, state: string, body: string) => {
 		const id = randomUUID();
