@@ -635,7 +635,8 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * Each hit with the messages just before and after it: at most {@code around} on each side, written within an hour
      * of it, in the order of the conversation. The predicates on {@code e} are those of {@link
-     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either.
+     * #searchByWorkspaceId}, so a message that a search may not return never comes as a neighbour either. A weekly digest
+     * comes only as a hit.
      */
     @Query(
             value = """
@@ -654,7 +655,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                     UNION ALL
                     (SELECT n.id FROM conversation_entry n
                      WHERE n.workspace_id = hit.workspace_id AND n.conversation_id = hit.conversation_id
-                       AND n.seq >= hit.seq AND n.kind IN ('USER', 'ANSWER') AND n.search_text <> ''
+                       AND n.seq >= hit.seq AND (n.id = hit.id OR n.kind IN ('USER', 'ANSWER')) AND n.search_text <> ''
                        AND n.surface IN (:surfaces)
                      ORDER BY n.seq LIMIT :around + 1)) side
                 WHERE hit.workspace_id = :workspaceId AND hit.id IN (:hitIds)) near

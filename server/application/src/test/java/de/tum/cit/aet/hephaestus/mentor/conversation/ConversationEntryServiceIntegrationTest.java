@@ -1061,6 +1061,33 @@ class ConversationEntryServiceIntegrationTest extends AbstractWorkspaceIntegrati
                         EVERY_SURFACE))
                 .extracting(ConversationSearch.SearchHit::entryId)
                 .containsExactly(talk.getFirst());
+
+        jdbcTemplate.update("UPDATE conversation_entry SET search_text = 'An erased answer' WHERE id = ?", talk.get(1));
+        assertThat(search("ponderosa"))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .contains(talk.getFirst(), talk.getLast())
+                .doesNotContain(talk.get(1));
+    }
+
+    @Test
+    void shouldLeaveOutAnAnswerNearAHitWhenItsHistoryEnded() {
+        List<UUID> talk = talk(main, "2026-09-16T08:14:00Z", "What does ponderosa do?", "An old answer", "Kept");
+        jdbcTemplate.update("UPDATE conversation SET scope_epoch = scope_epoch + 1 WHERE id = ?", main.getId());
+
+        assertThat(search("ponderosa"))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactly(talk.getFirst(), talk.getLast());
+    }
+
+    /** A digest is a hit, and the messages around it do not take its place. */
+    @Test
+    void shouldReturnADigestWithTheMessagesAroundItWhenOnlyTheDigestHoldsTheWord() {
+        List<UUID> talk = talk(main, "2026-09-16T08:14:00Z", "Before", "Your week with ponderosa", "Thanks");
+        jdbcTemplate.update("UPDATE conversation_entry SET kind = 'DIGEST' WHERE id = ?", talk.get(1));
+
+        assertThat(search("ponderosa"))
+                .extracting(ConversationSearch.SearchHit::entryId)
+                .containsExactlyElementsOf(talk);
     }
 
     @Test

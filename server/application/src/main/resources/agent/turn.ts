@@ -161,8 +161,12 @@ export function turnStage(toolName: string, args: unknown): PartialSnapshot["sta
 	return documentStage(text) ?? (namesRepository(text) ? REPOSITORY_STAGE : THINKING_STAGE);
 }
 
-/** The day of a hit: `createdAt` is, for example, `Thu 2026-10-08 09:12 +02:00`. */
-const DAY_OF_HIT = /^\w{3} \d{4}-\d{2}-\d{2}/u;
+/** `createdAt` of a hit is, for example, `Thu 2026-10-08 09:12 +02:00`. */
+const TIME_OF_HIT =
+	/^(?<day>\w{3} (?<date>\d{4}-\d{2}-\d{2})) (?<time>\d{2}:\d{2}) (?<offset>[+-]\d{2}:\d{2})$/u;
+
+/** The server adds no message to a hit that was written more than an hour from it (`findNearHits`). */
+const LONGEST_PAUSE_MS = 60 * 60 * 1000;
 
 /**
  * The developer's last words in the talk that matches best, with what to do with them. It stands behind the hits,
@@ -170,20 +174,35 @@ const DAY_OF_HIT = /^\w{3} \d{4}-\d{2}-\d{2}/u;
  */
 export function theirLastWords(result: unknown): string | undefined {
 	const hits: unknown[] = isRecord(result) && Array.isArray(result.hits) ? result.hits : [];
-	const talk = (hit: unknown) =>
-		isRecord(hit) && typeof hit.createdAt === "string"
-			? `${String(hit.branch)} ${DAY_OF_HIT.exec(hit.createdAt)?.[0] ?? ""}`
-			: undefined;
-	const next = hits.findIndex((hit) => talk(hit) !== talk(hits[0]));
-	const last = (next === -1 ? hits : hits.slice(0, next)).findLast(
-		(hit) => isRecord(hit) && hit.from === "developer",
-	);
-	if (!isRecord(last) || typeof last.excerpt !== "string" || typeof last.createdAt !== "string") {
+	let last: { day: string; excerpt: string } | undefined;
+	let before: { branch: unknown; at: number } | undefined;
+	for (const hit of hits) {
+		const when =
+			isRecord(hit) && typeof hit.createdAt === "string"
+				? TIME_OF_HIT.exec(hit.createdAt)?.groups
+				: undefined;
+		if (!isRecord(hit) || when === undefined) {
+			break;
+		}
+		const { day = "", date = "", time = "", offset = "" } = when;
+		const at = Date.parse(`${date}T${time}${offset}`);
+		// The hits of the next talk follow without a mark.
+		if (
+			before !== undefined &&
+			(hit.branch !== before.branch || at < before.at || at - before.at > LONGEST_PAUSE_MS)
+		) {
+			break;
+		}
+		before = { branch: hit.branch, at };
+		if (hit.from === "developer" && typeof hit.excerpt === "string") {
+			last = { day, excerpt: hit.excerpt };
+		}
+	}
+	if (last === undefined) {
 		return undefined;
 	}
 	return (
-		`In the talk that matches best, the developer said last (${DAY_OF_HIT.exec(last.createdAt)?.[0] ?? ""}): ` +
-		`${JSON.stringify(last.excerpt)}\n` +
+		`In the talk that matches best, the developer said last (${last.day}): ${JSON.stringify(last.excerpt)}\n` +
 		"If they mean this talk, begin your answer with these words of theirs, not with your own old advice."
 	);
 }
@@ -1127,8 +1146,8 @@ function turnTools(
 		label: "Search Conversation",
 		description:
 			"Search the messages of this conversation and its threads, the developer's and yours, also the old ones " +
-			"that you do not see. A message matches with any of the words. The best match comes first, each with the " +
-			"messages around it. " +
+			"that you do not see. A message matches with any of the words. The talk of the best match comes first, " +
+			"in the order in which it was written. " +
 			"`branch` is `main` (the main conversation), `this` (where you are) or `all` (the default). Without a " +
 			"query the newest messages come first. Dates are ISO-8601. Cite what you use with its date.",
 		parameters: {

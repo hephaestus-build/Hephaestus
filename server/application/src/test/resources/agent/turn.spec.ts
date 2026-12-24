@@ -752,14 +752,21 @@ void test("a search ends with the developer's last words in the talk that matche
 	];
 	const first = String.raw`the developer said last (Thu 2026-10-01): "Nobody cared about \"the rest\"."`;
 
-	// Another day and another branch are other talks.
+	// Another branch, a long pause and a step back in time each start another talk.
 	for (const other of [
 		hit("this", "Fri 2026-10-02 09:00 +02:00", "developer", "Another day."),
 		hit("main", "Thu 2026-10-01 10:20 +02:00", "developer", "Another branch."),
+		hit("this", "Thu 2026-10-01 15:00 +02:00", "developer", "Later that day."),
+		hit("this", "Thu 2026-10-01 10:02 +02:00", "developer", "Earlier that day."),
 	]) {
 		assert.ok((theirLastWords({ hits: [...talk, other] }) ?? "").includes(first));
 	}
 	assert.ok((theirLastWords({ hits: talk }) ?? "").includes(first));
+	const overMidnight = [
+		hit("this", "Thu 2026-10-01 23:58 +02:00", "developer", "Before midnight."),
+		hit("this", "Fri 2026-10-02 00:03 +02:00", "developer", "After midnight."),
+	];
+	assert.ok((theirLastWords({ hits: overMidnight }) ?? "").includes("After midnight."));
 	for (const none of [undefined, {}, { hits: [] }, { hits: talk.slice(2) }, { hits: [null] }]) {
 		assert.equal(theirLastWords(none), undefined);
 	}

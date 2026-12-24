@@ -106,7 +106,7 @@ class ConversationSearchService implements ConversationSearch {
         return withTheirTalk(found, near, limit);
     }
 
-    /** Each hit with the messages near it, oldest first, while they fit in the limit; then a hit comes alone. */
+    /** Each hit with the messages near it, oldest first. A hit comes alone when they do not fit in what is left of the limit. */
     private static List<SearchHit> withTheirTalk(List<SearchHit> found, Map<UUID, List<SearchHit>> near, int limit) {
         Map<UUID, SearchHit> matches = found.stream().collect(Collectors.toMap(SearchHit::entryId, hit -> hit));
         Map<UUID, SearchHit> shown = new LinkedHashMap<>();
