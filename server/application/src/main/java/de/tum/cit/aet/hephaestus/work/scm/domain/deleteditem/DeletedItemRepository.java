@@ -9,7 +9,7 @@ import org.springframework.data.repository.query.Param;
 /** Only {@link DeletedItems} calls it: a read or a write without the lock can miss a concurrent one. */
 @WorkspaceAgnostic(
         "SCM mirror rows are shared across workspaces; callers take the repository from the event or the sync")
-interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Id> {
+interface DeletedItemRepository extends Repository<DeletedItem, DeletedItem.Key> {
 
     String LOCK_KEY = "(hashtextextended('deleted-item:' || CAST(:repositoryId AS text) || ':' || :kind || ':'"
             + " || CAST(:nativeId AS text), 0))";
