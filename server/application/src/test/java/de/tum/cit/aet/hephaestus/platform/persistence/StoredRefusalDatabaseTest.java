@@ -130,6 +130,11 @@ class StoredRefusalDatabaseTest {
                     VALUES(gen_random_uuid(),978001,'%s',978007,2,'ANSWER','APP','Foreign.',now())""".formatted(CONVERSATION),
                     "sfk_conversation_entry_conversation"),
             new Refusal(
+                    "a second question on one conversation turn",
+                    question(2),
+                    question(3),
+                    "ux_conversation_turn_stimulus"),
+            new Refusal(
                     "a conversation turn of another account than its conversation",
                     """
                     INSERT INTO agent_run(id,workspace_id,kind,band,concurrency_key,state,stop_reason,ended_at)
@@ -433,6 +438,13 @@ class StoredRefusalDatabaseTest {
             INSERT INTO llm_call_permit(id,pool_id,worker_id,band,workspace_id,source_id,attempt,state,acquired_at,
                 renewed_at,requests,tokens)
             VALUES(gen_random_uuid(),978130,'worker','%s',%s,gen_random_uuid(),0,'WAITING',now(),now(),0,0)""".formatted(band, workspace);
+    }
+
+    private static String question(int seq) {
+        return """
+            INSERT INTO conversation_entry(id,workspace_id,conversation_id,account_id,seq,kind,surface,text,turn_id,
+                created_at)
+            VALUES(gen_random_uuid(),978001,'%s',978003,%d,'USER','APP','Why?','%s',now())""".formatted(CONVERSATION, seq, TURN);
     }
 
     private static String instanceEmail(String key) {

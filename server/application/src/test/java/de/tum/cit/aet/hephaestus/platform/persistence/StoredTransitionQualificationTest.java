@@ -45,6 +45,11 @@ class StoredTransitionQualificationTest {
     private static final String PROFILE = """
             SELECT (login,name,email,avatar_url,html_url)::text = '(%s)' FROM "user" WHERE id = 997120""";
 
+    /** The selection of an erasure step that names each person with a conversation in workspace 978001. */
+    private static final String SELECTED_CONVERSATIONS = """
+            {"conversation_entry_tool_result_copy":{"rows":[{"columns":{"workspace_id":"978001","broad":"true",\
+            "outline_sources":"[]","sandbox_ids":"[]"}}]}}""";
+
     private static final String BROWSER_TOKEN = """
             INSERT INTO account(id,display_name) VALUES(997121,'Browser owner'),(997122,'Other account');
             INSERT INTO issued_jwt(jti,account_id,issued_at,expires_at)
@@ -340,6 +345,19 @@ class StoredTransitionQualificationTest {
                     SELECT string_agg(coalesce(end_reason, 'OPEN'), ',' ORDER BY id) = 'OPEN,SETUP_REMOVED'
                     FROM result WHERE workspace_id = 978001"""),
             new StoredTransition(
+                    "a stopped erasure that selects more expires the ready export of a person whom it now names",
+                    stoppedErasure("{}"),
+                    "UPDATE person_data_request SET selections_json = '" + SELECTED_CONVERSATIONS
+                            + "' WHERE id = '00000000-0000-0000-0000-000000978091'",
+                    "SELECT status = 'EXPIRED' AND payload IS NULL FROM account_export WHERE account_id = 978003"),
+            new StoredTransition(
+                    "a stopped erasure that writes the same selection expires no export",
+                    stoppedErasure(SELECTED_CONVERSATIONS),
+                    """
+                    UPDATE person_data_request SET selections_json = selections_json
+                    WHERE id = '00000000-0000-0000-0000-000000978091'""",
+                    "SELECT status = 'READY' FROM account_export WHERE account_id = 978003"),
+            new StoredTransition(
                     "the coverage of a reply goes with the request that it answered",
                     """
                     INSERT INTO mentor_request(id,account_id,kind,event_id,review_id,workspace_id,version,state,opened_at,
@@ -394,6 +412,19 @@ class StoredTransitionQualificationTest {
                         VALUES(997125,1997125,997125,997125,'COMMENTED',false)""",
                     "UPDATE pull_request_review SET author_id = NULL, native_id = -id WHERE id = 997125",
                     "SELECT author_id IS NULL AND native_id = -997125 FROM pull_request_review WHERE id = 997125"));
+
+    /** A stopped erasure with this selection, then a ready export, published under its owner's fence as the worker does. */
+    private static String stoppedErasure(String selections) {
+        return """
+            INSERT INTO person_data_request(id,completed_json,counts_json,created_at,expires_at,state,version,scope_json,
+                    selections_json)
+                VALUES('00000000-0000-0000-0000-000000978091','{}','{}',now(),now() + interval '1 day','FAILED',0,
+                    '{"identities":[]}','%s');
+            WITH fence AS MATERIALIZED (
+                SELECT pg_advisory_xact_lock(hashtext('account-export-sources'), hashtext('978003') & 63) AS taken)
+            INSERT INTO account_export(account_id,status,expires_at,payload)
+                SELECT 978003,'READY',now() + interval '1 day','\\x01' FROM fence""".formatted(selections);
+    }
 
     @Test
     void shouldApplyEveryRegisteredTransitionOnTheMigratedSchema() {
