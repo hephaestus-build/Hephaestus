@@ -70,7 +70,12 @@ public class ReviewItemCopiedIdentity {
     private boolean onlyNamed;
 
     /** Whether the person made the change that the review read. A row from before this column does not know. */
-    @Column(name = "made_change")
+    @Column(
+            name = "made_change",
+            comment = "True: the capture was allowed to read the change, and the person is an author, a committer or a"
+                    + " co-author of a commit in the captured range, or of a commit that was stored for the pull request"
+                    + " at the time of the capture. False: known, and not so. Null: not known, because the copy comes"
+                    + " from a release before this column.")
     private @Nullable Boolean madeChange;
 
     public static ReviewItemCopiedIdentity of(ReviewItem member, PersonCopyIdentity identity) {
