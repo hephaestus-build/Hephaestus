@@ -24,6 +24,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
@@ -1407,11 +1408,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         var inSlack = new ArrayList<>(List.of(first, second, third));
 
         entries.deleteMessage(workspace.getId(), deleted.question().getId());
-        deleteFromSlack(inSlack);
+        deleteFromSlack(inSlack, new ActionResult.Done(null));
         assertThat(inSlack).containsExactly(second, third);
 
         entries.deleteMessage(workspace.getId(), other.question().getId());
-        deleteFromSlack(inSlack);
+        deleteFromSlack(inSlack, new ActionResult.Done(null));
         assertThat(inSlack).containsExactly(third);
     }
 
@@ -1479,8 +1480,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         connectSlack("T1", erased.plus(connectedAgain ? Duration.ofMinutes(1) : Duration.ofMinutes(-1)));
 
         forget(asked.question().getId());
+        var inSlack = new ArrayList<>(List.of(ts));
+        deleteFromSlack(
+                inSlack,
+                connectedAgain ? new ActionResult.Cancelled(ActionStopReason.WITHDRAWN) : new ActionResult.Done(null));
 
-        assertThat(deletions(asked)).isEqualTo(connectedAgain ? List.of() : List.of(locator(asked, ts)));
+        assertThat(inSlack).isEqualTo(connectedAgain ? List.of(ts) : List.of());
     }
 
     /** The outbox forgets the reply of an erased answer, and the question can still be deleted afterwards. */
@@ -1620,11 +1625,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .toList();
     }
 
-    /** Runs the waiting deletes against a DM that holds these messages. */
-    private void deleteFromSlack(List<String> inSlack) {
+    /** Runs the waiting delete against a DM that holds these messages. */
+    private void deleteFromSlack(List<String> inSlack, ActionResult expected) {
         SlackReplyDeletion dm = (workspaceId, locator, admitAtSend) -> {
             assertThat(workspaceId).isEqualTo(workspace.getId());
-            assertThat(admitAtSend.getAsBoolean()).isTrue();
+            if (!admitAtSend.getAsBoolean()) return new SlackReplyDeletion.Outcome.Transient("not_admitted", null);
             var named = SlackReplyDeletion.MESSAGE.matcher(locator);
             assertThat(named.matches()).isTrue();
             assertThat(named.group("team") + "/" + named.group("channel")).isEqualTo("T1/D9");
@@ -1634,6 +1639,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         };
         var deletes = new SlackAnswerDeleteAdapter(
                 new StaticListableBeanFactory(Map.of("deletion", dm)).getBeanProvider(SlackReplyDeletion.class),
+                context.getBean(ConnectionQueries.class),
                 mapper);
         var outbox = ActionTestSupport.withAdapter(context, deletes);
         var lanes = jdbc.queryForList(
@@ -1642,7 +1648,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 workspace.getId());
         assertThat(lanes).hasSize(1);
         lanes.forEach(lane -> assertThat(ActionTestSupport.runLane(outbox, jdbc, Objects.requireNonNull(lane)))
-                .contains(new ActionResult.Done(null)));
+                .contains(expected));
     }
 
     @Test

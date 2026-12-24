@@ -1,9 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -69,15 +67,15 @@ public class ConversationSlackReplies {
      * The payload of a {@link ActionKind#SLACK_ANSWER_DELETE} action.
      *
      * @param locator the answer, in the form of {@link SlackReplyDeletion#MESSAGE}
+     * @param questionDeletedAt when the question was erased
      */
-    public record AnswerDeletion(String locator) {}
+    public record AnswerDeletion(String locator, Instant questionDeletedAt) {}
 
     private final ConversationEntryRepository entries;
     private final ConversationSlackMessages messages;
     private final AgentActions actions;
     private final ObjectMapper mapper;
     private final OwnerScope owners;
-    private final ConnectionQueries connections;
 
     public static String replyKey(UUID questionId) {
         return REPLY + questionId;
@@ -216,11 +214,6 @@ public class ConversationSlackReplies {
         Instant posted = SlackMessageTime.toInstant(ts);
         // By the time of the delete: this can run much later.
         if (posted == null || !posted.plus(DELETED_WITH_QUESTION).isAfter(question.deletedAt())) return;
-        // A disconnect erases the questions that nobody deleted. This can run after the next connect.
-        if (connections
-                .activeSince(workspaceId, IntegrationKind.SLACK)
-                .filter(question.deletedAt()::isBefore)
-                .isPresent()) return;
         String key = ANSWER_DELETE + question.id();
         String locator = SlackReplyDeletion.locator(
                 question.teamId(), question.channelId(), ts, question.id().toString());
@@ -229,7 +222,7 @@ public class ConversationSlackReplies {
                 workspaceId,
                 key,
                 key,
-                mapper.valueToTree(new AnswerDeletion(locator)),
+                mapper.valueToTree(new AnswerDeletion(locator, question.deletedAt())),
                 new ActionRequest.Options(
                         question.accountId(), MAX_DELETE_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }

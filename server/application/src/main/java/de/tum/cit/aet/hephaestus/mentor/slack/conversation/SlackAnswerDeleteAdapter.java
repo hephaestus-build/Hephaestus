@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.conversation;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
@@ -30,6 +32,7 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
     /** Absent when Slack is off on this server: then no answer can be deleted here. */
     private final ObjectProvider<SlackReplyDeletion> deletion;
 
+    private final ConnectionQueries connections;
     private final ObjectMapper mapper;
 
     @Override
@@ -42,10 +45,17 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
         return ActionVariants.one(ConversationSlackReplies.AnswerDeletion.class);
     }
 
-    /** Nobody takes the delete of a question back. */
+    /**
+     * A disconnect erases the questions that nobody deleted, and the event of that erasure can run after the next
+     * connect. So a question that was erased before the current connection became active deletes nothing.
+     */
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
-        return true;
+        var deletedAt = deletion(payload).questionDeletedAt();
+        return connections
+                .activeSince(Objects.requireNonNull(workspaceId), IntegrationKind.SLACK)
+                .filter(deletedAt::isBefore)
+                .isEmpty();
     }
 
     @Override
@@ -54,8 +64,7 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
         if (port == null) return new ActionResult.Cancelled(ActionStopReason.NOT_CONFIGURED);
         var outcome = port.delete(
                 Objects.requireNonNull(attempt.workspaceId()),
-                mapper.treeToValue(attempt.payload(), ConversationSlackReplies.AnswerDeletion.class)
-                        .locator(),
+                deletion(attempt.payload()).locator(),
                 () -> attempt.fence().beginWrite());
         return switch (outcome) {
             case SlackReplyDeletion.Outcome.Deleted _, SlackReplyDeletion.Outcome.AlreadyGone _ ->
@@ -68,11 +77,15 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
                     case "credential_unreadable" -> notNow(attempt, null);
                     default -> new ActionResult.Failed(ActionStopReason.REJECTED);
                 };
-            // The fence refused: another holder owns the action now.
+            // The fence refused: another holder owns the action now, or the outbox withdraws it.
             case SlackReplyDeletion.Outcome.Transient refused
             when "not_admitted".equals(refused.code()) -> new ActionResult.Abandoned();
             case SlackReplyDeletion.Outcome.Transient refused -> notNow(attempt, refused.retryAfter());
         };
+    }
+
+    private ConversationSlackReplies.AnswerDeletion deletion(JsonNode payload) {
+        return mapper.treeToValue(payload, ConversationSlackReplies.AnswerDeletion.class);
     }
 
     /** A pace that Slack asks for never spends an attempt. */
