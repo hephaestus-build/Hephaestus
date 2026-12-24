@@ -9,6 +9,8 @@ import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupDispatcher;
+import de.tum.cit.aet.hephaestus.connections.cleanup.ProviderResourceCleanupRequested;
 import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBundleConverter;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
@@ -90,6 +92,9 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
     @Autowired
     private PublicApiUrls urls;
 
+    @Autowired
+    private ProviderResourceCleanupDispatcher dispatcher;
+
     /** GitLab's webhooks by project, each a map from webhook id to URL. */
     private final Map<Long, Map<Long, String>> gitlab = new ConcurrentHashMap<>();
 
@@ -135,7 +140,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(state(workspace)).isEqualTo("PURGED");
     }
 
-    /** The wakes of both removals run beside the removal of the workspace, which erases the token at its end. */
+    /** A wake of the token that comes while GitLab still works on the webhook must not use up its revocation. */
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
         Workspace workspace = workspace();
@@ -148,8 +153,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                         anyString(), anyString(), anyLong(), anyLong(), any()))
                 .thenAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
-                    // The wake of the token comes while GitLab still works on the webhook.
-                    Thread.sleep(500);
+                    dispatcher.on(new ProviderResourceCleanupRequested(tokenRemoval(connection)));
                     return Objects.requireNonNull(gitlab.get(project)).remove(15L) != null;
                 });
         when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
@@ -300,6 +304,15 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
                     connection, WebhookSet.NONE, ConnectionWebhookFixtures.projects(UUID.randomUUID(), stored));
             return connection;
         }));
+    }
+
+    private UUID tokenRemoval(Connection connection) {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT r.id FROM provider_resource_operation r JOIN provider_resource_operation_owner c ON c.operation_id = r.id"
+                        + " WHERE c.workspace_id = ? AND c.connection_id = ? AND r.resource_type = 'BOT_TOKEN'",
+                UUID.class,
+                connection.getWorkspaceId(),
+                connection.getId()));
     }
 
     private List<@Nullable String> openRemovals(Connection connection) {

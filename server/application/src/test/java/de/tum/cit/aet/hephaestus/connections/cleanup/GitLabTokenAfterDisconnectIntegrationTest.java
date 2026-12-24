@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.connections.cleanup;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
@@ -44,8 +45,10 @@ import jakarta.persistence.EntityManager;
 import jakarta.persistence.PersistenceContext;
 import java.net.URI;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -244,14 +247,15 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         Connection owner = connect(true);
         disconnect(owner);
         var sent = new CountDownLatch(1);
+        Thread remover = Thread.currentThread();
+        // GitLab answers only when the removal waits, so a removal that does not wait ends before the webhook is gone.
         duringWebhookRemoval = () -> {
             sent.countDown();
-            try {
-                // Long enough that a removal that does not wait ends first. The end of the test does not depend on it.
-                Thread.sleep(500);
-            } catch (InterruptedException stopped) {
-                Thread.currentThread().interrupt();
-            }
+            await().atMost(Duration.ofSeconds(10))
+                    .until(() -> Arrays.stream(remover.getStackTrace())
+                            .anyMatch(frame ->
+                                    frame.getClassName().equals(ProviderResourceCleanupDispatcher.class.getName())
+                                            && frame.getMethodName().equals("pause")));
         };
         UUID webhook = operation(owner, false);
         var wake = CompletableFuture.runAsync(() -> dispatcher.dispatch(webhook));

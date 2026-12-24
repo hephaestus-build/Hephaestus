@@ -852,7 +852,7 @@ describe("GitLab disconnect that the server refuses", () => {
 		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
 		// The button works again only after the page read the connection again.
 		await waitFor(() =>
-			expect(screen.getByRole("button", open)).not.toHaveAttribute("aria-disabled", "true"),
+			expect(screen.getByRole("button", open).getAttribute("aria-disabled")).not.toBe("true"),
 		);
 		await user.click(screen.getByRole("button", open));
 		const after = within(await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" }));
