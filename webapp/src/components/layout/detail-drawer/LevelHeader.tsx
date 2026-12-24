@@ -86,7 +86,7 @@ export function LevelHeader({
 						tabIndex={titleRef === undefined ? undefined : -1}
 						title={!loading && typeof title === "string" ? title : undefined}
 						className={cn(
-							"line-clamp-3 min-w-0 text-2xl font-semibold tracking-tight break-words",
+							"line-clamp-3 min-w-0 type-display text-2xl break-words",
 							loading && "sr-only",
 						)}
 					>

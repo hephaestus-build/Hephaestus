@@ -402,7 +402,7 @@ const ZONE_HEADING = "text-sm font-semibold text-foreground";
  * The card's edge and its inner rules: the outer edge is the one strong line, with a faint shadow,
  * and the rules inside are half as strong, so no inner rule reads as the card's end.
  */
-const CARD_EDGE = "rounded-xl border border-foreground/15 bg-background shadow-sm";
+const CARD_EDGE = "rounded-xl border bg-background shadow-paper";
 const INNER_RULE = "border-border/50";
 
 function UnverifiedHistoryNotice({ unverified }: { unverified?: boolean }) {
@@ -634,9 +634,8 @@ function WordedCard({
 				"group/card relative isolate flex flex-col overflow-hidden",
 				CARD_EDGE,
 				onLearnMore && ["cursor-pointer", ABOVE_CARD_LINK, CARD_LINK_STATE],
-				state === "new" &&
-					"border-highlight/35 bg-linear-160 from-highlight/5 to-background to-55%",
-				resolved && "border-success/35 bg-linear-160 from-success/5 to-background to-55%",
+				state === "new" && "border-brand/45",
+				resolved && "border-success/35",
 				className,
 			)}
 		>
@@ -901,7 +900,7 @@ function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string
 			)}
 		>
 			{tone === "open" && (
-				<span aria-hidden data-next-step-edge="" className="w-0.5 shrink-0 bg-highlight" />
+				<span aria-hidden data-next-step-edge="" className="w-0.5 shrink-0 bg-brand" />
 			)}
 			<div
 				className={cn(
@@ -1130,8 +1129,8 @@ function Reaction({
 }
 
 /**
- * The hover and focus tint: a layer under the card's content and over its ground, washes included,
- * so the new and resolved gradients show through. The card isolates its stacking, so the layer sits
+ * The hover and focus tint: a layer under the card's content and over its ground, so the wash of a
+ * new or resolved card shows through. The card isolates its stacking, so the layer sits
  * above the card's own ground and never takes a press.
  */
 function CardTint() {

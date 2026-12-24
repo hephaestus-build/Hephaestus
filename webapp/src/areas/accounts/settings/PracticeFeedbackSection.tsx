@@ -21,7 +21,7 @@ export function PracticeFeedbackSection({
 			aria-labelledby="practice-feedback-heading"
 		>
 			<div className="space-y-1">
-				<h2 id="practice-feedback-heading" className="text-xl font-semibold">
+				<h2 id="practice-feedback-heading" className="type-display text-xl">
 					Practice feedback
 				</h2>
 				<p className="text-sm text-muted-foreground">

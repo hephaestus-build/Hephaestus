@@ -34,7 +34,7 @@ export function ConnectOutcomeCard({ status, reason, workspaceSlug }: ConnectOut
 					<InfoIcon className="size-12 text-muted-foreground" />
 				)}
 				<div className="text-center">
-					<h1 className="text-xl font-semibold">{TITLES[status ?? "none"]}</h1>
+					<h1 className="type-display text-2xl">{TITLES[status ?? "none"]}</h1>
 					{status === "error" && (
 						<p className="mt-2 text-sm wrap-anywhere text-muted-foreground">
 							{connectFailureText(reason)}

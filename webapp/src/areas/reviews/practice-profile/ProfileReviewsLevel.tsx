@@ -230,7 +230,7 @@ export function ProfileReviewsLevel({
 					{/* What the level lists, behind an (i) beside the title, so the level starts with its
 					    content; a screen reader still hears it as the drawer's description. */}
 					<div className="flex min-w-0 items-center gap-1.5">
-						<DrawerTitle className="text-2xl font-semibold tracking-tight break-words">
+						<DrawerTitle className="type-display text-2xl break-words">
 							{REVIEWS_OF_YOUR_WORK}
 						</DrawerTitle>
 						<InfoTip label="About this level" lead={reviewsLead}>

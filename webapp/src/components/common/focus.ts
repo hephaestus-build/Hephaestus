@@ -23,7 +23,7 @@ export const HIT_AREA_24 = "relative before:absolute before:-inset-1 before:cont
 
 /**
  * The ring a table row's own controls wear — its "Open …" link, Track and Trace — so the three
- * focus alike, in the accent that the practice surfaces palette gives a link on focus.
+ * focus alike,.
  */
 export const ROW_CONTROL_FOCUS =
-	"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-highlight focus-visible:ring-offset-2 focus-visible:ring-offset-background";
+	"focus-visible:outline-hidden focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background";

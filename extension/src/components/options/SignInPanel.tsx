@@ -81,7 +81,7 @@ function DevSignIn({
 					type="checkbox"
 					checked={admin}
 					onChange={(event) => setAdmin(event.target.checked)}
-					className="size-4 accent-(--highlight)"
+					className="size-4 accent-primary"
 				/>
 				Instance admin
 			</label>

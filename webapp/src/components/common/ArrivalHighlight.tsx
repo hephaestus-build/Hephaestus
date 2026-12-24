@@ -60,12 +60,12 @@ export function ArrivalHighlight({ onDone }: { onDone?: () => void }) {
 			className="pointer-events-none absolute inset-0 z-10 overflow-hidden rounded-[inherit]"
 		>
 			{still ? (
-				<span className="absolute inset-0 bg-highlight/10" />
+				<span className="absolute inset-0 bg-marked/40" />
 			) : (
 				<span
 					ref={band}
 					data-arrival-sheen=""
-					className="absolute inset-y-0 left-0 w-1/2 bg-linear-to-r from-transparent via-highlight/15 to-transparent"
+					className="absolute inset-y-0 left-0 w-1/2 bg-linear-to-r from-transparent via-marked/50 to-transparent"
 				/>
 			)}
 		</span>

@@ -84,7 +84,7 @@ const meta = preview.meta({
 				<ConversationPanel {...args} />
 			</header>
 			<main className="p-8">
-				<h1 className="text-2xl font-bold">Practice profile</h1>
+				<h1 className="type-display text-3xl">Practice profile</h1>
 				<p className="mt-2 text-muted-foreground">Review recent activity and team progress.</p>
 			</main>
 		</div>

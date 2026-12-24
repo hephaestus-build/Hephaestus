@@ -86,7 +86,7 @@ const meta = preview.meta({
 });
 
 /**
- * New feedback, nothing clean yet: the "New" badge in the accent and the blue wash. The top says
+ * New feedback, nothing clean yet: the "New" badge and the wash in the accent. The top says
  * what it is about, with the whole explanation under "Why this was raised" and the practice's own
  * words as a small link. The tinted band says the next step;
  * "Work reviewed for this practice" under it holds the timeline on the left and the clean meter with the

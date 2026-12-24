@@ -135,7 +135,7 @@ export const AsHeading = meta.story({
 	argTypes: { group: { control: false } },
 	globals: { viewport: { value: "reflow" } },
 	render: (args) => (
-		<h2 className="line-clamp-3 text-2xl font-semibold tracking-tight break-words">
+		<h2 className="line-clamp-3 type-display text-2xl break-words">
 			<PracticeTitlePill name={args.name} group={args.group} />
 		</h2>
 	),

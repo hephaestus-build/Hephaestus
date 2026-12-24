@@ -293,7 +293,7 @@ function DeleteThatEnds({ onDelete }: { onDelete: (provider: LoginProviderView) 
 	const [state, setState] = useState({ providers, deleting: new Set<string>() });
 	return (
 		<div className="space-y-4">
-			<h1 id="login-providers-heading" tabIndex={-1} className="text-2xl font-semibold">
+			<h1 id="login-providers-heading" tabIndex={-1} className="type-display text-3xl">
 				Login providers
 			</h1>
 			<ConfirmingTable

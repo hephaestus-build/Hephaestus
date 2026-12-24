@@ -116,7 +116,7 @@ export function PublicUsagePage({ back, state }: PublicUsagePageProps) {
 		<div className="mx-auto flex w-full max-w-5xl flex-col gap-8">
 			<header className="flex flex-col gap-2">
 				{back}
-				<h1 className="text-3xl font-semibold tracking-tight">Hephaestus in numbers</h1>
+				<h1 className="type-display text-4xl">Hephaestus in numbers</h1>
 				<p className="max-w-prose text-muted-foreground">
 					Practice feedback on this server, released once each half-year. Totals only. The page
 					names no person and no workspace.
@@ -176,7 +176,7 @@ function ReleasedPeriods({
 		<section aria-labelledby="usage-period" className="flex flex-col gap-6">
 			<div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
 				<div className="flex flex-col gap-1">
-					<h2 id="usage-period" className="text-xl font-semibold">
+					<h2 id="usage-period" className="type-display text-xl">
 						{periodLabel(period)}
 					</h2>
 					<p className="text-sm text-muted-foreground">
@@ -243,11 +243,11 @@ function UsageFigure({ label, definition, value, series, figureKey, selected }: 
 			<dt className="text-sm font-medium">{label}</dt>
 			<dd className="flex flex-col gap-2">
 				{value === undefined ? (
-					<span className="text-2xl font-semibold text-muted-foreground">{NOT_PUBLISHED}</span>
+					<span className="type-display text-2xl text-muted-foreground">{NOT_PUBLISHED}</span>
 				) : (
 					<span className="flex items-baseline gap-1.5">
 						<span className="text-sm text-muted-foreground">at least</span>
-						<span className="text-3xl font-semibold tabular-nums">{formatNumber(value)}</span>
+						<span className="type-display text-3xl tabular-nums">{formatNumber(value)}</span>
 					</span>
 				)}
 				<span className="text-sm text-muted-foreground">{definition}</span>

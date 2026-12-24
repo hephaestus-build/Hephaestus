@@ -10,7 +10,7 @@ export function UsageGuide() {
 		<ol className="grid gap-3 sm:grid-cols-2">
 			<li className="flex gap-3 rounded-lg border border-border p-3.5">
 				<span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-					<PanelTopIcon aria-hidden className="size-4 text-highlight" />
+					<PanelTopIcon aria-hidden className="size-4" />
 				</span>
 				<div className="flex min-w-0 flex-col gap-1">
 					<h3 className="text-sm font-medium">On the work itself</h3>
@@ -22,7 +22,7 @@ export function UsageGuide() {
 			</li>
 			<li className="flex gap-3 rounded-lg border border-border p-3.5">
 				<span className="flex size-8 shrink-0 items-center justify-center rounded-md bg-muted">
-					<AppWindowIcon aria-hidden className="size-4 text-highlight" />
+					<AppWindowIcon aria-hidden className="size-4" />
 				</span>
 				<div className="flex min-w-0 flex-col gap-1">
 					<h3 className="text-sm font-medium">You confirm every change</h3>

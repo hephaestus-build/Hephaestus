@@ -90,10 +90,13 @@ It keeps the figure clear of the corners, because the platform can crop the icon
 | GitHub App, GitHub OAuth App, and other external profiles | `docs/public/img/brand/external-app-icon-1024.png`                    |
 | GitHub repository social preview                          | `docs/public/img/brand/github-repository-social-preview-1280x640.png` |
 
-Hephaestus has one brand blue, `#315FDC`.
-The `--brand` token in `webapp/src/styles/theme-tokens.css` holds it, and the figure does not use it.
-In light mode, the `--highlight` accent is the brand blue.
-In dark mode, the accent is a lighter step of it, because the brand blue gives text only 3.6:1 on the dark ground.
+Hephaestus has one accent, ember, the color of the figure.
+`webapp/src/styles/theme-tokens.css` holds it in two steps, each with a light and a dark value:
+
+- `--brand` is for a mark without words, such as an edge, a dot or a bar. It gives text only about 3:1 on white.
+- `--highlight` is for words and small icons. It gives them the contrast that WCAG AA asks for.
+
+The [design guide](https://github.com/hephaestus-build/Hephaestus/blob/main/webapp/DESIGN.md#color) says where ember appears.
 
 The wordmark has one color: the text color of its surface.
 No part of the name takes the accent.

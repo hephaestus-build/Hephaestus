@@ -67,8 +67,8 @@ The existing system is the starting point:
 
 | Fact | Authoritative owner |
 | --- | --- |
-| Application colors, light/dark roles and radius | `src/styles/theme-tokens.css` |
-| Application fonts and integration palettes | `src/styles.css` |
+| Colors, light/dark roles, shadows, radius and the display face | `src/styles/theme-tokens.css` |
+| The body font and integration palettes | `src/styles.css` |
 | Control geometry and semantic variants | `src/components/ui/` |
 | Brand artwork | `../docs/contributor/brand-assets.mdx` |
 | Product language | `../docs/contributor/practice-feedback-language.mdx` |
@@ -87,7 +87,36 @@ Hephaestus is one figure: a calm flame with two eyes. Do not draw it again and d
 | An admin table, an admin setting, a chart | No figure. A kind of model takes a Lucide icon. |
 
 The figure brings its own color, so it stands on `background`, `card` or `muted` in both color modes.
-Its orange is not an accent. Links, highlights and focus keep the brand blue.
+
+### Color
+
+The landing page is the source: a white ground, warm paper, near-black ink, and ember as the one accent.
+The extension and the docs import the same tokens. There is no second palette.
+
+Ember is rare, and it means one of three things: Hephaestus speaks, this is what you selected, or this is the next step.
+
+| Role | Token | Use |
+| --- | --- | --- |
+| Ground | `background`, `card`, `popover`, `sidebar` | Each surface. A dark layer is lighter than the layer below it. |
+| Ink | `foreground`, `primary`, `ring` | Text, the main button, a checked control, and the focus ring. |
+| Ember, no words | `brand` | An edge, a dot, a bar. Never text. |
+| Ember, words | `highlight` | A link on hover or focus, a count badge, a small icon. |
+| Warm paper | `warm`, `highlight-wash` | The one surface where Hephaestus speaks, or the next step. |
+| Marked | `marked` | The selected or just-arrived row, the active step, and selected text. |
+| Status | `success`, `warning`, `destructive` | A state, always with its icon and its words. |
+
+- **The main button is ink:** black, and near-white in dark mode. An ember button beside a status or a figure asks for attention twice.
+- **Focus is ink.** Thus, it stays visible on a marked surface and does not look like an error.
+- **Ember is never a status.** The status tones have another hue and another lightness, also for a person who does not see red and green alike.
+- **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-paper`. A menu, a dialog and a toast take `shadow-raised`.
+
+Check: `gate:components` measures the contrast of each pair in both color modes.
+
+### Large headings
+
+`type-display` gives a page title, a level title and a large figure the display face, Funnel Display.
+The caller gives the size: `text-3xl` for a page, `text-2xl` for a drawer level, `text-xl` for a section of a long page.
+Body text, a card title and a table keep the body font.
 
 ### Layers
 
@@ -271,9 +300,9 @@ Nothing else paints a ground.
 
 **30, structure**: `border` and `text-muted-foreground` carry lines, pills, rails, and secondary text.
 
-**10, the accent**: `highlight` marks only what should attract attention.
-The token is not named `accent`, because shadcn already uses that name for hover surfaces.
-Use at most one `variant="highlight"` button per surface.
+**10, the accent**: ember marks only what should attract attention (§ Color).
+Its tokens are not named `accent`, because shadcn already uses that name for hover surfaces.
+Use at most one main button per surface.
 The accent marks new content, the current selection or sort, and links on hover or focus.
 On Practices across the workspace, it also marks the reader: the **You** bracket over a bar and the pin on a tile.
 
@@ -291,7 +320,7 @@ A card that the reader marked as addressed or not applicable closes on the neutr
 `success` is the only status color that paints a surface.
 
 The next step band inside a card is the card's call to action while the reader can still act on it.
-On open feedback (`isOpenFeedback`: new and open), the band takes the accent wash, the accent edge, and the accent icon.
+On open feedback (`isOpenFeedback`: new and open), the band takes `highlight-wash`, an edge in `brand`, and an icon in `highlight`.
 On a card that the work resolved, it takes the `success` wash.
 On a marked or closed card, it keeps the neutral `bg-sidebar` ground and a muted icon.
 The loading card does not know its state yet, so its band keeps the neutral ground.

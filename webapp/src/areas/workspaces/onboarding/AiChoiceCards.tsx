@@ -75,7 +75,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 									"inline-flex size-10 shrink-0 items-center justify-center rounded-lg",
 									ceiling === null
 										? "bg-muted-foreground/10 text-muted-foreground"
-										: "bg-highlight/10 text-highlight",
+										: "bg-warm text-warm-foreground",
 								)}
 							>
 								<Icon aria-hidden="true" className="size-5" />

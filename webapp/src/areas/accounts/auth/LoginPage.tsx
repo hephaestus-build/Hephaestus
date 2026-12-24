@@ -91,7 +91,7 @@ export function LoginPage({
 			<Card className="w-full max-w-sm">
 				{/* No `HephaestusMark` here: the brand mark a few pixels above already is Hephaestus. */}
 				<CardHeader>
-					<h1 className="text-xl font-semibold tracking-tight">{title}</h1>
+					<h1 className="type-display text-2xl">{title}</h1>
 					<CardDescription>
 						An open-source AI mentor for learning through real project work. Get evidence-backed
 						feedback on pull requests and issues.

@@ -7,7 +7,7 @@ import { BASE, GUIDES } from "@/lib/site";
 <Layout title="Search">
 	<SearchHome client:load pathname={Astro.url.pathname} params={Astro.params}>
 		<main class="mx-auto w-full max-w-xl flex-1 px-4 py-16">
-			<h1 class="mb-4 text-3xl font-semibold">Search the docs</h1>
+			<h1 class="mb-4 type-display text-3xl">Search the docs</h1>
 			<p class="text-fd-muted-foreground mb-6">Press Ctrl K or ⌘ K to open search.</p>
 			<ul class="space-y-2">
 				{GUIDES.map((guide) => (

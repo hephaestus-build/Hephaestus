@@ -40,7 +40,7 @@ export function PageHeader({
 					<h1
 						id={headingId}
 						tabIndex={headingId === undefined ? undefined : -1}
-						className="text-2xl font-semibold tracking-tight break-words"
+						className="type-display text-3xl break-words"
 					>
 						{title}
 					</h1>

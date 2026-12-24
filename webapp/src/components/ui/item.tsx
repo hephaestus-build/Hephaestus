@@ -42,7 +42,7 @@ const itemVariants = cva(
 				muted: "border-transparent bg-muted/50",
 				interactive: "border-transparent hover:bg-muted/60",
 				overlay:
-					"border-transparent bg-popover text-popover-foreground shadow-lg ring-1 ring-foreground/10",
+					"border-transparent bg-popover text-popover-foreground shadow-raised ring-1 ring-foreground/10",
 				row: "rounded-none border-x-0 border-t-0 border-b border-border last:border-b-0",
 			},
 			size: {

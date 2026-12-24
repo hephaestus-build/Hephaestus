@@ -58,7 +58,7 @@ export function StatTile({
 					<div className="flex min-h-6.5 items-baseline gap-1.5">
 						<span
 							className={cn(
-								"text-2xl leading-none font-semibold tabular-nums",
+								"type-display text-2xl leading-none tabular-nums",
 								variant === "muted" ? "text-muted-foreground" : "text-foreground",
 							)}
 						>

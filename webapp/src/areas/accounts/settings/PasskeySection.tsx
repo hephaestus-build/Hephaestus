@@ -420,7 +420,7 @@ export function PasskeySection({
 	}
 	return (
 		<section aria-busy={loading || pending} aria-labelledby={`${id}-heading`} className="space-y-4">
-			<h2 id={`${id}-heading`} className="text-xl font-semibold">
+			<h2 id={`${id}-heading`} className="type-display text-xl">
 				Passkeys
 			</h2>
 			{content}

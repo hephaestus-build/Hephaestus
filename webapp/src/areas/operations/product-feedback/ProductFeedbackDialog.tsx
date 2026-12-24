@@ -178,7 +178,7 @@ export function ProductFeedbackDialog({
 						variant="outline"
 						shape="pill"
 						size="lg"
-						className="shadow-lg"
+						className="shadow-raised"
 						onClick={() => onViewChange("open")}
 					>
 						<MessageSquarePlus data-icon="inline-start" aria-hidden />

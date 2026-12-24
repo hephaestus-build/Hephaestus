@@ -45,7 +45,7 @@ export function PersonActivityHeader({
 					<div className="min-w-0 space-y-1">
 						<DrawerTitle
 							title={name}
-							className="line-clamp-3 min-w-0 text-2xl font-semibold tracking-tight break-words"
+							className="line-clamp-3 min-w-0 type-display text-2xl break-words"
 						>
 							{loading && person === undefined ? (
 								<>

@@ -35,7 +35,7 @@ const actionStyle = cn(
 const closeStyle = buttonVariants({ variant: "quiet", size: "icon-xs" });
 const toastStyle = cn(
 	styles.toast,
-	"group/toast flex items-start gap-2.5 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-lg",
+	"group/toast flex items-start gap-2.5 rounded-lg border bg-popover p-3 text-sm text-popover-foreground shadow-raised",
 	FOCUS_RING,
 );
 const iconStyle = cn(

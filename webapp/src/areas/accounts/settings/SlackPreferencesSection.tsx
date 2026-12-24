@@ -186,7 +186,7 @@ export function SlackPreferencesSection({
 			<div className="space-y-1">
 				<div className="flex items-center gap-2">
 					<SlackIcon className="size-5" />
-					<h2 id="slack-preferences-heading" className="text-xl font-semibold">
+					<h2 id="slack-preferences-heading" className="type-display text-xl">
 						Slack
 					</h2>
 				</div>

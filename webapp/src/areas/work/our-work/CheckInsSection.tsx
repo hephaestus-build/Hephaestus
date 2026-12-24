@@ -166,7 +166,7 @@ export function CheckInsSection({ state }: CheckInsSectionProps) {
 	return (
 		<section className="space-y-4" aria-labelledby={`${id}-heading`}>
 			<div className="space-y-1">
-				<h2 id={`${id}-heading`} className="text-xl font-semibold">
+				<h2 id={`${id}-heading`} className="type-display text-xl">
 					Check-ins
 				</h2>
 				<p className="text-sm text-muted-foreground">

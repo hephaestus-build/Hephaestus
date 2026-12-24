@@ -52,7 +52,7 @@ function BundledPractices({ group, guides }: BundledPracticesArgs) {
 				const unguided = practices.filter(({ guidance }) => !(guidance.visual ?? guidance.guide));
 				return (
 					<section key={slug} aria-label={name} className="flex flex-col gap-10">
-						<h2 className="text-xl font-semibold">{name}</h2>
+						<h2 className="type-display text-xl">{name}</h2>
 						{guided.map(({ slug: practiceSlug, name: practiceName, practice, guidance }) => (
 							<article key={practiceSlug} className="flex flex-col gap-4">
 								<h3 className="text-lg font-semibold">{practiceName}</h3>
