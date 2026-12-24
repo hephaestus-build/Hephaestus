@@ -29,9 +29,9 @@ import org.springframework.web.server.ResponseStatusException;
  * Whether privacy lets a capture export a person's content. A person refuses it who chose No AI, whose identity or
  * account is suppressed, whose account is being or was deleted, or whose identity links conflict. A refusing subject of
  * the work refuses the capture; the refusal of anyone else leaves out their own words only. A blocked account keeps its
- * own work from review, but it is no choice about AI, so the words of that person in the work of others stay. A person
- * who is only named has no words, so their AI choice decides nothing. Their erasure refuses, and so does a conflict of
- * their identity links, because no copy receipt could then lead a later erasure to their name.
+ * own work from review, but it is no choice about AI, so the words of that person in the work of others stay. A merger,
+ * an assignee and a thread resolver have no words, so their AI choice decides nothing. Their erasure refuses, and so
+ * does a conflict of their identity links, because no copy receipt could then lead a later erasure to their name.
  */
 @Component
 @ConditionalOnServerRole
@@ -71,7 +71,7 @@ public class ScmCaptureConsent {
                     new PersonCopyIdentity(provider.type().name(), provider.serverUrl(), key, null));
         }
 
-        /** The same person, whose words and changes the capture does not hold. */
+        /** The same person, who wrote none of the words and changes that the capture holds. */
         Contributor named() {
             return new Contributor(identity, copy.named());
         }

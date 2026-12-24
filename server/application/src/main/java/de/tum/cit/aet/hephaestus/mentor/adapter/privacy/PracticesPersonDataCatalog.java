@@ -95,44 +95,51 @@ public class PracticesPersonDataCatalog
                     + "resolve_written,stop_reason,changed_at";
 
     /**
-     * Whether stored rows, as JSON text, hold a login or the display name of the person as a word. JSON writes a line
-     * break as an escape whose letter would join the next word.
+     * Whether stored rows, as JSON text, hold a login, the display name or a Git name of the person as a word. JSON
+     * writes a line break as an escape whose letter would join the next word.
      */
     private static String namesThePerson(String row) {
         return "regexp_replace(" + row + ",'\\\\[\\\\nrtbf]',' ','g') ~* ANY(:names)";
     }
 
-    /** The review items whose capture copied the person's words or changes, or only named them. */
-    private static final String ITEMS_NAMING_THE_PERSON =
-            "SELECT held.workspace_id,held.review_id,held.practice_id,held.item_id"
-                    + " FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
-                    + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON
-                    + " JOIN review_item held ON held.workspace_id=copy.workspace_id AND held.review_id=copy.review_id"
-                    + " AND held.practice_id=copy.practice_id AND held.item_id=copy.item_id";
+    /** Whether a problem {@code p} of the result {@code result} meets the condition. */
+    private static String aProblemOf(String result, String condition) {
+        return "EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=" + result + ".workspace_id AND p.result_id="
+                + result + ".id AND " + condition + ")";
+    }
+
+    /** Whether the capture of the review item {@code m} has a copied identity {@code copy} of the person. */
+    private static String hasCopiedIdentity(String condition) {
+        return "(m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(SELECT copy.workspace_id,copy.review_id,"
+                + "copy.practice_id,copy.item_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
+                + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + condition + ")";
+    }
+
+    /** Whether the capture of the review item {@code m} copied the person's words or changes, or only named them. */
+    private static final String NAMED_THE_PERSON = hasCopiedIdentity("");
 
     /**
      * Whether the review item {@code m} copied the person's words: its own copied identities decide. They are recorded
      * when the result is admitted, and an admitted result always has a complete record. A record of an earlier release
      * also names the people of each earlier result that its capture copied. The job's receipt gains more people
      * afterwards, when the feedback's composition reads the developer's earlier results, so it would name people whom
-     * this result never read. A record that is not complete names everyone whose words the item may hold. A person whom
-     * the capture only named takes the item with them when its result repeats their name, or when it has no result.
+     * this result never read. A record that is not complete names everyone whose words the item may hold.
      */
-    private static final String COPIED_THE_PERSON =
-            "((m.workspace_id,m.review_id,m.practice_id,m.item_id) IN(" + ITEMS_NAMING_THE_PERSON
-                    + " WHERE NOT copy.only_named OR held.result_id IS NULL OR "
-                    + namesThePerson("(SELECT to_jsonb(r)::text||COALESCE((SELECT string_agg(to_jsonb(p)::text,' ')"
-                            + " FROM problem p WHERE p.workspace_id=r.workspace_id AND p.result_id=r.id),'')"
-                            + " FROM result r WHERE r.workspace_id=held.workspace_id AND r.id=held.result_id)")
-                    + "))";
+    private static final String COPIED_THE_PERSON = hasCopiedIdentity(" WHERE NOT copy.only_named");
+
+    private static String resultsOfItems(String condition) {
+        return "id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND " + condition + ")";
+    }
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
+    // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
+    // for these results.
     private static final String RESULT_IDS =
             "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
                     + EvidenceVersion.MIGRATED
-                    + " AND review_id=ANY(:derivedJobs))"
-                    + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
-                    + COPIED_THE_PERSON + ")";
+                    + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
+                    + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
+                    + aProblemOf("result", namesThePerson("to_jsonb(p)::text")) + "))";
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete
@@ -221,10 +228,13 @@ public class PracticesPersonDataCatalog
     private static final String HOLDS_TEXT = "(t.summary<>" + ERASED
             + " OR t.explanation IS NOT NULL OR t.example IS NOT NULL OR t.coverage IS NOT NULL"
             + " OR t.evidence IS DISTINCT FROM (CASE WHEN t.source_kinds IS NULL THEN " + WITHHELD_EVIDENCE + " END)"
-            + " OR EXISTS(SELECT 1 FROM problem p WHERE p.workspace_id=t.workspace_id AND p.result_id=t.id AND"
-            + " (p.summary<>" + ERASED + " OR p.explanation<>''"
-            + " OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.citations) c WHERE " + CITATION_HOLDS_TEXT + ")"
-            + " OR p.basis IS NOT NULL OR p.next_step IS NOT NULL OR p.identity NOT LIKE 'key:%'))"
+            + " OR "
+            + aProblemOf(
+                    "t",
+                    "(p.summary<>" + ERASED + " OR p.explanation<>''"
+                            + " OR EXISTS(SELECT 1 FROM jsonb_array_elements(p.citations) c WHERE "
+                            + CITATION_HOLDS_TEXT + ")"
+                            + " OR p.basis IS NOT NULL OR p.next_step IS NOT NULL OR p.identity NOT LIKE 'key:%')")
             + " OR EXISTS(SELECT 1 FROM result_mark k WHERE k.workspace_id=t.workspace_id AND k.result_id=t.id AND"
             + " (k.reason<>" + ERASED + " OR k.removal_reason<>" + ERASED + ")))";
 
@@ -327,9 +337,8 @@ public class PracticesPersonDataCatalog
                                 "review",
                                 "t.origin='TRIAL' AND t.report IS NOT NULL AND EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " m.workspace_id=t.workspace_id AND m.review_id=t.id"
-                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR"
-                                        + " (m.workspace_id,m.review_id,m.practice_id,m.item_id) IN("
-                                        + ITEMS_NAMING_THE_PERSON + ")))",
+                                        + " AND (m.detail->>'developerId'=CAST(:account AS text) OR "
+                                        + NAMED_THE_PERSON + "))",
                                 "id,workspace_id,status,created_at,completed_at",
                                 "id,workspace_id",
                                 "report=NULL",
@@ -508,7 +517,8 @@ public class PracticesPersonDataCatalog
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "
-                                        + COPIED_THE_PERSON + ")",
+                                        + "(" + COPIED_THE_PERSON + " OR (m.result_id IS NULL AND "
+                                        + NAMED_THE_PERSON + ")))",
                                 "workspace_id,review_id,practice_id,item_id,item_version,state,result_id,job_id,attempted_at,reason,detail,staged_attempt",
                                 "workspace_id,review_id,practice_id,item_id",
                                 "",
