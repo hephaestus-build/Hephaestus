@@ -79,8 +79,9 @@ public class ActivityService {
             ActivityPeopleRangeParams params,
             ActivityWorkFilterParams page) {
         if (login != null) {
-            return personWork(
-                    workspaceId, scopes.member(workspaceId, login).getId(), params, team, repositoryKeys, page);
+            long userId = scopes.member(workspaceId, login).getId();
+            var person = personScope(workspaceId, userId, team, repositoryKeys);
+            return work(person, page.range(params, clock, () -> peopleQueries.findEarliest(person)), page);
         }
         var scope = workspaceScope(workspaceId, team, repositoryKeys);
         var range = page.range(params, clock, () -> peopleQueries.findEarliest(scope));
