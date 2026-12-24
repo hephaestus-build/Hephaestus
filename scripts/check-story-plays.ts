@@ -484,24 +484,33 @@ export function watchDocument() {
 	// The page runs this function on its own, without the module around it.
 	// oxlint-disable-next-line unicorn/consistent-function-scoping
 	const isManaged = (name: string) => name.startsWith("sb-") || name === "light" || name === "dark";
+	// Storybook's accessibility addon sets `filter: none` on the body with the first story and leaves it there.
+	const partsOf = (name: string, value: string) =>
+		name === "class"
+			? value.split(/\s+/u).filter((each) => !isManaged(each))
+			: value.split(";").filter((each) => each.trim() !== "filter: none");
 	const attributes = (element: Element) =>
 		[...element.attributes].flatMap(({ name, value }) => {
-			const kept =
-				name === "class"
-					? value
-							.split(/\s+/u)
-							.filter((each) => each !== "" && !isManaged(each))
-							.join(" ")
-					: value;
-			return kept === "" && name === "class" ? [] : [`<${element.localName}> ${name}="${kept}"`];
+			if (name !== "class" && name !== "style") {
+				return [`<${element.localName}> ${name}="${value}"`];
+			}
+			const kept = partsOf(name, value)
+				.map((each) => each.trim())
+				.filter((each) => each !== "")
+				.join(name === "class" ? " " : "; ");
+			return kept === "" ? [] : [`<${element.localName}> ${name}="${kept}"`];
 		});
+	// Nodes that a tool adds once to a page and keeps: UI SDK's live regions, which the preview removes itself
+	// before each story (`beforeEachStory`), Storybook's highlight layer, and the span in which Recharts
+	// measures text.
+	const KEPT_BY_TOOLS =
+		"script, style, [data-ui-sdk-announcer], #storybook-highlights-root, #recharts_measurement_span";
 	const read = () => [
 		`address ${location.pathname}${location.hash}`,
 		...attributes(document.documentElement),
 		...attributes(document.body),
-		// The preview removes UI SDK's live regions itself, before each story (`beforeEachStory`).
 		...[...document.body.children]
-			.filter((child) => !child.matches("script, style, [data-ui-sdk-announcer]"))
+			.filter((child) => !child.matches(KEPT_BY_TOOLS))
 			.map(
 				(child) => `<${child.localName}${child.id === "" ? "" : ` id="${child.id}"`}> in <body>`,
 			),
