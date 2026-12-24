@@ -9,6 +9,8 @@ import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.startsWith;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -16,6 +18,8 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
@@ -51,6 +55,8 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPrepare
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiffVersionSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ScmDiscussionSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAddressRules;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue.UnstoredNotes;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -61,10 +67,13 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.ErasedGitLabR
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitCredentials;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.CommitSignature;
+import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager.GitOperationException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitTransportFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.RepositoryFetchException;
@@ -83,9 +92,12 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.GitLabHistoricalB
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncSession;
@@ -117,6 +129,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -195,7 +208,19 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     private ScmFileVersions fileVersions;
 
     @Autowired
-    private ScmCaptureContributors contributors;
+    private ScmContributorQueryRepository contributorQueries;
+
+    @Autowired
+    private CommitAuthorResolver authorResolver;
+
+    @Autowired
+    private List<CommitAddressRules> addressRules;
+
+    @Autowired
+    private AccountRepository accounts;
+
+    @Autowired
+    private IdentityRepository identities;
 
     @Autowired
     private PullRequestContentSource pullContent;
@@ -248,6 +273,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
 
     private ScmItemService sources;
     private ScmSourceFingerprints reader;
+    private ScmReviewHold hold;
 
     @BeforeEach
     void setUp() {
@@ -269,9 +295,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
         var built = pipeline(git);
         sources = built.sources();
         reader = built.reader();
+        hold = built.hold();
     }
 
-    private record Pipeline(ScmItemService sources, ScmSourceFingerprints reader) {}
+    private record Pipeline(ScmItemService sources, ScmSourceFingerprints reader, ScmReviewHold hold) {}
 
     /** The item source and its fingerprint reader on {@code git}, with this test's provider double. */
     private Pipeline pipeline(GitRepositoryManager git) {
@@ -298,6 +325,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 context.getBean(ErasedGitLabReviews.class),
                 List.of(discussion),
                 discussionMeters);
+        var rangeAuthors = new ScmRangeAuthors(git, contributorQueries, authorResolver, providerLookup, addressRules);
         var capture = new ScmWorkCapture(
                 pullContent,
                 issueContent,
@@ -305,7 +333,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 threads,
                 linked,
                 repositoryTree,
-                contributors,
+                new ScmCaptureContributors(users, consent, contributorQueries, rangeAuthors),
                 preparer,
                 workLookup,
                 occasionEvidence,
@@ -324,7 +352,10 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 occasionEvidence,
                 itemTransactions,
                 Clock.systemUTC());
-        return new Pipeline(service, new ScmSourceFingerprints(service, capture, itemTransactions));
+        return new Pipeline(
+                service,
+                new ScmSourceFingerprints(service, capture, itemTransactions),
+                new ScmReviewHold(capture, preparer, rangeAuthors, itemTransactions));
     }
 
     private void answer(
@@ -926,11 +957,12 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .when(git)
                 .ensureRepository(any(), anyString(), any());
         doAnswer(call -> {
-                    call.<Consumer<String>>getArgument(3).accept("Fixes #12");
+                    call.<Consumer<CommitSignature>>getArgument(3)
+                            .accept(new CommitSignature("a".repeat(40), "", "", "Fixes #12"));
                     return null;
                 })
                 .when(git)
-                .forEachCommitMessage(any(), anyString(), anyString(), any());
+                .forEachCommitSignature(any(), anyString(), anyString(), any());
         var pullRef = pullRequestItem(fixture());
         var kinds = Set.of(LinkedWorkItemContentSource.KIND);
         var captured = sources.capture(
@@ -983,6 +1015,180 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("outside a database transaction");
         assertThat(transactionAtProvider).isEmpty();
+    }
+
+    @Test
+    void shouldHoldAPullRequestWithoutAFetchWhileACommitOfTheHeldRangeNamesSomebodyUnknown() {
+        mirrorHolds(true);
+        String address = UUID.randomUUID() + "@example.com";
+        var pullRef = pullRequestItem(fixture());
+        commitsNameTheirAuthor(address);
+        var pinned = sources.pin(pullRef, null);
+
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+
+        // Exactly the pinned base and head.
+        verify(git).forEachCommitSignature(any(), eq("b".repeat(40)), eq("a".repeat(40)), any());
+        assertThat(transactionAtProvider).isEmpty();
+
+        var author = author(pullRef);
+        author.setEmail(address);
+        users.saveAndFlush(author);
+
+        assertThat(hold.hold(pinned, null)).isEmpty();
+    }
+
+    @Test
+    void shouldFetchTheRangeOnceOutsideATransactionWhenTheMirrorDoesNotHoldIt() {
+        mirrorHolds(false);
+        doAnswer(call -> {
+                    transactionAtProvider.add(TransactionSynchronizationManager.isActualTransactionActive());
+                    mirrorHolds(true);
+                    return null;
+                })
+                .when(git)
+                .ensureRepository(any(), anyString(), any());
+        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        var pinned = sources.pin(pullRequestItem(fixture()), null);
+
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+        assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN);
+
+        // One credential mint and one fetch for both requests.
+        assertThat(transactionAtProvider).containsExactly(false, false);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"fetch fails", "fetch brings no commit", "no credential", "commit unreadable"})
+    void shouldSayThatTheCommitsCannotBeReadAndLogNoAddress(String cause) {
+        mirrorHolds(cause.equals("commit unreadable"));
+        switch (cause) {
+            case "fetch fails" ->
+                doThrow(new RepositoryFetchException(new InvalidRemoteException("ada@example.com"), false))
+                        .when(git)
+                        .ensureRepository(any(), anyString(), any());
+            case "no credential" ->
+                doReturn(Optional.empty()).when(credentials).find(anyLong(), eq(IntegrationKind.GITLAB), anyString());
+            case "commit unreadable" ->
+                doThrow(new GitOperationException("Cannot read", new IllegalStateException("ada@example.com")))
+                        .when(git)
+                        .forEachCommitSignature(any(), anyString(), anyString(), any());
+            default -> {}
+        }
+        var pinned = sources.pin(pullRequestItem(fixture()), null);
+
+        try (var logs = new LogCapture(ScmReviewHold.class)) {
+            assertThat(hold.hold(pinned, null)).contains(ReviewRequestReason.COMMITS_UNREADABLE);
+
+            assertThat(logs.messagesAtLeast(Level.WARN))
+                    .singleElement()
+                    .asString()
+                    .contains("workspaceId=" + pinned.item().workspaceId())
+                    .doesNotContain("ada@example.com");
+        }
+    }
+
+    @Test
+    void shouldHoldNothingWhenTheServerReadsNoClone() {
+        when(git.isEnabled()).thenReturn(false);
+
+        assertThat(hold.hold(sources.pin(pullRequestItem(fixture()), null), null))
+                .isEmpty();
+
+        verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
+    }
+
+    @Test
+    void shouldHoldNoIssue() {
+        assertThat(hold.hold(sources.pin(issueItem(fixture()), null), null)).isEmpty();
+
+        verify(git, never()).forEachCommitSignature(any(), anyString(), anyString(), any());
+    }
+
+    /** The hold passed, because the address leads to exactly one person. That person then chose No AI. */
+    @Test
+    void shouldWithholdTheCaptureWhenTheAddressOfACommitLeadsToAPersonWhoChoseNoAi() {
+        mirrorHolds(true);
+        String address = UUID.randomUUID() + "@example.com";
+        commitsNameTheirAuthor(address);
+        var fixture = fixture();
+        var pullRef = pullRequestItem(fixture);
+        var other = TestUserFactory.createUser(
+                ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE),
+                "committed-" + UUID.randomUUID(),
+                providers.findById(fixture.repository().getProviderId()).orElseThrow());
+        other.setEmail(address);
+        other = users.saveAndFlush(other);
+        TestUserFactory.ensureAccountForUser(accounts, identities, other);
+        var pinned = sources.pin(pullRef, null);
+        assertThat(hold.hold(pinned, null)).isEmpty();
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id="
+                        + "(SELECT account_id FROM identity WHERE provider_id=? AND provider_user_key=?)",
+                other.getProviderId(),
+                Long.toString(other.getNativeId()));
+
+        assertThatThrownBy(() -> sources.capture(pinned, diffRequest()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
+    }
+
+    /** The link went after the hold passed, so the next request gives the reason. */
+    @Test
+    void shouldCaptureNothingWhenAPersonOfThePinnedCommitsIsNoLongerKnown() {
+        mirrorHolds(true);
+        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        var pinned = sources.pin(pullRequestItem(fixture()), null);
+
+        assertThatThrownBy(() -> sources.capture(pinned, diffRequest()))
+                .isInstanceOfSatisfying(ItemCaptureException.class, refusal -> {
+                    assertThat(refusal.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE);
+                    assertThat(refusal.getMessage()).doesNotContain("@");
+                });
+    }
+
+    /** A comparison with an earlier review reads the linked work of commits that a review would wait for. */
+    @Test
+    void shouldStillReadLinkedWorkWhenACommitNamesSomebodyUnknown() {
+        mirrorHolds(true);
+        commitsNameTheirAuthor(UUID.randomUUID() + "@example.com");
+        var pullRef = pullRequestItem(fixture());
+        var kinds = Set.of(LinkedWorkItemContentSource.KIND);
+
+        var read = new TransactionTemplate(transactions)
+                .execute(status -> reader.fingerprints(pullRef, kinds, null, mapper));
+
+        assertThat(read).containsOnlyKeys(LinkedWorkItemContentSource.KIND);
+    }
+
+    private CaptureRequest diffRequest() {
+        when(diffVersions.kind()).thenReturn(IntegrationKind.GITLAB);
+        when(diffVersions.capture(anyLong(), anyString(), eq(7), anyString(), anyString()))
+                .thenReturn(new ScmDiffVersionSource.Version(71, "b".repeat(40), "b".repeat(40), "a".repeat(40)));
+        return new CaptureRequest(
+                UUID.randomUUID(), UUID.randomUUID(), 1, Set.of(PullRequestContentSource.DIFF), "3.1.0", 3);
+    }
+
+    private void mirrorHolds(boolean range) {
+        when(git.isRepositoryCloned(any())).thenReturn(range);
+        when(git.commitExists(any(), anyString())).thenReturn(range);
+    }
+
+    private void commitsNameTheirAuthor(String address) {
+        doAnswer(call -> {
+                    call.<Consumer<CommitSignature>>getArgument(3)
+                            .accept(new CommitSignature("a".repeat(40), address, address, "Change"));
+                    return null;
+                })
+                .when(git)
+                .forEachCommitSignature(any(), anyString(), anyString(), any());
+    }
+
+    private User author(ItemRef pullRef) {
+        return users.findById(Objects.requireNonNull(
+                        jdbc.queryForObject("SELECT author_id FROM issue WHERE id=?", Long.class, pullRef.sourceId())))
+                .orElseThrow();
     }
 
     private record Fixture(long workspaceId, Repository repository) {}

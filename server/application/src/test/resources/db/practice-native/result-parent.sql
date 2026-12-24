@@ -15,38 +15,12 @@ VALUES(978005,978001,978004,1,
    "reads":{"contract":"3.0.0","sources":[{"source":"scm.pull-request.core","need":"COMPLETE"}]},
    "reviewedBy":{"by":"HEPHAESTUS","humanReason":null,"limits":[]},"script":null,"scan":null,
    "lineNotes":false,"guidance":{"whyItMatters":null,"whatGoodLooksLike":null,"goingWell":null,"visual":null,"guide":null}}');
--- The fixture also runs on schemas from before reviews named their audience (ADR 0167). Where they do, it names one.
-DO 'BEGIN
-  IF EXISTS (SELECT FROM information_schema.columns
-             WHERE table_schema=''public'' AND table_name=''review'' AND column_name=''audience'') THEN
-    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
-    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978006,''ITEM'',''native-v1'',''REQUEST'',''QUEUED'',now(),
-           ''ITEM_REVISION'',''PERSONAL'');
-  ELSE
-    INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at)
-    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978006,''ITEM'',''native-v1'',''REQUEST'',''QUEUED'',now());
-  END IF;
-END';
--- Where the schema stores the level of a review's practice, the item review reviews the item itself.
-DO 'BEGIN
-  IF EXISTS (SELECT FROM information_schema.columns
-             WHERE table_schema=''public'' AND table_name=''review_practice'' AND column_name=''level'') THEN
-    INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
-    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978004,978005,''READY'',''ITEM'');
-  ELSE
-    INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status)
-    VALUES(''00000000-0000-0000-0000-000000978011'',978001,978004,978005,''READY'');
-  END IF;
-END';
+INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,status,ordered_at,version_kind,audience)
+VALUES('00000000-0000-0000-0000-000000978011',978001,978006,'ITEM','native-v1','REQUEST','QUEUED',now(),
+       'ITEM_REVISION','PERSONAL');
+INSERT INTO review_practice(review_id,workspace_id,practice_id,practice_version_id,status,level)
+VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978005,'READY','ITEM');
 INSERT INTO review_item(review_id,workspace_id,practice_id,item_id,item_version)
 VALUES('00000000-0000-0000-0000-000000978011',978001,978004,978006,'native-v1');
--- The fixture also runs on schemas before ADR 0130. Where versions have an identity, it gets the local one. The DO body
--- is single-quoted: the Spring script splitter respects quotes but not dollar quotes.
-DO 'BEGIN
-  IF EXISTS (SELECT FROM information_schema.columns
-             WHERE table_schema=''public'' AND table_name=''practice_version'' AND column_name=''identity_key'') THEN
-    UPDATE practice_version SET identity_key=''local/978001/978004'', comparability_class=review_digest
-    WHERE id=978005 AND identity_key IS NULL;
-  END IF;
-END';
+UPDATE practice_version SET identity_key='local/978001/978004', comparability_class=review_digest WHERE id=978005;
 COMMIT;

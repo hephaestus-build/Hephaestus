@@ -33,6 +33,7 @@ export { adminCompleteLlmModelPrice } from "./sdk/adminCompleteLlmModelPrice.gen
 export { adminConfirmPublicAddress } from "./sdk/adminConfirmPublicAddress.gen.js";
 export { adminCountAuthEvents } from "./sdk/adminCountAuthEvents.gen.js";
 export { adminCountConfigAuditEvents } from "./sdk/adminCountConfigAuditEvents.gen.js";
+export { adminCountLoginProviderDependentAccounts } from "./sdk/adminCountLoginProviderDependentAccounts.gen.js";
 export { adminCreateLlmConnection } from "./sdk/adminCreateLlmConnection.gen.js";
 export { adminCreateLlmModel } from "./sdk/adminCreateLlmModel.gen.js";
 export { adminCreateLoginProvider } from "./sdk/adminCreateLoginProvider.gen.js";

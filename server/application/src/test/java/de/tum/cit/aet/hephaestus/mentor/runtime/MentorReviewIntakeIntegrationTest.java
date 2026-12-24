@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -19,6 +20,8 @@ import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.function.IntSupplier;
+import org.awaitility.Awaitility;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -223,6 +226,39 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
         assertThat(requests(review)).isEmpty();
     }
 
+    /**
+     * A refused event waits while its review runs: the end of the review would find no decision and leave the comment
+     * that requested it without an answer. Once the review ended, the event is recorded and the comment is answered.
+     */
+    @ParameterizedTest
+    @ValueSource(strings = {"MENTOR", "WORK_PLACE"})
+    void shouldRecordARefusedEventOnlyOnceItsReviewEndedAndThenAnswerTheRequestingComment(String producer) {
+        Sealed review = seeds.running(producer);
+        seeds.requestedByComment(review.review());
+        owner.update("UPDATE review_job SET admission_digest = ? WHERE id = ?", "b".repeat(64), review.job());
+        IntSupplier admit;
+        if (producer.equals("MENTOR")) {
+            var _ = seeds.event(review, "now()");
+            admit = () -> intake.admit(account, LIMIT);
+        } else {
+            var place = seeds.placeEvent(review);
+            admit = () -> placeAttempts.admit(place, LIMIT);
+        }
+
+        assertThat(admit.getAsInt()).isZero();
+        assertThat(disposition(review)).isEqualTo("PENDING");
+
+        owner.update("UPDATE review SET status = 'COMPLETE', completed_at = now() WHERE id = ?", review.review());
+        assertThat(admit.getAsInt()).isOne();
+        assertThat(disposition(review)).isEqualTo("RECORDED");
+        Awaitility.await().atMost(Duration.ofSeconds(30)).until(() -> seeds.commentAnswers() == 1);
+    }
+
+    private @Nullable String disposition(Sealed review) {
+        return owner.queryForObject(
+                "SELECT disposition FROM mentor_event WHERE review_id = ?", String.class, review.review());
+    }
+
     /** V3: the event's own job no longer holds the admission that the event names. */
     @Test
     void shouldRecordAMismatchWhenTheEventsOwnJobHoldsAnotherAdmission() {
@@ -260,9 +296,24 @@ class MentorReviewIntakeIntegrationTest extends BaseIntegrationTest {
                 .isOne();
     }
 
-    /** V8: an author who withdrew consent before intake gets no request. */
+    /** An author who made no AI choice gets the mentor's feedback: only No AI refuses it. */
+    @Test
+    void shouldOpenARequestForAnAuthorWithoutAnAiChoice() {
+        Sealed review = seeds.sealed("MENTOR");
+        UUID event = seeds.event(review, "now()");
+        owner.update("UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = ?", account);
+
+        assertThat(intake.admit(account, LIMIT)).isOne();
+
+        assertThat(row("mentor_event", event))
+                .containsEntry("disposition", "OPENED")
+                .containsEntry("reason", null);
+        assertThat(requests(review)).hasSize(1);
+    }
+
+    /** V8: an author who chose No AI before intake, or whose account has not signed in, gets no request. */
     @ParameterizedTest
-    @ValueSource(strings = {"ai_choice = NULL, ai_choice_at = NULL", "ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
+    @ValueSource(strings = {"ai_choice = 'NO_AI'", "status = 'UNCLAIMED'"})
     void shouldRecordAnAuthorWhoDoesNotConsent(String change) {
         Sealed review = seeds.sealed("MENTOR");
         UUID event = seeds.event(review, "now()");

@@ -83,6 +83,7 @@ query($owner: String!, $repo: String!, $number: Int!) {
 
 Decide all findings before you change code.
 Fix them together, run the tests of the change, run `vp run format`, and push once.
+Put the test of a finding into an existing test where one can hold it.
 Each push starts CI again and dismisses an approval.
 
 Read `path` + `line` (or `originalLine`) in the current tree, not the `diffHunk` — the hunk is the

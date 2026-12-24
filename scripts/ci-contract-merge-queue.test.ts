@@ -2534,6 +2534,10 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		"drills 1.37 amd64",
 		"calico 1.35 amd64",
 	]);
+	assert.deepEqual(clusterLegs(true, false, false), ["k3d 1.37 amd64", "drills 1.37 amd64"]);
+	// The nightly run names no selection, so it takes the default and runs every leg.
+	assert.equal(nightly.hasIn(["jobs", "Kubernetes", "with", "variants"]), false);
+	assert.equal(kubernetes.getIn(["on", "workflow_call", "inputs", "variants", "default"]), true);
 	for (const caller of [cicd, nightly]) {
 		assert.equal(caller.hasIn(["jobs", "Kubernetes", "strategy"]), false);
 		assert.equal(caller.getIn(["jobs", "Kubernetes", "name"]), "Kubernetes");
@@ -2778,6 +2782,10 @@ void test("the release history drill runs nightly and in each cluster run of a r
 	for (const [file, relevant] of [
 		["deploy/chart/hephaestus/templates/server.yaml", true],
 		["scripts/release-history-drill.ts", true],
+		[
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/release/kubernetes/KubernetesRolloutReader.java",
+			true,
+		],
 		["deploy/chart/hephaestus/templates/networkpolicy.yaml", false],
 		["webapp/src/routes/index.tsx", false],
 	] as const) {

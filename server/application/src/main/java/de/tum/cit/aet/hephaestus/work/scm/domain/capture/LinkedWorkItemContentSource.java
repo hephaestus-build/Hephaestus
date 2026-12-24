@@ -165,11 +165,11 @@ public class LinkedWorkItemContentSource {
                     numbers);
             // A review on an older commit attests none of the commits up to the occasion's head.
             if (prepared != null && (occasion == null || occasion.pairAttested())) {
-                gitRepositoryManager.forEachCommitMessage(
+                gitRepositoryManager.forEachCommitSignature(
                         prepared.key(),
                         prepared.target(),
                         prepared.head(),
-                        message -> collect(NUMBER_REF, message, numbers));
+                        commit -> collect(NUMBER_REF, commit.message(), numbers));
             }
 
             ArrayNode items = objectMapper.createArrayNode();

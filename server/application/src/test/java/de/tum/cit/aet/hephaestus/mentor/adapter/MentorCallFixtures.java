@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.adapter;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -19,10 +21,13 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import java.util.Optional;
+import tools.jackson.databind.node.NullNode;
 
 /** The Mentor's real answers to the model proxy for its attempts, over a proxy test's own mocks. */
 public final class MentorCallFixtures {
@@ -41,7 +46,21 @@ public final class MentorCallFixtures {
             ReviewSnapshotQuery reviews,
             RunModelUsage usage) {
         return new MentorAttemptCalls(
-                sources, fence, new MentorReviewRoutes(routes, models, teamAi), routes, teamAi, reviews, usage);
+                sources,
+                fence,
+                new MentorReviewRoutes(
+                        routes, models, (route, frozen) -> true, teamAi, reviewed(), mock(ReviewAssignmentQuery.class)),
+                routes,
+                teamAi,
+                reviews,
+                usage);
+    }
+
+    /** Every sealed review with a job that froze a model. Lenient, because most proxy tests never ask for it. */
+    private static SealedAdmissions reviewed() {
+        var reviewed = mock(SealedAdmissions.class);
+        lenient().when(reviewed.frozenModel(any(), anyLong())).thenReturn(Optional.of(NullNode.instance));
+        return reviewed;
     }
 
     /** A sealed review's calls on {@code gateway}; every frozen route still stands. */

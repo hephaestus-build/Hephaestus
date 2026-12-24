@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment;
 
+import de.tum.cit.aet.hephaestus.platform.metrics.ReviewRefusalRecorder;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.LabelRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -10,6 +11,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullReq
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.BaseGitLabProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabEventAction;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabFieldUtils;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemIdentity;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
@@ -17,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEven
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewthread.GitLabPullRequestReviewThreadProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.Map;
 import java.util.Objects;
@@ -52,6 +55,7 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
     private final GitLabPullRequestReviewCommentProcessor reviewCommentProcessor;
     private final PullRequestReviewCommentRepository reviewCommentRepository;
     private final GitLabReviewReconciler reviewReconciler;
+    private final MeterRegistry meters;
 
     public GitLabDiffNoteWebhookProcessor(
             GitLabUserService gitLabUserService,
@@ -61,13 +65,15 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
             GitLabPullRequestReviewThreadProcessor threadProcessor,
             GitLabPullRequestReviewCommentProcessor reviewCommentProcessor,
             PullRequestReviewCommentRepository reviewCommentRepository,
-            GitLabReviewReconciler reviewReconciler) {
+            GitLabReviewReconciler reviewReconciler,
+            MeterRegistry meters) {
         super(gitLabUserService, userRepository, labelRepository);
         this.pullRequestRepository = pullRequestRepository;
         this.threadProcessor = threadProcessor;
         this.reviewCommentProcessor = reviewCommentProcessor;
         this.reviewCommentRepository = reviewCommentRepository;
         this.reviewReconciler = reviewReconciler;
+        this.meters = meters;
     }
 
     /** A note on an issue or a missing parent cannot claim an existing merge request comment. */
@@ -201,7 +207,11 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
 
         var review = inReplyTo == null && discussionGid != null && author != null
                 ? reviewReconciler.findOrCreateCommentedReview(
-                        pr, author, discussionGid, createdAt, providerId, context)
+                        pr,
+                        author,
+                        new GitLabReviewReconciler.Discussion(discussionGid, createdAt, reviewedCommit(event, pr)),
+                        providerId,
+                        context)
                 : null;
         var commentContext = new GitLabPullRequestReviewCommentProcessor.CommentContext(
                 thread,
@@ -223,6 +233,27 @@ public class GitLabDiffNoteWebhookProcessor extends BaseGitLabProcessor {
         }
 
         return comment;
+    }
+
+    /**
+     * The commit that the note was written on, or {@code null} while the stored merge request is at another head than
+     * the event states. The base is stored with the head: with the head of another moment it is no diff.
+     */
+    private @Nullable String reviewedCommit(GitLabNoteEventDTO event, PullRequest stored) {
+        var note = event.objectAttributes();
+        var mergeRequest = event.mergeRequest();
+        if (note == null || mergeRequest == null || mergeRequest.lastCommit() == null) return null;
+        if (!Objects.equals(mergeRequest.lastCommit().id(), stored.getHeadRefOid())) {
+            // An edit reports the same review again.
+            if (event.actionType() == GitLabEventAction.CREATE)
+                ReviewRefusalRecorder.record(meters, "submission", "EVENT_HEAD_NOT_STORED");
+            return null;
+        }
+        return note.originalPosition() instanceof Map<?, ?> position
+                        && position.get("head_sha") instanceof String commit
+                        && commit.matches("[0-9a-f]{40}|[0-9a-f]{64}")
+                ? commit
+                : null;
     }
 
     @Nullable

@@ -59,6 +59,11 @@ function problem(
 	);
 }
 
+/** A button that a limit holds stays focusable, so it says `aria-disabled` in place of `disabled`. */
+function refusesPress(button: HTMLElement): boolean {
+	return button.matches(":disabled, [aria-disabled='true']");
+}
+
 async function pickAndApprove() {
 	await userEvent.click(await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT));
 	await userEvent.click(screen.getByRole("button", { name: "Approve" }));
@@ -235,12 +240,8 @@ describe("the editor pairing route", () => {
 			await userEvent.click(screen.getByRole("button", { name: action }));
 			await screen.findByText("Too many requests", undefined, ROUTE_RENDER_WAIT);
 			screen.getByText(/^Try again after /u);
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(
-				true,
-			);
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
-				true,
-			);
+			expect(refusesPress(screen.getByRole("button", { name: "Approve" }))).toBe(true);
+			expect(refusesPress(screen.getByRole("button", { name: "Decline" }))).toBe(true);
 			expect(read).not.toHaveBeenCalled();
 			await screen.findByText(UNAVAILABLE, undefined, ROUTE_RENDER_WAIT);
 			expect(read).toHaveBeenCalledOnce();
@@ -277,8 +278,8 @@ describe("the editor pairing route", () => {
 		);
 		screen.getByText("Too many requests");
 		expect(screen.getByRole("radio", { name: "LMNP-QRST", checked: true })).toBe(code);
-		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Approve" }).disabled).toBe(true);
-		expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(true);
+		expect(refusesPress(screen.getByRole("button", { name: "Approve" }))).toBe(true);
+		expect(refusesPress(screen.getByRole("button", { name: "Decline" }))).toBe(true);
 		expect(read).toHaveBeenCalledOnce();
 		expect(answer).toHaveBeenCalledOnce();
 	});
@@ -345,24 +346,17 @@ describe("the editor pairing route", () => {
 			await userEvent.click(screen.getByRole("button", { name: "Decline" }));
 			await waitFor(() => expect(deadlineRead).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
 			expect(olderRead).toHaveBeenCalledWith(expect.objectContaining({ aborted: true }));
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
-				true,
-			);
+			expect(refusesPress(screen.getByRole("button", { name: "Decline" }))).toBe(true);
 			await act(async () => router.navigate({ to: "/pair", search: {} }));
 			await screen.findByText("Start from the editor", undefined, ROUTE_RENDER_WAIT);
 			expect(deadlineRead).toHaveBeenCalledWith(expect.objectContaining({ aborted: true }));
 			await act(async () => router.navigate({ to: "/pair", search: { request: PAIRING_ID } }));
 			await waitFor(() => expect(replacementRead).toHaveBeenCalledOnce(), ROUTE_RENDER_WAIT);
-			expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
-				true,
-			);
+			expect(refusesPress(screen.getByRole("button", { name: "Decline" }))).toBe(true);
 			await act(async () => replacement.resolve());
 			await screen.findByText("Maple’s rechecked editor", undefined, ROUTE_RENDER_WAIT);
 			await waitFor(
-				() =>
-					expect(screen.getByRole<HTMLButtonElement>("button", { name: "Decline" }).disabled).toBe(
-						false,
-					),
+				() => expect(refusesPress(screen.getByRole("button", { name: "Decline" }))).toBe(false),
 				ROUTE_RENDER_WAIT,
 			);
 		} finally {
@@ -379,8 +373,8 @@ describe("the editor pairing route", () => {
 		await userEvent.click(
 			await screen.findByRole("radio", { name: "LMNP-QRST" }, ROUTE_RENDER_WAIT),
 		);
-		const decline = screen.getByRole<HTMLButtonElement>("button", { name: "Decline" });
-		const approve = screen.getByRole<HTMLButtonElement>("button", { name: "Approve" });
+		const decline = screen.getByRole("button", { name: "Decline" });
+		const approve = screen.getByRole("button", { name: "Approve" });
 		const held = deferred();
 		const signals: AbortSignal[] = [];
 		const read = vi.fn(async ({ request }: { request: Request }) => {
@@ -399,17 +393,47 @@ describe("the editor pairing route", () => {
 				await waitFor(() => expect(read).toHaveBeenCalledTimes(readCount), ROUTE_RENDER_WAIT);
 			}
 			expect(signals.map((signal) => signal.aborted)).toStrictEqual([true, true, false]);
-			expect(approve.disabled).toBe(true);
-			expect(decline.disabled).toBe(true);
+			expect(refusesPress(approve)).toBe(true);
+			expect(refusesPress(decline)).toBe(true);
 			await act(async () => held.resolve());
 			await screen.findByText("Maple’s rechecked editor", undefined, ROUTE_RENDER_WAIT);
 			await waitFor(() => {
-				expect(approve.disabled).toBe(false);
-				expect(decline.disabled).toBe(false);
+				expect(refusesPress(approve)).toBe(false);
+				expect(refusesPress(decline)).toBe(false);
 			});
 		} finally {
 			held.resolve();
 		}
+	});
+
+	it("keeps Approve focusable when a limit ends before a code is picked", async () => {
+		server.use(http.post(REFUSAL, () => problem(429, undefined, { "Retry-After": "1" })));
+		renderRouteAt(PAIR_URL);
+		const decline = await screen.findByRole("button", { name: "Decline" }, ROUTE_RENDER_WAIT);
+		await userEvent.click(decline);
+		await screen.findByText("Too many requests", undefined, ROUTE_RENDER_WAIT);
+		const approve = screen.getByRole("button", { name: "Approve" });
+		approve.focus();
+		await waitFor(() => expect(refusesPress(decline)).toBe(false), ROUTE_RENDER_WAIT);
+		expect(approve.getAttribute("aria-disabled")).toBe("true");
+		expect(approve.hasAttribute("disabled")).toBe(false);
+		expect(document.activeElement).toBe(approve);
+	});
+
+	it("moves focus to the page when Retry leaves to read again and the read fails", async () => {
+		server.use(
+			http.get(REQUEST, () => problem(429, undefined, { "Retry-After": "1" }), { once: true }),
+			http.get(REQUEST, () => problem(403)),
+		);
+		renderRouteAt(PAIR_URL);
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(refusesPress(retry)).toBe(false), ROUTE_RENDER_WAIT);
+		await userEvent.click(retry);
+		await waitFor(
+			() => expect(screen.queryByRole("button", { name: /^Retry/u })).toBeNull(),
+			ROUTE_RENDER_WAIT,
+		);
+		await waitFor(() => expect(document.activeElement?.id).toBe("main-content"));
 	});
 
 	it("shows Retry disabled without a spinner after a first-load 429 and enables it at Retry-After", async () => {
@@ -418,11 +442,11 @@ describe("the editor pairing route", () => {
 		server.use(http.get(REQUEST, limited, { once: true }), http.get(REQUEST, ready));
 		renderRouteAt(PAIR_URL);
 		await screen.findByText(/^Try again after /u, undefined, ROUTE_RENDER_WAIT);
-		const retry = screen.getByRole<HTMLButtonElement>("button", { name: "Retry" });
-		expect(retry.disabled).toBe(true);
+		const retry = screen.getByRole("button", { name: "Retry" });
+		expect(refusesPress(retry)).toBe(true);
 		expect(screen.queryByRole("button", { name: "Retrying…" })).toBeNull();
 		expect(screen.queryByRole("radio")).toBeNull();
-		await waitFor(() => expect(retry.disabled).toBe(false), ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(refusesPress(retry)).toBe(false), ROUTE_RENDER_WAIT);
 		expect(ready).not.toHaveBeenCalled();
 		await userEvent.click(retry);
 		await screen.findByRole(
@@ -439,12 +463,8 @@ describe("the editor pairing route", () => {
 		const ready = vi.fn(() => HttpResponse.json(pairingRequest()));
 		server.use(http.get(REQUEST, limited, { once: true }), http.get(REQUEST, ready));
 		const { router } = renderRouteAtWithRouter(PAIR_URL);
-		const retry = await screen.findByRole<HTMLButtonElement>(
-			"button",
-			{ name: "Retry" },
-			ROUTE_RENDER_WAIT,
-		);
-		await waitFor(() => expect(retry.disabled).toBe(false), ROUTE_RENDER_WAIT);
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		await waitFor(() => expect(refusesPress(retry)).toBe(false), ROUTE_RENDER_WAIT);
 		expect(ready).not.toHaveBeenCalled();
 		await act(async () => router.navigate({ to: "/pair", search: {} }));
 		await act(async () => router.navigate({ to: "/pair", search: { request: PAIRING_ID } }));
@@ -459,12 +479,8 @@ describe("the editor pairing route", () => {
 			http.get(REQUEST, ready),
 		);
 		const { router } = renderRouteAtWithRouter(PAIR_URL);
-		const retry = await screen.findByRole<HTMLButtonElement>(
-			"button",
-			{ name: "Retry" },
-			ROUTE_RENDER_WAIT,
-		);
-		expect(retry.disabled).toBe(true);
+		const retry = await screen.findByRole("button", { name: "Retry" }, ROUTE_RENDER_WAIT);
+		expect(refusesPress(retry)).toBe(true);
 		await act(async () => router.navigate({ to: "/pair", search: {} }));
 		await screen.findByText("Start from the editor", undefined, ROUTE_RENDER_WAIT);
 		await delay(1100);

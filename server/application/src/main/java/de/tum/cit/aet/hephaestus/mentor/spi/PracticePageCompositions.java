@@ -16,6 +16,10 @@ public interface PracticePageCompositions {
      * carry: no admitted result of theirs that did not meet its practice, or a sealed job that no longer holds the
      * admission that the review names. The points that the person answered before the session's cutoff are left out, as
      * the work place's session leaves them out.
+     *
+     * <p>It is also empty when the review has a result about somebody else and its model is not within the person's AI
+     * choice. The person's earlier results and feedback then go to no model that they did not choose (ADR 0160, amendment
+     * of 2026-12-23).
      */
     Optional<Session> prompt(SealedReviewRef review, long accountId);
 
@@ -35,6 +39,13 @@ public interface PracticePageCompositions {
      * starts after it waits for that transaction.
      */
     boolean vouches(SealedReviewRef review);
+
+    /**
+     * Whether a prompt of the review may leave for its model now: it still {@link #vouches}, and the condition on the
+     * person's AI choice under which {@link #prompt} built it still holds. The caller holds the account's fence, so the
+     * choice cannot change before the send.
+     */
+    boolean maySend(SealedReviewRef review, long accountId);
 
     /** What the practice page offers the mentor's page call. */
     sealed interface Session {

@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -16,7 +17,21 @@ import org.jspecify.annotations.Nullable;
  * own reason, or it stays open and the ledger offers it again.
  */
 public final class OccasionSettlement {
+    /**
+     * The waits for the people of the work or for its commits. Such an occasion already left its quiet window. It keeps
+     * its reason until the wait ends, also at expiry, because the reason says more than the passed deadline does.
+     */
+    private static final Set<ReviewRequestReason> KEPT = Set.of(
+            ReviewRequestReason.CONSENT_WITHHELD,
+            ReviewRequestReason.COMMIT_AUTHOR_UNKNOWN,
+            ReviewRequestReason.COMMITS_UNREADABLE);
+
     private OccasionSettlement() {}
+
+    /** Whether an open occasion with this reason stays out of the quiet window and keeps the reason. */
+    public static boolean keeps(@Nullable ReviewRequestReason reason) {
+        return reason != null && KEPT.contains(reason);
+    }
 
     /** The occasion's place in the window that a request names by its newest occasion. */
     public enum Role {
@@ -109,9 +124,7 @@ public final class OccasionSettlement {
             case EXPIRED ->
                 Optional.of(new Next.Decide(
                         ItemEventState.EXPIRED,
-                        reason == ReviewRequestReason.CONSENT_WITHHELD
-                                ? reason
-                                : ReviewRequestReason.PENDING_DEADLINE_EXCEEDED));
+                        keeps(reason) ? reason : ReviewRequestReason.PENDING_DEADLINE_EXCEEDED));
         };
     }
 }

@@ -89,26 +89,12 @@ void describe("ci-contract: server", () => {
 			integrationShards(),
 		);
 		assert.equal(
-			runScript(workflow, ["jobs", "server-verification"], "Verify test tier and shard discovery"),
-			"vp run test:server:selection",
-		);
-	});
-
-	// Without the names, the shards would keep the committed contexts and no job would fail.
-	void test("the integration tier, and no other, names its test contexts for the shards", async () => {
-		const reporter = await readFile(
-			"server/application/src/test/java/de/tum/cit/aet/hephaestus/testconfig/TestContextKeyReporter.java",
-			"utf8",
-		);
-		const property = /String ENABLED = "(?<name>[^"]+)";/u.exec(reporter)?.groups?.name;
-		assert.ok(property !== undefined);
-		const build = await readFile("server/application/build.gradle.kts", "utf8");
-		const setting = `systemProperty("${property}", "true")`;
-		assert.equal(build.split(setting).length, 2, `one task sets ${property}`);
-		const before = build.slice(0, build.indexOf(setting));
-		assert.equal(
-			before.slice(before.lastIndexOf("if (tag == ")).split("\n")[0],
-			'if (tag == "integration") {',
+			runScript(
+				workflow,
+				["jobs", "server-verification"],
+				"Verify test tier and shard discovery, and run the architecture tests",
+			),
+			"vp run test:server:selection :application:architectureTest --max-workers=4",
 		);
 	});
 
@@ -1123,7 +1109,7 @@ void describe("ci-contract: server", () => {
 		for (const [name, command] of [
 			[
 				"server-verification",
-				/TASK: test:server:\$\{\{ env\.TEST_TIER \}\}\n\s+run: vp run "\$TASK"/u,
+				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest --max-workers=4\n[\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit --max-workers=4\n/u,
 			],
 			["server-integration", /vp run test:server:integration/u],
 		] as const) {

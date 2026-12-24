@@ -1,15 +1,19 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.ReviewFeedbackCountsDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewFeedbackCounts;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamContent;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.Collection;
 import java.util.EnumMap;
+import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -20,7 +24,15 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 @Transactional(readOnly = true)
 class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
+    /**
+     * The withholdings that do not last. The removal of an incorrect mark posts the feedback after all, and
+     * {@link FeedbackMarkListener} keeps such a removal as work that is not visible until it can read the work again.
+     */
+    private static final Set<FeedbackStopReason> LIFTED_LATER =
+            EnumSet.of(FeedbackStopReason.RESULT_MARKED_INCORRECT, FeedbackStopReason.ITEM_NOT_VISIBLE);
+
     private final ReviewFeedbackCountQuery counts;
+    private final FeedbackRepository feedback;
 
     @Override
     public Map<UUID, ReviewFeedbackCountsDTO> byReview(
@@ -32,6 +44,19 @@ class ReviewFeedbackCountsAdapter implements ReviewFeedbackCounts {
     public Map<UUID, ReviewFeedbackCountsDTO> byResult(
             long workspaceId, Collection<UUID> resultIds, TeamContent content, boolean member) {
         return tally(counts.ofResults(workspaceId, resultIds, content), member);
+    }
+
+    @Override
+    public OnWork onWork(long workspaceId, UUID reviewId) {
+        var rows = feedback.findByWorkspaceIdAndReviewIdOrderByCreatedAtAscIdAsc(workspaceId, reviewId).stream()
+                .filter(row -> row.getDestination() == FeedbackDestination.ON_WORK)
+                .toList();
+        if (rows.isEmpty()) return OnWork.NONE;
+        return rows.stream()
+                        .allMatch(row ->
+                                row.getState() == FeedbackState.WITHHELD && !LIFTED_LATER.contains(row.getStopReason()))
+                ? OnWork.WITHHELD
+                : OnWork.POSSIBLE;
     }
 
     private static Map<UUID, ReviewFeedbackCountsDTO> tally(

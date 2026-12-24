@@ -2,9 +2,7 @@ package de.tum.cit.aet.hephaestus.work.registry;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
-import com.tngtech.archunit.core.domain.JavaModifier;
-import com.tngtech.archunit.core.importer.ClassFileImporter;
-import com.tngtech.archunit.core.importer.ImportOption;
+import de.tum.cit.aet.hephaestus.testconfig.ApplicationClasses;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
@@ -25,19 +23,11 @@ class ToolReadSourcesTest extends BaseUnitTest {
     @Test
     void shouldMarkTheCheckoutOnEveryItemKindWhoseCatalogOffersIt() throws Exception {
         var catalog = new ClasspathSourceCatalogRegistry(JsonMapper.builder().build(), Clock.systemUTC()).current();
-        var descriptors = new ClassFileImporter()
-                        .withImportOption(ImportOption.Predefined.DO_NOT_INCLUDE_TESTS)
-                        .importPackages("de.tum.cit.aet.hephaestus")
-                        .stream()
-                        .filter(type -> type.isAssignableTo(ItemDescriptor.class)
-                                && !type.isInterface()
-                                && !type.getModifiers().contains(JavaModifier.ABSTRACT))
-                        .toList();
+        var descriptors = ApplicationClasses.implementing(ItemDescriptor.class);
         assertThat(descriptors).isNotEmpty();
 
         for (var type : descriptors) {
-            var descriptor =
-                    (ItemDescriptor) type.reflect().getDeclaredConstructor().newInstance();
+            var descriptor = (ItemDescriptor) type.getDeclaredConstructor().newInstance();
             String kind = descriptor.kind().value();
             assertThat(descriptor.reviewCapabilities().toolReadSources())
                     .as("the sources that only tools read on %s", kind)

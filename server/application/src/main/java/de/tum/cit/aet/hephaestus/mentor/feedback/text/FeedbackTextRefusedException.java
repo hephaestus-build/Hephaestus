@@ -34,4 +34,9 @@ public class FeedbackTextRefusedException extends RuntimeException {
     public String field() {
         return field;
     }
+
+    /** What the model must rewrite: it names the rule and the field, never the text. */
+    public String correction() {
+        return FeedbackTextPolicy.correction(rule, field);
+    }
 }

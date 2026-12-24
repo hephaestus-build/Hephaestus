@@ -201,6 +201,8 @@ jobs:
         env:
           E2E_SERVER_URL: http://127.0.0.1:8080
           E2E_WEB_APP_URL: http://localhost:4200
+          # The promise tests start their stand-in for GitLab and the model provider at this address.
+          HEPHAESTUS_E2E_SCM_ORIGIN: http://127.0.0.1:8099
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -263,6 +265,9 @@ jobs:
           docker compose -f server/compose.yaml exec -T postgres \
             psql -v ON_ERROR_STOP=1 -U root -d hephaestus < extension/e2e/seed.sql
           timeout --kill-after=30s 10m node scripts/ci-browser.ts vp run test:extension:e2e
+          # The promises to the people who use Hephaestus, on the same server: docs/contributor/e2e-testing.mdx § Promises.
+          PGHOST=127.0.0.1 PGUSER=root PGDATABASE=hephaestus PGPASSWORD="$POSTGRES_PASSWORD" \
+            timeout --kill-after=10s 2m node --test --test-global-setup=scripts/promises/setup.ts 'scripts/promises/*.test.ts'
       # A green browser suite can still hide server startup failures. Preserve the raw log too.
       - name: Upload diagnostics
         if: always()

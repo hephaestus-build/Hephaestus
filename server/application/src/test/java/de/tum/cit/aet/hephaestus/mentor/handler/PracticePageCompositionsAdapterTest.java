@@ -9,16 +9,25 @@ import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
+import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
+import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
+import de.tum.cit.aet.hephaestus.mentor.composer.JsonText;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionContext;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackHistoryEntry;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageCompositions.Prompt;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageSupport;
+import de.tum.cit.aet.hephaestus.mentor.spi.PrivateFeedbackHistory;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.reviews.context.AttemptCopyReceipts;
@@ -27,6 +36,7 @@ import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.JobPreparationException;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedProblemSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.HostCoverage;
@@ -39,6 +49,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.SealedReviewReads;
 import de.tum.cit.aet.hephaestus.reviews.spi.Severity;
 import de.tum.cit.aet.hephaestus.reviews.spi.StateBasis;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.List;
@@ -49,6 +60,7 @@ import java.util.UUID;
 import java.util.function.Supplier;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -70,6 +82,7 @@ class PracticePageCompositionsAdapterTest {
     private final JsonMapper mapper = new JsonMapper();
     private final SealedAdmissions admissions = mock(SealedAdmissions.class);
     private final SealedReviewReads sealed = mock(SealedReviewReads.class);
+    private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final AttemptCopyReceipts receipts = mock(AttemptCopyReceipts.class);
     private final FeedbackCompositionService composition = mock(FeedbackCompositionService.class);
     private final AdmittedResultProjectionService projection = mock(AdmittedResultProjectionService.class);
@@ -80,7 +93,7 @@ class PracticePageCompositionsAdapterTest {
         }
     };
     private final PracticePageCompositionsAdapter adapter = new PracticePageCompositionsAdapter(
-            admissions, sealed, receipts, composition, projection, transactions, mapper);
+            admissions, sealed, routes, receipts, composition, projection, transactions, mapper);
     private final SealedReviewRef review = review();
 
     @BeforeEach
@@ -89,6 +102,7 @@ class PracticePageCompositionsAdapterTest {
                 .thenAnswer(call -> call.<Supplier<?>>getArgument(1).get());
         when(receipts.captureAttempt(any(), anyLong(), anyInt())).thenReturn(Optional.of(0));
         when(admissions.databaseClock()).thenReturn(AT);
+        when(sealed.onlyAbout(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(true);
         when(projection.answeredProblems(anyLong(), any(), any(), any())).thenReturn(Set.of());
     }
 
@@ -128,6 +142,24 @@ class PracticePageCompositionsAdapterTest {
                         WorkPlaceCompositions.Check.Refused.class,
                         refused -> assertThat(refused.errors())
                                 .anySatisfy(error -> assertThat(error).contains("do not copy a quote")));
+    }
+
+    /** A longer card is refused with the limit, so the model can shorten it. */
+    @Test
+    void shouldRefuseACardWhoseBodyOrNextStepIsLongerThanItsLimit() {
+        assertThat(answerWith(Map.of(
+                        "body", "a".repeat(PracticePageCompositionsAdapter.BODY),
+                        "nextStep", "b".repeat(PracticePageCompositionsAdapter.NEXT_STEP))))
+                .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+        for (var tooLong : List.of(
+                Map.of("body", "a".repeat(PracticePageCompositionsAdapter.BODY + 1)),
+                Map.of("nextStep", "b".repeat(PracticePageCompositionsAdapter.NEXT_STEP + 1))))
+            assertThat(answerWith(tooLong))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Refused.class,
+                            refused -> assertThat(refused.errors())
+                                    .anySatisfy(error -> assertThat(error)
+                                            .contains("at most " + PracticePageCompositionsAdapter.BODY)));
     }
 
     /** The page shows "Try next:" between the body and the next step, so words that run across them copy nothing. */
@@ -197,6 +229,90 @@ class PracticePageCompositionsAdapterTest {
                                         FeedbackStopReason.COMPOSER_WITHHELD,
                                         FeedbackStopReason.NOTHING_NEW,
                                         FeedbackStopReason.NOTHING_NEW));
+    }
+
+    /**
+     * A review with a result about somebody else gave its author no private feedback before the mentor wrote it. So the
+     * person's earlier results and feedback go to its model only when the person chose that kind of model.
+     */
+    @Test
+    void shouldReadNothingOfThePersonWhenAReviewOfSeveralPeopleRunsOutsideTheirChoice() {
+        results(1);
+        support(List.of());
+        when(sealed.onlyAbout(review.workspaceId(), review.reviewId(), ACCOUNT)).thenReturn(false);
+        var model = new ModelTarget(UsageFundingSource.WORKSPACE, 11L, 12L, review.workspaceId());
+        var route =
+                new ModelRoute(review.workspaceId(), 13L, UsageFundingSource.WORKSPACE, DataHandlingTier.CLOUD, model);
+        when(routes.routeForPeople(review.workspaceId(), RunModelUse.PRACTICE_REVIEW, List.of(ACCOUNT)))
+                .thenReturn(Optional.of(route));
+
+        assertThat(adapter.prompt(review, ACCOUNT)).isEmpty();
+        verifyNoInteractions(composition);
+
+        when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(true);
+
+        assertThat(adapter.prompt(review, ACCOUNT)).get().isInstanceOf(PracticePageCompositions.Session.Open.class);
+
+        // The built prompt leaves only while the choice still allows the model: the person can narrow it in between.
+        when(admissions.admittedAttempt(
+                        review.jobId(), review.workspaceId(), review.reviewId(), review.admissionDigest()))
+                .thenReturn(Optional.of(0));
+        when(receipts.vouchesForLiveAttempt(any(), anyLong(), anyInt())).thenReturn(true);
+        assertThat(adapter.maySend(review, ACCOUNT)).isTrue();
+        when(routes.allows(review.workspaceId(), ACCOUNT, model)).thenReturn(false);
+        assertThat(adapter.maySend(review, ACCOUNT)).isFalse();
+        assertThat(adapter.vouches(review)).isTrue();
+    }
+
+    /**
+     * Earlier words that a composition of today leaves out for their size are left out of the mentor's request too: first
+     * the words, then the whole block.
+     */
+    @Test
+    void shouldLeaveOutEarlierWordsThatAreTooManyForOneBlock() {
+        results(1);
+        reads(page(List.of()), new PrivateFeedbackHistory(AT, 30, false, 0, List.of(card("Kept words"))));
+        assertThat(open().input()).contains("Kept words");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT, 30, false, 0, List.of(card("Marked words"), card("x".repeat(JsonText.BLOCK_LIMIT)))));
+        assertThat(mapper.readTree(open().input()).at("/privateHistory/delivered"))
+                .hasSize(2);
+        assertThat(open().input()).doesNotContain("Marked words");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT,
+                        200,
+                        false,
+                        0,
+                        Stream.generate(() -> card("Marked words")).limit(200).toList()));
+        assertThat(mapper.readTree(open().input()).path("privateHistory").isString())
+                .isTrue();
+    }
+
+    /**
+     * No note for a conversation is in the request. It still counts in the size, as in a composition of today, so notes
+     * that fill the block take the words of a short card with them.
+     */
+    @Test
+    void shouldCountTheNotesForAConversationInTheSizeButNotGiveThem() {
+        results(1);
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(AT, 30, false, 0, List.of(note("Private talk"), card("Kept words"))));
+        assertThat(open().input()).contains("Kept words").doesNotContain("Private talk", "CONVERSATION");
+
+        reads(
+                page(List.of()),
+                new PrivateFeedbackHistory(
+                        AT, 30, false, 0, List.of(note("x".repeat(JsonText.BLOCK_LIMIT)), card("Marked words"))));
+        assertThat(mapper.readTree(open().input()).at("/privateHistory/delivered"))
+                .hasSize(1);
+        assertThat(open().input()).doesNotContain("Marked words", "CONVERSATION");
     }
 
     /** When no unmet practice has anything new to say, there is no prompt, and the withheld drafts record why. */
@@ -363,12 +479,37 @@ class PracticePageCompositionsAdapterTest {
     }
 
     private void reads(PracticePageSupport page, Map<FeedbackDestination, List<UUID>> nothingNew) {
-        var read = new FeedbackCompositionService.Read(
-                new FeedbackCompositionContext(page, null, nothingNew), List.of(), List.of(), null, Map.of(), null, AT);
+        reads(new FeedbackCompositionContext(page, null, nothingNew), null);
+    }
+
+    private void reads(PracticePageSupport page, PrivateFeedbackHistory said) {
+        reads(new FeedbackCompositionContext(page, null, Map.of()), said);
+    }
+
+    private void reads(FeedbackCompositionContext context, @Nullable PrivateFeedbackHistory said) {
+        var read = new FeedbackCompositionService.Read(context, List.of(), List.of(), said, Map.of(), null, AT);
         when(composition.readForPracticePage(anyLong(), any(), any(), any(), any()))
                 .thenReturn(read);
         when(composition.readForPreparation(anyLong(), any(), any(), any(), any()))
                 .thenReturn(read);
+    }
+
+    /** One earlier card on the page with these words. */
+    private static PrivateFeedbackHistory.Entry card(String body) {
+        return said(FeedbackDestination.PRACTICE_PAGE, body);
+    }
+
+    private static PrivateFeedbackHistory.Entry note(String body) {
+        return said(FeedbackDestination.CONVERSATION, body);
+    }
+
+    private static PrivateFeedbackHistory.Entry said(FeedbackDestination destination, String body) {
+        var row = mock(FeedbackHistoryEntry.class);
+        when(row.feedbackId()).thenReturn(UUID.randomUUID());
+        when(row.destination()).thenReturn(destination);
+        when(row.deliveredAt()).thenReturn(AT);
+        when(row.body()).thenReturn(body);
+        return new PrivateFeedbackHistory.Entry(row, List.of(), Currentness.CURRENT, false, null);
     }
 
     private static PracticePageSupport.Occurrence occurrence(UUID result, String item) {
