@@ -104,7 +104,12 @@ public class CredentialBundleConverter {
     }
 
     public byte[] encrypt(CredentialBundle bundle, EncryptionContext ctx) {
-        return encryptInternal(serialize(bundle), ctx.toAad(), activeKeyVersion);
+        return encryptJson(serialize(bundle), ctx);
+    }
+
+    /** Encrypts what {@link #decryptJson} returned under the active key. */
+    public byte[] encryptJson(byte[] json, EncryptionContext ctx) {
+        return encryptInternal(json, ctx.toAad(), activeKeyVersion);
     }
 
     public CredentialBundle decrypt(byte[] dbData, EncryptionContext ctx) {
@@ -112,16 +117,17 @@ public class CredentialBundleConverter {
     }
 
     public CredentialBundle decrypt(byte[] dbData, EncryptionContext ctx, @Nullable Integer keyVersion) {
+        return deserialize(decryptJson(dbData, ctx, keyVersion));
+    }
+
+    /** The stored bytes without a look at their type, which can be one that this version does not know. */
+    public byte[] decryptJson(byte[] dbData, EncryptionContext ctx, @Nullable Integer keyVersion) {
         if (keyVersion == null) {
             throw new EncryptionException("Credential key version is missing. Run the release database migration.");
         }
-        return decrypt(dbData, ctx, keyVersion.intValue());
-    }
-
-    private CredentialBundle decrypt(byte[] dbData, EncryptionContext ctx, int keyVersion) {
         byte version = versionByte(dbData);
         if (version != FORMAT_VERSION_V2) throw unsupportedVersion(version);
-        return deserialize(decryptInternal(dbData, ctx.toAad(), requireKey(keyVersion)));
+        return decryptInternal(dbData, ctx.toAad(), requireKey(keyVersion));
     }
 
     private byte[] encryptInternal(byte[] plaintext, byte[] aad, int keyVersion) {

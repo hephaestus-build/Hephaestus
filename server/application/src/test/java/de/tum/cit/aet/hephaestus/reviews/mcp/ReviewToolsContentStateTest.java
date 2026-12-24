@@ -136,7 +136,6 @@ class ReviewToolsContentStateTest {
                 s.audience(),
                 s.reviewedVersion(),
                 s.coverage(),
-                s.change(),
-                List.of());
+                s.change());
     }
 }

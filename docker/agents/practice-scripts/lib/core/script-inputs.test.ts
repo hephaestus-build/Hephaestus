@@ -30,8 +30,9 @@ void test("core validates kind grammar without a closed domain list and preserve
 
 void test("core refuses retired fields and a different assigned item kind", () => {
 	const inputs = requested();
-	for (const key of ["work", "cause", "subject"]) {
+	for (const key of ["work", "cause", "subject", "previous"]) {
 		assert.equal(practiceInputsSchema.safeParse({ ...inputs, [key]: {} }).success, false);
+		assert.equal(practiceInputsSchema.safeParse({ ...inputs, [key]: null }).success, false);
 	}
 	assert.equal(
 		practiceInputsSchema.safeParse({

@@ -204,3 +204,17 @@ This replaces the minimum source of rule 2 and the synchronization of rule 3.
 - **No baseline synchronization.** A database on 1.0.0-rc.1 is below the floor, so `BaselineSynchronization`, its schema pins and their tests are gone.
   The release upgrade test starts from the floor, so its migration-order check from 1.0.0-rc.1 is gone too.
   The guard in `master.xml` stays, because released history never changes (rule 5). A server that migrates at start still meets it.
+
+## Update — 2026-12-23: each upgrade before 1.0.0 may stop the server
+
+Rule 8 starts the rolling rules at 1.0.0, but the checks already applied them between release candidates.
+Each candidate thus needed code or a second release for an old server beside a new one, or a *Stop every role* entry.
+
+- **Each upgrade from a release before 1.0.0 is a stopped upgrade.** The server stops, the release migrates, and the new server starts. To go back, the operator restores the backup.
+- **One condition in `stopEveryRoleEntries` switches the checks off.** The compatibility guard does not fail for a change set.
+  The upgrade test starts no previous release on the new schema. The chart drill checks no claim of it.
+  Deletion was the other option. A person must then restore the checks from Git at 1.0.0.
+  The condition ends by itself.
+- **At 1.0.0, the rolling rules and all three checks come back.** They apply to each upgrade from 1.0.0 or later.
+
+[Before 1.0.0](../contributor/database-migration.mdx#before-100) owns the rule.

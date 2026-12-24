@@ -11,7 +11,8 @@ import org.jspecify.annotations.Nullable;
 /**
  * Metadata-only view of a workspace for the instance-admin overview. DELIBERATELY excludes any tenant
  * content (member lists, repo names, etc.): an instance admin sees the shape of a workspace, and never a person's
- * private content (ADR 0164). Owner is the oldest OWNER-role member.
+ * private content (ADR 0164). Owner is the longest-standing owner whose account is
+ * active.
  */
 @Schema(description = "Metadata-only workspace summary for the instance-admin overview")
 public record AdminWorkspaceViewDTO(
@@ -19,14 +20,19 @@ public record AdminWorkspaceViewDTO(
         @NonNull String workspaceSlug,
         @NonNull String displayName,
         @NonNull WorkspaceStatus status,
+
+        @Schema(description = "When the workspace closed because its GitHub App was uninstalled. Absent otherwise")
+        @Nullable
+        Instant closingAt,
+
         @NonNull String accountLogin,
         @Nullable IdentityProviderType providerType,
         @Nullable String ownerLogin,
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Whether the workspace has a current owner. An instance admin appoints one where it has"
-                        + " none")
+                description = "Whether the workspace has a current owner whose account is active. An instance admin"
+                        + " appoints one where it has none")
         boolean hasOwner,
 
         @Schema(

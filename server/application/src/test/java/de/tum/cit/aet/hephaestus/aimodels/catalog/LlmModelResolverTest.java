@@ -233,13 +233,6 @@ class LlmModelResolverTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldNotResolveACredentialForABindingWithoutACatalogModel() {
-        WorkspaceModelAssignment binding = binding();
-
-        assertThat(resolver.resolveCredential(binding)).isNull();
-    }
-
-    @Test
     void shouldNotResolveLegacyProxyCredential() {
         assertThat(resolver.resolveProxyCredential(LlmModelResolver.ConnectionRef.NONE))
                 .isNull();

@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProgress;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -118,8 +120,16 @@ public class IssueContentSource {
         if (selectedKinds.contains(COMMENTS)) {
             List<StoredComment> ordered = revisions.reviewedComments(issueId);
             ArrayNode commentsArr = objectMapper.createArrayNode();
+            boolean wordsLeftOut = false;
             for (StoredComment c : ordered) {
                 ObjectNode cn = objectMapper.createObjectNode();
+                commentsArr.add(cn);
+                if (c.getAuthorUserId() != null && capture.leftOut().contains(c.getAuthorUserId())) {
+                    // The marker keeps its place in the order, with nothing that leads to its author.
+                    cn.put("body", LeftOutWords.MARKER);
+                    wordsLeftOut = true;
+                    continue;
+                }
                 cn.put("native_id", c.getNativeId());
                 cn.put("author", c.getAuthorLogin());
                 cn.put("author_id", c.getAuthorNativeId());
@@ -129,7 +139,6 @@ public class IssueContentSource {
                 cn.put("created_at", c.getCreatedAt() != null ? c.getCreatedAt().toString() : null);
                 cn.put("updated_at", c.getUpdatedAt() != null ? c.getUpdatedAt().toString() : null);
                 cn.put("body", c.getBody());
-                commentsArr.add(cn);
             }
             commentCount = ordered.size();
             String gap = null;
@@ -139,9 +148,12 @@ public class IssueContentSource {
                         : ScmCapturedWork.COMMENTS_NOT_READ_WHOLE;
             }
             var limitation = capture.discussionLimitation(issue, gap);
-            if (limitation != null) limitations.put(COMMENTS, List.of(limitation));
+            List<String> missing = new ArrayList<>();
+            if (limitation != null) missing.add(limitation);
+            if (wordsLeftOut) missing.add(LeftOutWords.LIMITATION);
+            if (!missing.isEmpty()) limitations.put(COMMENTS, missing);
             writeJson(files, "comments.json", commentsArr);
-            completeness.put(COMMENTS, limitation == null ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
+            completeness.put(COMMENTS, missing.isEmpty() ? SourceCompleteness.COMPLETE : SourceCompleteness.PARTIAL);
             contentStates.put(COMMENTS, ordered.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
         }
 

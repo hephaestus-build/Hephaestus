@@ -18,6 +18,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -91,6 +92,11 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
             @Override
             public ActionVariants variants() {
                 return ActionVariants.one(ActionTestSupport.Untyped.class);
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
             }
 
             @Override

@@ -11,12 +11,20 @@ import { problemDetailOf } from "@/lib/problem-detail";
 
 import { WorkspaceIntegrationCardHeading } from "./WorkspaceIntegrationCardHeading";
 
-/** Takes focus when GitLab is disconnected: the card where it connects again, or what the page shows until the data is erased. */
-export const SCM_TOKEN_HEADING_ID = "scm-token-heading";
+/** Takes focus when the tool is disconnected: the card where it connects again, or what the page shows until the data is erased. */
+export const SCM_CONNECTION_HEADING_ID = "scm-connection-heading";
+
+const RECONNECT_DESCRIPTION = {
+	GITHUB: (account: string) =>
+		`Reconnect this workspace to the GitHub account ${account} with a new token. Then add each repository to monitor again, and Hephaestus syncs its work again.`,
+	GITLAB: (group: string) =>
+		`Reconnect this workspace to the GitLab group ${group} with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`,
+};
 
 interface WorkspaceScmTokenSettingsProps {
 	providerLabel: string;
-	reconnect?: boolean;
+	/** The account or group that a disconnected workspace connects to again. Absent while it is connected. */
+	reconnectAccount?: string;
 	pending: boolean;
 	error: unknown;
 	tokenExpiresAt?: Date | string | null;
@@ -28,7 +36,7 @@ interface WorkspaceScmTokenSettingsProps {
 
 export function WorkspaceScmTokenSettings({
 	providerLabel,
-	reconnect = false,
+	reconnectAccount,
 	pending,
 	error,
 	onSave,
@@ -38,6 +46,7 @@ export function WorkspaceScmTokenSettings({
 	tokenMetadataError,
 }: WorkspaceScmTokenSettingsProps) {
 	const id = useId();
+	const reconnect = reconnectAccount !== undefined;
 	let buttonLabel = pending ? "Replacing token…" : "Replace token";
 	if (reconnect) {
 		buttonLabel = pending ? "Reconnecting…" : `Reconnect ${providerLabel}`;
@@ -73,12 +82,12 @@ export function WorkspaceScmTokenSettings({
 	return (
 		<Card>
 			<CardHeader>
-				<WorkspaceIntegrationCardHeading id={SCM_TOKEN_HEADING_ID} tabIndex={-1}>
+				<WorkspaceIntegrationCardHeading id={SCM_CONNECTION_HEADING_ID} tabIndex={-1}>
 					{isGitLab ? "Access token" : "Personal access token"}
 				</WorkspaceIntegrationCardHeading>
 				<CardDescription>
 					{reconnect
-						? `Reconnect this workspace to the same ${providerLabel} group with a new token. Hephaestus syncs the work again. If you used selected projects, select them again after reconnecting.`
+						? RECONNECT_DESCRIPTION[isGitLab ? "GITLAB" : "GITHUB"](reconnectAccount)
 						: `Replace the token used for this workspace’s ${providerLabel} connection. Existing repositories and synced work are kept.`}
 				</CardDescription>
 			</CardHeader>
@@ -118,7 +127,7 @@ export function WorkspaceScmTokenSettings({
 								{problemDetailOf(
 									error,
 									reconnect
-										? "We could not reconnect GitLab. Try again."
+										? `We could not reconnect ${providerLabel}. Try again.`
 										: "We could not replace the token. Try again.",
 								)}
 							</FieldError>

@@ -189,9 +189,9 @@ Its aging is `hephaestus.agent.capacity.permit-aging` (30 seconds), because a ca
 
 A call pool represents one provider quota boundary across servers, models, and workspaces.
 Every model is in a pool. The database gives each model a pool of its own.
-An instance admin can move models into a shared pool.
+No supported interface puts models into one pool.
 A shared host name alone does not establish a shared quota.
-[AI providers](/admin/ai-providers#6-sharing-provider-capacity) gives the setup procedure.
+[AI providers](/admin/ai-providers#6-sharing-provider-capacity) tells how to read the pools.
 
 Every call takes a database grant before it reaches the provider.
 Each call has a band, which is its priority: `interactive`, `batch` or `background`.
@@ -251,7 +251,7 @@ Tokens per second of one stream give no such signal. They fall while a batch fil
 A burst of refusals or late calls lowers the limit once: only a call that started under the current limit can lower it.
 The same rule applies to a served call that raises it.
 The limit does not rise while calls do not fill it.
-An instance admin's maximum is a ceiling on the limit.
+A pool's `max_concurrent_calls`, when set, is a ceiling on the limit.
 
 A release grants waiting calls immediately.
 Servers send a pool-id hint through PostgreSQL after a release or grant.
@@ -406,7 +406,7 @@ The request UUID fences renewal and release.
 A late release cannot affect another call.
 An ended attempt cannot start a provider call after a capacity wait.
 
-Admission and administration reclaim grants that the server has not renewed within `hephaestus.llm.call-pools.permit-lease` (one minute by default).
+Admission reclaims grants that the server has not renewed within `hephaestus.llm.call-pools.permit-lease` (one minute by default).
 This lease is the bound on a provider connection that nobody can see anymore:
 
 - When a server process ends, its sockets close.
@@ -432,7 +432,6 @@ The pool limit can then be exceeded until those connections close.
 
 The expired grant cannot renew or debit a retry.
 Its provider rate debit remains for one minute after lease expiry.
-Pool edits, deletion, and membership changes wait for open requests, retained rate debits, and cooldowns to end.
 
 The cooldown follows the retry headers and never shortens an existing pause.
 A workspace-controlled connection can lower the limit and pause only a pool that its model has alone.

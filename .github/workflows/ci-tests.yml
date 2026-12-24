@@ -68,7 +68,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: unit
     steps: &verification-steps
@@ -133,7 +132,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       TEST_TIER: architecture
     steps: *verification-steps
@@ -146,7 +144,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "review"
     steps: &integration-steps
@@ -232,7 +229,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "affected"
       HEPHAESTUS_INTEGRATION_AFFECTED: ${{ inputs.affected_integration }}
@@ -246,7 +242,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "1"
     steps: *integration-steps
@@ -259,7 +254,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "2"
     steps: *integration-steps
@@ -272,7 +266,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "3"
     steps: *integration-steps
@@ -285,7 +278,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "4"
     steps: *integration-steps
@@ -298,7 +290,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "5"
     steps: *integration-steps
@@ -311,7 +302,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "6"
     steps: *integration-steps
@@ -324,7 +314,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "7"
     steps: *integration-steps
@@ -337,7 +326,6 @@ jobs:
     permissions:
       contents: read
       actions: read
-      checks: write
     env:
       INTEGRATION_SHARD: "8"
     steps: *integration-steps

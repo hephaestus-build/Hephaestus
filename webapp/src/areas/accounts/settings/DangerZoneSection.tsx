@@ -1,11 +1,15 @@
+import { Link } from "@tanstack/react-router";
+import { TriangleAlert } from "lucide-react";
 import { useState } from "react";
 
 import {
 	ConfirmAccessDialog,
 	type ConfirmAccessDialogProps,
 } from "@/areas/accounts/auth/ConfirmAccessDialog";
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
 import { RelativeTime } from "@/components/common/RelativeTime";
-import { AlertRegion } from "@/components/ui/alert";
+import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -40,6 +44,14 @@ export type DeliveredRecordsState =
 	| { status: "error"; onRetry: () => void }
 	| { status: "ready"; items: DeliveredRecords[] };
 
+/** A workspace that nobody else who can sign in owns. */
+export interface SolelyOwnedWorkspace {
+	slug: string;
+	name: string;
+	/** Its Members page opens, so the reader can make another member an owner there. */
+	membersOpen: boolean;
+}
+
 export interface DangerZoneSectionProps {
 	dataExport: {
 		state: DataExportState;
@@ -55,6 +67,8 @@ export interface DangerZoneSectionProps {
 		/** The signed-in account is known, so the server can confirm whose account to delete. */
 		available: boolean;
 		deleting: boolean;
+		/** The confirmation names them and offers a handover. No state of this check holds the deletion back. */
+		solelyOwned: PanelState<{ items: SolelyOwnedWorkspace[] }>;
 		onDelete: () => void;
 		/** Shown when the server asks for a recent sign-in before it deletes the account. */
 		confirmation: ConfirmAccessDialogProps;
@@ -172,7 +186,7 @@ function DeliveredRecordsRow({
 						<li key={records.id} className="flex flex-wrap items-center justify-between gap-2">
 							<p className="text-sm leading-relaxed text-muted-foreground">
 								Your instance admin prepared these records for your request. Only you can download
-								them. They expire <RelativeTime value={records.expiresAt} />.
+								them. They expire <RelativeTime value={records.expiresAt} upcoming />.
 							</p>
 							<Button
 								pending={downloadingDelivered === records.id}
@@ -190,6 +204,71 @@ function DeliveredRecordsRow({
 	);
 }
 
+/** What the deletion leaves behind in the workspaces that only the reader owns, and where to hand each over. */
+function HandoverNotice({ workspaces }: { workspaces: SolelyOwnedWorkspace[] }) {
+	return (
+		<Alert variant="warning">
+			<TriangleAlert aria-hidden />
+			<AlertTitle>
+				{workspaces.length === 1
+					? "You are the only owner of a workspace"
+					: `You are the only owner of ${workspaces.length} workspaces`}
+			</AlertTitle>
+			<AlertDescription>
+				<p>
+					{workspaces.length === 1
+						? "After the deletion, nobody can delete it or change who owns it until an instance admin appoints an owner."
+						: "After the deletion, nobody can delete them or change who owns them until an instance admin appoints owners."}{" "}
+					To hand over an active workspace yourself, first make another member who has signed in an
+					owner.
+				</p>
+				<ul aria-label="Workspaces that only you own" className="list-disc pl-4">
+					{workspaces.map((workspace) => (
+						<li key={workspace.slug}>
+							{workspace.membersOpen ? (
+								<Link
+									to="/w/$workspaceSlug/admin/members"
+									params={{ workspaceSlug: workspace.slug }}
+								>
+									Members of {workspace.name}
+								</Link>
+							) : (
+								`${workspace.name} (suspended)`
+							)}
+						</li>
+					))}
+				</ul>
+			</AlertDescription>
+		</Alert>
+	);
+}
+
+/** An unfinished or failed check says so: without it, the reader would take it for "you own nothing alone". */
+function SolelyOwnedCheck({
+	solelyOwned,
+}: Pick<DangerZoneSectionProps["deletion"], "solelyOwned">) {
+	return (
+		<>
+			{solelyOwned.status === "error" && (
+				<QueryErrorAlert
+					title="We could not check which workspaces only you own"
+					error={solelyOwned.error}
+					onRetry={solelyOwned.onRetry}
+					pending={solelyOwned.pending}
+				/>
+			)}
+			<AlertRegion>
+				{solelyOwned.status === "loading" && (
+					<p className="text-sm text-muted-foreground">Checking which workspaces only you own…</p>
+				)}
+				{solelyOwned.status === "ready" && solelyOwned.items.length > 0 && (
+					<HandoverNotice workspaces={solelyOwned.items} />
+				)}
+			</AlertRegion>
+		</>
+	);
+}
+
 /**
  * GDPR Art. 17 account deletion. Requires typing a confirmation phrase before the
  * destructive action enables.
@@ -197,6 +276,7 @@ function DeliveredRecordsRow({
 function DeleteAccountRow({
 	available,
 	deleting,
+	solelyOwned,
 	onDelete,
 	confirmation,
 }: DangerZoneSectionProps["deletion"]) {
@@ -252,6 +332,7 @@ function DeleteAccountRow({
 							<span className="font-medium text-foreground">{DELETE_CONFIRM_PHRASE}</span> below.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
+					<SolelyOwnedCheck solelyOwned={solelyOwned} />
 					<div className="space-y-2">
 						<Label htmlFor="delete-confirm">Confirmation phrase</Label>
 						<Input

@@ -147,7 +147,7 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
     private boolean holdConnection(long workspaceId, Organization organization) {
         IdentityProviderType provider =
                 IdentityProviderType.valueOf(providers.providerTypeName(organization.getProviderId()));
-        return locks.holdActive(workspaceId, Objects.requireNonNull(provider.kind()))
+        return locks.holdActive(workspaceId, Objects.requireNonNull(IntegrationKind.of(provider)))
                 .isPresent();
     }
 
@@ -319,25 +319,21 @@ public class WorkspaceOrganizationMembershipAdapter implements OrganizationMembe
      * Sets the workspace's members to what the provider currently grants: the organization roster's
      * roles, and MEMBER for anyone only a team of the organization lists, since a team grants no
      * administration. No role is carried over from the workspace itself except OWNER, which is kept
-     * for anyone who holds it. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
+     * for anyone who holds it. A roster that is not complete only adds people: whoever it omits can still be a member,
+     * and it may name no roles. The caller has taken {@link #mayApplyGroupGrants} in this transaction.
      *
      * @param sync the sync's hold on the workspace and on the people of {@link #grantedUsers}, read before it
      * @param organizationId the organization ID to sync members from
-     * @param rosterComplete whether an empty roster is a real answer; otherwise it is taken as a
-     *     shortfall and nobody is removed
+     * @param rosterComplete whether the provider listed the whole roster
      * @return the number of members synced
      */
     int reconcileWorkspaceMembers(ProviderSync sync, Long organizationId, boolean rosterComplete) {
         List<OrganizationMembership> orgMemberships =
                 organizationMembershipRepository.findByOrganizationId(organizationId);
-        if (orgMemberships.isEmpty() && !rosterComplete) {
-            log.debug(
-                    "Skipped workspace member sync: reason=noOrgMembersFound, workspaceId={}," + " organizationId={}",
-                    sync.workspace().getId(),
-                    organizationId);
-            return 0;
-        }
         Map<Long, Membership.WorkspaceRole> desiredRoles = desiredRoles(organizationId, orgMemberships);
+        if (!rosterComplete) {
+            return workspaceMembershipService.ensureMemberships(sync, desiredRoles.keySet());
+        }
         // An owner stays owner whether or not the provider still lists them.
         workspaceMembershipService.syncWorkspaceMembers(sync, desiredRoles);
 

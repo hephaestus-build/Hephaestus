@@ -28,7 +28,9 @@ public interface ThreadProjection {
     ThreadReadability threadReadability(long workspaceId, String channelId, String threadTs);
 
     enum ThreadReadability {
+        /** The payload marks the words of each author who chose No AI as left out, and holds every other turn. */
         READABLE,
+        /** The channel, or one author by opt-out or erasure, closes the thread, or every author chose No AI. */
         CONSENT_NOT_ACTIVE,
         /** A turn's earlier words were erased again after a restore, and its current words are not stored yet. */
         WORDS_ERASED,

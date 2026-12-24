@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatIllegalStateException;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.nio.file.Files;
+import java.nio.file.Path;
 import java.util.Base64;
 import java.util.HashSet;
 import org.junit.jupiter.api.Test;
@@ -21,6 +23,18 @@ class WebAppIndexTest extends BaseUnitTest {
         assertThatCode(() -> WebAppIndex.requireNoncePlaceholder(
                         "<script src=\"/assets/a.js\" nonce=\"" + WebAppIndex.NONCE_PLACEHOLDER + "\"></script>"))
                 .doesNotThrowAnyException();
+    }
+
+    @Test
+    void shouldGiveThePreviewPictureTheFullAddressOfTheInstallation() throws Exception {
+        String source = Files.readString(Path.of("../../webapp/index.html"));
+
+        for (String url : new String[] {"https://hephaestus.example.org", "https://hephaestus.example.org/"}) {
+            assertThat(WebAppIndex.withFullPictureAddress(source, url))
+                    .contains(
+                            "property=\"og:image\" content=\"https://hephaestus.example.org/hephaestus-social-card.png\"",
+                            "name=\"twitter:image\" content=\"https://hephaestus.example.org/hephaestus-social-card.png\"");
+        }
     }
 
     @Test

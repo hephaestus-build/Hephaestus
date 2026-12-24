@@ -356,7 +356,7 @@ function RequestCard({
 					{request.state === "PREVIEW" && (
 						<>
 							Delivery and erasure use exactly these rows. If the data changes, preview again. This
-							preview expires <RelativeTime value={request.expiresAt} />.
+							preview expires <RelativeTime value={request.expiresAt} upcoming />.
 						</>
 					)}
 					{waitingForWrites &&
@@ -381,8 +381,8 @@ function RequestCard({
 							<AlertTitle>Delivered to the person</AlertTitle>
 							<AlertDescription>
 								The person can download these records in their settings, under Export your data,
-								until this preview expires <RelativeTime value={request.expiresAt} />. You do not
-								receive them. Tell the person that the records are ready.
+								until this preview expires <RelativeTime value={request.expiresAt} upcoming />. You
+								do not receive them. Tell the person that the records are ready.
 							</AlertDescription>
 						</Alert>
 					)}

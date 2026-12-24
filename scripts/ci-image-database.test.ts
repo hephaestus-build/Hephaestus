@@ -5,7 +5,7 @@ import { test } from "node:test";
 import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { type Document, isMap, isScalar, isSeq, parseDocument } from "yaml";
 
-import { evaluateTierOutput, pathFilter } from "./ci-contract-support.ts";
+import { evaluateTierOutput, namedStep, pathFilter } from "./ci-contract-support.ts";
 
 const cicd = await readFile(".github/workflows/cicd.yml", "utf8");
 const main = parseDocument(cicd);
@@ -289,9 +289,11 @@ void test("a change is judged against its committed advisory snapshot, and a rel
 	const images = parseDocument(
 		await readFile(".github/workflows/reusable-docker-build.yml", "utf8"),
 	);
-	assert.deepEqual(grypeDatabases(images), [
-		{ job: "build", database: `\${{ inputs.advisory-database }}` },
-	]);
+	// The image build imports the same database itself, beside the builds.
+	assert.deepEqual(grypeDatabases(images), [{ job: "build", database: "separate" }]);
+	const separate = namedStep(images, ["jobs", "build"], "Download the scan databases");
+	assert.equal(separate.get("run"), "node scripts/download-scan-databases.ts");
+	assert.equal(separate.getIn(["env", "ADVISORY_DATABASE"]), `\${{ inputs.advisory-database }}`);
 	const producer = main.getIn(["jobs", "vulnerability-database", "steps"]);
 	assert.ok(isSeq(producer));
 	const download = producer.items.find((step) => isMap(step) && step.get("id") === "database");

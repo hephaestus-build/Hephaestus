@@ -12,7 +12,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The way back to an owner. An erasure or an account deletion never waits for ownership, so it can remove the last
- * owner; an instance admin then makes a current member the owner. A workspace with an owner refuses: its owners decide.
+ * owner; an instance admin then makes a current member the owner. A workspace with an owner whose account is active
+ * refuses: its owners decide.
  */
 @Service
 @RequiredArgsConstructor
@@ -22,16 +23,16 @@ public class OwnerAppointmentService {
     private final MembershipAudit audit;
 
     /**
-     * Makes the member the owner. The account must be active, so the new owner can sign in. A workspace that is
-     * suspended or purged under the lock answers as unknown, as the workspace filter does.
+     * Makes the member the owner. The account must be active, so the new owner can sign in. A workspace that
+     * admits no appointment under the lock answers as unknown, as the workspace filter does.
      */
     @Transactional
     public void appoint(long workspaceId, long accountId) {
         var workspace = workspaces
                 .findByIdForUpdate(workspaceId)
-                .filter(WorkspaceAdmission::serves)
+                .filter(WorkspaceAdmission::admitsOwnerAppointment)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceId));
-        if (memberships.countByWorkspace_IdAndRole(workspaceId, Membership.WorkspaceRole.OWNER) > 0)
+        if (!memberships.findOwnerAccountIds(workspaceId).isEmpty())
             throw new WorkspaceHasOwnerException(workspace.getDisplayName());
         // An account erasure deletes membership rows without the workspace lock, so the row lock keeps it from
         // removing this one between the check and the update. A row it already deleted is not found.

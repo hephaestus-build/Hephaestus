@@ -49,7 +49,6 @@ import {
 	updateProductFeedbackSharingMutation,
 	updateSlackUserPreferencesMutation,
 	updateUserSettingsMutation,
-	grantSlackPersonalContextMutation,
 	revokeSlackPersonalContextMutation,
 } from "@/api/@tanstack/react-query.gen";
 import { listLinkedIdentities } from "@/api/sdk.gen";
@@ -70,7 +69,6 @@ import type { ProductFeedbackSharingSectionProps } from "@/areas/accounts/settin
 import type { PublicActivitySectionProps } from "@/areas/accounts/settings/PublicActivitySection";
 import type { SessionsSectionProps } from "@/areas/accounts/settings/SessionsSection";
 import { SettingsPage } from "@/areas/accounts/settings/SettingsPage";
-import type { SlackPersonalContextProblem } from "@/areas/accounts/settings/SlackPersonalContextField";
 import type { SlackPreferencesSectionProps } from "@/areas/accounts/settings/SlackPreferencesSection";
 import type { TimeZoneSectionProps } from "@/areas/accounts/settings/TimeZoneSection";
 import { memberOnboardingQueryScope } from "@/areas/workspaces/hooks/use-member-onboarding";
@@ -94,7 +92,7 @@ import { refreshPublicActivity } from "@/runtime/tanstack-query/refresh-public-a
 
 /** Every Slack preference write, whichever workspace it changes. */
 const SLACK_PREFERENCE_WRITE_KEY = ["updateSlackUserPreferences"];
-/** Every personal-context grant or revocation, whichever workspace it changes. */
+/** Every withdrawal of a personal-context grant, whichever workspace it changes. */
 const SLACK_CONTEXT_WRITE_KEY = ["slackPersonalContext"];
 
 /**
@@ -137,14 +135,6 @@ function withoutSlackGrant(
 	};
 }
 
-/** Why a personal-context change did not apply, as the field shows it. */
-function slackContextProblemOf(error: unknown): SlackPersonalContextProblem {
-	const status = problemStatusOf(error);
-	if (status === 404) {
-		return { kind: "notConnected" };
-	}
-	return { kind: "failed", error };
-}
 const SESSION_REVOKE_KEY = ["revokeSession"];
 
 function slackPreferenceWorkspaceOf(variables: unknown): string | undefined {
@@ -465,7 +455,7 @@ function RouteComponent() {
 	const refreshSlackPreferences = async () =>
 		queryClient.invalidateQueries({ queryKey: slackPreferencesQueryKey });
 	const reloadAfterSlackConflict = async (slug: string) => {
-		// Before the read, and in the cache: neither of the workspace's choices can send the rejected
+		// Before the read, and in the cache: the workspace's choice cannot send the rejected
 		// revision again, and a write to another workspace cannot bring it back.
 		queryClient.setQueryData<SlackUserPreferences>(
 			slackPreferencesQueryKey,
@@ -509,48 +499,20 @@ function RouteComponent() {
 	);
 
 	const accountsFailure = combineReadFailures([linkedIdentitiesQuery, identityProvidersQuery]);
-	const [slackContextProblems, setSlackContextProblems] = useState<
-		ReadonlyMap<string, SlackPersonalContextProblem>
-	>(new Map());
-	const settleSlackContext = (workspaceSlug: string, problem?: SlackPersonalContextProblem) => {
-		setSlackContextProblems((current) => {
+	const [slackContextErrors, setSlackContextErrors] = useState<ReadonlyMap<string, unknown>>(
+		new Map(),
+	);
+	const settleSlackContext = (workspaceSlug: string, error?: unknown) => {
+		setSlackContextErrors((current) => {
 			const next = new Map(current);
-			if (problem === undefined) {
+			if (error === undefined) {
 				next.delete(workspaceSlug);
 			} else {
-				next.set(workspaceSlug, problem);
+				next.set(workspaceSlug, error);
 			}
 			return next;
 		});
 	};
-	const slackContextFailed = async (workspaceSlug: string, error: unknown) => {
-		if (problemStatusOf(error) === 409) {
-			// A conflict can mean new terms or a different Slack connection. Only the read can tell.
-			await reloadAfterSlackConflict(workspaceSlug);
-			return;
-		}
-		settleSlackContext(workspaceSlug, slackContextProblemOf(error));
-		if (problemStatusOf(error) === 404) {
-			await refreshSlackPreferences();
-		}
-	};
-	const grantSlackContextMutation = useMutation({
-		...filedUnder(SLACK_CONTEXT_WRITE_KEY, grantSlackPersonalContextMutation()),
-		retry: false,
-		onMutate: ({ path }) => {
-			markSlackConflict(path.workspaceSlug, false);
-			settleSlackContext(path.workspaceSlug);
-		},
-		onSuccess: ({ personalContext }, { path }) => {
-			queryClient.setQueryData<SlackUserPreferences>(
-				slackPreferencesQueryKey,
-				(current) => current && withSlackChange(current, path.workspaceSlug, { personalContext }),
-			);
-			// Not awaited: the write is over, so the person can already withdraw the grant.
-			void refreshSlackPreferences();
-		},
-		onError: async (error, { path }) => slackContextFailed(path.workspaceSlug, error),
-	});
 	const revokeSlackContextMutation = useMutation({
 		...filedUnder(SLACK_CONTEXT_WRITE_KEY, revokeSlackPersonalContextMutation()),
 		retry: false,
@@ -558,15 +520,22 @@ function RouteComponent() {
 			markSlackConflict(path.workspaceSlug, false);
 			settleSlackContext(path.workspaceSlug);
 		},
-		// The grant is gone, whatever the read after it does. Turning it on again waits for that read.
+		// The grant is gone, whatever the read after it does.
 		onSuccess: async (_answer, { path }) => {
 			queryClient.setQueryData<SlackUserPreferences>(
 				slackPreferencesQueryKey,
 				(current) => current && withoutSlackGrant(current, path.workspaceSlug),
 			);
+			// The field goes with the grant, so the answer shows here.
+			toast.success("Your personal context in Slack DMs is off.");
 			await refreshSlackPreferences();
 		},
-		onError: async (error, { path }) => slackContextFailed(path.workspaceSlug, error),
+		onError: async (error, { path }) => {
+			settleSlackContext(path.workspaceSlug, error);
+			if (problemStatusOf(error) === 404) {
+				await refreshSlackPreferences();
+			}
+		},
 	});
 	const slackContextPendingSlugs = usePendingMutationIds(
 		SLACK_CONTEXT_WRITE_KEY,
@@ -644,22 +613,13 @@ function RouteComponent() {
 			}
 		},
 		updatingWorkspaceSlugs: updatingSlackWorkspaceSlugs,
-		// One personal-context change per workspace at a time.
-		onGrantPersonalContext: (workspaceSlug, termsVersion, bindingRevision) => {
-			if (hasText(bindingRevision) && !slackContextWriting(workspaceSlug)) {
-				grantSlackContextMutation.mutate({
-					path: { workspaceSlug },
-					body: { termsVersion, bindingRevision },
-				});
-			}
-		},
 		onRevokePersonalContext: (workspaceSlug) => {
 			if (!slackContextWriting(workspaceSlug)) {
 				revokeSlackContextMutation.mutate({ path: { workspaceSlug } });
 			}
 		},
 		personalContextPendingSlugs: slackContextPendingSlugs,
-		personalContextProblems: slackContextProblems,
+		personalContextErrors: slackContextErrors,
 		loading:
 			linkedIdentitiesQuery.isLoading ||
 			identityProvidersQuery.isLoading ||

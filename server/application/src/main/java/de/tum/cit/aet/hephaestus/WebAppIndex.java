@@ -17,6 +17,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.support.ResourcePatternResolver;
 import org.springframework.stereotype.Component;
+import org.springframework.web.util.HtmlUtils;
 import tools.jackson.databind.ObjectMapper;
 
 /**
@@ -87,7 +88,7 @@ public class WebAppIndex {
                 release.commit(),
                 browserFaultReports,
                 false);
-        String template = index.getContentAsString(StandardCharsets.UTF_8);
+        String template = withFullPictureAddress(index.getContentAsString(StandardCharsets.UTF_8), clientUrl);
         requireNoncePlaceholder(template);
         int head = template.indexOf("</head>");
         if (head < 0) {
@@ -108,6 +109,13 @@ public class WebAppIndex {
                 + record
                 + "</script>"
                 + template.substring(head);
+    }
+
+    /** A service that shows a preview of a shared link loads the picture only from a full address. */
+    static String withFullPictureAddress(String template, String clientUrl) {
+        String origin = HtmlUtils.htmlEscape(clientUrl.replaceAll("/$", ""));
+        return template.replace(
+                "content=\"/hephaestus-social-card.png\"", "content=\"" + origin + "/hephaestus-social-card.png\"");
     }
 
     /**

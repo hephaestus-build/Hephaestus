@@ -27,6 +27,7 @@ class PracticeReviewHttpSurfaceTest extends HephaestusArchitectureTest {
                 .allMatch(type -> type.isAnnotatedWith(RequireAtLeastWorkspaceAdmin.class)
                         || type.isAnnotatedWith(RequireWorkspaceAdminMembership.class));
         Set<String> creates = Set.of(
+                "reviewRepository",
                 "createResultMark",
                 "createFeedbackDecision",
                 "retryFeedback",

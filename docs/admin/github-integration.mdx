@@ -166,6 +166,9 @@ While an admin has a workspace suspended, Hephaestus still applies changes to th
 These are a new account name, and repositories that you add or remove.
 While the installation is suspended at GitHub, GitHub sends none of these changes.
 
+Hephaestus stores no other repository event that arrives during the suspension. After the resume, the next sync brings the current work.
+An event that arrived before the suspension and was not handled yet waits for the resume, for [at most 30 days](./webhook-ingestion-operations#how-long-the-inbox-keeps-an-event).
+
 When the workspace resumes, Hephaestus reads the repositories of the installation again, and then starts a sync.
 If it cannot read them, it keeps the repositories that it has until the next server start or resume.
 
@@ -175,7 +178,7 @@ After the upgrade, an admin must resume a workspace that was already suspended b
 
 The web app creates a GitHub workspace only from a GitHub App installation.
 No supported interface creates a GitHub workspace that syncs with a personal access token.
-For an existing token workspace, the web app can replace the token and add repositories.
+For an existing token workspace, the web app can replace the token, add repositories, and connect GitHub again after a disconnect.
 Its token needs the scopes of [Fine-grained token permissions](./github-app-permissions#fine-grained-token-permissions), or the `repo` and `read:org` scopes of a classic token.
 Feedback that Hephaestus posts then shows the person who owns the token.
 For webhooks, add an organization webhook with the URL and secret of [Register the GitHub App](./github-integration.mdx#github-app-mode), and with the events that GitHub offers for it.
@@ -197,6 +200,14 @@ If a delivery fails, read [GitHub deliveries return `401`](./troubleshooting#git
 Uninstall the App on GitHub to remove its access.
 Hephaestus then closes the workspace that uses that installation.
 A closed workspace is suspended and keeps all its data.
+
+If the instance [sends email](./set-up-email), every owner with a verified address gets an email, usually within one hour.
+The email comes again every 30 days while the workspace is closed and has no erasure date.
+
+While silent mode is on or email is not set up, Hephaestus creates no such email. It creates the email within about one hour after that ends.
+An email that was already waiting can end unsent, for example when silent mode starts. That owner gets the next one 30 days later.
+
+If no owner has a verified address, `HephaestusClosedWorkspaceOwnersUnreachable` reports it ([alert response](./production-operations-runbook#alert-response)).
 To remove the data, a workspace owner deletes the workspace, or sets it to be erased in 30 days.
 
 Each day at 04:15 server time, Hephaestus erases each closed workspace whose date has passed.

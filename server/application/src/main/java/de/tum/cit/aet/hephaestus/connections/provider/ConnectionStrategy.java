@@ -22,8 +22,13 @@ public interface ConnectionStrategy {
      */
     ConnectInitiation initiate(InitiateRequest request);
 
-    /** Whether {@link #initiate} connects the source again that the workspace had before a disconnect. */
-    default boolean reconnectsSource() {
+    /**
+     * Whether {@link #initiate} can connect the source again now that the workspace had before a disconnect.
+     *
+     * @param appInstallation whether that connection was an installation of the provider's app, and not a credential that
+     *     a person issued
+     */
+    default boolean reconnectsSource(boolean appInstallation) {
         return false;
     }
 
@@ -70,7 +75,10 @@ public interface ConnectionStrategy {
          */
         record CheckDisconnected(List<Disconnected> candidates) implements ConnectInitiation {}
 
-        /** @param question asks for the account of the connection by its ID, which stays when the account is renamed */
+        /**
+         * @param question asks for the account of the connection by its ID, which stays when the account is renamed. A
+         *     connection that stores no ID asks for the account that the workspace follows
+         */
         record Disconnected(long connectionId, TokenCheck.Question question) {}
     }
 

@@ -105,7 +105,10 @@ void test("only a failed seeded upgrade on a trusted main push alerts maintainer
 	assert.deepEqual(trigger.branches, ["main"]);
 	const ci = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 	const upgrade = parseDocument(await readFile(".github/workflows/release-upgrade.yml", "utf8"));
-	const name = `${String(ci.getIn(["jobs", "Database-upgrade", "name"]))} / ${String(upgrade.getIn(["jobs", "upgrade", "name"]))}`;
+	const names = ["upgrade", "postgres-major"].map(
+		(job) =>
+			`${String(ci.getIn(["jobs", "Database-upgrade", "name"]))} / ${String(upgrade.getIn(["jobs", job, "name"]))}`,
+	);
 	const run = {
 		name: "CI/CD",
 		event: "push",
@@ -133,7 +136,10 @@ void test("only a failed seeded upgrade on a trusted main push alerts maintainer
 		await notify([], [], false, [{ name: "Build", conclusion: "failure" }], run.name),
 		[],
 	);
-	for (const conclusion of ["failure", "timed_out"]) {
+	for (const [name, conclusion] of names.flatMap((job) => [
+		[job, "failure"],
+		[job, "timed_out"],
+	])) {
 		const upgradeJobs = [{ name, conclusion }];
 		const [created] = await notify([], [], false, upgradeJobs, run.name);
 		assert.ok(created);

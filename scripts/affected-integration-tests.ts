@@ -29,7 +29,7 @@ import { parseJson } from "./lib/json.ts";
 
 const MAIN = "server/application/src/main/java/";
 const TEST = "server/application/src/test/java/";
-/** Below the 20-minute limit of one integration test task, with room for a slower runner. */
+/** Below the 25-minute limit of one integration shard, with room for a slower runner. */
 export const BUDGET_SECONDS = 15 * 60;
 /** A class that the durations file does not hold yet, such as a new one, with a boot of its own. */
 const UNRECORDED_SECONDS = 30;

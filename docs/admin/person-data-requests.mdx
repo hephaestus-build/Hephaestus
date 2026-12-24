@@ -126,7 +126,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
 A result about another developer goes only when its review copied the person's words, for example a comment on that work.
-A later result about the same work can also go, because its review can take over the people whom the earlier review read.
+A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
 The feedback on a result that stays goes when the feedback's own record names the person.
 
@@ -627,6 +627,11 @@ The feedback can be about another person in a workspace where the person was act
 Hephaestus deletes its own Slack replies itself, and the account deletion waits for them.
 It stops for a reply that Hephaestus could not delete, and for answers that Slack never confirmed.
 The request stops with the failure code `EXTERNAL_COPIES_REQUIRE_REMOVAL`.
+
+Hephaestus can also have deleted the feedback before, for example after its retention.
+The request then lists the place of the copy.
+Hephaestus keeps that place for one more feedback retention period.
+It cannot list one if a release without this function deleted the feedback.
 
 **Fix:**
 

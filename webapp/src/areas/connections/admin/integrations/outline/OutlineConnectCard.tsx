@@ -160,6 +160,18 @@ export function OutlineConnectCard({
 									onReplace={onReplaceToken}
 								/>
 							)}
+							{isConnectionActive && disconnectTarget && (
+								// Nothing tells Hephaestus that a server moved, so the way to follow it always shows.
+								<p className="text-sm text-muted-foreground">
+									If your Outline has a new address, first ask your instance operator to approve it
+									and to keep the old one approved. Then disconnect Outline and connect again at the
+									new address. The disconnect erases the mirrored documents, the list of
+									collections, and the results and feedback that came from the documents. It also
+									erases the answers from Hephaestus that used them. You can connect again after
+									Hephaestus has tried to remove its webhook from the old address. This can take up
+									to an hour.
+								</p>
+							)}
 							{!isConnectionActive && !notEnabled && (
 								// The server stores a key only on an active connection.
 								<p className="text-sm text-muted-foreground">

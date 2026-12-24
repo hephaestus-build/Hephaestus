@@ -186,7 +186,7 @@ class ProviderEventErrorHandlerTest extends BaseUnitTest {
 
         verify(store).dead(1L, 1, badGateway.getClass().getName(), Duration.ZERO);
         verify(store, never()).retry(anyLong(), anyInt(), any(Duration.class), any(ProviderEventStore.RetryKind.class));
-        assertThat(registry.get(InboxMetricNames.DEAD_LETTERS).counter().count())
+        assertThat(registry.get(InboxMetricNames.FAILED_EVENTS).counter().count())
                 .isEqualTo(1);
     }
 

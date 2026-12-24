@@ -35,7 +35,7 @@ const guide = [
 	"",
 	"**Operators:**",
 	"",
-	"1. Replay the dead letters that you keep.",
+	"1. Replay the failed events that you keep.",
 	"2. Stop the servers.",
 ].join("\n");
 

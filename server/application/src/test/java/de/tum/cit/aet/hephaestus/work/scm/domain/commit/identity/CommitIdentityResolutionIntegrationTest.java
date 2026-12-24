@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.clearInvocations;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
@@ -20,6 +21,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionProblemType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionService;
 import de.tum.cit.aet.hephaestus.connections.connection.ReplaceToken;
@@ -49,10 +51,9 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitDetailsPersister;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Answer;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Batch;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialGeneration;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.CredentialLost;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityProvider.Question;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.CredentialLost;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop.Pause;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
@@ -71,6 +72,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryScopeProvider;
+import io.micrometer.core.instrument.MeterRegistry;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.net.URI;
 import java.sql.Timestamp;
@@ -89,6 +91,7 @@ import java.util.concurrent.ThreadLocalRandom;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import java.util.stream.Collectors;
 import java.util.stream.Stream;
 import javax.sql.DataSource;
 import liquibase.database.core.PostgresDatabase;
@@ -165,7 +168,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private CommitIdentityResolutionService service;
 
-    private final RepositoryScopeProvider scopes = mock(RepositoryScopeProvider.class);
+    private final Map<Long, List<Long>> monitoredBy = new HashMap<>();
+    private List<Long> monitoredByDefault = List.of();
+    private final RepositoryScopeProvider scopes = (_, nativeIds) -> nativeIds.stream()
+            .collect(Collectors.toMap(Function.identity(), id -> monitoredBy.getOrDefault(id, monitoredByDefault)));
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
     private final List<SourceConnection> askedConnections = new ArrayList<>();
 
@@ -173,6 +179,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     private Function<Question, @Nullable Answer> provider = question -> null;
     private @Nullable Instant batchDeadline;
     private Pause.Cause batchCause = Pause.Cause.THROTTLE;
+    private boolean batchLostItsCredential;
     private @Nullable CommitIdentityResolutionJob job;
 
     /** The workspace that monitors each repository unless a test names another. */
@@ -210,7 +217,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         databaseTestUtils.cleanDatabase();
         github = provider(IdentityProviderType.GITHUB, "https://github.com");
         scope = workspace();
-        when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(scope));
+        monitoredByDefault = List.of(scope);
     }
 
     private long workspace() {
@@ -301,6 +308,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                         tableTime.plus(ProviderReply.UNNAMED_WAIT),
                         tableTime,
                         before);
+            } else if (reply.expected() instanceof ProviderReply.AuthLost) {
+                // A refused credential says nothing about the email either. The next pass asks again, or a new one
+                // does.
+                assertThat(row)
+                        .containsEntry("state", "PENDING")
+                        .containsEntry("attempts", 4)
+                        .containsEntry("deferred_until", null);
+                assertThat(upstream.getRequestCount()).isEqualTo(1);
             } else {
                 String state = reply.expected() instanceof ProviderReply.Ok ? "NO_ACCOUNT" : "UNANSWERED";
                 assertThat(row)
@@ -399,7 +414,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var properties = mock(GitLabSyncProperties.class);
         when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(10));
         return new GitLabCommitIdentityProvider(
-                gitlab,
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,
                 mock(GitLabUserService.class),
@@ -848,10 +862,8 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             commit(repository(), wrong, null, throttledEmail);
         }
         Repository healthy = repository();
-        when(scopes.getActiveScopesForRepository(eq(throttled.getNativeId()), anyLong()))
-                .thenReturn(List.of(scope));
-        when(scopes.getActiveScopesForRepository(eq(healthy.getNativeId()), anyLong()))
-                .thenReturn(List.of(workspace()));
+        monitoredBy.put(throttled.getNativeId(), List.of(scope));
+        monitoredBy.put(healthy.getNativeId(), List.of(workspace()));
         long corrected = commit(healthy, wrong, null, EMAIL);
         seed();
         assertThat(resolutions.findPendingRepositories().getFirst().getRepositoryId())
@@ -896,8 +908,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long queued = commit(project, null, null, EMAIL);
         seed();
         long alternate = workspace();
-        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(project.getProviderId())))
-                .thenReturn(List.of(scope, alternate));
+        monitoredBy.put(project.getNativeId(), List.of(scope, alternate));
         var first = sourceConnections.findForRequests(scope).orElseThrow();
         var second = sourceConnections.findForRequests(alternate).orElseThrow();
         Instant reset = Instant.now().plus(Duration.ofHours(1)).truncatedTo(ChronoUnit.SECONDS);
@@ -950,16 +961,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         run(50);
 
         long alternate = workspace();
-        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(github.getId())))
-                .thenReturn(List.of(scope, alternate));
+        monitoredBy.put(project.getNativeId(), List.of(scope, alternate));
         var healthy = repository();
         long ready = commit(healthy, null, null, "ready@example.com");
         jdbc.update("""
                 INSERT INTO commit_identity_resolution(repository_id, commit_id, source, state, attempts)
                 VALUES (?, ?, 'AUTHOR', 'PENDING', 4)
                 """, healthy.getId(), ready);
-        when(scopes.getActiveScopesForRepository(eq(healthy.getNativeId()), eq(github.getId())))
-                .thenReturn(List.of(alternate));
+        monitoredBy.put(healthy.getNativeId(), List.of(alternate));
         provider =
                 question -> question.email().equals(EMAIL) ? null : new Answer.Account(id(right), right.getNativeId());
 
@@ -993,8 +1002,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         long second = commit(project, null, null, EMAIL);
         seed();
         long alternate = workspace();
-        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(github.getId())))
-                .thenReturn(List.of(scope, alternate));
+        monitoredBy.put(project.getNativeId(), List.of(scope, alternate));
         var right = user("right");
         var account = new Answer.Account(id(right), right.getNativeId());
         var adapter = mock(CommitIdentityProvider.class);
@@ -1045,8 +1053,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         int lastAttempt = CommitIdentityResolutionJob.MAX_ATTEMPTS - 1;
         jdbc.update("UPDATE commit_identity_resolution SET attempts = ? WHERE commit_id = ?", lastAttempt, second);
         long alternate = workspace();
-        when(scopes.getActiveScopesForRepository(eq(project.getNativeId()), eq(github.getId())))
-                .thenReturn(List.of(scope, alternate));
+        monitoredBy.put(project.getNativeId(), List.of(scope, alternate));
         var right = user("right");
         var account = new Answer.Account(id(right), right.getNativeId());
         var adapter = mock(CommitIdentityProvider.class);
@@ -1086,6 +1093,78 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("deferred_until", null);
     }
 
+    /** The first connection is lost at the provider, and nothing here knows it yet. */
+    @Test
+    void shouldGoOnWithTheNextRepositoryWhenOneConnectionIsLostAndTheOtherGivesNoAnswer() throws Exception {
+        var unclear = repository();
+        long stays = commit(unclear, null, null, EMAIL);
+        var next = repository();
+        long answered = commit(next, null, null, "next@example.com");
+        seed();
+        jdbc.update("UPDATE commit_identity_resolution SET attempts = 1 WHERE commit_id = ?", answered);
+        long alternate = workspace();
+        monitoredBy.put(unclear.getNativeId(), List.of(scope, alternate));
+        monitoredBy.put(next.getNativeId(), List.of(alternate));
+        var right = user("right");
+        var adapter = mock(CommitIdentityProvider.class);
+        when(adapter.kind()).thenReturn(IntegrationKind.GITHUB);
+        when(adapter.answer(any(), anyLong(), eq(scope), any(), any()))
+                .thenReturn(new Batch(Map.of(), new CredentialLost()));
+        when(adapter.answer(any(), anyLong(), eq(alternate), any(), any())).thenAnswer(call -> {
+            Set<Question> questions = call.getArgument(4);
+            return new Batch(
+                    questions.stream()
+                            .filter(question -> question.email().equals("next@example.com"))
+                            .collect(Collectors.toMap(
+                                    Function.identity(), _ -> new Answer.Account(id(right), right.getNativeId()))),
+                    null);
+        });
+        job = new CommitIdentityResolutionJob(
+                resolutions,
+                pauses,
+                service,
+                new CommitIdentityResolutionProperties(true, 50),
+                List.of(adapter),
+                scopes,
+                sourceConnections,
+                meters);
+
+        run(50);
+
+        assertThat(authorOf(answered)).isEqualTo(right.getId());
+        assertThat(jdbc.queryForMap(
+                        "SELECT state, attempts FROM commit_identity_resolution WHERE commit_id = ?", stays))
+                .containsEntry("state", "PENDING")
+                .containsEntry("attempts", 0);
+    }
+
+    @Test
+    void shouldKeepTheLastAttemptWhenTheAnswerCouldNotBeStored() throws Exception {
+        long commit = queueAtLastAttempt(repository(), EMAIL);
+        var right = user("right");
+        provider = question -> new Answer.Account(id(right), right.getNativeId());
+        var failing = mock(CommitIdentityResolutionService.class, delegatesTo(service));
+        doThrow(new IllegalStateException("deadlock"))
+                .when(failing)
+                .apply(anyLong(), anyLong(), anyLong(), any(), any());
+        job = new CommitIdentityResolutionJob(
+                resolutions,
+                pauses,
+                failing,
+                new CommitIdentityResolutionProperties(true, 50),
+                List.of(new TableProvider()),
+                scopes,
+                sourceConnections,
+                meters);
+
+        run(50);
+        assertThat(states()).containsExactly("PENDING");
+
+        job = null;
+        run(50);
+        assertThat(authorOf(commit)).isEqualTo(right.getId());
+    }
+
     private enum Change {
         NONE,
         ROTATED_CREDENTIAL,
@@ -1116,7 +1195,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             ConnectionFixtures.storeToken(
                     tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
         } else if (change == Change.NEW_MONITOR) {
-            when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of(scope, alternate));
+            monitoredByDefault = List.of(scope, alternate);
         }
         var right = user("right");
         provider = question -> new Answer.Account(id(right), right.getNativeId());
@@ -1254,17 +1333,121 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldChangeNothingWhenNoConnectionMonitorsTheRepository() throws Exception {
+    void shouldKeepTheEmailWaitingWhenNoConnectionMonitorsTheRepository() throws Exception {
         User wrong = user("wrong");
         long commit = commit(repository(), wrong, null, EMAIL);
         seed();
-        when(scopes.getActiveScopesForRepository(anyLong(), anyLong())).thenReturn(List.of());
+        monitoredByDefault = List.of();
         provider = question -> new Answer.NoAccount();
+
+        for (int pass = 0; pass <= CommitIdentityResolutionJob.MAX_ATTEMPTS; pass++) run(50);
+
+        assertThat(authorOf(commit)).isEqualTo(wrong.getId());
+        assertThat(states()).containsOnly("PENDING");
+        assertThat(attempts()).containsOnly(0);
+        assertThat(askedConnections).isEmpty();
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldResolveTheSameEmailWithANewTokenAfterTheProviderRefusedTheOldOne(boolean reported) throws Exception {
+        User right = user("right");
+        long commit = commit(repository(), null, null, EMAIL);
+        seed();
+        if (reported) report(scope, ConnectionProblemType.CREDENTIAL_REFUSED);
+        provider = question -> loseCredential();
+        int passes = CommitIdentityResolutionJob.MAX_ATTEMPTS + 1;
+
+        for (int pass = 0; pass < passes; pass++) run(50);
+
+        assertThat(states()).containsOnly("PENDING");
+        assertThat(attempts()).containsOnly(0);
+        assertThat(askedConnections).hasSize(reported ? 0 : passes);
+        assertThat(meters.counter("commit.identity.resolutions", "outcome", "deferred")
+                        .count())
+                .isEqualTo(reported ? 0 : passes);
+
+        ConnectionFixtures.storeToken(
+                tokenReplacement, connectionRows, scope, IntegrationKind.GITHUB, "new-test-token");
+        provider = question -> new Answer.Account(id(right), right.getNativeId());
+        run(50);
+
+        assertThat(authorOf(commit)).isEqualTo(right.getId());
+        assertThat(states()).containsOnly("RESOLVED");
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ConnectionProblemType.class,
+            names = {"CREDENTIAL_REFUSED", "PROVIDER_SUSPENDED"})
+    void shouldAnswerForAnotherConnectionWhileOneCannotBeUsed(ConnectionProblemType problem) throws Exception {
+        User right = user("right");
+        Repository broken = repository();
+        Repository healthy = repository();
+        long waiting = commit(broken, null, null, "waiting@example.com");
+        commit(broken, null, null, "also-waiting@example.com");
+        long ready = commit(healthy, null, null, EMAIL);
+        long other = workspace();
+        monitoredBy.put(healthy.getNativeId(), List.of(other));
+        seed();
+        assertThat(resolutions.findPendingRepositories().getFirst().getRepositoryId())
+                .as("the repository of the broken connection stands first in the queue")
+                .isEqualTo(broken.getId());
+        report(scope, problem);
+        provider = question -> new Answer.Account(id(right), right.getNativeId());
+
+        var restarted = new SimpleMeterRegistry();
+        job(50, restarted);
+        assertThat(restarted.get("commit.identity.pending").gauge().value()).isEqualTo(1);
+        assertThat(restarted
+                        .get("commit.identity.waiting.for.connection")
+                        .gauge()
+                        .value())
+                .isEqualTo(2);
 
         run(50);
 
-        assertThat(authorOf(commit)).isEqualTo(wrong.getId());
-        assertThat(attempts()).containsOnly(1);
+        assertThat(authorOf(ready)).isEqualTo(right.getId());
+        assertThat(authorOf(waiting)).isNull();
+        assertThat(askedConnections)
+                .containsExactly(sourceConnections.findForRequests(other).orElseThrow());
+        assertThat(meters.get("commit.identity.pending").gauge().value()).isZero();
+        assertThat(meters.get("commit.identity.waiting.for.connection").gauge().value())
+                .isEqualTo(2);
+    }
+
+    @Test
+    void shouldAskNothingMoreWithACredentialThatTheProviderJustRefused() throws Exception {
+        User right = user("right");
+        Repository healthy = repository();
+        commit(repository(), null, null, "first@example.com");
+        commit(repository(), null, null, "second@example.com");
+        long ready = commit(healthy, null, null, EMAIL);
+        long other = workspace();
+        monitoredBy.put(healthy.getNativeId(), List.of(other));
+        seed();
+        provider = question ->
+                question.email().equals(EMAIL) ? new Answer.Account(id(right), right.getNativeId()) : loseCredential();
+        var refused = sourceConnections.findForRequests(scope).orElseThrow();
+        var working = sourceConnections.findForRequests(other).orElseThrow();
+        jdbc.update("""
+                UPDATE commit_identity_resolution SET attempts = 1
+                WHERE repository_id = ?
+                """, healthy.getId());
+
+        run(50);
+
+        assertThat(askedConnections).containsExactly(refused, working);
+        assertThat(authorOf(ready)).isEqualTo(right.getId());
+        assertThat(states()).containsExactlyInAnyOrder("PENDING", "PENDING", "RESOLVED");
+        assertThat(attempts()).containsExactlyInAnyOrder(0, 0, 2);
+    }
+
+    private void report(long workspaceId, ConnectionProblemType problem) {
+        var connection =
+                connections.findActive(workspaceId, IntegrationKind.GITHUB).orElseThrow();
+        ConnectionFixtures.report(connection, problem, Instant.now());
+        connectionRows.saveAndFlush(connection);
     }
 
     @Test
@@ -1349,17 +1532,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     /** The job runs on a scheduler thread, which holds no workspace and no bypass of a caller. */
     private void run(int batchSize) throws Exception {
-        if (job == null) {
-            job = new CommitIdentityResolutionJob(
-                    resolutions,
-                    pauses,
-                    service,
-                    new CommitIdentityResolutionProperties(true, batchSize),
-                    List.of(new TableProvider()),
-                    scopes,
-                    sourceConnections,
-                    meters);
-        }
+        if (job == null) job = job(batchSize, meters);
         var running = job;
         Throwable[] failure = new Throwable[1];
         var thread = new Thread(running::run);
@@ -1367,6 +1540,23 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         thread.start();
         thread.join();
         assertThat(failure[0]).isNull();
+    }
+
+    private CommitIdentityResolutionJob job(int batchSize, MeterRegistry registry) {
+        return new CommitIdentityResolutionJob(
+                resolutions,
+                pauses,
+                service,
+                new CommitIdentityResolutionProperties(true, batchSize),
+                List.of(new TableProvider()),
+                scopes,
+                sourceConnections,
+                registry);
+    }
+
+    private @Nullable Answer loseCredential() {
+        batchLostItsCredential = true;
+        return null;
     }
 
     private @Nullable Answer throttle(Instant until) {
@@ -1404,11 +1594,13 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
             askedConnections.add(connection);
             batchDeadline = null;
             batchCause = Pause.Cause.THROTTLE;
+            batchLostItsCredential = false;
             Map<Question, Answer> answers = new HashMap<>();
             for (var question : questions) {
                 var answer = provider.apply(question);
                 if (answer != null) answers.put(question, answer);
             }
+            if (batchLostItsCredential) return new Batch(answers, new CredentialLost());
             Instant until = batchDeadline;
             return new Batch(
                     answers,

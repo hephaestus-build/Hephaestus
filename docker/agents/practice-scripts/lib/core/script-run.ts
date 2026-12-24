@@ -26,6 +26,7 @@ import {
 } from "./ipc.ts";
 import { isJsonObject } from "./json.ts";
 import { reasonOf, UnratedError } from "./practice-script.ts";
+import { declaredInputs } from "./program-context.ts";
 
 const CHILD_HEAP_MB = 256;
 /** Time reserved to settle a program and its requests. */
@@ -612,7 +613,18 @@ export async function runCustomProgram(
 	});
 	const deadline = setTimeout(() => sendAbort("deadline"), Math.max(0, job.deadline - Date.now()));
 	services.step?.("await_meta");
-	child.send({ kind: "job", job: { ...job, modulePath } } satisfies HostMessage);
+	const { files, now } = job;
+	child.send({
+		kind: "job",
+		job: {
+			slug,
+			files,
+			now,
+			deadline: job.deadline,
+			inputs: declaredInputs(job.inputs),
+			modulePath,
+		},
+	} satisfies HostMessage);
 	const exit = await processDone.promise;
 	if (exit !== null && handOff.happened) {
 		await reviewEnded.promise;

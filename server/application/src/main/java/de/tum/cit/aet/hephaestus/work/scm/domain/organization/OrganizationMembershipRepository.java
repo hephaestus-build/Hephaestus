@@ -42,6 +42,20 @@ public interface OrganizationMembershipRepository
             @Param("role") OrganizationMemberRole role);
 
     /**
+     * Stores the membership of a person whose role the provider does not name: a stored role stays, and a new membership
+     * gets {@code MEMBER}. Returns the row count like {@link #upsertMembership}.
+     */
+    @Modifying
+    @Transactional
+    @Query(value = """
+        INSERT INTO organization_membership (organization_id, user_id, role)
+        VALUES (:orgId, :userId, 'MEMBER')
+        ON CONFLICT (organization_id, user_id)
+        DO UPDATE SET role = organization_membership.role
+        """, nativeQuery = true)
+    int upsertMembershipWithoutRole(@Param("orgId") Long organizationId, @Param("userId") Long userId);
+
+    /**
      * Drop the whole membership mirror for one organization — the org-tier half of
      * {@code workspace.ScmWorkspaceContentEraser}, run only after the eraser has established that no
      * non-purged workspace is still bound to this organization. The organization row itself

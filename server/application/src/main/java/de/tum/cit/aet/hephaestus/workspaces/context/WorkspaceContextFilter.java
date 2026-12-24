@@ -54,7 +54,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /**
  * Scopes slugged workspace routes after authentication. Inactive workspaces are hidden except on
- * lifecycle routes that must inspect or change their status.
+ * lifecycle routes that must inspect or change their status, and while an instance admin appoints an owner of a closed one.
  */
 @ConditionalOnServerRole
 @Component
@@ -180,7 +180,9 @@ public class WorkspaceContextFilter implements Filter {
             boolean allowNonActive =
                     isStatusPath || (isBasePath && isReadRequest) || allowLifecycleDelete || isOwnMembershipRead;
 
-            if (!WorkspaceAdmission.serves(workspace) && !allowNonActive) {
+            if (!WorkspaceAdmission.serves(workspace)
+                    && !allowNonActive
+                    && !isOwnerAppointment(workspace, method, remainingPath)) {
                 log.debug(
                         "Denied workspace access: reason=nonActiveStatus, workspaceId={}," + " status={}",
                         workspace.getId(),
@@ -205,7 +207,8 @@ public class WorkspaceContextFilter implements Filter {
             Set<WorkspaceRole> roles = membership.roles();
 
             // Instance admins may enter a team workspace without membership, but elevation never grants ownership.
-            if (roles.isEmpty() && SecurityUtils.isSuperAdmin() && !workspace.isPersonal()) {
+            Set<WorkspaceRole> elevated = WorkspaceAdmission.elevatedRoles(workspace, SecurityUtils.isSuperAdmin());
+            if (roles.isEmpty() && !elevated.isEmpty()) {
                 // A route that reads the caller's own membership answers like for any other non-member, before a
                 // passkey challenge or an elevation record.
                 if (elevationRefusingRoutes.refuse(httpRequest)) {
@@ -227,7 +230,7 @@ public class WorkspaceContextFilter implements Filter {
                         "Granted workspace access via instance-admin elevation: accountId={}," + " workspaceId={}",
                         SecurityUtils.getCurrentAccountId().orElse(null),
                         workspace.getId());
-                roles = Set.of(WorkspaceRole.ADMIN);
+                roles = elevated;
                 // Both audit trails read this elevation marker.
                 WorkspaceElevationContext.set(workspace.getId());
                 SecurityUtils.getCurrentAccountId()
@@ -269,6 +272,20 @@ public class WorkspaceContextFilter implements Filter {
             WorkspaceElevationContext.clear();
             CurrentScmIdentityHolder.clear();
         }
+    }
+
+    /**
+     * Whether an instance admin appoints an owner of a closed workspace, or lists the members to choose from while it has
+     * none. The appointment itself answers whether the workspace has an owner.
+     */
+    private boolean isOwnerAppointment(Workspace workspace, String method, String remainingPath) {
+        if (!SecurityUtils.isSuperAdmin() || !WorkspaceAdmission.admitsOwnerAppointment(workspace)) return false;
+        if ("POST".equalsIgnoreCase(method)) return "/members/owner".equals(remainingPath);
+        return "GET".equalsIgnoreCase(method)
+                && "/members".equals(remainingPath)
+                && workspaceMembershipRepository
+                        .findOwnerAccountIds(workspace.getId())
+                        .isEmpty();
     }
 
     /** Whether the workspace is the one that the host's authenticator verified, active, and the account still a member. */

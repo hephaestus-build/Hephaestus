@@ -15,7 +15,7 @@ import {
 import { expectDismissed, expectSettledVisible } from "@/stories/overlay";
 import { expectDialogFitsViewport } from "@/stories/reflow";
 
-import { DISCONNECT_EFFECTS, GITHUB_TOKEN_EFFECTS } from "./disconnect-fixtures";
+import { DISCONNECT_EFFECTS } from "./disconnect-fixtures";
 import { DisconnectDialog, type DisconnectDialogProps } from "./DisconnectDialog";
 
 const target = { connectionId: 7, etag: '"3"' };
@@ -41,19 +41,25 @@ export const GitLab = meta.story({
 	},
 });
 
-/** The console has no Disconnect button for GitHub. This is what a disconnect through the API does. */
+/** Hephaestus removes the app installation itself, so nothing is left to do on GitHub. */
 export const GitHubApp = meta.story({
-	args: { tool: "GITHUB", effects: DISCONNECT_EFFECTS.GITHUB },
+	args: { tool: "GITHUB_APP", effects: DISCONNECT_EFFECTS.GITHUB_APP },
 	play: async () => {
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
 		await expectSettledVisible(dialog);
+		await expect(dialog).toHaveAccessibleDescription(/removes its app installation from GitHub/u);
 		await expect(within(dialog).queryByText("Still to do in GitHub")).toBeNull();
 	},
 });
 
-/** Hephaestus removes only an app installation, so a token stays valid until the admin revokes it. */
+/** A token stays valid until the admin revokes it. */
 export const GitHubToken = meta.story({
-	args: { tool: "GITHUB", effects: GITHUB_TOKEN_EFFECTS },
+	args: { tool: "GITHUB_TOKEN", effects: DISCONNECT_EFFECTS.GITHUB_TOKEN },
+	play: async () => {
+		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitHub?" });
+		await expectSettledVisible(dialog);
+		await expect(within(dialog).getByText("Revoke the access token yourself.")).toBeVisible();
+	},
 });
 
 export const Slack = meta.story({

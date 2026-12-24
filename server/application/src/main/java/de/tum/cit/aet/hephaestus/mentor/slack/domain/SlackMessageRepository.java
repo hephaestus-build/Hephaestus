@@ -315,6 +315,14 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("threadTs") String threadTs,
             Pageable pageable);
 
+    /** The send times of every live turn of one thread, oldest first, whether or not the turn may be read. */
+    @Query(
+            "SELECT m.slackTs FROM SlackMessage m WHERE m.workspaceId = :workspaceId AND m.slackChannelId = :channelId AND (m.slackThreadTs = :threadTs OR m.slackTs = :threadTs) AND m.deletedAt IS NULL ORDER BY m.slackTs ASC")
+    List<String> findLiveTurnTimestamps(
+            @Param("workspaceId") long workspaceId,
+            @Param("channelId") String channelId,
+            @Param("threadTs") String threadTs);
+
     @Query("""
         SELECT COUNT(m) FROM SlackMessage m JOIN SlackMonitoredChannel c
           ON c.workspaceId=m.workspaceId AND c.slackChannelId=m.slackChannelId
@@ -328,8 +336,9 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
             @Param("threadTs") String threadTs);
 
     /**
-     * The turns of one thread a human recorded standing may count: every visibility clause, without the authors' AI
-     * choice. A count only, never a body; no AI reader uses it.
+     * The turns of one thread that pass every visibility clause, whatever their authors' AI choice. A count only, never
+     * a body: a human recorded standing counts by it, and {@code ThreadProjection} tells by it a turn that only the
+     * author's AI choice hides.
      */
     @Query("""
         SELECT COUNT(m) FROM SlackMessage m JOIN SlackMonitoredChannel c
@@ -337,7 +346,7 @@ public interface SlackMessageRepository extends JpaRepository<SlackMessage, Long
         WHERE m.workspaceId=:workspaceId AND m.slackChannelId=:channelId
           AND (m.slackThreadTs=:threadTs OR m.slackTs=:threadTs)
         """ + MESSAGE_VISIBILITY_GUARD)
-    long countHumanStandingReadableTurns(
+    long countVisibleTurns(
             @Param("workspaceId") long workspaceId,
             @Param("activeTeamId") String activeTeamId,
             @Param("channelId") String channelId,

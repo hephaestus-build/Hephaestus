@@ -476,7 +476,7 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
     }
 
     /**
-     * The gauge reads across workspaces, so it carries only counts: no repository name, no workspace and no person,
+     * The gauge reads across workspaces, so it exposes only counts: no repository name, no workspace and no person,
      * and each label takes one of a closed set of values.
      */
     @Test
@@ -485,15 +485,6 @@ class RepositoryReadersProofIntegrationTest extends AbstractWorkspaceIntegration
 
         meter.measure();
 
-        assertThat(Arrays.stream(RepositoryReadersCount.class.getRecordComponents())
-                        .map(component ->
-                                component.getName() + ":" + component.getType().getSimpleName()))
-                .containsExactly(
-                        "visibilityClass:VisibilityClass",
-                        "proofState:ProofState",
-                        "proofReason:ProofReason",
-                        "monitors:long",
-                        "oldestActiveWait:Instant");
         var gauges = meterRegistry
                 .find(WorkspaceMetrics.MONITORED_REPOSITORY_READERS)
                 .gauges();

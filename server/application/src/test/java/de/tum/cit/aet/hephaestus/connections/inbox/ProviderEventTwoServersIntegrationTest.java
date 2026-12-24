@@ -234,10 +234,10 @@ class ProviderEventTwoServersIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @ParameterizedTest(name = "replay of a dead letter: {0}")
+    @ParameterizedTest(name = "replay of a failed event: {0}")
     @ValueSource(booleans = {false, true})
     void shouldNotCallTheProviderBeforeItsTimeWhenAnotherServerRetriesOrReplays(boolean replay) {
-        // The limit of two seconds ends after the short window, so the event becomes a dead letter at once.
+        // The limit of two seconds ends after the short window, so the event becomes a failed event at once.
         var properties = ProviderEventConsumerPropertiesFixture.withTransientWindow(
                 replay ? Duration.ofSeconds(1) : Duration.ofHours(6));
         var provider = new Provider();

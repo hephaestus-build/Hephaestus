@@ -66,6 +66,7 @@ export function PracticeResultsSummary({
 					{name}
 				</h2>
 				<p className="text-xs text-muted-foreground">{rangeLabel}</p>
+				<p className="text-xs text-muted-foreground">Personal reviews are not counted.</p>
 				<p className="text-sm">
 					<InlineLink
 						className="font-medium"
@@ -121,7 +122,7 @@ function Figures({ state }: { state: PracticeResultsSummaryProps["counts"] }) {
 	if (state.counts === undefined) {
 		return (
 			<p className="max-w-sm text-sm text-muted-foreground">
-				No review recorded an observation about this practice in these days.
+				No observations to count for this practice in these days.
 			</p>
 		);
 	}

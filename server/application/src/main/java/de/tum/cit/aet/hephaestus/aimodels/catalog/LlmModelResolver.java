@@ -16,7 +16,7 @@ import org.springframework.transaction.annotation.Transactional;
 /**
  * Resolves a {@link ModelBindingSource} binding to the effective {@link ResolvedLlmModel} the runtime
  * needs, collapsing the two catalog scopes (instance vs workspace BYO) behind one shape. The credential
- * is resolved separately and live (never frozen) via {@link #resolveCredential}.
+ * is resolved separately and live (never frozen) via {@link #resolveProxyCredential}.
  */
 @Service
 @RequiredArgsConstructor
@@ -115,19 +115,6 @@ public class LlmModelResolver {
 
     private static LlmModelUnavailableException unavailable() {
         return new LlmModelUnavailableException("The configured model is not available");
-    }
-
-    @Transactional(readOnly = true)
-    public @Nullable String resolveCredential(ModelBindingSource config) {
-        LlmModel instance = config.getInstanceModel();
-        if (instance != null) {
-            return instance.getConnection().apiKey(secrets);
-        }
-        WorkspaceLlmModel byo = config.getWorkspaceModel();
-        if (byo != null) {
-            return byo.getConnection().apiKey(secrets);
-        }
-        return null;
     }
 
     /** Freeze the connection id without its credential so {@link ConfigSnapshot} can resolve a live credential for the same provider. */

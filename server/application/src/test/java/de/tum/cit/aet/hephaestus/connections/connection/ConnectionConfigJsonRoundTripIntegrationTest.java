@@ -97,13 +97,16 @@ class ConnectionConfigJsonRoundTripIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void gitHubPatConfig_roundTrips() {
-        GitHubPatConfig original = new GitHubPatConfig(null);
+        GitHubPatConfig original = new GitHubPatConfig(null, 42L);
         Long id = persistAndClear(IntegrationKind.GITHUB, original);
 
         Connection reloaded = connectionRepository.findById(id).orElseThrow();
         assertThat(reloaded.getConfig()).isInstanceOf(GitHubPatConfig.class);
         GitHubPatConfig cfg = (GitHubPatConfig) reloaded.getConfig();
         assertThat(cfg.serverUrl()).isEqualTo("https://github.com");
+        assertThat(cfg.accountId()).isEqualTo(42L);
+        // Two workspaces can read one account with a token, so it is not the account that belongs to one workspace.
+        assertThat(reloaded.getProviderAccountId()).isNull();
 
         assertDiscriminator(id, "GITHUB_PAT");
     }

@@ -5,6 +5,7 @@ import {
 	LockIcon,
 	Settings,
 	TriangleAlert,
+	UnplugIcon,
 	UserRoundPlus,
 	XIcon,
 } from "lucide-react";
@@ -12,7 +13,7 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 
 import type { AdminWorkspaceView } from "@/api/types.gen";
 import { QueryErrorAlert, type ReadRetry } from "@/components/common/QueryErrorAlert";
-import { definitionFor, type StatusDefs } from "@/components/common/status-def";
+import { definitionFor, type StatusDef, type StatusDefs } from "@/components/common/status-def";
 import { TableRowsSkeleton } from "@/components/common/TableRowsSkeleton";
 import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Badge } from "@/components/ui/badge";
@@ -39,7 +40,7 @@ export interface AdminWorkspacesTableProps {
 	/** Reading the list again failed; the workspaces last read stay, with the failure above them. */
 	refreshFailure?: RefreshFailure;
 	hasSearch: boolean;
-	/** Opens the appointment of an owner for an active workspace that has none. */
+	/** Opens the appointment of an owner for an active or closed workspace that has none. */
 	onAppointOwner: (workspace: AdminWorkspaceView) => void;
 }
 
@@ -69,6 +70,23 @@ export const WORKSPACE_STATUS_DEFS = {
 		description: "The workspace is being deleted.",
 	},
 } satisfies StatusDefs<WorkspaceStatus>;
+
+/** A suspended workspace whose GitHub App is gone. Nobody can resume it, so it shows its own status. */
+const CLOSED_WORKSPACE_DEF: StatusDef = {
+	label: "Closed",
+	icon: UnplugIcon,
+	badgeVariant: "destructive",
+	description: "The GitHub App was uninstalled, so nobody can resume the workspace here.",
+};
+
+function isClosed(workspace: AdminWorkspaceView) {
+	return workspace.status === "SUSPENDED" && workspace.closingAt !== undefined;
+}
+
+/** A suspended workspace that is not closed is first resumed in its administration. */
+function needsOwner(workspace: AdminWorkspaceView) {
+	return !workspace.hasOwner && (workspace.status === "ACTIVE" || isClosed(workspace));
+}
 
 function formatCreatedAt(value: AdminWorkspaceView["createdAt"]): string {
 	const date = asDate(value);
@@ -138,8 +156,7 @@ export function AdminWorkspacesTable({
 		);
 	}
 
-	// Only an active workspace can get an owner here: a suspended one is first resumed in its administration.
-	const ownerless = workspaces.filter((ws) => ws.status === "ACTIVE" && !ws.hasOwner).length;
+	const ownerless = workspaces.filter(needsOwner).length;
 
 	return (
 		<>
@@ -148,11 +165,14 @@ export function AdminWorkspacesTable({
 				<Alert variant="warning">
 					<TriangleAlert aria-hidden />
 					<AlertTitle>
-						{ownerless === 1 ? "1 workspace has no owner" : `${ownerless} workspaces have no owner`}
+						{ownerless === 1
+							? "1 workspace has no active owner"
+							: `${ownerless} workspaces have no active owner`}
 					</AlertTitle>
 					<AlertDescription>
-						Nobody can delete it or change who owns it. Appoint one of its current members as the
-						owner.
+						{ownerless === 1
+							? "Nobody can delete it or change who owns it. Appoint one of its current members as the owner."
+							: "Nobody can delete them or change who owns them. Appoint a current member of each as its owner."}
 					</AlertDescription>
 				</Alert>
 			)}
@@ -166,7 +186,14 @@ export function AdminWorkspacesTable({
 								{ws.workspaceSlug}
 							</TableCell>
 							<TableCell>
-								<StatusBadge def={definitionFor(WORKSPACE_STATUS_DEFS, ws.status)} wrap />
+								<StatusBadge
+									def={
+										isClosed(ws)
+											? CLOSED_WORKSPACE_DEF
+											: definitionFor(WORKSPACE_STATUS_DEFS, ws.status)
+									}
+									wrap
+								/>
 							</TableCell>
 							<TableCell>
 								{hasText(ws.providerType) ? (
@@ -181,7 +208,7 @@ export function AdminWorkspacesTable({
 								{ws.hasOwner || ws.status === "PURGED" ? (
 									(ws.ownerLogin ?? "—")
 								) : (
-									<Badge variant="warning">No owner</Badge>
+									<Badge variant="warning">No active owner</Badge>
 								)}
 							</TableCell>
 							<TableCell numeric className="text-right">
@@ -195,7 +222,7 @@ export function AdminWorkspacesTable({
 									<span className="text-sm text-muted-foreground">Available when active</span>
 								) : (
 									<div className="flex justify-end gap-2">
-										{ws.status === "ACTIVE" && !ws.hasOwner && (
+										{needsOwner(ws) && (
 											<Button
 												variant="outline"
 												size="sm"

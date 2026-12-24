@@ -98,7 +98,7 @@ class LiveWorkRecordsTest {
                 new ReviewAssignmentId(reviewId, 1, 1), item, version, 1L, "live-practice", pinned);
         var review = new ReviewSnapshot(
                 reviewId, 1, item, ReviewKind.ITEM, version, ReviewOrigin.REQUEST, 1, List.of(pinned));
-        var staged = new PracticeScriptInputs(MAPPER).stage(review, assigned, work, LiveWorkRecords.AT, null);
+        var staged = new PracticeScriptInputs(MAPPER).stage(review, assigned, work, LiveWorkRecords.AT);
         return MAPPER.readTree(staged.values().iterator().next());
     }
 
@@ -110,7 +110,7 @@ class LiveWorkRecordsTest {
         assertThat(staged.path("scope").path("item").path("id").asString()).isEqualTo("1");
         assertThat(staged.path("scope").path("version").asString()).isEqualTo("fixture:one");
         assertThat(staged.path("practice").path("versionId").asString()).isEqualTo("1");
-        assertThat(staged.path("previous").isNull()).isTrue();
+        assertThat(staged.has("previous")).isFalse();
         assertThat(staged.has("cause")).isFalse();
     }
 }

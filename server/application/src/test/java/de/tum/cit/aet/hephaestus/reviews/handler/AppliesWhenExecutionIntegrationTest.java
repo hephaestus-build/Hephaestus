@@ -39,7 +39,6 @@ import de.tum.cit.aet.hephaestus.reviews.context.EvidenceFileReads;
 import de.tum.cit.aet.hephaestus.reviews.context.ItemEvidenceCapture;
 import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
-import de.tum.cit.aet.hephaestus.reviews.context.providers.ReviewHistoryContentSource;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.PracticeScriptRunRecorderFixtures;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
@@ -347,11 +346,7 @@ class AppliesWhenExecutionIntegrationTest extends AbstractResultAdmissionIntegra
                 Clock.systemUTC(),
                 new AppliesWhenEvaluator(List.of(new ScmCapturedApplicability(mapper))),
                 catalogs,
-                new ReadyPracticeInputs(
-                        new PracticeCatalogInjector(mapper),
-                        new PracticeScriptInputs(mapper),
-                        mock(ReviewHistoryContentSource.class),
-                        mapper));
+                new ReadyPracticeInputs(new PracticeCatalogInjector(mapper), new PracticeScriptInputs(mapper)));
     }
 
     private void captureFiles(ReviewJob job) {

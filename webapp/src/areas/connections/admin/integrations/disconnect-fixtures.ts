@@ -14,14 +14,10 @@ const SCM_EFFECTS = {
 	],
 };
 
-export const GITHUB_TOKEN_EFFECTS: DisconnectEffects = {
-	...SCM_EFFECTS,
-	atProvider: ["REVOKE_ACCESS_TOKEN"],
-};
-
-/** What each tool's adapter declares on the server. GitHub is connected through its App. */
+/** What each tool's adapter declares on the server. */
 export const DISCONNECT_EFFECTS: Readonly<Record<DisconnectTool, DisconnectEffects>> = {
-	GITHUB: { ...SCM_EFFECTS, atProvider: [] },
+	GITHUB_APP: { ...SCM_EFFECTS, atProvider: [] },
+	GITHUB_TOKEN: { ...SCM_EFFECTS, atProvider: ["REVOKE_ACCESS_TOKEN"] },
 	GITLAB: { ...SCM_EFFECTS, atProvider: ["REVOKE_ACCESS_TOKEN"] },
 	SLACK: {
 		erased: [

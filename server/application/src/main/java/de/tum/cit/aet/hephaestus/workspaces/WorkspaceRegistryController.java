@@ -80,7 +80,8 @@ public class WorkspaceRegistryController {
             content = @Content(schema = @Schema(implementation = WorkspaceDTO.class)))
     @ApiResponse(
             responseCode = "400",
-            description = "The request is not valid. The answer names each field to correct.",
+            description =
+                    "The request is not valid. `errors` names each field to correct, or `detail` gives the reason.",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "403",

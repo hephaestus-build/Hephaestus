@@ -344,6 +344,13 @@ class ActionStore {
         return actions.maxLiveAttempts(kinds.stream().map(ActionKind::name).toList());
     }
 
+    @Transactional(readOnly = true)
+    public Optional<LastAttempt> lastAttempt(ActionKind kind) {
+        return actions.lastAttempt(kind.name())
+                .map(row ->
+                        new LastAttempt(ActionState.valueOf(row.getState()), row.getAt(), row.getWaitingForRetry()));
+    }
+
     /** Up to {@code limit} actions that {@link #endStale} can end. */
     @Transactional(readOnly = true)
     public List<UUID> findStale(int limit, ActionAdmission admission) {

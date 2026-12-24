@@ -124,7 +124,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
     }
 
     @Test
-    void shouldReportAnUnreadableTokenAndLeaveTheCallersTransactionUsable() {
+    void shouldLeaveTheCallersTransactionUsableWhenItGetsNoToken() {
         Workspace workspace = workspace("source-unreadable");
         unreadable(gitLab(workspace));
 
@@ -133,6 +133,7 @@ class SourceConnectionsIntegrationTest extends AbstractWorkspaceIntegrationTest 
             var ended = sources.findActive(workspace.getId()).orElseThrow().fencingToken();
             assertThatThrownBy(() -> credentials.follow(
                             workspace.getId(),
+                            IntegrationKind.GITLAB,
                             ended.connectionId(),
                             ended.lifecycleGeneration() - 1,
                             ConnectionPurpose.WORK))

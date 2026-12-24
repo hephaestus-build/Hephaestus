@@ -156,6 +156,13 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
         rows.insert(
                 "commit_file_change",
                 Map.of("id", 995611L, "commit_id", 995608L, "filename", "co-authored-path", "change_type", "MODIFIED"));
+        jdbc.update("UPDATE git_commit SET author_email = 'target@example.test' WHERE id = 995604");
+        // Both emails wait for a connection that can ask about them.
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution(repository_id, commit_id, contributor_id, source, state, attempts)
+                VALUES (995601, 995604, NULL, 'AUTHOR', 'PENDING', 0),
+                       (995601, 995608, 995609, 'CONTRIBUTOR', 'PENDING', 0)
+                """);
         long adminId = Objects.requireNonNull(administrator.getId());
         var preview = service.preview(
                 adminId, null, List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), "42", null)));
@@ -213,6 +220,11 @@ class PersonScmCopiesIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_contributor WHERE id=995609", Long.class))
                 .isZero();
+        assertThat(jdbc.queryForList(
+                        "SELECT c.author_email FROM commit_identity_resolution q JOIN git_commit c ON c.id=q.commit_id",
+                        String.class))
+                .as("a waiting row of the queue names the commit, and no email is left on it")
+                .containsExactly((String) null);
         assertThat(jdbc.queryForObject("SELECT name FROM commit_contributor WHERE id=995610", String.class))
                 .isEqualTo("Other author");
         assertThat(jdbc.queryForObject("SELECT count(*) FROM commit_file_change WHERE id=995611", Long.class))

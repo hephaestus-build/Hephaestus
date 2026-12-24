@@ -35,7 +35,4 @@ public interface ResultHistoryQuery {
      * the rows of the others.
      */
     Set<UUID> reviewsReadAsContext(long workspaceId, UUID readerId, Collection<UUID> reviewIds);
-
-    /** What the assignment's review may read as context ({@link #reviewsReadAsContext}). */
-    List<ResultHistoryEntry> forAssignment(long workspaceId, ReviewAssignmentId assignment, int limit);
 }

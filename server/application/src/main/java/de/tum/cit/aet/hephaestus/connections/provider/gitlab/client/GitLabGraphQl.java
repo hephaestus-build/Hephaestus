@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.GraphQlMutations;
 import de.tum.cit.aet.hephaestus.connections.provider.calls.ProviderReads;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
 import io.micrometer.core.instrument.Counter;
 import java.net.URI;
 import java.time.Duration;
@@ -18,7 +19,6 @@ import org.springframework.graphql.client.ClientGraphQlRequest;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientInterceptor;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.graphql.support.DocumentSource;
 import org.springframework.web.reactive.function.client.ClientRequest;
 import org.springframework.web.reactive.function.client.ClientResponse;
 import org.springframework.web.reactive.function.client.ExchangeFunction;
@@ -51,6 +51,7 @@ final class GitLabGraphQl {
 
     GitLabGraphQl(
             WebClient http,
+            GitLabGraphQlModel model,
             GitLabLimits limits,
             ProviderReads reads,
             GraphQlMutations mutations,
@@ -59,6 +60,7 @@ final class GitLabGraphQl {
         this.base = HttpGraphQlClient.builder(
                         http.mutate().filter(GitLabGraphQl::authorize).build())
                 .url(PATH)
+                .documentSource(model.documents())
                 .build();
         this.limits = limits;
         this.reads = reads;
@@ -68,10 +70,7 @@ final class GitLabGraphQl {
     }
 
     HttpGraphQlClient client(
-            Supplier<GitLabCredential> credentials,
-            Duration longest,
-            DocumentSource documents,
-            @Nullable ProviderWriteGuard guard) {
+            Supplier<GitLabCredential> credentials, Duration longest, @Nullable ProviderWriteGuard guard) {
         GraphQlClientInterceptor calls = new GraphQlClientInterceptor() {
             @Override
             public Mono<ClientGraphQlResponse> intercept(ClientGraphQlRequest request, Chain chain) {
@@ -84,7 +83,7 @@ final class GitLabGraphQl {
                         .timeout(longest);
             }
         };
-        return base.mutate().documentSource(documents).interceptor(calls).build();
+        return base.mutate().interceptor(calls).build();
     }
 
     /** @param guard set for a write, asked as the last step before the request leaves */
