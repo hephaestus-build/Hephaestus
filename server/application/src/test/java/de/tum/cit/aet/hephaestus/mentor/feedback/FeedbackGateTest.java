@@ -57,6 +57,7 @@ class FeedbackGateTest {
         var reviews = mock(FeedbackReviews.class);
         when(reviews.sendFacts(WORKSPACE, List.of(review.reviewId()))).thenReturn(List.of(review));
         var policy = mock(FeedbackBasisRepository.PolicyRow.class);
+        when(policy.getRepositoryScope()).thenReturn(ReviewScopeMode.ALL);
         when(policy.getPeopleScope()).thenReturn(ReviewScopeMode.ALL);
         when(policy.getDeliveryEnabled()).thenReturn(true);
         var basis = mock(FeedbackBasisRepository.class);
