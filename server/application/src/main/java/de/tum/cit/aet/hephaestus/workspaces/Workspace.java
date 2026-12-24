@@ -343,8 +343,11 @@ public class Workspace {
     /**
      * An owner confirms that the closed workspace may be erased {@link #ERASURE_GRACE} later. A repeated confirmation
      * keeps the first date. Returns whether this call set the date.
+     *
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed, or an owner's deletion runs
      */
     public boolean scheduleErasure(Instant now) {
+        refuseWhileDeletionRuns();
         if (closingAt == null)
             throw new WorkspaceLifecycleViolationException(
                     "Only a closed workspace can be erased this way. Delete it in its settings instead.");
@@ -353,8 +356,13 @@ public class Workspace {
         return true;
     }
 
-    /** An owner keeps the closed workspace after all. Returns whether an erasure date was set. */
+    /**
+     * An owner keeps the closed workspace after all. Returns whether an erasure date was set.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs: it may have removed connections already
+     */
     public boolean cancelErasure() {
+        refuseWhileDeletionRuns();
         if (eraseAfter == null) return false;
         eraseAfter = null;
         return true;
@@ -368,9 +376,20 @@ public class Workspace {
                 && !eraseAfter.isAfter(now);
     }
 
-    /** An owner deletes the workspace. A repeated deletion counts from the last one. */
-    void requestDeletion(Instant now) {
+    private void refuseWhileDeletionRuns() {
+        if (deletionRequestedAt != null)
+            throw new WorkspaceLifecycleViolationException(
+                    "An owner deleted this workspace, and Hephaestus is finishing the deletion. You cannot stop it.");
+    }
+
+    /**
+     * An owner deletes the workspace. A repeated deletion keeps the first time, so the overdue gauge measures the whole
+     * wait. Returns whether this call set the time.
+     */
+    public boolean requestDeletion(Instant now) {
+        if (deletionRequestedAt != null) return false;
         deletionRequestedAt = now;
+        return true;
     }
 
     /** Whether an owner's deletion that started before {@code time} never ended. */

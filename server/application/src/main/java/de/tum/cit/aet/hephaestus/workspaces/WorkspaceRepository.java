@@ -363,7 +363,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     Optional<Instant> findEarliestErasureDate();
 
-    /** The closed workspaces without an erasure date. */
+    /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
             w.id, w.closingAt,
@@ -372,6 +372,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL
           AND w.eraseAfter IS NULL
+          AND w.deletionRequestedAt IS NULL
         ORDER BY w.id
         """)
     List<ClosedWorkspaces.Undecided> findClosedUndecided();

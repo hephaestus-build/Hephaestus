@@ -313,7 +313,8 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   A provider inbox event and a person-data erasure step then try again in a later pass.
   An ended-version sweep tries again in its next run.
   An after-commit listener tries again through the registry.
-  A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  A disconnect that an administrator starts answers `409`, and the administrator starts it again.
+  A deletion that an owner starts answers `202`, and `WorkspaceDeletionJob` finishes it.
   An owner's purge or a scheduled one that PostgreSQL aborts with `40P01` runs again by itself, at most three times (`WorkspacePurgeTransaction`).
   A Slack opt-out does not wait, because the person waits for it.
   It deletes the person's outbox actions, messages and thread participation, then tries the fence without a wait (`ConversationContextFence.tryExclude`).

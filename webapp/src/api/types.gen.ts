@@ -19248,6 +19248,10 @@ export type PurgeWorkspaceError = PurgeWorkspaceErrors[keyof PurgeWorkspaceError
 
 export type PurgeWorkspaceResponses = {
 	/**
+	 * The deletion started and could not finish yet. The server finishes it by itself
+	 */
+	202: unknown;
+	/**
 	 * Workspace purged
 	 */
 	204: void;
@@ -29513,6 +29517,10 @@ export type CancelErasureData = {
 
 export type CancelErasureErrors = {
 	/**
+	 * The deletion of the workspace is running
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29551,7 +29559,7 @@ export type ScheduleErasureErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace is not closed
+	 * The workspace is not closed, or its deletion is running
 	 */
 	409: ProblemDetail;
 	/**

@@ -3,7 +3,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { toast } from "@/lib/toast";
 
-import { listWorkspacesQueryKey, purgeWorkspaceMutation } from "@/api/@tanstack/react-query.gen";
+import { listWorkspacesQueryKey } from "@/api/@tanstack/react-query.gen";
+import { purgeWorkspace } from "@/api/sdk.gen";
 import type { ListWorkspacesResponse } from "@/api/types.gen";
 import type { WorkspaceDangerZoneSettingsProps } from "@/areas/workspaces/admin/settings/WorkspaceDangerZoneSettings";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
@@ -26,12 +27,21 @@ export function useWorkspaceDangerZone(
 	const [challenge, setChallenge] = useState<StepUpChallenge>();
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 	const purge = useMutation({
-		...purgeWorkspaceMutation(),
-		onSuccess: () => {
-			toast.success("Workspace deleted");
-			queryClient.setQueryData(listWorkspacesQueryKey(), (workspaces?: ListWorkspacesResponse) =>
-				workspaces?.filter((workspace) => workspace.workspaceSlug !== workspaceSlug),
-			);
+		// The status tells a finished deletion from one that goes on, and the generated mutation drops it.
+		mutationFn: () => purgeWorkspace({ path: { workspaceSlug }, throwOnError: true }),
+		onSuccess: ({ response }) => {
+			if (response.status === 202) {
+				// The workspace stays in the list until the server has finished.
+				toast.info("Hephaestus is still deleting the workspace", {
+					description: "It finishes by itself. You do not have to delete the workspace again.",
+					duration: Number.POSITIVE_INFINITY,
+				});
+			} else {
+				toast.success("Workspace deleted");
+				queryClient.setQueryData(listWorkspacesQueryKey(), (workspaces?: ListWorkspacesResponse) =>
+					workspaces?.filter((workspace) => workspace.workspaceSlug !== workspaceSlug),
+				);
+			}
 			void navigate({ to: "/", replace: true });
 			void queryClient.invalidateQueries({ queryKey: listWorkspacesQueryKey() });
 		},
@@ -61,7 +71,7 @@ export function useWorkspaceDangerZone(
 		ownerCheck,
 		deleting: purge.isPending,
 		onDelete: async () => {
-			await purge.mutateAsync({ path: { workspaceSlug } });
+			await purge.mutateAsync();
 		},
 		confirmation: {
 			open: challenge !== undefined,

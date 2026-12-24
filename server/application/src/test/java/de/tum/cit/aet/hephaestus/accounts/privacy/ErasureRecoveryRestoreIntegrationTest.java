@@ -455,6 +455,30 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(status()).isEqualTo("PURGED");
     }
 
+    /** The backup is older than the owner's deletion, which had not ended: the restore must not keep the workspace. */
+    @Test
+    void shouldAskAgainForADeletionThatARestoreForgot() throws Exception {
+        Instant requestedAt = Instant.parse("2026-01-02T00:00:00Z");
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"WORKSPACE_DELETION_REQUESTED","recordedAt":"%s","refs":{"workspaceId":%d}}]}
+                """.formatted(requestedAt, workspace.getId());
+
+        recover(manifest);
+        recover(manifest);
+
+        assertThat(status()).isEqualTo("ACTIVE");
+        assertThat(lifecycle.finishStoppedDeletion(workspace.getId(), requestedAt))
+                .as("the request keeps its first time")
+                .isFalse();
+        assertThat(lifecycle.finishStoppedDeletion(workspace.getId(), requestedAt.plusSeconds(1)))
+                .isTrue();
+        assertThat(status()).isEqualTo("PURGED");
+
+        recover(manifest);
+        assertThat(status()).isEqualTo("PURGED");
+    }
+
     @Test
     void shouldDeleteAgainAMessageThatARestoreBroughtBack() throws Exception {
         UUID message = question("Words to take back");

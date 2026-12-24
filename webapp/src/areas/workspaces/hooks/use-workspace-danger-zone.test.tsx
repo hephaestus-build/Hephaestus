@@ -16,7 +16,7 @@ import { WorkspaceDangerZoneSettings } from "@/areas/workspaces/admin/settings/W
 import { useWorkspaceDangerZone } from "./use-workspace-danger-zone";
 
 vi.mock("@/lib/toast", () => ({
-	toast: { success: vi.fn(), error: vi.fn() },
+	toast: { success: vi.fn(), info: vi.fn(), error: vi.fn() },
 }));
 
 const WAIT = { timeout: 8000 };
@@ -88,6 +88,30 @@ describe("useWorkspaceDangerZone", () => {
 			{ workspaceSlug: "other", displayName: "Other" },
 		]);
 		expect(toast.success).toHaveBeenCalledWith("Workspace deleted");
+	});
+
+	it("says that an accepted deletion goes on, and keeps the workspace in the list until then", async () => {
+		server.use(
+			membershipHandler("OWNER"),
+			http.delete("*/workspaces/demo", () => new HttpResponse(null, { status: 202 })),
+		);
+		const { router, queryClient } = await renderContainer();
+		const workspaces = [{ workspaceSlug: "demo", displayName: "Demo" }];
+		queryClient.setQueryData(listWorkspacesQueryKey(), workspaces);
+
+		fireEvent.change(await openDialog(), { target: { value: "demo" } });
+		fireEvent.click(confirmButton());
+
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"), WAIT);
+		expect(toast.info).toHaveBeenCalledWith(
+			"Hephaestus is still deleting the workspace",
+			expect.objectContaining({
+				description: "It finishes by itself. You do not have to delete the workspace again.",
+			}),
+		);
+		expect(toast.success).not.toHaveBeenCalled();
+		expect(toast.error).not.toHaveBeenCalled();
+		expect(queryClient.getQueryData(listWorkspacesQueryKey())).toStrictEqual(workspaces);
 	});
 
 	it("leaves the route when the workspace list has never loaded", async () => {

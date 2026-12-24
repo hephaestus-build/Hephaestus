@@ -284,17 +284,31 @@ public class WorkspaceLifecycleService {
      * The owner's workspace removal: {@link #removeAtProviders}, then the purge. The workspace carries the request
      * from the first step on, so {@link #finishStoppedDeletion} ends a removal that failed or whose server stopped in
      * between. A removal that is refused at the start changes nothing.
+     *
+     * @return whether the workspace is purged: false when a step after the start failed, so that the job goes on with it
      */
-    public Workspace purgeWorkspace(WorkspaceContext workspaceContext) {
+    public boolean purgeWorkspace(WorkspaceContext workspaceContext) {
         String slug = requireSlug(workspaceContext);
         Workspace found = Objects.requireNonNull(transactions.execute(status -> workspaceRepository
                 .findByWorkspaceSlug(slug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", slug))));
         long workspaceId = found.getId();
-        boolean started = startRemoval(workspaceId, () -> true, workspace -> workspace.requestDeletion(Instant.now()));
+        boolean started = startRemoval(workspaceId, () -> true, workspace -> {
+            Instant now = Instant.now();
+            if (!workspace.requestDeletion(now)) return;
+            // The later steps can run without the owner, in the job or in a recovery: these two keep the request.
+            configAudit.record(ConfigAuditEntry.updated(
+                    ConfigAuditEntityType.WORKSPACE_STATUS,
+                    workspaceId,
+                    workspaceId,
+                    new WorkspaceAuditSnapshots.DeletionSnapshot(null),
+                    new WorkspaceAuditSnapshots.DeletionSnapshot(now)));
+            journal.record(PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", workspaceId));
+        });
         try {
             if (started) removeAtProviders(workspaceId, () -> true);
-            return purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
+            purgeTransaction.execute(workspaceId, status -> purgeWorkspaceInTransaction(slug));
+            return true;
         } catch (RuntimeException failure) {
             if (!started) throw failure;
             log.warn(
@@ -302,10 +316,7 @@ public class WorkspaceLifecycleService {
                     workspaceId,
                     failure.getClass().getName(),
                     failure);
-            throw new WorkspaceLifecycleViolationException(
-                    "Hephaestus could not finish the deletion yet. It tries again by itself. You do not have to delete the"
-                            + " workspace again.",
-                    failure);
+            return false;
         }
     }
 
@@ -426,14 +437,18 @@ public class WorkspaceLifecycleService {
      * An owner confirms that the closed workspace may be erased {@link Workspace#ERASURE_GRACE} from now, unless the app
      * is installed again first. A repeated confirmation keeps the first date.
      *
-     * @throws WorkspaceLifecycleViolationException if the workspace is not closed
+     * @throws WorkspaceLifecycleViolationException if the workspace is not closed, or an owner's deletion runs
      */
     @Transactional
     public Workspace scheduleErasure(WorkspaceContext workspaceContext) {
         return changeErasure(workspaceContext, workspace -> workspace.scheduleErasure(Instant.now()));
     }
 
-    /** An owner keeps the closed workspace: its erasure date goes. Without a date, nothing changes. */
+    /**
+     * An owner keeps the closed workspace: its erasure date goes. Without a date, nothing changes.
+     *
+     * @throws WorkspaceLifecycleViolationException if an owner's deletion runs
+     */
     @Transactional
     public Workspace cancelErasure(WorkspaceContext workspaceContext) {
         return changeErasure(workspaceContext, Workspace::cancelErasure);
