@@ -38,4 +38,12 @@ public class WorkspaceClosingAdapter implements WorkspaceClosing {
     public boolean isClosed(long workspaceId) {
         return workspaces.findById(workspaceId).map(Workspace::getClosingAt).isPresent();
     }
+
+    @Override
+    public boolean isBeingDeleted(long workspaceId) {
+        return workspaces
+                .findById(workspaceId)
+                .map(Workspace::getDeletionRequestedAt)
+                .isPresent();
+    }
 }

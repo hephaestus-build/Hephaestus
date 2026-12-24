@@ -153,7 +153,8 @@ public class GitHubInstallations {
      * The workspace that a new installation of the personal account joins, locked. GitHub permits one installation of
      * the App on an account, so the new one replaces the one before it. A workspace that the uninstall closed reopens.
      *
-     * <p>Empty when an admin disconnected the earlier installation, which only a person connects again. As for an
+     * <p>Empty when an admin disconnected the earlier installation, which only a person connects again. Also empty while
+     * an owner's deletion of the workspace runs, because it would uninstall the new installation too. As for an
      * organization, someone who connects another workspace to GitHub at that moment holds nothing back.
      */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -165,6 +166,7 @@ public class GitHubInstallations {
                         .findStateForUpdate(workspaceId)
                         .filter(workspace -> !WorkspaceStatus.PURGED.name().equals(workspace.status()))
                         .isPresent()
+                && !closing.isBeingDeleted(workspaceId)
                 && onlyAccount(workspaceId).isPresent()
                 && !hasLeft(workspaceId, accountId)
                 && (closing.isClosed(workspaceId) || !waits(workspaceId, earlier.getInstallationId()));
@@ -184,6 +186,7 @@ public class GitHubInstallations {
                                 .map(GitHubInstallation::getWorkspaceId)
                                 .filter(latest -> latest == workspaceId)
                                 .isPresent()
+                        && !closing.isBeingDeleted(workspaceId)
                         && !hasLeft(workspaceId, accountId));
     }
 

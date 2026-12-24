@@ -517,19 +517,41 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
-    void shouldReopenTheWorkspaceOfAPersonalAccountWhileSomeoneConnectsAnotherWorkspace() {
+    void shouldReopenTheWorkspaceOfAPersonalAccountWhileItsPersonConnectsAnotherOne() {
         var person = admin();
         var account = account("User", person);
         var closed = connectedWorkspace(person, account);
         binding.end(installationOf(closed));
-        var other = neverConnectedWorkspace(admin());
-        states.issue(other.getId(), IntegrationKind.GITHUB, ownerOf(other));
+        var other = neverConnectedWorkspace(person);
+        String state = states.issue(other.getId(), IntegrationKind.GITHUB, accountId(person))
+                .value();
         long next = newId();
 
         deliver(created(next, account));
 
         assertThat(reload(closed).getClosingAt()).isNull();
         assertThat(installationOf(closed)).isEqualTo(next);
+        assertThat(callback(state, next, account)).hasParameter("reason", "connected_elsewhere");
+    }
+
+    @Test
+    void shouldGiveAPersonalAccountItsOwnWorkspaceWhileTheDeletionOfTheClosedOneRuns() {
+        var person = admin();
+        var account = account("User", person);
+        var deleted = connectedWorkspace(person, account);
+        binding.end(installationOf(deleted));
+        jdbc.update("UPDATE workspace SET deletion_requested_at = now() WHERE id = ?", deleted.getId());
+        assertThat(gitHubInstallations.findReopeningPerson(deleted.getId())).isEmpty();
+        long next = newId();
+
+        deliver(created(next, account));
+
+        assertThat(installationConnections.findWorkspaceId(next))
+                .as("the deletion does not take the new installation along")
+                .isPresent()
+                .get()
+                .isNotEqualTo(deleted.getId());
+        assertThat(reload(deleted).getClosingAt()).isNotNull();
     }
 
     @Test

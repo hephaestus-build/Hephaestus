@@ -22,4 +22,7 @@ public interface WorkspaceClosing {
 
     /** Whether the uninstall of its GitHub App closed the workspace, until the App is installed again. */
     boolean isClosed(long workspaceId);
+
+    /** Whether an owner deleted the workspace and the deletion has not ended. It also ends each connection made since. */
+    boolean isBeingDeleted(long workspaceId);
 }

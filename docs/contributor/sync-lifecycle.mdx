@@ -391,6 +391,8 @@ If an admin ended that connection, the new installation waits as a pending reque
 A workspace that GitHub's uninstall closed does not hold a new installation back.
 A new installation of a personal account joins the workspace of the account's latest record, and a closed one reopens.
 It does not join when the person left that workspace, or when the workspace also has the record of another account.
+It also does not join while an owner's deletion of that workspace runs, because the deletion would uninstall it.
+
 An installation that an instance admin declined creates no workspace either.
 The match never uses the login, because a login can change its owner.
 A connection that ended before the first server start with this record has none, if GitHub no longer lists its installation.
