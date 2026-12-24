@@ -5234,7 +5234,7 @@ export const FeedbackCheckStageSchema = {
 
 export const FeedbackClosedBySchema = {
 	type: "string",
-	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED"],
+	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
 } as const;
 
 export const FeedbackCopySchema = {
