@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.model;
 
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -122,12 +121,6 @@ public class Practice {
     @Column(name = "stopped_at")
     @Setter(AccessLevel.NONE)
     private @Nullable Instant stoppedAt;
-
-    /** Where the practice is edited. Catalog provenance ({@code catalogSlug}) is orthogonal to it. */
-    @Enumerated(EnumType.STRING)
-    @ColumnDefault("'HEPHAESTUS'")
-    @Column(name = "edited_in", nullable = false, length = 16)
-    private PracticeEditedIn editedIn = PracticeEditedIn.HEPHAESTUS;
 
     @Column(name = "catalog_slug", length = 64)
     private @Nullable String catalogSlug;

@@ -45,26 +45,6 @@ const scripted = ready({
 	},
 });
 
-const editInHephaestus = {
-	repositoryName: "acme/practices",
-	confirming: false,
-	pending: false,
-	onConfirmingChange: fn(),
-	onConfirm: fn(),
-};
-
-const moveToRepository = {
-	repository: {
-		repositoryItemId: "7",
-		nameWithOwner: "acme/practices",
-		defaultBranch: "main",
-		directory: ".hephaestus/practices",
-	},
-	onOpen: fn(),
-	onCancel: fn(),
-	onConfirm: fn(),
-};
-
 const meta = preview.meta({
 	component: WorkspacePracticePanel,
 	parameters: { layout: "fullscreen" },
@@ -74,8 +54,6 @@ const meta = preview.meta({
 		state: ready(),
 		path: { behind: [{ label: "Practice setup", depth: 0 }], onClose: fn() },
 		onResetToCatalog: fn(),
-		editInHephaestus,
-		moveToRepository,
 		onStop: fn(),
 		onResume: fn(),
 		statePending: false,
@@ -83,8 +61,6 @@ const meta = preview.meta({
 	argTypes: {
 		state: { control: false },
 		path: { control: false },
-		editInHephaestus: { control: false },
-		moveToRepository: { control: false },
 	},
 	render: (args) => (
 		<InLevelStack entry={{ kind: "practice", id: practice.slug }} path={args.path}>
@@ -160,148 +136,8 @@ export const UpdateWaiting = meta.story({
 	},
 });
 
-const inRepository = ready({
-	practice: {
-		...practice,
-		editedIn: "REPOSITORY",
-		catalogOrigin: catalogOrigin(practice.slug, "UPDATE_WAITING"),
-		currentVersion: {
-			...practice.currentVersion,
-			sourceCommit: "4f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39",
-		},
-	},
-});
-
-/**
- * Its folder in the practice repository holds the definition and group, so the panel offers no edit
- * and no reset. A waiting catalog update still links to Catalog updates, where it can be declined.
- */
-export const EditedInRepository = meta.story({
-	args: { state: inRepository },
-	play: async ({ args }) => {
-		await expectSettledVisible(await screen.findByText("Edited in acme/practices"));
-		await expect(screen.getByText("4f2a9c1")).toBeVisible();
-		await expect(screen.queryByRole("link", { name: "Edit practice" })).not.toBeInTheDocument();
-		await expect(
-			screen.queryByRole("button", { name: "Reset to catalog" }),
-		).not.toBeInTheDocument();
-		await expect(screen.getByRole("link", { name: "Catalog updates" })).toBeVisible();
-		// Review outcomes are reading, not editing, so they stay.
-		await expect(screen.getByRole("link", { name: "See review outcomes" })).toBeVisible();
-
-		await userEvent.click(screen.getByRole("button", { name: "Edit in Hephaestus" }));
-		await expect(args.editInHephaestus.onConfirmingChange).toHaveBeenCalledWith(true);
-	},
-});
-
-export const ConfirmingEditInHephaestus = meta.story({
-	args: { state: inRepository, editInHephaestus: { ...editInHephaestus, confirming: true } },
-	play: async ({ args }) => {
-		const dialog = await screen.findByRole("alertdialog", {
-			name: `Edit “${name}” in Hephaestus?`,
-		});
-		await expectSettledVisible(dialog);
-		await userEvent.click(within(dialog).getByRole("button", { name: "Edit in Hephaestus" }));
-		await expect(args.editInHephaestus.onConfirm).toHaveBeenCalledOnce();
-	},
-});
-
-/** The dialog stays open, busy, while the request and the reload run. */
-export const MakingItEditable = meta.story({
-	args: {
-		state: inRepository,
-		editInHephaestus: { ...editInHephaestus, confirming: true, pending: true },
-	},
-	play: async () => {
-		const dialog = await screen.findByRole("alertdialog");
-		await expectSettledVisible(dialog);
-		await expect(
-			within(dialog).getByRole("button", { name: "Making it editable…" }),
-		).toHaveAttribute("aria-disabled", "true");
-	},
-});
-
-/** An editable practice never shows the confirmation, even when a level asked for it. */
-export const EditableNeverConfirms = meta.story({
-	args: { editInHephaestus: { ...editInHephaestus, confirming: true } },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
-		await expect(screen.queryByRole("alertdialog")).toBeNull();
-	},
-});
-
-/** A practice edited in Hephaestus offers the reverse: Move to repository asks first, in a dialog. */
-export const OffersMoveToRepository = meta.story({
-	play: async ({ args }) => {
-		await expectSettledVisible(await screen.findByText("Edited in Hephaestus"));
-		await expect(
-			screen.getByText(/Move it to acme\/practices to change its definition/u),
-		).toBeVisible();
-		await userEvent.click(screen.getByRole("button", { name: "Move to repository" }));
-		await expect(args.moveToRepository.onOpen).toHaveBeenCalledTimes(1);
-		await expect(screen.queryByRole("alertdialog")).toBeNull();
-	},
-});
-
-/**
- * Without a practice repository the action stays on screen, unavailable, because an admin can set
- * one: the reason links to the setting.
- */
-export const NoPracticeRepository = meta.story({
-	args: { moveToRepository: { ...moveToRepository, repository: null } },
-	play: async () => {
-		const move = await screen.findByRole("button", { name: "Move to repository" });
-		await expectSettledVisible(move);
-		await expect(move).toHaveAttribute("aria-disabled", "true");
-		await expect(move).toHaveAccessibleDescription(
-			"To change it in a repository instead, first set the practice repository.",
-		);
-		await expect(screen.getByRole("link", { name: "practice repository" })).toHaveAttribute(
-			"href",
-			"/w/demo/admin/practices#practice-repository",
-		);
-	},
-});
-
-/** While the setting loads, the panel offers nothing that may not be there. */
-export const PracticeRepositoryUnknown = meta.story({
-	args: { moveToRepository: { ...moveToRepository, repository: undefined } },
-	play: async () => {
-		await expectSettledVisible(await screen.findByRole("link", { name: "Edit practice" }));
-		await expect(screen.queryByText("Edited in Hephaestus")).toBeNull();
-		await expect(screen.queryByRole("button", { name: "Move to repository" })).toBeNull();
-	},
-});
-
-export const ConfirmingMoveToRepository = meta.story({
-	args: { moveToRepository: { ...moveToRepository, request: { phase: "confirming" } } },
-	play: async ({ args }) => {
-		const dialog = await screen.findByRole("alertdialog", {
-			name: `Move “${name}” to the practice repository?`,
-		});
-		await expectSettledVisible(dialog);
-		await expect(within(dialog).getByText(`.hephaestus/practices/${practice.slug}/`)).toBeVisible();
-		await userEvent.click(within(dialog).getByRole("button", { name: "Move to repository" }));
-		await expect(args.moveToRepository.onConfirm).toHaveBeenCalledTimes(1);
-	},
-});
-
-/** A practice edited in the repository already never shows Move to repository or its dialog. */
-export const EditedInRepositoryNeverMoves = meta.story({
-	args: {
-		state: inRepository,
-		moveToRepository: { ...moveToRepository, request: { phase: "confirming" } },
-	},
-	play: async () => {
-		await expectSettledVisible(await screen.findByText("Edited in acme/practices"));
-		await expect(screen.queryByRole("button", { name: "Move to repository" })).toBeNull();
-		await expect(screen.queryByRole("alertdialog")).toBeNull();
-	},
-});
-
-/** A practice in use offers Stop, whether it is edited here or in the practice repository. */
+/** A practice in use offers Stop. */
 export const OffersStop = meta.story({
-	args: { state: inRepository },
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args }) => {
 		const stop = await screen.findByRole("button", { name: "Stop practice" });

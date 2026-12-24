@@ -60,11 +60,6 @@ class TrialReviewsService implements TrialReviews {
     }
 
     @Override
-    public boolean ranToTheEnd(long workspaceId, Set<Long> versionIds) {
-        return !versionIds.isEmpty() && reviews.existsTrialRunToTheEnd(workspaceId, versionIds);
-    }
-
-    @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public void deleteAll(long workspaceId, long practiceId) {
         reviews.deleteTrialsOf(workspaceId, practiceId);

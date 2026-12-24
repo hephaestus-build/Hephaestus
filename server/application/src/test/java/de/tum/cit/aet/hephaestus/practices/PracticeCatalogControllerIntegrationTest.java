@@ -333,7 +333,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
         createGroup(workspace.getWorkspaceSlug(), "stop-group");
         var practice = created(workspace, "stopped-definition");
         jdbc.update(
-                "UPDATE practice SET feedback_mode = 'AUTOMATIC', edited_in = 'REPOSITORY',"
+                "UPDATE practice SET feedback_mode = 'AUTOMATIC',"
                         + " group_id = (SELECT id FROM practice_group WHERE workspace_id = ? AND slug = 'stop-group')"
                         + " WHERE id = ?",
                 workspace.getId(),
@@ -469,7 +469,7 @@ class PracticeCatalogControllerIntegrationTest extends AbstractWorkspaceIntegrat
     /** What a stop and a resume leave as it was. */
     private Map<String, @Nullable Object> kept(Practice practice) {
         return jdbc.queryForMap(
-                "SELECT p.current_version_id, v.review_digest, p.feedback_mode, p.group_id, p.edited_in,"
+                "SELECT p.current_version_id, v.review_digest, p.feedback_mode, p.group_id,"
                         + " (SELECT count(*) FROM practice_version a WHERE a.practice_id = p.id) AS versions"
                         + " FROM practice p JOIN practice_version v ON v.id = p.current_version_id WHERE p.id = ?",
                 practice.getId());

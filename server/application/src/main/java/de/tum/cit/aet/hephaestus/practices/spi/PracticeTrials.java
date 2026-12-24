@@ -16,13 +16,6 @@ public interface PracticeTrials {
      */
     Map<Long, FinishedTrial> finished(long workspaceId, Set<Long> versionIds, long readerId);
 
-    /**
-     * Whether a trial ran any of these versions to the end (ADR 0118 decision 5). A trial whose run produced a
-     * candidate counts, also when admission refused that candidate. A trial that is still running, failed, or was
-     * withheld before it produced a candidate tried nothing.
-     */
-    boolean ranToTheEnd(long workspaceId, Set<Long> versionIds);
-
     /** Deletes every trial of the practice, in the caller's transaction. Trials are all that refer to a draft. */
     void deleteAll(long workspaceId, long practiceId);
 }

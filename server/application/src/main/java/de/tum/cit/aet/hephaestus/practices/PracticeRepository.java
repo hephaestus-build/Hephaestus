@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.practices;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.model.PracticeState;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import jakarta.persistence.LockModeType;
 import java.util.Collection;
@@ -14,7 +13,6 @@ import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
-import org.springframework.data.repository.query.Param;
 
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {
@@ -33,10 +31,10 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     Optional<Practice> findByWorkspaceIdAndSlug(Long workspaceId, String slug);
 
-    record AssignmentLabel(long id, String slug, PracticeEditedIn editedIn) {}
+    record AssignmentLabel(long id, String slug) {}
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$AssignmentLabel(p.id, p.slug, p.editedIn)
+        SELECT new de.tum.cit.aet.hephaestus.practices.PracticeRepository$AssignmentLabel(p.id, p.slug)
         FROM Practice p WHERE p.workspace.id = :workspaceId AND p.id IN :ids
         """)
     List<AssignmentLabel> assignmentLabels(long workspaceId, Collection<Long> ids);
@@ -71,8 +69,4 @@ public interface PracticeRepository extends JpaRepository<Practice, Long> {
 
     @EntityGraph(attributePaths = {"group", "currentVersion"})
     List<Practice> findByWorkspaceIdAndStateOrderBySlugAsc(Long workspaceId, PracticeState state);
-
-    /** The practices of a workspace that one source edits. Spring Data would read {@code EditedIn} as an IN clause. */
-    @Query("SELECT p FROM Practice p WHERE p.workspace.id = :workspaceId AND p.editedIn = :editedIn")
-    List<Practice> findEditedIn(@Param("workspaceId") Long workspaceId, @Param("editedIn") PracticeEditedIn editedIn);
 }

@@ -125,9 +125,7 @@ public class SetupReviewRequests {
                 detail.append(" People or nobody review ")
                         .append(String.join(", ", unreviewed))
                         .append(". To start one again, a workspace owner or admin opens it in Practice setup and sets"
-                                + " Reviewed by to Hephaestus. For a practice edited in the practice repository,"
-                                + " change or restore its folder there and sync the repository, or choose Edit in"
-                                + " Hephaestus on the practice first.");
+                                + " Reviewed by to Hephaestus.");
             refusal.getBody().setDetail(detail.toString());
             throw refusal;
         }

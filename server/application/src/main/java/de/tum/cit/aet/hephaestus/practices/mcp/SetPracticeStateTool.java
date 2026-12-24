@@ -57,9 +57,9 @@ class SetPracticeStateTool implements McpTool {
                                 + " finishes, and a scan that already runs skips the practice in the files that it has"
                                 + " not started. The practice keeps its definition, results, feedback mode and group. A"
                                 + " resume starts nothing by itself: a review queued before the stop leaves the practice"
-                                + " out, and feedback that waited stays unsent. It also works for a practice edited in the"
-                                + " practice repository, and a sync never resumes one. Undo it with this tool and the other state. A repeated call"
-                                + " changes nothing. put_practice_in_use puts a draft practice in use."),
+                                + " out, and feedback that waited stays unsent. Undo it with this tool and"
+                                + " the other state. A repeated call changes nothing. put_practice_in_use puts a draft"
+                                + " practice in use."),
                 INPUT_SCHEMA,
                 McpProjections.PRACTICE_SCHEMA,
                 McpTools.Effect.CHANGES);

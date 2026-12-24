@@ -111,7 +111,6 @@ export function mockPracticeOf({
 		currentVersion,
 		feedbackMode,
 		catalogOrigin: origin,
-		editedIn: "HEPHAESTUS",
 		identity: {
 			key:
 				origin.catalogSlug === null

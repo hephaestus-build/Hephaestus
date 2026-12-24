@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogService;
 import de.tum.cit.aet.hephaestus.practices.model.Practice;
 import de.tum.cit.aet.hephaestus.practices.review.feedbackmode.FeedbackModeResolver;
-import de.tum.cit.aet.hephaestus.practices.spi.PracticeEditedIn;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.review.WorkspaceReviewDefaultsProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackMode;
@@ -120,10 +119,6 @@ class CatalogAdoptionPlanAssembler {
         if (plan.availability() == CatalogAdoptionAvailability.AVAILABLE) return CatalogGroupPracticeAction.ADD;
         if (plan.availability() == CatalogAdoptionAvailability.SLUG_CONFLICT) return CatalogGroupPracticeAction.BLOCKED;
         Practice existing = drafts.find(ctx.id(), plan.slug()).orElseThrow();
-        // The folder in the practice repository owns the group of a practice edited there.
-        if (existing.getEditedIn() == PracticeEditedIn.REPOSITORY
-                && (existing.getGroup() == null
-                        || !slug.equals(existing.getGroup().getSlug()))) return CatalogGroupPracticeAction.BLOCKED;
         return existing.getGroup() == null
                 ? CatalogGroupPracticeAction.MOVE_TO_GROUP
                 : slug.equals(existing.getGroup().getSlug())

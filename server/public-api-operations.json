@@ -162,13 +162,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "DELETE /workspaces/{workspaceSlug}/practice-repository",
-		"access": "public",
-		"callers": [
-			"automation"
-		]
-	},
-	{
 		"operation": "DELETE /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",
 		"access": "internal"
 	},
@@ -908,10 +901,6 @@
 	},
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practice-profile/reviews/{reviewId}",
-		"access": "internal"
-	},
-	{
-		"operation": "GET /workspaces/{workspaceSlug}/practice-repository",
 		"access": "internal"
 	},
 	{
@@ -1834,13 +1823,6 @@
 		"access": "internal"
 	},
 	{
-		"operation": "POST /workspaces/{workspaceSlug}/practice-repository/sync",
-		"access": "public",
-		"callers": [
-			"automation"
-		]
-	},
-	{
 		"operation": "POST /workspaces/{workspaceSlug}/practice-trials",
 		"access": "internal"
 	},
@@ -2132,21 +2114,6 @@
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practice-drafts/{practiceSlug}",
 		"access": "internal"
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-repository",
-		"access": "public",
-		"callers": [
-			"webapp",
-			"automation"
-		]
-	},
-	{
-		"operation": "PUT /workspaces/{workspaceSlug}/practice-repository/practices/{practiceSlug}/edited-in",
-		"access": "public",
-		"callers": [
-			"webapp"
-		]
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/response",

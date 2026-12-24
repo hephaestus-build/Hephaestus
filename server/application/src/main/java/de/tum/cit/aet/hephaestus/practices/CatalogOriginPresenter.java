@@ -131,7 +131,6 @@ public class CatalogOriginPresenter {
                         practice.isWorkCopyEnabled(),
                         FeedbackModeResolver.workCopyOn(practice, mode, workspaceWorkCopy)),
                 origin(practice, effectiveCatalog),
-                practice.getEditedIn(),
                 identity,
                 identity != null && PracticeIdentities.portable(identity.key()),
                 practice.getCreatedAt(),

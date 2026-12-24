@@ -36,7 +36,6 @@ const REFUSED_BY_THE_THING = [
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body accountIds",
 	"POST /workspaces/{workspaceSlug}/practices/review-settings/scope-preview body selectedRepositories.repositoryItemId",
 	"PUT /workspaces/{workspaceSlug}/onboarding/settings body requiredConnectionIds",
-	"PUT /workspaces/{workspaceSlug}/practice-repository body repositoryItemId",
 ];
 
 /** Inputs that name no thing, but need the current value, or the server refuses the request before it reads the rest. */

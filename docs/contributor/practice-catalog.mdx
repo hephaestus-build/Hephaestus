@@ -49,8 +49,6 @@ An admin stops a practice in use with **Stop practice**, `PATCH .../practices/{p
 The state is a fact of the workspace, not of the definition.
 Thus, a stop writes no version, and the review digest, the results, the feedback mode and the group stay.
 
-It is also permitted for a practice that is edited in the practice repository.
-A sync gives a stopped practice its new versions, or retires it, and leaves it stopped.
 A practice in use never becomes a draft again.
 The [review pipeline](./practice-review-pipeline.mdx#select-a-review) owns what a stop does to reviews.
 
