@@ -241,14 +241,12 @@ class CommitErasureIntegrationTest extends BaseIntegrationTest {
     /** An enrichment that stores a contributor while the erasure runs must not leave the row behind. */
     @Test
     void shouldRemoveAContributorThatAnotherTransactionStoredWhileTheErasureWaited() throws Exception {
-        long commit = commit(repository, "a", Place.AUTHOR);
-        jdbc.update("DELETE FROM commit_contributor WHERE commit_id = ? AND role = 'AUTHOR'", commit);
+        long commit = commit(repository, "a", Place.COMMITTER);
         var writer = new TransactionTemplate(transactionManager);
 
-        var held = HeldTransaction.holdIn(writer, jdbc, () -> {
-            contributors.upsertContributor(commit, null, "AUTHOR", "Erased", ERASED, 0);
-            contributors.upsertContributor(commit, null, "CO_AUTHOR", "Erased", ERASED, 1);
-        });
+        // Only this row says that the person co-wrote the message.
+        var held = HeldTransaction.holdIn(
+                writer, jdbc, () -> contributors.upsertContributor(commit, null, "CO_AUTHOR", "Erased", ERASED, 1));
         var erased = CompletableFuture.supplyAsync(() -> erasure.removeEmail(provider, ERASED));
         held.commitAfter(erased);
         erased.get(30, TimeUnit.SECONDS);
