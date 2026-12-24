@@ -44,6 +44,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredDisconnects;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMemberships;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredMessageDeletions;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredNamespaceErasures;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPersonalContextGrants;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredRepositoryRemovals;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredResearch;
@@ -1712,6 +1713,39 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                 assertThat(output).contains("MANIFEST_INVALID");
             }
         }
+    }
+
+    /** An earlier start of the recovery erased the link already, so only the open request still names the account. */
+    @Test
+    void shouldFinishTheErasureOfTheUnclaimedAccountThatAnEarlierStartBegan() throws Exception {
+        var administrator = new Account("Recovery administrator");
+        administrator.setAppRole(Account.AppRole.APP_ADMIN);
+        long administratorId =
+                Objects.requireNonNull(accounts.saveAndFlush(administrator).getId());
+        long provider = githubProvider();
+        long unclaimed = Objects.requireNonNull(
+                accounts.saveAndFlush(Account.unclaimed("Synced member")).getId());
+        String subject = Long.toString(8_000_000 + unclaimed % 1_000_000);
+        jdbc.update(
+                "INSERT INTO identity(account_id,provider_id,provider_user_key,provider_team_id,linked_at,linked_via)"
+                        + " VALUES (?,?,?,'',now(),'ROSTER')",
+                unclaimed,
+                provider,
+                subject);
+        UUID begun =
+                service.preview(administratorId, unclaimed, List.of()).request().getId();
+        service.requestErasure(begun, administratorId, false, false);
+        jdbc.update("DELETE FROM identity WHERE account_id = ?", unclaimed);
+        Path manifest = manifest("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
+                 {"kind":"PERSON_ERASED","refs":{"accountId":%d,"identities":[
+                  {"providerType":"GITHUB","serverUrl":"https://github.com","subject":"%s"}],
+                  "externalCopiesRemoved":false}}]}
+                """.formatted(account("Person who used another account"), subject));
+        try (var context = context(manifest, new AtomicBoolean())) {
+            context.refresh();
+        }
+        assertThat(service.get(begun).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
     }
 
     /** An identity that another restored account links names a different person: main stopped on the conflict too. */
@@ -3559,7 +3593,11 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(RestoredSlackChannelErasures.class),
                                 beans.getBean(RestoredSlackMessageChanges.class),
                                 beans.getBean(RestoredAccounts.class),
-                                beans.getBean(RestoredPersonalContextGrants.class)),
+                                beans.getBean(RestoredPersonalContextGrants.class),
+                                new RecoveryPeople(
+                                        resolver,
+                                        beans.getBean(IdentityRestrictionService.class),
+                                        beans.getBean(RestoredPeople.class))),
                         new RecoveryWorkspaceSteps(
                                 beans.getBean(RestoredWorkspacePurges.class),
                                 beans.getBean(RestoredSlackParticipants.class),
@@ -3580,7 +3618,8 @@ class PersonDataRecoveryIntegrationTest extends BaseIntegrationTest {
                                 beans.getBean(AccountDeletion.class),
                                 new TransactionTemplate(beans.getBean(PlatformTransactionManager.class)),
                                 beans.getBean(PersonDataScopeResolver.class),
-                                beans.getBean(PersonDataRegistry.class)) {
+                                beans.getBean(PersonDataRegistry.class),
+                                beans.getBean(RestoredPeople.class)) {
                             // The shared test database holds other tests' unfinished requests; a restore would not.
                             @Override
                             List<UUID> unfinished(Instant restorePoint) {

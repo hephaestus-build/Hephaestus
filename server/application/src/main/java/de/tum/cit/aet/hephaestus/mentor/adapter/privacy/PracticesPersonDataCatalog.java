@@ -143,7 +143,7 @@ public class PracticesPersonDataCatalog
     // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
     // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR " + OF_PRIVATE_REVIEW
+            "SELECT id FROM result WHERE person_account_id=:account OR id=ANY(:derivedResults) OR " + OF_PRIVATE_REVIEW
                     + " OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
@@ -516,7 +516,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "review_item_copied_identity",
-                                "review_id,practice_id,item_id",
+                                "review_id,practice_id,item_id,made_change",
                                 1000),
                         new ScanReportReferencePersonDataStore(
                                 reports,

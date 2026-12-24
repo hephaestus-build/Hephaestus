@@ -8,6 +8,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredPeople;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -31,7 +32,8 @@ class RestoredPersonErasuresTest extends BaseUnitTest {
             accounts,
             new TransactionTemplate(mock(PlatformTransactionManager.class)),
             mock(PersonDataScopeResolver.class),
-            mock(PersonDataRegistry.class));
+            mock(PersonDataRegistry.class),
+            mock(RestoredPeople.class));
 
     @Test
     void shouldMarkTheAccountThroughAccountsAfterTheRestoredRequestIsLocked() {

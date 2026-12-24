@@ -16,6 +16,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
@@ -93,6 +94,30 @@ class PersonDataSelectionRebuildTest {
         var scope = mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class);
         assertThat(scope.identities()).containsExactly(linked, added);
         assertThat(scope.outlineDocumentIds()).containsExactly(100L, 200L);
+    }
+
+    /** A step that ran took the person off the commits, so only the request still knows the results of their change. */
+    @Test
+    void shouldKeepTheResultsThatTheRequestFrozeAndAddThoseThatTheScopeFindsNow() {
+        UUID frozenResult = new UUID(0, 1);
+        UUID foundNow = new UUID(0, 2);
+        var frozenScope = withResults(frozenResult);
+        when(scopes.resolve(1L, List.of())).thenReturn(withResults(foundNow));
+        when(registry.stores()).thenReturn(List.of());
+        when(registry.select(withResults(frozenResult, foundNow))).thenReturn(Map.of());
+        when(registry.counts(any())).thenReturn(Map.of());
+        var request = new PersonDataRequest();
+
+        PersonDataSelectionRebuild.rebuild(scopes, registry, mapper, request, frozenScope, Map.of());
+
+        verify(registry).select(withResults(frozenResult, foundNow));
+        assertThat(mapper.readValue(Objects.requireNonNull(request.getScopeJson()), PersonScope.class))
+                .isEqualTo(withResults(frozenResult, foundNow));
+    }
+
+    private static PersonScope withResults(UUID... results) {
+        return new PersonScope(
+                1L, List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(), List.of(results));
     }
 
     /** A live store erases what it matches on every pass, so a grown selection keeps its receipt and its count. */

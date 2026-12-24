@@ -129,7 +129,7 @@ class StoreCredentialTest extends BaseUnitTest {
     void shouldForgetWhenTheOldTokenExpires() {
         var connection = connection(ConnectionState.ACTIVE);
         connection.setConfig(((GitLabConfig) connection.getConfig())
-                .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH)));
+                .withTokenMetadata(new TokenMetadata(LocalDate.EPOCH, Instant.EPOCH, null)));
 
         credentials.store(connection, TOKEN, BY_AN_ADMIN);
 

@@ -13,7 +13,7 @@ import {
 	AlertDialogMedia,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { hasText } from "@/lib/text";
+import { firstNonBlank, hasText } from "@/lib/text";
 
 import { APP_ROLE_LABELS, type AppRole } from "./account-labels";
 
@@ -50,7 +50,7 @@ export function ChangeRoleDialog({
 	const isAdmin = user?.appRole === "APP_ADMIN";
 	const nextRole: AppRole = isAdmin ? "USER" : "APP_ADMIN";
 	const granting = nextRole === "APP_ADMIN";
-	const name = user?.displayName ?? user?.primaryEmail ?? "this account";
+	const name = firstNonBlank(user?.displayName, user?.primaryEmail) ?? "this account";
 
 	return (
 		<AlertDialog open={user !== null} onOpenChange={onOpenChange}>

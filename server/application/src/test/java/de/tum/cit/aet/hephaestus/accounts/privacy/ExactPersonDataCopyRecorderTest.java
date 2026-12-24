@@ -108,6 +108,32 @@ class ExactPersonDataCopyRecorderTest {
     }
 
     @Test
+    void keepsTheMarkOfAPersonWhoMadeTheChangeWhateverElseNamesThem() {
+        var written = new ArrayList<List<PersonCopyIdentity>>();
+        try (var capture = recorder.begin()) {
+            capture.onChange(() -> written.add(capture.identities()));
+            recorder.recordIdentity(first);
+            recorder.recordChangeMaker(first);
+            recorder.recordIdentity(first);
+            recorder.recordChangeMaker(first.named());
+
+            assertThat(capture.identities()).containsExactly(first.withMadeChange(true));
+        }
+        assertThat(written).containsExactly(List.of(first), List.of(first.withMadeChange(true)));
+    }
+
+    /** The mark that a person has in copied history is about an earlier copy. */
+    @Test
+    void takesNoMarkFromTheHistoryThatNamesAPerson() {
+        try (var capture = recorder.begin()) {
+            recorder.recordIdentity(first.withMadeChange(true));
+            recorder.recordIdentity(second.withMadeChange(false));
+
+            assertThat(capture.identities()).containsExactly(first, second);
+        }
+    }
+
+    @Test
     void inactiveUserRecordingDoesNotReadProfiles() {
         recorder.recordIdentity(first);
         verifyNoInteractions(jdbc);

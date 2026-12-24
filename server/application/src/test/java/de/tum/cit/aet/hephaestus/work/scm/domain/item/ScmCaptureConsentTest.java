@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -64,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -553,6 +555,76 @@ class ScmCaptureConsentTest extends BaseUnitTest {
         verify(people.copies, never()).recordIdentity(people.copyOf(inRange));
         verify(people.copies).recordIdentity(people.copyOf(coAuthor));
         verify(people.copies).recordIdentity(people.copyOf(commenter));
+    }
+
+    /** The author of the pull request, a reviewer and a commenter are people of the capture, and made no commit. */
+    @ParameterizedTest
+    @MethodSource("commitSources")
+    void shouldRecordOnlyThePeopleOfTheCommitsAsTheOnesWhoMadeTheChange(SourceKind source) {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var committer = people.add(33, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var onlyInTheClone = people.add(44, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var reviewer = people.add(55, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var commenter = people.add(66, Account.Status.ACTIVE, AiChoice.CLOUD);
+        when(people.queries.diffContributors(456)).thenReturn(List.of(22L, 33L));
+        when(people.queries.diffAuthors(456)).thenReturn(List.of(22L));
+        when(people.queries.reviewCommentAuthors(456)).thenReturn(List.of(66L));
+        when(people.users.findAllById(any()))
+                .thenAnswer(call -> Stream.of(coAuthor, committer, onlyInTheClone, commenter)
+                        .filter(user -> call.<List<Long>>getArgument(0).contains(user.getId()))
+                        .toList());
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+        var review = new PullRequestReview();
+        review.setAuthor(reviewer);
+
+        people.contributors()
+                .require(
+                        work,
+                        review,
+                        Set.of(source, PullRequestContentSource.COMMENTS),
+                        inRange(44L),
+                        List.of(new ScmCaptureConsent.Contributor(
+                                new PersonIdentity(1L, "11", null), people.copyOf(author))));
+
+        var makers = ArgumentCaptor.forClass(PersonCopyIdentity.class);
+        verify(people.copies, times(3)).recordChangeMaker(makers.capture());
+        assertThat(makers.getAllValues())
+                .containsExactlyInAnyOrder(
+                        people.copyOf(coAuthor),
+                        people.copyOf(onlyInTheClone),
+                        people.copyOf(committer).named());
+        verify(people.copies, atLeastOnce()).recordIdentity(people.copyOf(author));
+        verify(people.copies).recordIdentity(people.copyOf(reviewer));
+        verify(people.copies).recordIdentity(people.copyOf(commenter));
+    }
+
+    @Test
+    void shouldRecordNobodyAsMakerOfTheChangeWhenOnePersonRefusesOrTheCaptureHoldsNoChange() {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var coAuthor = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var refusing = people.add(33, Account.Status.ACTIVE, AiChoice.NO_AI);
+        when(people.queries.diffContributors(456)).thenReturn(List.of(22L));
+        when(people.users.findAllById(any()))
+                .thenAnswer(call -> Stream.of(coAuthor, refusing)
+                        .filter(user -> call.<List<Long>>getArgument(0).contains(user.getId()))
+                        .toList());
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        assertThat(people.contributors().permitsCommitRecords(work, null, inRange(22L, 33L), List.of()))
+                .isFalse();
+        people.contributors().require(work, null, Set.of(PullRequestContentSource.CORE), inRange(22L), List.of());
+        verify(people.copies, never()).recordChangeMaker(any());
+
+        assertThat(people.contributors().permitsCommitRecords(work, null, inRange(22L), List.of()))
+                .isTrue();
+        verify(people.copies).recordChangeMaker(people.copyOf(coAuthor));
     }
 
     /** People who wrote a commit of the captured range. */

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -21,6 +22,7 @@ import java.util.ArrayList;
 import java.util.EnumMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -149,11 +151,42 @@ final class PersonDataRecovery implements SmartLifecycle {
             Instant through,
             @Nullable List<UUID> entryIds) {}
 
+    /**
+     * @param linkedAt when the identity was linked, so that a later holder of a reused user ID is not taken for the
+     *     person. It is absent for an identity that nobody linked, and in a fact of an earlier release.
+     */
     record NativeIdentity(
             String providerType,
             String serverUrl,
             String subject,
-            @Nullable String teamId) {}
+            @Nullable String teamId,
+
+            @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
+            Instant linkedAt) {
+
+        NativeIdentity(String providerType, String serverUrl, String subject, @Nullable String teamId) {
+            this(providerType, serverUrl, subject, teamId, null);
+        }
+
+        NativeIdentity linkedAt(@Nullable Instant time) {
+            return new NativeIdentity(providerType, serverUrl, subject, teamId, time);
+        }
+
+        /** The subject has the exact shape that its provider gives. Another one could name another person. */
+        void requireExact() {
+            boolean exact = switch (providerType) {
+                case "GITHUB", "GITLAB" -> teamId == null && subject.matches("[1-9][0-9]*");
+                case "SLACK" -> subject.matches("[UW][A-Z0-9]+") && teamId != null && teamId.matches("T[A-Z0-9]+");
+                case "OUTLINE" -> UUID.fromString(subject).toString().equals(subject);
+                default ->
+                    ("OIDC".equals(providerType) || PersonSourceNamespace.memberOnly(providerType))
+                            && teamId == null
+                            && !subject.isBlank()
+                            && subject.length() <= 255;
+            };
+            if (!exact) throw new IllegalArgumentException();
+        }
+    }
 
     /** A validated fact that replays, with its references in the types that its step reads. */
     record Replay(
@@ -220,6 +253,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             var settled = settledReplies(replays);
             List<PersonIdentity> restrictOnly = new ArrayList<>();
             List<Subject> subjects = subjects(replays, skippedIdentities, restrictOnly);
+            var reach = steps.reach(replays);
             reason = FailureReason.MANIFEST_INVALID;
             Long administrator = manifest.administratorAccountId();
             if (subjects.stream().anyMatch(Subject::needsAdministrator)
@@ -227,12 +261,13 @@ final class PersonDataRecovery implements SmartLifecycle {
             reason = FailureReason.ID_SEQUENCES;
             journal.reserveIds(declared, idMarks);
             reason = FailureReason.ERASURE_INCOMPLETE;
-            steps.reapply(replays, manifest.restorePoint());
-            int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
+            List<Replay> departures = reach.forEachAccount(replays);
+            steps.reapply(departures, manifest.restorePoint());
+            int skippedStops = workspaceSteps.reapply(departures, manifest.restorePoint());
             erasures.restrict(restrictOnly);
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
             workspaceSteps.reapplyNamespaces(replays);
-            steps.reapplyAccountFacts(replays, manifest.restorePoint());
+            steps.reapplyAccountFacts(replays, manifest.restorePoint(), reach);
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
             // A restore can hold data that a sync stored again for an erased identity after its erasure; nothing reads
@@ -256,6 +291,8 @@ final class PersonDataRecovery implements SmartLifecycle {
                             "person_data.recovery.erasures.unfinished",
                             people.unfinished().size())
                     .addKeyValue("person_data.recovery.identities.skipped", skippedIdentities.get())
+                    // A fact about an account did not reach these, so an operator checks the person by hand.
+                    .addKeyValue("person_data.recovery.identities.not_reached", reach.notReached())
                     .addKeyValue("person_data.recovery.identities.reerased", reerased)
                     .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
                     // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
@@ -401,14 +438,24 @@ final class PersonDataRecovery implements SmartLifecycle {
                         accountId, List.of(), account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
             }
             unlinked.removeIf(identity -> erasures.identityDone(identity, accountId));
-            // An identity that another restored account links names a different person: the administrator path would
-            // erase that account. The resolver also sees equivalent providers and links that were disabled. Stop
-            // before any step, as main does on the conflict.
-            for (var identity : unlinked) {
-                if (resolver.accountFor(identity)
-                        .filter(owner -> owner != accountId)
-                        .isPresent()) throw new IllegalArgumentException();
+            // The person can have linked an identity after the backup, which then holds it under an account that nobody
+            // signed in to. That account is theirs and is erased too, if it holds nobody else's identity. An identity
+            // that any other restored account links names a different person: the administrator path would erase that
+            // account. The resolver also sees equivalent providers and links that were disabled. Stop before any step,
+            // as main does on the conflict.
+            Set<Long> unclaimed = new LinkedHashSet<>();
+            for (var identity : List.copyOf(unlinked)) {
+                @Nullable Long owner = resolver.accountFor(identity).orElse(null);
+                if (owner == null) owner = erasures.erasingAccount(identity, account.identities());
+                else if (owner != accountId && !erasures.isUnclaimedAccountOf(owner, account.identities()))
+                    throw new IllegalArgumentException();
+                if (owner == null || owner == accountId) continue;
+                unclaimed.add(owner);
+                unlinked.remove(identity);
             }
+            for (long owner : unclaimed)
+                people.add(new Subject(
+                        owner, List.of(), account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
             if (!unlinked.isEmpty())
                 people.add(new Subject(
                         null, unlinked, account.externalCopiesRemoved(), account.externalCopiesUnconfirmed()));
@@ -572,21 +619,7 @@ final class PersonDataRecovery implements SmartLifecycle {
 
     /** Null for an identity of an address that the restored inventory lacks. */
     private @Nullable PersonIdentity resolve(NativeIdentity identity) {
-        boolean nativeSubject = switch (identity.providerType()) {
-            case "GITHUB", "GITLAB" ->
-                identity.teamId() == null && identity.subject().matches("[1-9][0-9]*");
-            case "SLACK" ->
-                identity.subject().matches("[UW][A-Z0-9]+")
-                        && identity.teamId() != null
-                        && identity.teamId().matches("T[A-Z0-9]+");
-            case "OUTLINE" -> UUID.fromString(identity.subject()).toString().equals(identity.subject());
-            default ->
-                ("OIDC".equals(identity.providerType()) || PersonSourceNamespace.memberOnly(identity.providerType()))
-                        && identity.teamId() == null
-                        && !identity.subject().isBlank()
-                        && identity.subject().length() <= 255;
-        };
-        if (!nativeSubject) throw new IllegalArgumentException();
+        identity.requireExact();
         var providers = resolver.providers().stream()
                 .filter(provider -> provider.type().equals(identity.providerType())
                         && provider.serverUrl().equals(identity.serverUrl()))
