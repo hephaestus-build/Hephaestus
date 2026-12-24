@@ -41,7 +41,6 @@ void test("a line that gives code to another module shows the uses that were ins
 	assert.deepEqual(problems(uses, `${map}reviews.told\tMentor\n`), []);
 	assert.equal(problems(uses, map.replace("# modules", "# other words")).length, 1);
 	const own = `${map}reviews.told\tMentor\n`;
-	assert.deepEqual(problems("Practices Moved x1", map, `${map}reviews.told\tPractices\n`), []);
 	assert.equal(problems(uses, own, own).length, 1);
 });
 
@@ -49,4 +48,6 @@ void test("a changed line hides no growth between modules that received no code"
 	const uses = `${list}Mentor New x1`;
 	assert.equal(problems(uses, `${map}reviews.told\tReviews\n`).length, 1);
 	assert.equal(problems(uses, `${map}mentor.told\tPractices\n`).length, 1);
+	assert.equal(problems(uses, map, `${map}reviews.told\tMentor\n`).length, 1);
+	assert.equal(problems(uses, map, `${map}mentor.told\tReviews\n`).length, 1);
 });

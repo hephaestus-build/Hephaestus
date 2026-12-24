@@ -61,12 +61,13 @@ export function borderProblems(now: Side, base: Side): string[] {
 	const problems = [...before]
 		.filter(([name, state]) => state === "closed" && modules.get(name) !== "closed")
 		.map(([name]) => `${name} is closed and cannot open again.`);
-	// A changed line can give code to another module. Uses that were inside one module then cross a border, and each of
-	// them has the module that received the code on one side.
+	// A new or changed line can give code to another module. Uses that were inside one module then cross a border, and
+	// each of them has the module that received the code on one side. A deleted line counts as nothing received, because
+	// the class is mostly gone.
 	const received = new Set(
-		[...before.keys(), ...modules.keys()]
-			.filter((name) => moduleOf(modules, name) !== moduleOf(before, name))
-			.map((name) => moduleOf(modules, name)?.toLowerCase()),
+		[...modules]
+			.filter(([name, module]) => moduleOf(before, name) !== module)
+			.map(([, module]) => module.toLowerCase()),
 	);
 	for (const [file, source] of now.lists) {
 		const previous = sums(base.lists.get(file) ?? "");
