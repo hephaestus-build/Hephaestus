@@ -55,6 +55,7 @@ If the ID is absent or different, the sync stops for that repository. Earlier pa
 An update can omit counts and discussion-lock state. On an existing issue, pull request or merge
 request, an absent value preserves the stored value. An explicit zero count or unlocked state
 replaces it. Insert defaults apply only to new rows.
+A GitHub pull request payload without commits, such as in a review thread event, is read as one without counts.
 
 GitLab merge request sync treats an absent or failed count or lock field as unknown. Each field is
 checked at its own GraphQL error path, so an error in one field does not discard valid sibling
@@ -384,6 +385,11 @@ For these, the compare and the write are one step, also when a sync writes the s
   A sync can add readiness facts and closing references for that version and head.
   Outline reconciliation can refresh metadata at the same version, if the mirror has not changed since its read.
   It keeps evicted bodies absent until a live read needs them.
+- A GitHub comment can store its pull request first, without branches and commits.
+  A review whose payload is not older then fills them, with the text and the state.
+  The row keeps its earlier `updated_at`.
+  A late event between the comment and the review can set an older head, text or state.
+  The next event or sync corrects them.
 - An Outline delete or archive without a version reads current provider state before it changes the mirror.
 - A GitHub thread resolve or unresolve applies only if its event date is not older than the stored one.
   The thread stores that date also when the event finds the state it sets.

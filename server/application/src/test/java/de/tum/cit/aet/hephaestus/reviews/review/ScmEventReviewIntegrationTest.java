@@ -3975,6 +3975,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
             pull.setHeadRefName("topic-" + number);
             pull.setBaseRefOid("a".repeat(40));
             pull.setHeadRefOid("b".repeat(40));
+            pull.setCommits(1);
             pull = pulls.saveAndFlush(pull);
             var ref = writer.upsert(new ItemRegistration(
                     first.item().workspaceId(),
@@ -5471,6 +5472,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         var holder = writer.upsert(new ItemRegistration(
                 workspace.getId(),
@@ -5577,6 +5579,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         pull.setHeadRefName("topic");
         pull.setBaseRefOid("a".repeat(40));
         pull.setHeadRefOid("b".repeat(40));
+        pull.setCommits(1);
         pull = pulls.saveAndFlush(pull);
         Instant approvedAt = mergedAt.minusSeconds(600);
         var approval = approve(Objects.requireNonNull(pull.getId()), approver, approvedAt, "b".repeat(40));
