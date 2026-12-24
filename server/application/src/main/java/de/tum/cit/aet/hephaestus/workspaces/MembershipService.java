@@ -19,7 +19,6 @@ import de.tum.cit.aet.hephaestus.workspaces.exception.InsufficientWorkspacePermi
 import de.tum.cit.aet.hephaestus.workspaces.exception.LastOwnerRemovalException;
 import de.tum.cit.aet.hephaestus.workspaces.exception.OwnerRoleFollowsNoProviderException;
 import de.tum.cit.aet.hephaestus.workspaces.instance.PublicActivityPolicy;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.time.Clock;
 import java.time.Instant;
@@ -435,15 +434,6 @@ public class MembershipService {
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean holdStandingMembership(long workspaceId, long accountId) {
         return !memberships.lockStandingMembership(workspaceId, accountId).isEmpty();
-    }
-
-    /** As {@link #holdStandingMembership}, without a wait. The second read tells a row that the lock skipped from none. */
-    @Transactional(propagation = Propagation.MANDATORY)
-    public WorkspaceLocks.Hold tryHoldStandingMembership(long workspaceId, long accountId) {
-        boolean held =
-                !memberships.lockForShareOrSkip(workspaceId, List.of(accountId)).isEmpty();
-        if (!memberships.isCurrentMember(workspaceId, accountId)) return WorkspaceLocks.Hold.INACTIVE;
-        return held ? WorkspaceLocks.Hold.ACTIVE : WorkspaceLocks.Hold.BUSY;
     }
 
     @Transactional(readOnly = true)

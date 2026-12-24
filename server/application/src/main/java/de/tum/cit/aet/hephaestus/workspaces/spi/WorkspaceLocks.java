@@ -43,7 +43,7 @@ public interface WorkspaceLocks {
      */
     Hold tryHoldKey(long workspaceId);
 
-    /** What {@link #tryHold} and {@link #tryHoldKey} found of the workspace, and {@link #tryHoldMember} of the membership. */
+    /** What {@link #tryHold} and {@link #tryHoldKey} found. */
     enum Hold {
         ACTIVE,
         INACTIVE,
@@ -62,13 +62,4 @@ public interface WorkspaceLocks {
      * finds none. It says nothing about the account's status.
      */
     boolean holdMember(long workspaceId, long accountId);
-
-    /**
-     * As {@link #holdMember}, but it does not wait. {@link Hold#BUSY} while another transaction holds the
-     * membership row to change it, such as a leave that has not committed, or holds the workspace row to delete it. A
-     * leave that changes the row later has a later time than every time of the database that the caller takes after this
-     * call. It first takes the key of the workspace ({@link #tryHoldKey}), so a caller that then writes rows of the
-     * workspace never waits for a transaction that waits for this membership.
-     */
-    Hold tryHoldMember(long workspaceId, long accountId);
 }

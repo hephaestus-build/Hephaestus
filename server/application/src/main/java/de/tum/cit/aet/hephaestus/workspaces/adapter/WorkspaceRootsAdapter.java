@@ -112,12 +112,6 @@ public class WorkspaceRootsAdapter implements WorkspaceRoots, WorkspaceLookup, W
     }
 
     @Override
-    public WorkspaceLocks.Hold tryHoldMember(long workspaceId, long accountId) {
-        if (tryHoldKey(workspaceId) == WorkspaceLocks.Hold.BUSY) return WorkspaceLocks.Hold.BUSY;
-        return memberships.tryHoldStandingMembership(workspaceId, accountId);
-    }
-
-    @Override
     public WorkspaceLocks.Hold tryHold(long workspaceId) {
         return hold(workspaces.lockStatusForShareOrSkip(workspaceId));
     }
