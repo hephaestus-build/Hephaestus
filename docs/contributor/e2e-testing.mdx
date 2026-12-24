@@ -190,7 +190,7 @@ If a request can have more than one form, the test sends the first form only.
 
 A new route usually needs no change to the test, because the test makes the requests from the API description.
 If the server refuses such a request for its form, add the missing value to `CORRECTIONS` in `api-description.ts`.
-If the test does not know the name of a new input, it fails and names the input. Add the input to `workspace-inputs.ts`:
+If the test does not know the name of a new input, `vp run gate:promise-inputs` fails and lists each such input. It needs no server, so the pull request shows it. Add the input to `workspace-inputs.ts`:
 
 - `KIND` or `AT`, if the input names a record. For a new kind of record, also make one in `every-record.ts`.
 - `NAMES_NOTHING`, if it names no record, below its reason.
