@@ -1119,6 +1119,28 @@ it("reads this month's usage again after a write to the workspace's own models",
 	await waitFor(() => expect(usageReads()).toBe(2));
 });
 
+it("no longer says that the key is refused after a model test succeeds", async () => {
+	let provider: Wire<WorkspaceLlmConnection> = {
+		...OWN_CONNECTION,
+		keyRefusedAt: "2026-07-02T00:00:00Z",
+	};
+	mockOwnProviders(() => [ownModel(10, "Own chat")]);
+	server.use(
+		http.get("*/workspaces/:workspaceSlug/llm/connections", () => HttpResponse.json([provider])),
+		http.put("*/workspaces/acme/llm/models/10/capabilities", () => {
+			provider = OWN_CONNECTION;
+			return HttpResponse.json({ forcedToolChoice: true });
+		}),
+	);
+	renderRouteAt("/w/acme/admin/models");
+	await screen.findByText(/First refused/u, undefined, ROUTE_RENDER_WAIT);
+
+	fireEvent.click(screen.getByRole("button", { name: "Edit Own chat" }));
+	fireEvent.click(await screen.findByRole("button", { name: "Test tool choice" }));
+
+	await waitFor(() => expect(screen.queryByText(/First refused/u)).toBeNull());
+});
+
 it("keeps each provider's test pending on its own card when two run at once", async () => {
 	// Track each concurrent provider probe so a fast answer cannot clear another provider's pending state.
 	const slowProbe = deferred();

@@ -39,8 +39,6 @@ export interface SummaryFacts {
 	feedback?: Loadable<WorkFeedback>;
 	/** What the server says is happening to a review now (`reviewActivity`), if anything. */
 	activity: ReviewActivity | undefined;
-	/** A list row's preview only reads; it offers no request. */
-	readOnly?: boolean;
 }
 
 export function hasUnknownReviewStatus(context: Pick<ReadyContext, "trace">): boolean {
@@ -107,12 +105,7 @@ function feedbackText(feedback: WorkFeedback): string {
  * server said — no feedback for you is not "all good", and a review is only "running" when the server
  * says so.
  */
-export function summarizeReport({
-	state,
-	feedback,
-	activity,
-	readOnly = false,
-}: SummaryFacts): ReportSummary {
+export function summarizeReport({ state, feedback, activity }: SummaryFacts): ReportSummary {
 	switch (state.status) {
 		case "loading": {
 			return { text: "Loading…", tone: "neutral" };
@@ -142,14 +135,12 @@ export function summarizeReport({
 			return { text: "Not available for this work", tone: "neutral" };
 		}
 		case "choose-workspace": {
-			// A list row cannot choose; the work's own page can.
-			const choose = readOnly ? "open it to choose" : "choose";
 			// With a workspace unasked, a count of the others would claim to know how many follow it.
 			return {
 				text:
 					state.unavailable.length > 0
-						? `${couldNotAskShort(state.unavailable)} · ${choose} a workspace`
-						: `Followed in ${state.candidates.length} workspaces · ${choose} one`,
+						? `${couldNotAskShort(state.unavailable)} · choose a workspace`
+						: `Followed in ${state.candidates.length} workspaces · choose one`,
 				tone: "neutral",
 			};
 		}
@@ -157,7 +148,7 @@ export function summarizeReport({
 			break;
 		}
 	}
-	const request = state.requestAllowed && !readOnly ? ("request-review" as const) : undefined;
+	const request = state.requestAllowed ? ("request-review" as const) : undefined;
 	const parts: string[] = [];
 	let tone: ReportSummary["tone"] = "neutral";
 	if (activity !== undefined) {
@@ -171,7 +162,7 @@ export function summarizeReport({
 	} else if (parts.length === 0) {
 		parts.push("Loading…");
 	}
-	// The collapsed line and a list row have no room for the full sentence, and never leave it out.
+	// The collapsed line has no room for the full sentence, and never leave it out.
 	if (state.unavailable.length > 0) {
 		parts.push(couldNotAskShort(state.unavailable));
 	}

@@ -9,6 +9,7 @@ import type {
 } from "@/api/types.gen";
 import { LlmConnectionApi } from "@/areas/ai-models/admin/llm/LlmConnectionApi";
 import { apiKeyLine } from "@/areas/ai-models/admin/llm/LlmConnectionFields";
+import { LlmKeyRefusedAlert } from "@/areas/ai-models/admin/llm/LlmKeyRefusedAlert";
 import { MODEL_READINESS_DEFS } from "@/areas/ai-models/vocabulary/model-readiness-defs";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { PanelState } from "@/components/common/panel-state";
@@ -319,6 +320,7 @@ function ProviderSection({
 				</div>
 			}
 		>
+			<LlmKeyRefusedAlert connection={connection} />
 			{/* Mounted empty, so a result is announced when it arrives (ARIA22). Polite: an assertive
 			    one would cut across whatever is being read (SC 4.1.3). */}
 			<AlertRegion>

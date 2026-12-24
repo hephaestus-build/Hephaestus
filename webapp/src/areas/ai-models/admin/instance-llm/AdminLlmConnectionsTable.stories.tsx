@@ -2,6 +2,7 @@ import { expect, fn, screen, userEvent } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import type { LlmConnection } from "@/api/types.gen";
+import { daysBefore } from "@/stories/story-clock";
 
 import { AdminLlmConnectionsTable } from "./AdminLlmConnectionsTable";
 
@@ -69,6 +70,20 @@ export const NothingKeepsModels = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("button", { name: "Delete OpenAI production" })).toBeEnabled();
 		await expect(canvas.queryByText(/delete its models first/u)).toBeNull();
+	},
+});
+
+export const KeyRefused = meta.story({
+	args: {
+		connections: mockConnections.map((connection) =>
+			connection.id === 1 ? { ...connection, keyRefusedAt: daysBefore(3) } : connection,
+		),
+	},
+	play: async ({ canvas }) => {
+		const alert = canvas.getByText("The provider refuses the API key of “OpenAI production”");
+		await expect(alert).toBeVisible();
+		await expect(canvas.getByText("3 days ago")).toBeVisible();
+		await expect(canvas.queryByText(/On-prem GPU \(vLLM\)”/u)).toBeNull();
 	},
 });
 

@@ -4,23 +4,15 @@ import { useEffect, useRef, useState } from "react";
 
 import { PageReport } from "~/components/report/PageReport";
 import type { Loadable, ReportState } from "~/components/report/report-summary";
-import { RowPreview } from "~/components/report/RowPreview";
 import {
 	type FrameToPage,
 	MAX_FRAME_HEIGHT,
 	OPEN_PARAMETER,
 	openTokenSchema,
 	pageToFrameSchema,
-	WORK_PARAMETER,
 } from "~/shared/frame-messages";
 import type { ReviewAction } from "~/shared/review-actions";
-import {
-	refreshInterval,
-	type ReviewContext,
-	reviewActivity,
-	THE_PAGE,
-	type WorkSubject,
-} from "~/shared/review-context";
+import { refreshInterval, type ReviewContext, reviewActivity } from "~/shared/review-context";
 import { ask } from "~/ui/rpc-client";
 import { applyTheme } from "~/ui/theme";
 import { useGeneration } from "~/ui/worker-state";
@@ -52,8 +44,7 @@ function postToPage(message: FrameMessage): void {
 
 /**
  * Tells the page the report's height, which the page sizes the frame to so the report sits in the
- * page's flow with no scrolling of its own, and listens for the page's theme. A list row's preview is
- * one line that never wraps, so what it reports follows the reader's font size, never its content.
+ * page's flow with no scrolling of its own, and listens for the page's theme.
  */
 function useFrameBridge(root: React.RefObject<HTMLDivElement | null>): void {
 	useEffect(() => {
@@ -134,16 +125,6 @@ function loadable<T>(query: {
 }
 
 /**
- * What this frame's report is about: its tab's own page, or — when the page opened it as a list row's
- * preview — that row's work. The row's address is only a selector; the worker accepts it solely
- * against the tab's actual list.
- */
-function frameSubject(): WorkSubject {
-	const work = new URLSearchParams(location.search).get(WORK_PARAMETER);
-	return work === null ? THE_PAGE : { kind: "list-row", url: work };
-}
-
-/**
  * What the reader chose in this tab's report, kept by the worker across provider re-renders and tab
  * switches on the same work; a fresh report starts closed until it answers.
  */
@@ -183,10 +164,10 @@ function useRememberedView() {
 }
 
 /**
- * The reader's review of the tab's work, or of one list row's: the context, then the reader's own
+ * The reader's review of the tab's work: the context, then the reader's own
  * comments on it, both asked again while something is moving and the frame is on screen.
  */
-function useWorkReview(subject: WorkSubject, workspaceSlug: string | undefined, enabled: boolean) {
+function useWorkReview(workspaceSlug: string | undefined, enabled: boolean) {
 	const onScreen = useOnScreen();
 	// The latest context, for the poll below; written after render, read when a query asks for its
 	// next interval.
@@ -194,7 +175,7 @@ function useWorkReview(subject: WorkSubject, workspaceSlug: string | undefined, 
 	const context = useQuery({
 		queryKey: EXTENSION_QUERY_KEYS.context(workspaceSlug),
 		enabled,
-		queryFn: async () => ask({ type: "get-context", workspaceSlug, subject }),
+		queryFn: async () => ask({ type: "get-context", workspaceSlug }),
 		refetchInterval: (query) =>
 			query.state.data === undefined || !onScreen ? false : refreshInterval(query.state.data),
 	});
@@ -209,7 +190,7 @@ function useWorkReview(subject: WorkSubject, workspaceSlug: string | undefined, 
 			: refreshInterval(latestContext.current);
 	const feedback = useQuery({
 		queryKey: EXTENSION_QUERY_KEYS.workFeedback(slug),
-		queryFn: async () => ask({ type: "get-work-feedback", workspaceSlug: slug, subject }),
+		queryFn: async () => ask({ type: "get-work-feedback", workspaceSlug: slug }),
 		enabled: ready !== undefined,
 		refetchInterval,
 	});
@@ -240,30 +221,10 @@ function useWorkReview(subject: WorkSubject, workspaceSlug: string | undefined, 
 	};
 }
 
-/** A list row's preview: the line, filled at once, and nothing to open. */
-function RowContent({ subject }: { subject: WorkSubject }) {
-	const webAppOrigin = useQuery({
-		queryKey: EXTENSION_QUERY_KEYS.state,
-		queryFn: async () => ask({ type: "get-state" }),
-	}).data?.instance?.webAppOrigin;
-	const review = useWorkReview(subject, undefined, true);
-	return (
-		<RowPreview
-			state={review.state}
-			feedback={review.feedback}
-			activity={review.activity}
-			webAppOrigin={webAppOrigin}
-			onRetry={review.retry}
-			onOpenSettings={openSettings}
-			stale={review.stale}
-		/>
-	);
-}
-
 function PageContent() {
 	const view = useRememberedView();
 	const { expanded, workspaceSlug, remember, webAppOrigin } = view;
-	const review = useWorkReview(THE_PAGE, workspaceSlug, view.settled);
+	const review = useWorkReview(workspaceSlug, view.settled);
 	const { ready } = review;
 	const slug = ready?.workspace.slug ?? "";
 	const results = useQuery({
@@ -305,24 +266,18 @@ function PageContent() {
 }
 
 /**
- * The practice review inside a provider's page, and the extension's main view: on the work's own page
- * the report, on a list the row's preview. It reads, and on the work's page asks the worker to open
- * the extension's confirmation window for a review request; it never makes one itself, because the
+ * The practice review inside a provider's page, and the extension's main view. It reads, and asks
+ * the worker to open the extension's confirmation window for a review request; it never makes one itself, because the
  * provider's page could cover or move it to redirect a click. The worker decides what the frame may
  * ask from the tab that holds it, whatever the frame says.
  */
 export function InlineView() {
 	const root = useRef<HTMLDivElement>(null);
 	const generation = useGeneration();
-	const [subject] = useState(frameSubject);
 	useFrameBridge(root);
 	return (
 		<div ref={root} className="relative">
-			{subject.kind === "page" ? (
-				<PageContent key={generation} />
-			) : (
-				<RowContent key={generation} subject={subject} />
-			)}
+			<PageContent key={generation} />
 		</div>
 	);
 }

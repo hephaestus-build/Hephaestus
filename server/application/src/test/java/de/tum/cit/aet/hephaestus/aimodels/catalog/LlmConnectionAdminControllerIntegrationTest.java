@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.LlmConnectionPlatform;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
@@ -151,6 +152,25 @@ class LlmConnectionAdminControllerIntegrationTest extends AbstractWorkspaceInteg
 
         await().atMost(Duration.ofSeconds(10))
                 .untilAsserted(() -> assertThat(forcedToolChoice(model)).isFalse());
+    }
+
+    @Test
+    void shouldSayThatTheProviderRefusesTheKeyUntilAnAdminEntersANewOne() {
+        LlmConnectionDTO connection = createConnection("key-refused");
+        Instant since = Instant.parse("2026-12-20T08:15:00Z");
+        LlmConnection stored = llmConnectionRepository.findById(connection.id()).orElseThrow();
+        stored.setKeyRefusedAt(since);
+        llmConnectionRepository.save(stored);
+        assertThat(listedConnection(connection.id()))
+                .hasValueSatisfying(listed -> assertThat(listed.keyRefusedAt()).isEqualTo(since));
+
+        update(connection.id(), new UpdateLlmConnectionRequestDTO("Renamed", null, null, null, null, null));
+        assertThat(listedConnection(connection.id()))
+                .hasValueSatisfying(listed -> assertThat(listed.keyRefusedAt()).isEqualTo(since));
+
+        update(connection.id(), new UpdateLlmConnectionRequestDTO(null, "sk-new-key-7890", null, null, null, null));
+        assertThat(listedConnection(connection.id()))
+                .hasValueSatisfying(listed -> assertThat(listed.keyRefusedAt()).isNull());
     }
 
     @Test

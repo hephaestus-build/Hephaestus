@@ -785,6 +785,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var tombstone = accounts.findById(accountId).orElseThrow();
         assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
         assertThat(tombstone.getAiChoice()).isNull();
+        assertThat(tombstone.getAiChoiceWording()).isNull();
         assertThat(tombstone.getAiChoiceAt()).isNull();
         assertThat(tombstone.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(practiceResultRepository.findById(result.getId())).isEmpty();
@@ -2221,6 +2222,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         targetAccount.setTimeZone("Europe/Berlin");
         targetAccount.setAiChoice(AiChoice.CLOUD);
         targetAccount.setAiChoiceAt(Instant.now());
+        targetAccount.setAiChoiceWording("2026-12-23");
         targetAccount.setPublicActivityVisible(true);
         targetAccount.setPasskeyUserHandle(PersonErasureAllStoresFixture.CANARY);
         targetAccount.setPasskeyProtectionEnabled(true);
@@ -2881,7 +2883,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
-              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL
+              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL
               AND NOT feedback_delivery_enabled AND NOT public_activity_visible
               AND passkey_user_handle IS NULL AND NOT passkey_protection_enabled AND NOT passkey_recovery_required
               AND first_agreement_answered_at IS NULL

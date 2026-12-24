@@ -183,6 +183,28 @@ describe("instance AI models route", () => {
 		);
 	});
 
+	it("no longer says that the key is refused after a model test succeeds", async () => {
+		let provider: LlmConnection = {
+			...connection(1, "Main provider"),
+			keyRefusedAt: new Date("2026-07-02T00:00:00Z"),
+		};
+		mockPage([], [model(11, 1, "Main model")]);
+		server.use(
+			http.get("*/admin/llm/connections", () => HttpResponse.json([provider])),
+			http.put("*/admin/llm/models/11/capabilities", () => {
+				provider = { ...provider, keyRefusedAt: undefined };
+				return HttpResponse.json({ forcedToolChoice: true });
+			}),
+		);
+		await renderModelsRoute();
+		await screen.findByText(/First refused/u, undefined, ROUTE_RENDER_WAIT);
+
+		fireEvent.click(await screen.findByRole("button", { name: "Edit Main model" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Test tool choice" }));
+
+		await waitFor(() => expect(screen.queryByText(/First refused/u)).toBeNull());
+	});
+
 	it("keeps each connection's toggle pending independently when two run at once", async () => {
 		const slowToggle = deferred();
 		let slowToggleCalls = 0;

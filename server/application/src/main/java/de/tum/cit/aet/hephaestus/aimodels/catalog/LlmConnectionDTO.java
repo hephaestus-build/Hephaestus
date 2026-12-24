@@ -47,6 +47,10 @@ public record LlmConnectionDTO(
         @NonNull @Schema(description = "Whether the connection is enabled")
         Boolean enabled,
 
+        @Nullable
+        @Schema(description = "When the provider first refused the stored API key; absent while no refusal is known")
+        Instant keyRefusedAt,
+
         @NonNull @Schema(description = "Creation timestamp") Instant createdAt,
 
         @Nullable @Schema(description = "Last update timestamp")
@@ -67,6 +71,7 @@ public record LlmConnectionDTO(
                 hasKey,
                 last4,
                 connection.isEnabled(),
+                connection.getKeyRefusedAt(),
                 connection.getCreatedAt(),
                 connection.getUpdatedAt());
     }

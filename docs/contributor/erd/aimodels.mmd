@@ -88,6 +88,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     LlmModel {
@@ -176,6 +177,7 @@ erDiagram
         TIMESTAMPTZ settle_after
         BIGINT applied_instance_model_id
         BIGINT payer_account_id FK
+        TIMESTAMPTZ ended_at
     }
 
     PersonalModelAssignment {
@@ -197,6 +199,7 @@ erDiagram
         TIMESTAMPTZ created_at "NOT NULL"
         TIMESTAMPTZ updated_at
         VARCHAR(32) connection_platform
+        TIMESTAMPTZ key_refused_at
     }
 
     WorkspaceLlmModel {

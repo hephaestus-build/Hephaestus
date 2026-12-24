@@ -1,6 +1,6 @@
 # ADR 0164: Staff see no person's private content, and support starts with the person
 
-**Status:** Accepted
+**Status:** Superseded by [0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)
 **Date:** 2026-11-26
 **Authors:** Felix T.J. Dietrich
 

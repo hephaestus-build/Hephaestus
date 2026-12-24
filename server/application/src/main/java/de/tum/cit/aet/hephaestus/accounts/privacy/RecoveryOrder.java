@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ACCOUNT_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.ACCOUNT_SUSPENDED;
+import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.AI_CHOICE_NARROWED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.COLLECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_ERASED;
 import static de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind.CONNECTION_KEPT;
@@ -83,6 +84,7 @@ final class RecoveryOrder {
             SESSION_REVOKED,
             LOGIN_PROVIDER_DELETED,
             CONSENT_WITHDRAWN,
+            AI_CHOICE_NARROWED,
             RESEARCH_REMOVAL_OWED,
             RESEARCH_REMOVAL_RECORDED,
             RESEARCH_MAPPING_ERASED,

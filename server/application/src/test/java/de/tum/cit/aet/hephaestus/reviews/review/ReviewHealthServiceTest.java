@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueBudgetE
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.QueueStallEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.ScopeEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.Severity;
+import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewHealthDTO.StoppedPracticesEvidenceDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewTimingStageDTO;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewDispatchHolds;
@@ -50,9 +51,10 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     private final PracticeReviewSettingsService settings = mock(PracticeReviewSettingsService.class);
     private final ReviewPracticeQueries practices = mock(ReviewPracticeQueries.class);
     private final FeedbackModeQuery modes = mock(FeedbackModeQuery.class);
+    private final StoppedPractices stopped = mock(StoppedPractices.class);
     private final DefaultListableBeanFactory dispatch = new DefaultListableBeanFactory();
     private final ReviewHealthService health = new ReviewHealthService(
-            queue, timing, settings, practices, modes, dispatch.getBeanProvider(ReviewDispatchHolds.class));
+            queue, timing, settings, practices, modes, stopped, dispatch.getBeanProvider(ReviewDispatchHolds.class));
 
     @BeforeEach
     void startWithoutProblems() {
@@ -150,6 +152,21 @@ class ReviewHealthServiceTest extends BaseUnitTest {
                         Severity.WARNING,
                         new QueueBudgetEvidenceDTO(3),
                         "get_review_queue"));
+    }
+
+    @Test
+    void shouldReportWhatStopsThePracticesInUse() {
+        var inUse = List.of(ReviewTestData.practice(WORKSPACE, 1, "waits-for-a-model"));
+        when(practices.inUse(WORKSPACE)).thenReturn(inUse);
+        when(modes.effectiveModes(WORKSPACE, List.of(1L))).thenReturn(Map.of(1L, FeedbackMode.AUTOMATIC));
+        var noModel = new Problem(
+                Code.NO_MODEL,
+                Severity.CRITICAL,
+                new StoppedPracticesEvidenceDTO(1, List.of("waits-for-a-model")),
+                "list_practices");
+        when(stopped.problems(WORKSPACE, inUse)).thenReturn(List.of(noModel));
+
+        assertThat(health.health(CONTEXT, READER)).containsExactly(noModel);
     }
 
     @Test

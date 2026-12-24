@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-10-31
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-quality-case-connects-a-report-to-a-fix) (accepted, Felix 12-05 call).
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-a-quality-case-connects-a-report-to-a-fix) (accepted, Felix 12-05 call). [ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md) (no shared conversation).
 **Relates to:** [ADR 0005](0005-two-role-runtime-via-conditional-on-property.md) and [ADR 0008](0008-webhook-runtime-role.md) (runtime roles), [ADR 0058](0058-the-helm-chart-is-the-only-supported-deployment-from-1-0.md) (supported deployment).
 
 ## Context
@@ -142,7 +142,7 @@ It keeps the existing rules for telemetry. Use the existing process for product 
 3. Review reported cases and a representative sample of feedback that nobody flagged.
    A reaction records usefulness. Keep the case outcome separate from that response.
 4. Use a synthetic example to reproduce the failure.
-   Read a shared case through the support share ([ADR 0164](0164-staff-see-no-private-content-and-support-starts-with-the-person.md)).
+   A person cannot share a conversation for a case ([ADR 0197](0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
    Search across the reviews and evidence that the case owner may already read. No new read of private content exists for quality work. A scoped case review by an operator (ADR 0181, proposed) is deferred.
    Follow the policy for reuse of its material.
    Record the fix and the check that detects a repeat failure.

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.aimodels.catalog;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.lenient;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.agentruns.catalog.LlmApiProtocol;
@@ -46,7 +47,7 @@ class LlmModelResolverTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         resolver = new LlmModelResolver(
-                instanceConnections, workspaceConnections, instanceModels, workspaceModels, grants, SECRETS);
+                instanceConnections, workspaceConnections, instanceModels, workspaceModels, grants, SECRETS, mock());
         connection = new LlmConnection();
         connection.setId(10L);
         connection.setSlug("primary");

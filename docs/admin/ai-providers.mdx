@@ -346,6 +346,22 @@ A level that the model does not accept fails the call.
 
 ## Troubleshooting
 
+### The provider refuses the API key
+
+**AI models** shows this message when a provider answered a model call with HTTP 401, for example because the key expired or was revoked.
+It says when the provider first refused the key.
+Until you repair the key, the models of the connection cannot answer: no practice review and no conversation can use them.
+
+1. At the provider, check that the key is still valid. If it is not, create a new one.
+2. Enter the new key, as [Rotate the API key](#rotate-the-api-key) describes.
+
+A new key clears the message. If the provider refuses the new key too, the message comes back with the next model call.
+If you repaired the same key at the provider, the next successful model call clears the message.
+**Test changes** and **Test and fetch models** do not clear it, because some providers list their models without a valid key.
+
+HTTP 403 does not cause this message, because some providers send it for one model that the key cannot use.
+For a workspace's own provider, only the **AI models** page of that workspace shows the message.
+
 ### Test and fetch models fails
 
 | Result | Cause and fix |

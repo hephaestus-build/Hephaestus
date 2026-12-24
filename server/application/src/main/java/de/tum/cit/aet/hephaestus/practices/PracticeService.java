@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.catalog.CatalogPracticeDocument;
 import de.tum.cit.aet.hephaestus.practices.dto.CreatePracticeRequestDTO;
 import de.tum.cit.aet.hephaestus.practices.dto.PracticeFileProblemDTO;
@@ -33,11 +34,9 @@ import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.dao.DataIntegrityViolationException;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
-import org.springframework.web.server.ResponseStatusException;
 import tools.jackson.databind.json.JsonMapper;
 
 @Service
@@ -455,7 +454,7 @@ public class PracticeService {
         Practice practice =
                 drafts.find(ctx.id(), slug).orElseThrow(() -> new EntityNotFoundException("Practice", slug));
         if (practice.getState() != PracticeState.DRAFT)
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "This practice is in use, not a draft.");
+            throw ProblemType.PRACTICE_NOT_A_DRAFT.conflict("This practice is in use, not a draft.", null);
         return practice;
     }
 
@@ -477,8 +476,7 @@ public class PracticeService {
             practices.delete(practice);
             practices.flush();
         } catch (DataIntegrityViolationException exception) {
-            throw new ResponseStatusException(
-                    HttpStatus.CONFLICT,
+            throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
                     "This practice has recorded review history and cannot be deleted. To stop it, set Reviewed by to"
                             + " Nobody.",
                     exception);
