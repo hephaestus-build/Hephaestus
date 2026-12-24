@@ -80,7 +80,7 @@ public final class ScmFeedbackFixtures {
                 workspaces(slug));
     }
 
-    /** Writes the footer that v1.0.0-rc.1 posted: the same lines, without the disclosure marker above them. */
+    /** Writes a footer in the form that v1.0.0-rc.1 posted: today's words, without the disclosure marker above them. */
     public static ScmFeedbackFormatter formatterBeforeDisclosureMarker(String slug) {
         return new ScmFeedbackFormatter(
                 new ApplicationProperties(null, new ApplicationProperties.Webapp("https://hephaestus.example")),
