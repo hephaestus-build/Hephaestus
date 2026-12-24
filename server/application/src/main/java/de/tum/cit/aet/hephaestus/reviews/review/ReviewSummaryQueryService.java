@@ -549,8 +549,9 @@ public class ReviewSummaryQueryService {
                                     .filter(run -> run.practiceId().equals(Long.toString(a.getPracticeId())))
                                     .max(Comparator.comparingInt(PracticeScriptRunDTO::attempt))
                                     // The runner writes into the error why it refused an observation.
-                                    .map(run ->
-                                            review.getAudience() == ReviewAudience.PERSONAL ? run.withoutError() : run)
+                                    .map(run -> review.getAudience() == ReviewAudience.PERSONAL
+                                            ? run.ofPersonalReview()
+                                            : run)
                                     .orElse(null),
                             a.getLevel());
                 })
