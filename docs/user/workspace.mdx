@@ -315,6 +315,7 @@ An admin's suspension does not keep a repository that someone removes from the G
 It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 
 If someone deletes a message or a channel in Slack, Hephaestus still erases what it stored of it.
+If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. If Outline does not say when the document last changed, Hephaestus erases the text only after the workspace resumes.
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
