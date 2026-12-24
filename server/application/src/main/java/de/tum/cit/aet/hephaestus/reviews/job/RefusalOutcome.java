@@ -15,6 +15,10 @@ public enum RefusalOutcome {
     COMPOSITION_UNCONFIRMED,
     /** The model provider answered none of the review's calls, or limited their rate, until the review's bound passed. */
     PROVIDER_UNAVAILABLE,
-    /** The workspace's access narrowed after the review was requested, and a boundary refused it (ADR 0134). */
-    AUTHORITY_CHANGED
+    /** The review may no longer go on, and a boundary refused it (ADR 0134). It names no cause, because some are private. */
+    AUTHORITY_CHANGED,
+    /** The workspace turned practices off while the review ran, and a boundary refused it. */
+    PRACTICES_DISABLED,
+    /** The workspace turned the team mentor off while a review of team work ran, and a boundary refused it. */
+    TEAM_AI_NOT_PERMITTED
 }

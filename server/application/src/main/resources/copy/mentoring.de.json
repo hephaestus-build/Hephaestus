@@ -291,6 +291,7 @@
   "work.reason.person-data-erased": "Die Daten für diese Prüfung wurden gelöscht.",
   "work.reason.person-suppressed": "Die Zustellung an dieses Konto ist ausgesetzt.",
   "work.reason.practice-requires-approval": "Diese Praktik erfordert eine Freigabe vor der Zustellung.",
+  "work.reason.practices-disabled": "Prüfungen von Praktiken wurden während der Prüfung ausgeschaltet.",
   "work.reason.preparation-failed": "Hephaestus konnte die Prüfung nicht vorbereiten.",
   "work.reason.problem-unconfirmed": "Ein Problem nennt einen Teil der Arbeit, den die Prüfung nicht untersucht hat.",
   "work.reason.processing-failed": "Hephaestus konnte das Ergebnis nicht verarbeiten.",

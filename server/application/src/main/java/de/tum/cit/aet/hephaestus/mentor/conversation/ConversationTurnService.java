@@ -386,6 +386,12 @@ public class ConversationTurnService {
         return turns.isHeld(turn.getId());
     }
 
+    /** Whose turn a run answers, and when they asked, read without a lock. */
+    @Transactional(readOnly = true)
+    public Optional<ConversationTurnRepository.TurnRequest> findRequest(long workspaceId, UUID runId) {
+        return turns.findRequest(runId, workspaceId);
+    }
+
     /** Locks the turn of a run, as the run's handler does before it moves the run. */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<ConversationTurn> lockByRun(long workspaceId, UUID runId) {

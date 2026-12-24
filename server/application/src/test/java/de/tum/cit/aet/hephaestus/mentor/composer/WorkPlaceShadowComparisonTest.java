@@ -234,7 +234,8 @@ class WorkPlaceShadowComparisonTest {
                     .as(unsupplied)
                     .singleElement()
                     .asString()
-                    .startsWith("The summary states a number");
+                    .startsWith("Neither a cited quote nor the observation that the text rests on has these numbers. "
+                            + "The summary: ");
         var noted = draft.deepCopy();
         ((ObjectNode) noted.path("inline").get(0)).put("body", "This catch hides the failure from 17 callers.");
         assertThat(WorkPlaceComposer.check(session, noted).errors()).isEmpty();

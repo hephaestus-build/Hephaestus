@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.scm.context.ConversationContextQueryReposi
 import de.tum.cit.aet.hephaestus.work.scm.context.ScmConversationWorkQuery;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.CheckoutRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemAccess;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestRepository;
 import de.tum.cit.aet.hephaestus.work.scm.spi.RepositoryReadAccess;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettingsRepository;
@@ -136,7 +137,8 @@ public class ScmContextLoader implements ContextLoader {
                     if (!open.isEmpty() && review != null) {
                         section.append(", open: ")
                                 .append(open.stream()
-                                        .map(number -> "#" + number)
+                                        .map(number ->
+                                                ScmItemAccess.nativeNumber(projects.kind(), "pull request", number))
                                         .collect(Collectors.joining(", ")));
                     }
                     section.append('\n');

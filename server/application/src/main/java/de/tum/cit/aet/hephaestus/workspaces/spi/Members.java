@@ -1,0 +1,45 @@
+package de.tum.cit.aet.hephaestus.workspaces.spi;
+
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer.WaitReason;
+import java.time.Instant;
+import java.util.Set;
+
+/**
+ * Asks {@link ServingRequest} for work, with the facts as they are committed now. The caller names the work by ids and
+ * compares nothing of a person or a workspace itself.
+ */
+public interface Members {
+    /** Whether the work may go on now. It takes no lock, so the facts can change right after it. */
+    ServingAnswer mayServe(Work work);
+
+    /**
+     * As {@link #mayServe}, and what the answer rests on stays as it is until the caller's transaction ends: a leave, a
+     * block, a new AI choice and a pause then commit after the caller. It share-locks the workspace, the accounts and the
+     * memberships in this order. It waits for no lock. If another transaction changes one of these rows now, the answer
+     * is {@link WaitReason#BUSY}, whatever else holds, because every other answer can change with that row. The caller
+     * then lets its transaction end and asks again later. Requires a transaction.
+     */
+    ServingAnswer mayServeHeld(Work work);
+
+    /**
+     * Work that somebody asked for. Both questions refuse a use that does not fit the audience with an
+     * {@link IllegalArgumentException}.
+     *
+     * @param requestedAt when the work was asked for
+     */
+    record Work(long workspaceId, Audience audience, ServingUse use, Instant requestedAt) {}
+
+    /** For whom the work is. */
+    sealed interface Audience {}
+
+    record People(Set<Long> accountIds) implements Audience {
+        public People {
+            accountIds = Set.copyOf(accountIds);
+        }
+    }
+
+    /** A project team, whose work a review reads. */
+    record Team() implements Audience {}
+
+    record Nobody() implements Audience {}
+}

@@ -44,6 +44,9 @@ final class McpTrialCodes {
                 + " work"),
         WORKSPACE_INACTIVE("The workspace is not active, so Hephaestus reviews no work in it. Start the trial again"
                 + " when the workspace is active"),
+        PRACTICES_DISABLED(
+                "Practice reviews are off in the workspace, so the trial stopped. This says nothing about the"
+                        + " work. Start the trial again when they are on"),
         WAIT_FOR_CHECKS(
                 "The practice waits for the item's checks. Start the trial again when the checks have finished"),
         UNSUPPORTED_ITEM("The practice reads a source, or names a review event or role, that Hephaestus cannot use"
@@ -95,6 +98,7 @@ final class McpTrialCodes {
                 Step.CHANGED;
             case READINESS_REFUSED, EVIDENCE_TOO_LARGE -> Step.EVIDENCE;
             case BUDGET -> Step.BUDGET;
+            case PRACTICES_DISABLED -> Step.PRACTICES_DISABLED;
             case PERSON_DATA_ERASED -> Step.NOT_PERMITTED;
             case PERSON_ATTRIBUTION_UNKNOWN -> Step.NOT_PERMITTED;
             case TEAM_AI_NOT_PERMITTED -> Step.TEAM_AI;

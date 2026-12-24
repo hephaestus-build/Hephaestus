@@ -118,9 +118,14 @@ export function AddCollectionDialog({
 					<DialogTitle>Add collections to mirror</DialogTitle>
 					<DialogDescription render={<div className="space-y-2" />}>
 						<p>
-							Select the Outline collections that Hephaestus should mirror. It reads only these.
+							Select the Outline collections that Hephaestus should mirror. It reads only the
+							documents of these collections.
 						</p>
 						<p>{OUTLINE_COLLECTION_READERS}</p>
+						<p>
+							When a document in another collection changes, Outline still sends Hephaestus the
+							complete document. Hephaestus keeps only the event, the IDs and the times.
+						</p>
 					</DialogDescription>
 				</DialogHeader>
 
