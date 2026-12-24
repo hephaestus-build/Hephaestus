@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -73,7 +73,7 @@ public class FeedbackGate {
     private final StoppedPractices stoppedPractices;
     private final FeedbackModeQuery feedbackModes;
     private final EvidenceAuthorization evidence;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final SilentModeQuery silentMode;
     private final List<ItemSource> sources;
     private final Clock clock;
@@ -554,7 +554,7 @@ public class FeedbackGate {
         }
 
         boolean accountSuppressed(long developerId) {
-            return suppressed.computeIfAbsent(developerId, suppression::isAccountSuppressed);
+            return suppressed.computeIfAbsent(developerId, removals::isAccountRemoved);
         }
 
         boolean deliverable(List<Result> support) {

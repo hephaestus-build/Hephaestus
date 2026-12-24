@@ -16,7 +16,7 @@ import ch.qos.logback.classic.Logger;
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.spi.SourcePeople;
 import de.tum.cit.aet.hephaestus.work.spi.SourceSuppression;
@@ -39,7 +39,7 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     private SourcePeople holder;
 
     @Mock
-    private PersonProcessingSuppression people;
+    private Removals people;
 
     private SourceSuppressions suppressions;
 
@@ -114,23 +114,22 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     void shouldSuppressASourceThatNamesARestrictedAccountAndCheckAllAccountsInOneRead() {
         when(holder.accountsForSources(WORKSPACE, KIND, List.of(1L, 2L)))
                 .thenReturn(Map.of(1L, Set.of(11L, 12L), 2L, Set.of(13L)));
-        when(people.suppressedAccountIds(Set.of(11L, 12L, 13L))).thenReturn(Set.of(12L));
+        when(people.removedAccounts(Set.of(11L, 12L, 13L))).thenReturn(Set.of(12L));
 
         assertThat(suppressions.suppressed(WORKSPACE, KIND, List.of(1L, 2L))).containsExactly(1L);
-        verify(people, times(1)).suppressedAccountIds(anyCollection());
+        verify(people, times(1)).removedAccounts(anyCollection());
     }
 
     @Test
     void shouldSuppressEverySourceThatNamesARestrictedPersonAndCheckEachPersonOnce() {
         when(holder.identitiesForSources(WORKSPACE, KIND, List.of(1L, 2L, 3L)))
                 .thenReturn(Map.of(1L, List.of(FREE, RESTRICTED), 2L, List.of(RESTRICTED), 3L, List.of(FREE)));
-        when(people.isSuppressed(FREE.providerId(), FREE.subject(), FREE.teamId()))
-                .thenReturn(false);
-        when(people.isSuppressed(31L, "restricted", "team-a")).thenReturn(true);
+        when(people.isRemoved(FREE.providerId(), FREE.subject(), FREE.teamId())).thenReturn(false);
+        when(people.isRemoved(31L, "restricted", "team-a")).thenReturn(true);
 
         assertThat(suppressions.suppressed(WORKSPACE, KIND, List.of(1L, 2L, 3L)))
                 .containsExactlyInAnyOrder(1L, 2L);
-        verify(people, times(1)).isSuppressed(31L, "restricted", "team-a");
+        verify(people, times(1)).isRemoved(31L, "restricted", "team-a");
         verify(holder, never()).identitiesForSource(anyLong(), anyString(), anyLong());
     }
 
@@ -138,7 +137,7 @@ class RegisteredSourceSuppressionsTest extends BaseUnitTest {
     void shouldGiveARestrictionAsTheCauseAndNoneForASourceThatNamesNobodyRestricted() {
         when(holder.identitiesForSources(WORKSPACE, KIND, List.of(1L))).thenReturn(Map.of(1L, List.of(RESTRICTED)));
         when(holder.identitiesForSources(WORKSPACE, KIND, List.of(2L))).thenReturn(Map.of(2L, List.of(FREE)));
-        when(people.isSuppressed(31L, "restricted", "team-a")).thenReturn(true);
+        when(people.isRemoved(31L, "restricted", "team-a")).thenReturn(true);
 
         assertThat(suppressions.cause(WORKSPACE, KIND, 1L)).isEqualTo(SourceSuppression.PERSON_RESTRICTED);
         assertThat(suppressions.cause(WORKSPACE, KIND, 2L)).isEqualTo(SourceSuppression.NONE);

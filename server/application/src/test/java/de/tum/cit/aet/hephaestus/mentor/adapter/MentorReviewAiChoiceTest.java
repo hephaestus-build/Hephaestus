@@ -7,7 +7,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelAdmission;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
@@ -87,11 +87,7 @@ class MentorReviewAiChoiceTest {
         var people = mock(ReviewAssignmentQuery.class);
         when(people.people(WORKSPACE, REVIEW.reviewId())).thenReturn(List.of(ACCOUNT));
         var routing = new MemberAiRoutingAdapter(
-                assignments,
-                preferences,
-                models,
-                WorkspacePortFixtures.queries(workspaces),
-                mock(PersonProcessingSuppression.class));
+                assignments, preferences, models, WorkspacePortFixtures.queries(workspaces), mock(Removals.class));
         routes = new MentorReviewRoutes(
                 RunModelPortFixtures.routes(routing, models),
                 mock(RunModelAdmission.class),

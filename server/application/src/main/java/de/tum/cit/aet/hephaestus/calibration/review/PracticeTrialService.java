@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.calibration.review;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.TrialSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.StartTrialRequestDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialAnswerCitationDTO;
 import de.tum.cit.aet.hephaestus.calibration.review.dto.TrialCitationDTO;
@@ -58,7 +58,7 @@ public class PracticeTrialService {
     private final TrialReviews trials;
     private final WorkspaceAdminAssurance adminAssurance;
     private final TrialTargets targets;
-    private final TrialSuppression suppression;
+    private final Removals removals;
     private final SourceSuppressions sourceSuppressions;
     private final JsonMapper json;
 
@@ -239,7 +239,7 @@ public class PracticeTrialService {
                 .orElse(null);
         if (review == null || !Objects.equals(review.requestedById(), accountId)) return false;
         // The source of removed work can be gone, and then only the erasure's own selection names whom it quoted.
-        if (suppression.isTrialSuppressed(trialId)) return false;
+        if (removals.isHeld(Removals.Held.TRIAL, trialId)) return false;
         // The report outlives the removal of the work that it read, on the web too.
         var item = items.findAlsoRemoved(workspaceId, review.itemId()).orElse(null);
         if (item == null
@@ -253,7 +253,7 @@ public class PracticeTrialService {
                 .filter(Objects::nonNull)
                 .map(detail -> detail.path("developerId"))
                 .filter(JsonNode::isIntegralNumber)
-                .noneMatch(developer -> suppression.isAccountSuppressed(developer.longValue()));
+                .noneMatch(developer -> removals.isAccountRemoved(developer.longValue()));
     }
 
     private static TrialOutcomeDTO outcome(ResultCandidate candidate) {

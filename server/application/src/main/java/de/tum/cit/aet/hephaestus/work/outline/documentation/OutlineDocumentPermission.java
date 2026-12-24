@@ -6,7 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -30,7 +30,7 @@ public class OutlineDocumentPermission {
     private final GitProviderRegistry providers;
     private final PersonIdentityResolver identities;
     private final AccountDirectory accounts;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     private final OutlineOriginPolicy origins;
 
     public OutlineDocumentPermission(
@@ -39,14 +39,14 @@ public class OutlineDocumentPermission {
             GitProviderRegistry providers,
             PersonIdentityResolver identities,
             AccountDirectory accounts,
-            PersonProcessingSuppression suppression,
+            Removals removals,
             OutlineOriginPolicy origins) {
         this.documents = documents;
         this.connections = connections;
         this.providers = providers;
         this.identities = identities;
         this.accounts = accounts;
-        this.suppression = suppression;
+        this.removals = removals;
         this.origins = origins;
     }
 
@@ -67,7 +67,7 @@ public class OutlineDocumentPermission {
         if (!connection.active() || connection.serverUrl() == null || !origins.allows(connection.serverUrl()))
             return false;
         for (var identity : source.get().people()) {
-            if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) return false;
+            if (removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId())) return false;
             final Optional<Long> account;
             try {
                 account = identities.accountFor(identity);
@@ -76,7 +76,7 @@ public class OutlineDocumentPermission {
                 throw conflict;
             }
             if (account.isPresent()) {
-                if (suppression.isAccountSuppressed(account.get())) return false;
+                if (removals.isAccountRemoved(account.get())) return false;
                 var profile = accounts.find(account.get());
                 if (profile.isEmpty()
                         || (audience == SourceReadAudience.PROCESSING

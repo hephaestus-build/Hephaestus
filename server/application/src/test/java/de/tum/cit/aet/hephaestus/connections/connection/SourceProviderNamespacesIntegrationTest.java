@@ -16,7 +16,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.PersonDataService;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
@@ -81,7 +81,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
     private AccountRepository accounts;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private SourceSuppressions sources;
@@ -149,7 +149,7 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
                         Long.class,
                         aliasId))
                 .isEqualTo(1L);
-        assertThat(suppression.isSuppressed(aliasId, "native-42", null)).isTrue();
+        assertThat(removals.isRemoved(aliasId, "native-42", null)).isTrue();
     }
 
     /**
@@ -358,8 +358,8 @@ class SourceProviderNamespacesIntegrationTest extends BaseIntegrationTest {
         persons.run(preview.request().getId());
         assertThat(persons.get(preview.request().getId()).request().getState())
                 .isEqualTo(PersonDataRequest.State.COMPLETE);
-        assertThat(suppression.isSuppressed(provider.getId(), "U42", "T1")).isTrue();
-        assertThat(suppression.isSuppressed(provider.getId(), "U42", "T2")).isFalse();
+        assertThat(removals.isRemoved(provider.getId(), "U42", "T1")).isTrue();
+        assertThat(removals.isRemoved(provider.getId(), "U42", "T2")).isFalse();
     }
 
     @Test

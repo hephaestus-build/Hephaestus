@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.turn;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.metrics.AgentMetrics;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.AdmittedRunModel;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
@@ -37,7 +37,7 @@ public class ConversationAdmission {
 
     private final RunModelRoutes routes;
     private final MemberAiPreferences memberAiPreferences;
-    private final PersonProcessingSuppression personSuppression;
+    private final Removals removals;
     private final RunModelStarts models;
     private final RunModelBudgets budgets;
     private final MeterRegistry meters;
@@ -86,7 +86,7 @@ public class ConversationAdmission {
     }
 
     private ModelRoute route(long workspaceId, long accountId) {
-        if (personSuppression.isAccountSuppressed(accountId)) {
+        if (removals.isAccountRemoved(accountId)) {
             throw new ConversationRefusedException(ConversationRefusal.PERSON_ERASED);
         }
         return routes.route(workspaceId, RunModelUse.CONVERSATION, accountId)

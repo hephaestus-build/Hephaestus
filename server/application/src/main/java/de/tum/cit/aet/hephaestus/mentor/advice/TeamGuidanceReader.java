@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.advice;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonResultSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.advice.TeamAdviceSourceRepository.DecisionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.TeamGuidanceReads;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -61,7 +61,7 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
     private final TeamAdviceRepository entries;
     private final TeamAdviceRevisionRepository revisions;
     private final TeamAdviceSourceRepository sources;
-    private final PersonResultSuppression freezes;
+    private final Removals removals;
 
     @Override
     public Optional<TeamGuidance> current(long workspaceId, UUID teamId, long practiceId, long readerAccountId) {
@@ -165,10 +165,12 @@ public class TeamGuidanceReader implements TeamGuidanceReads {
                 workspaceId,
                 observed.stream().map(ResultFacts::itemId).distinct().toList());
         // One answer for every revision of the call: a result that an erasure froze takes its revision with it.
-        var frozen = freezes.suppressedResultsInSnapshot(resultRefs.stream()
-                .map(TeamAdviceSource::getResultId)
-                .distinct()
-                .toList());
+        var frozen = removals.heldInSnapshot(
+                Removals.Held.RESULT,
+                resultRefs.stream()
+                        .map(TeamAdviceSource::getResultId)
+                        .distinct()
+                        .toList());
 
         var decisionRefs = sources.findDecisionRefs(workspaceId, teamId, revisionIds);
         var decisionsByRevision = decisionRefs.stream().collect(Collectors.groupingBy(DecisionRef::revisionId));

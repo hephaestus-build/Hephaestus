@@ -5,7 +5,7 @@ import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
@@ -37,15 +37,15 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
             new ModelTarget(UsageFundingSource.WORKSPACE, 12L, 11L, WORKSPACE));
 
     private final ConversationAdmission admission = mock(ConversationAdmission.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final MemberAiPreferences preferences = mock(MemberAiPreferences.class);
     private final RunModelRoutes routes = mock(RunModelRoutes.class);
     private final MemberAiReadinessAdapter adapter =
-            new MemberAiReadinessAdapter(admission, suppression, preferences, routes);
+            new MemberAiReadinessAdapter(admission, removals, preferences, routes);
 
     @BeforeEach
     void setUp() {
-        lenient().when(suppression.isAccountSuppressed(ACCOUNT)).thenReturn(false);
+        lenient().when(removals.isAccountRemoved(ACCOUNT)).thenReturn(false);
         choose(AiChoice.CLOUD);
         lenient()
                 .when(routes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, List.<@Nullable Long>of(ACCOUNT)))
@@ -59,7 +59,7 @@ class MemberAiReadinessAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldRefuseAsErasedBeforeAnyOtherReasonWhenTheAccountIsSuppressed() {
-        lenient().when(suppression.isAccountSuppressed(ACCOUNT)).thenReturn(true);
+        lenient().when(removals.isAccountRemoved(ACCOUNT)).thenReturn(true);
         choose(AiChoice.NO_AI);
 
         assertThat(adapter.practiceReviewRefusal(WORKSPACE, ACCOUNT)).contains(ReviewAiRefusal.PERSON_ERASED);

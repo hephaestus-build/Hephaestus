@@ -17,7 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonActFixture;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -71,7 +71,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
     private PersonIdentityResolver resolver;
 
     @Autowired
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     @Autowired
     private PersonDataWriteFence fence;
@@ -135,16 +135,16 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         var first = connect(PRESENT, TEAM);
         long present = provider(PRESENT);
         var identity = new PersonIdentity(present, subject, TEAM);
-        assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(present, subject, TEAM)).isTrue();
         jdbc.update("DELETE FROM identity_restriction WHERE provider_id = ?", present);
         connect(PRESENT, TEAM);
 
-        assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(present, subject, TEAM)).isTrue();
         assertThat(admits(identity)).isFalse();
         list(first, identity);
         assertThat(links(present)).isZero();
-        assertThat(suppression.isSuppressed(present, subject, OTHER_TEAM)).isFalse();
-        assertThat(suppression.isSuppressed(present, subject, null)).isFalse();
+        assertThat(removals.isRemoved(present, subject, OTHER_TEAM)).isFalse();
+        assertThat(removals.isRemoved(present, subject, null)).isFalse();
     }
 
     /** A restore recovery can block an account that nobody signed in to. */
@@ -168,8 +168,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         assertPersonLeft(document);
         assertThat(documents.findById(otherTeam.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
-        assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
-        assertThat(suppression.isSuppressed(present, subject, OTHER_TEAM)).isFalse();
+        assertThat(removals.isRemoved(present, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(present, subject, OTHER_TEAM)).isFalse();
         assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
 
         sweeper.sweepNow();
@@ -202,7 +202,7 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
 
         assertThat(service.get(preview.getId()).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
         assertPersonLeft(document);
-        assertThat(suppression.isSuppressed(provider(PRESENT), subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(provider(PRESENT), subject, TEAM)).isTrue();
         assertThat(accounts.findById(listed).orElseThrow().getStatus()).isEqualTo(Account.Status.DELETING);
     }
 
@@ -226,17 +226,17 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         connect(PRESENT, TEAM);
         connect(PRESENT + "/", TEAM);
 
-        assertThat(suppression.isSuppressed(former, subject, TEAM)).isTrue();
-        assertThat(suppression.isSuppressed(present, subject, TEAM)).isFalse();
-        assertThat(suppression.isSuppressed(spelled, subject, TEAM)).isFalse();
-        assertThat(suppression.isAccountSuppressed(other)).isFalse();
+        assertThat(removals.isRemoved(former, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(present, subject, TEAM)).isFalse();
+        assertThat(removals.isRemoved(spelled, subject, TEAM)).isFalse();
+        assertThat(removals.isAccountRemoved(other)).isFalse();
         assertThat(accounts.findById(other).orElseThrow().getStatus()).isEqualTo(status);
         assertThat(documents.findById(document.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
 
         erase(other);
 
-        assertThat(suppression.isSuppressed(present, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(present, subject, TEAM)).isTrue();
         assertPersonLeft(document);
     }
 
@@ -330,8 +330,8 @@ class PersonAtTwoTeamAddressesIntegrationTest extends BaseIntegrationTest {
         erase(person);
         connect(PRESENT, TEAM);
 
-        assertThat(suppression.isSuppressed(former, subject, TEAM)).isTrue();
-        assertThat(suppression.isSuppressed(provider(PRESENT), subject, TEAM)).isFalse();
+        assertThat(removals.isRemoved(former, subject, TEAM)).isTrue();
+        assertThat(removals.isRemoved(provider(PRESENT), subject, TEAM)).isFalse();
         assertThat(documents.findById(document.getId()).orElseThrow().getCreatedBySubject())
                 .isEqualTo(subject);
     }

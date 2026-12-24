@@ -15,7 +15,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSource;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineSources;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
@@ -45,14 +45,14 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     private final GitProviderRegistry providers = mock(GitProviderRegistry.class);
     private final PersonIdentityResolver identities = mock(PersonIdentityResolver.class);
     private final AccountDirectory accounts = mock(AccountDirectory.class);
-    private final PersonProcessingSuppression suppression = mock(PersonProcessingSuppression.class);
+    private final Removals removals = mock(Removals.class);
     private final OutlineDocumentPermission permission = new OutlineDocumentPermission(
             documents,
             connections,
             providers,
             identities,
             accounts,
-            suppression,
+            removals,
             new OutlineOriginPolicy(Set.of("https://wiki.example.com")));
 
     private OutlineSource connection(String origin) {
@@ -148,12 +148,12 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         when(accounts.find(51L))
                 .thenReturn(Optional.of(new AccountDirectory.AccountView(
                         51L, Account.Status.ACTIVE, "Person", AiChoice.NO_AI, null, true)));
-        when(suppression.isAccountSuppressed(51L)).thenReturn(true);
+        when(removals.isAccountRemoved(51L)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(suppression.isAccountSuppressed(51L)).thenReturn(false);
-        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
+        when(removals.isAccountRemoved(51L)).thenReturn(false);
+        when(removals.isRemoved(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
-        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(false);
+        when(removals.isRemoved(PROVIDER_ID, "collaborator", TEAM)).thenReturn(false);
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT, "Ambiguous ownership"));
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID, human)).isFalse();
@@ -186,7 +186,7 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
     @Test
     void refusesASuppressedNativeContributorWithoutAnAccountLink() {
         readableHeader(connection(SERVER_URL));
-        when(suppression.isSuppressed(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
+        when(removals.isRemoved(PROVIDER_ID, "collaborator", TEAM)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
     }
 
@@ -195,9 +195,9 @@ class OutlineDocumentPermissionTest extends BaseUnitTest {
         readableHeader(connection(SERVER_URL));
         when(identities.accountFor(new PersonIdentity(PROVIDER_ID, "creator", TEAM)))
                 .thenReturn(Optional.of(51L));
-        when(suppression.isAccountSuppressed(51L)).thenReturn(true);
+        when(removals.isAccountRemoved(51L)).thenReturn(true);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
-        when(suppression.isAccountSuppressed(51L)).thenReturn(false);
+        when(removals.isAccountRemoved(51L)).thenReturn(false);
         assertThat(permission.permits(WORKSPACE_ID, DOCUMENT_ID)).isFalse();
         when(accounts.find(51L))
                 .thenReturn(Optional.of(

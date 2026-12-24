@@ -19,7 +19,7 @@ import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.deleteditem.DeletedItems;
@@ -126,7 +126,7 @@ class GitLabMergeRequestProcessorTest extends BaseUnitTest {
                 gitLabUserService,
                 eventPublisher,
                 diffBases,
-                mock(PersonProcessingSuppression.class));
+                mock(Removals.class));
         processor = new GitLabMergeRequestProcessor(
                 gitLabUserService,
                 pullRequestRepository,

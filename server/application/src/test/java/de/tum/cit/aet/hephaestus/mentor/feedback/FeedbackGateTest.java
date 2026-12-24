@@ -5,7 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
@@ -79,7 +79,7 @@ class FeedbackGateTest {
                 mock(StoppedPractices.class),
                 mock(FeedbackModeQuery.class),
                 mock(EvidenceAuthorization.class),
-                mock(PersonProcessingSuppression.class),
+                mock(Removals.class),
                 mock(SilentModeQuery.class),
                 List.of(),
                 Clock.systemUTC(),

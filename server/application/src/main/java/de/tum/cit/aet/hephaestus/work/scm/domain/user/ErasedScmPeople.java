@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.user;
 
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
@@ -19,13 +19,13 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 @Component
 @RequiredArgsConstructor
 public class ErasedScmPeople {
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
     // Only the server role sweeps: in another role the list is empty.
     private final List<ScmPersonWriteListener> listeners;
 
     /** An SCM person's subject is the decimal native ID, with no team. */
     public boolean erased(long providerId, long nativeId) {
-        boolean erased = suppression.isSuppressed(providerId, Long.toString(nativeId), null);
+        boolean erased = removals.isRemoved(providerId, Long.toString(nativeId), null);
         if (!erased) admitted();
         return erased;
     }

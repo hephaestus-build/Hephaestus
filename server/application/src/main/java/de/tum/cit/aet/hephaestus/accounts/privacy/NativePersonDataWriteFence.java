@@ -3,7 +3,7 @@ package de.tum.cit.aet.hephaestus.accounts.privacy;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.platform.security.ScmOrigin;
 import java.util.Collection;
 import java.util.List;
@@ -27,7 +27,7 @@ import tools.jackson.databind.ObjectMapper;
 public class NativePersonDataWriteFence implements PersonDataWriteFence {
     private final JdbcTemplate jdbc;
     private final ObjectMapper mapper;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -39,7 +39,7 @@ public class NativePersonDataWriteFence implements PersonDataWriteFence {
         requireFreshControlReads();
         lock(identities, true);
         for (var identity : identities) {
-            if (suppression.isSuppressed(identity.providerId(), identity.subject(), identity.teamId())) {
+            if (removals.isRemoved(identity.providerId(), identity.subject(), identity.teamId())) {
                 return false;
             }
         }

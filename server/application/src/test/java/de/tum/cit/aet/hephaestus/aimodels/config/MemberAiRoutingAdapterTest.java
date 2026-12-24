@@ -10,7 +10,7 @@ import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelBudgets;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelStarts;
 import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
@@ -64,7 +64,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private PersonProcessingSuppression suppression;
+    private Removals removals;
 
     private MemberAiRoutingAdapter routing;
 
@@ -73,7 +73,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         routing = new MemberAiRoutingAdapter(
-                bindings, preferences, models, WorkspacePortFixtures.queries(workspaces), suppression);
+                bindings, preferences, models, WorkspacePortFixtures.queries(workspaces), removals);
         workspaceOfKind(WorkspaceKind.TEAM);
     }
 
@@ -402,7 +402,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotNameTheChoiceOfAMemberUnderErasure() {
-        when(suppression.isAccountSuppressed(20L)).thenReturn(true);
+        when(removals.isAccountRemoved(20L)).thenReturn(true);
 
         assertThat(routing.choiceExcludesEveryReadyModel(1L, ModelPurpose.PRACTICE_REVIEW, List.of(20L)))
                 .isFalse();
@@ -526,7 +526,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
         var admission = new ConversationAdmission(
                 new RunModelRoutesAdapter(routing, models),
                 preferences,
-                suppression,
+                removals,
                 mock(RunModelStarts.class),
                 mock(RunModelBudgets.class),
                 new SimpleMeterRegistry());
@@ -634,7 +634,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
             boolean allowed) {
         workspaceOfKind(kind);
         var model = new LlmModelResolver.ConnectionRef(UsageFundingSource.WORKSPACE, 8L, 9L, modelWorkspace);
-        lenient().when(suppression.isAccountSuppressed(20L)).thenReturn(suppressed);
+        lenient().when(removals.isAccountRemoved(20L)).thenReturn(suppressed);
         lenient().when(preferences.forDeveloper(20L)).thenReturn(new MemberAiPreferences.Decision(choice));
         lenient().when(models.dataHandlingTier(model)).thenReturn(Optional.ofNullable(tier));
 
@@ -810,7 +810,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldNotRouteAnErasedIdentityToReviewsOrHephaestus() {
-        when(suppression.isAccountSuppressed(20L)).thenReturn(true);
+        when(removals.isAccountRemoved(20L)).thenReturn(true);
         assertThat(routing.binding(1L, ModelPurpose.PRACTICE_REVIEW, 20L)).isEmpty();
         assertThat(routing.binding(1L, ModelPurpose.CONVERSATION, 20L)).isEmpty();
         assertThat(routing.allows(1L, 20L, LlmModelResolver.ConnectionRef.NONE)).isFalse();

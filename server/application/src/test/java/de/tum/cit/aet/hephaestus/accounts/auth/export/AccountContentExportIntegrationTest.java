@@ -23,6 +23,8 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class AccountContentExportIntegrationTest extends BaseIntegrationTest {
@@ -49,6 +51,9 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private PlatformTransactionManager transactionManager;
 
     private long seq;
 
@@ -98,12 +103,15 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         feedback(result, other.getId(), "DELIVERED", "Feedback for another member.", AT.plusSeconds(3));
         response(delivered, workspace, "DISAGREE", "The tests already say it.");
 
+        // The worker reads the feedback in a transaction, under the owner's fence.
+        var ownFeedback = Objects.requireNonNull(
+                new TransactionTemplate(transactionManager).execute(status -> feedbackExport.received(account)));
         ExportBundle bundle = assembler
                 .assemble(account)
                 .withErasableSources(
                         conversations.messages(account),
                         List.of(),
-                        feedbackExport.received(account),
+                        ownFeedback,
                         feedbackExport.responses(account),
                         null,
                         List.of());

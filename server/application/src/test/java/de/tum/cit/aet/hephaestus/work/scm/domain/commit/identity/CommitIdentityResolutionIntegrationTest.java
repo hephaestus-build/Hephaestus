@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFixtures;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLifecycle;
@@ -377,14 +377,14 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
     }
 
     private CommitIdentityProvider providerAt(IntegrationKind kind, String endpoint) {
-        var suppression = mock(PersonProcessingSuppression.class);
+        var removals = mock(Removals.class);
         if (kind == IntegrationKind.GITLAB) {
             var socket = ExchangeFunctions.create(new ReactorClientHttpConnector());
             return gitLabIdentities(
                     request -> socket.exchange(ClientRequest.from(request)
                             .url(URI.create(endpoint))
                             .build()),
-                    suppression);
+                    removals);
         }
         var clients = mock(GitHubGraphQlClientProvider.class);
         when(clients.forConnection(anyLong(), any(), any(), any()))
@@ -409,11 +409,10 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 SourceWritesFixture.over(new PassThroughTransactionTemplate()),
                 mock(ApplicationEventPublisher.class),
                 Clock.systemUTC());
-        return new GitHubCommitIdentityProvider(reader, users, suppression);
+        return new GitHubCommitIdentityProvider(reader, users, removals);
     }
 
-    private GitLabCommitIdentityProvider gitLabIdentities(
-            ExchangeFunction answers, PersonProcessingSuppression suppression) {
+    private GitLabCommitIdentityProvider gitLabIdentities(ExchangeFunction answers, Removals removals) {
         var gitlab = GitLabCallsFixture.over(
                 sourceCredentials, () -> applicationWebClients.clone().exchangeFunction(answers));
         var properties = new GitLabSyncProperties(Duration.ofSeconds(10), Duration.ofSeconds(10), Duration.ZERO);
@@ -421,7 +420,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 new GitLabGraphQlClientProvider(gitlab),
                 properties,
                 mock(GitLabUserService.class),
-                suppression,
+                removals,
                 sourceConnections,
                 pauses);
     }
@@ -823,7 +822,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 erasure,
                 origins,
                 new CommitIdentityResolutionProperties(true, 50),
-                List.of(gitLabIdentities(gitlab, mock(PersonProcessingSuppression.class))),
+                List.of(gitLabIdentities(gitlab, mock(Removals.class))),
                 scopes,
                 sourceConnections,
                 meters);

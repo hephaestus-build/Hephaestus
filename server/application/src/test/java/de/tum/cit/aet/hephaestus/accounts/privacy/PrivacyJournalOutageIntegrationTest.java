@@ -369,8 +369,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
 
         when(bucket.store(any(), any())).thenReturn(false);
         expectJournalPending(erasureReply(requestId, administratorId, true));
-        assertThat(restrictions.isSuppressed(providerId, subject.subject(), null))
-                .isTrue();
+        assertThat(restrictions.isRemoved(providerId, subject.subject(), null)).isTrue();
         personData.run(requestId);
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.ERASING);
         assertThat(personData.get(requestId).request().getCompletedJson()).isEqualTo("{}");
@@ -410,7 +409,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
                 .jsonPath("$.type")
                 .isEqualTo(ProblemType.JOURNAL_PENDING.uri().toString());
 
-        assertThat(restrictions.isSuppressed(providerId, subject, null)).isTrue();
+        assertThat(restrictions.isRemoved(providerId, subject, null)).isTrue();
         assertThat(jdbc.queryForList(
                         "SELECT state FROM person_data_request WHERE scope_json::jsonb->>'accountId' = ?",
                         String.class,
@@ -454,7 +453,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         });
 
         assertThat(accounts.findById(accountId).orElseThrow().getStatus()).isEqualTo(Account.Status.ACTIVE);
-        assertThat(restrictions.isAccountSuppressed(accountId)).isFalse();
+        assertThat(restrictions.isAccountRemoved(accountId)).isFalse();
         verifyNoInteractions(bucket);
     }
 
@@ -482,7 +481,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
             return request;
         });
         Objects.requireNonNull(reply).get(10, TimeUnit.SECONDS).expectStatus().isNoContent();
-        assertThat(restrictions.isAccountSuppressed(accountId)).isTrue();
+        assertThat(restrictions.isAccountRemoved(accountId)).isTrue();
     }
 
     @Test
@@ -540,7 +539,7 @@ class PrivacyJournalOutageIntegrationTest extends AbstractWorkspaceIntegrationTe
         } finally {
             meters.close();
         }
-        assertThat(restrictions.isAccountSuppressed(accountId)).isTrue();
+        assertThat(restrictions.isAccountRemoved(accountId)).isTrue();
         Boolean canIssue = transactions.execute(status -> accounts.lockForIssuance(accountId));
         assertThat(canIssue).isFalse();
 

@@ -184,7 +184,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
         assertThat(failed.getCompletedJson()).doesNotContain("PERSONAL-CONTENT", "Target profile");
         assertThat(preferenceCount(target.getId())).isZero();
         assertThat(profileName(target.getId())).isEqualTo("Target profile");
-        assertThat(suppression.isSuppressed(provider.getId(), "42", null)).isTrue();
+        assertThat(suppression.isRemoved(provider.getId(), "42", null)).isTrue();
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
 
@@ -222,7 +222,7 @@ class PersonDataJobResumptionIntegrationTest extends BaseIntegrationTest {
                         .asLong())
                 .isEqualTo(1L);
         assertThat(profileName(target.getId())).isNull();
-        assertThat(suppression.isSuppressed(provider.getId(), "42", null)).isTrue();
+        assertThat(suppression.isRemoved(provider.getId(), "42", null)).isTrue();
         assertThat(preferenceCount(other.getId())).isEqualTo(1L);
         assertThat(profileName(other.getId())).isEqualTo("Other profile");
         tx.executeWithoutResult(status -> service.requestErasure(requestId, adminId, true, false));

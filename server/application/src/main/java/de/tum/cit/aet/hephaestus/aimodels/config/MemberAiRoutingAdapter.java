@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.aimodels.config;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppression;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.Removals;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AiModelScope;
@@ -40,7 +40,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     private final MemberAiPreferences preferences;
     private final LlmModelResolver models;
     private final WorkspaceQueries workspaces;
-    private final PersonProcessingSuppression suppression;
+    private final Removals removals;
 
     @Transactional(readOnly = true)
     public Optional<WorkspaceModelAssignment> binding(
@@ -94,7 +94,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
-        if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person))) return false;
+        if (people.stream().anyMatch(person -> person != null && removals.isAccountRemoved(person))) return false;
         if (routePeople(workspaceId, purpose, people).isPresent()) return false;
         if (scope(workspaceId, purpose) == AiModelScope.TEAM_REVIEW) {
             var assigned = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose);
@@ -165,7 +165,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     private Optional<WorkspaceModelAssignment> route(
             long workspaceId, ModelPurpose purpose, @Nullable Long developerId) {
         if (developerId == null) return routePeople(workspaceId, purpose, Collections.singletonList(null));
-        if (suppression.isAccountSuppressed(developerId)) return Optional.empty();
+        if (removals.isAccountRemoved(developerId)) return Optional.empty();
         var allowed =
                 AiModelScope.PERSON.models(preferences.forDeveloper(developerId).choice());
         if (allowed.isEmpty()) return Optional.empty();
@@ -241,7 +241,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
 
     private boolean permitsModel(
             long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model, AiModelScope scope) {
-        if (developerId != null && suppression.isAccountSuppressed(developerId)) return false;
+        if (developerId != null && removals.isAccountRemoved(developerId)) return false;
         if (model.workspaceId() == null || model.workspaceId() != workspaceId) return false;
         // Routing chose the kind of a model that serves no person.
         if (developerId == null) return models.dataHandlingTier(model).isPresent();

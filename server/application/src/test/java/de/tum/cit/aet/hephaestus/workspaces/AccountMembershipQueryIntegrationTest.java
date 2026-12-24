@@ -149,7 +149,7 @@ class AccountMembershipQueryIntegrationTest extends BaseIntegrationTest {
         var subject = new PersonIdentity(Objects.requireNonNull(alias.getId()), "erased-key", null);
         fence.holdForErasure(List.of(subject));
         suppression.suppress(new PersonScope(null, List.of(subject), List.of()), request.getId(), false, false);
-        assertThat(suppression.isSuppressed(Objects.requireNonNull(provider.getId()), "erased-key", null))
+        assertThat(suppression.isRemoved(Objects.requireNonNull(provider.getId()), "erased-key", null))
                 .isTrue();
         var hiddenRestriction = new IdentityRestriction();
         hiddenRestriction.setProviderId(Objects.requireNonNull(provider.getId()));
