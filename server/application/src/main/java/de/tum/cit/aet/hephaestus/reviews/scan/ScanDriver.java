@@ -172,14 +172,15 @@ public class ScanDriver {
             closeForTeamRule(state);
             return;
         }
-        // A file refused because access narrowed while it ran ends the scan, as a refused review ends: what it measured
+        // A file refused because it could no longer go on ends the scan, as a refused review ends: what it measured
         // stays. A withheld file does not count as measured: the refused file itself is withheld as not run. Each file
         // is queued under the access of its queueing, so a narrowing between files stops no file.
-        if (jobs.existsAuthorityRefusal(review.id(), review.workspaceId())) {
+        var refused = jobs.findAuthorityRefusal(review.id(), review.workspaceId());
+        if (refused.isPresent()) {
             close(
                     state,
                     state.judged() + state.reused() > 0 ? ReviewStatus.PARTIAL : ReviewStatus.CANCELLED,
-                    ReviewStopReason.AUTHORITY_CHANGED);
+                    ReviewStopReason.valueOf(refused.orElseThrow()));
             return;
         }
         if (!clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline()))) {

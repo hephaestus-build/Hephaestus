@@ -26,9 +26,9 @@ So old and new servers cannot run together.
   - The account of the person is blocked or removed.
   - The person chose No AI.
   - The workspace is paused or closing.
-  - For a review, the workspace turned practices off.
-- A review stops with the stop reason **Authority changed**.
-  Its results stay, and a later review can measure its other practices.
+- A running review also stops when an admin turns practices off in the workspace.
+  Its stop reason is `PRACTICES_DISABLED`. The work does not count as reviewed.
+- The results of a stopped review stay, and a later review can measure its other practices.
   A review that had admitted no results shows as cancelled.
 - A change for one person stops only the runs for that person. The runs of other people go on.
 

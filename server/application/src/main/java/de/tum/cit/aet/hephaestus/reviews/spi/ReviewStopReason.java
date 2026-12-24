@@ -62,6 +62,11 @@ public enum ReviewStopReason {
      */
     AUTHORITY_CHANGED,
     /**
+     * An admin turned practices off while the review ran. The work does not count as reviewed: its unmeasured practices
+     * are carried as {@link #NOT_RUN}, so once practices are on again, its next occasion or a request measures them.
+     */
+    PRACTICES_DISABLED,
+    /**
      * The review is team work, and no team AI rule lets a model read it. It names no person and no member's choice.
      * It is deliberate: nothing carries it or runs the review again.
      */

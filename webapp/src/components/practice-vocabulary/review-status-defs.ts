@@ -159,6 +159,8 @@ export const REVIEW_STOP_REASON_SENTENCES = {
 	NOT_RUN: "Hephaestus did not get to every practice, so it measures the rest again.",
 	AUTHORITY_CHANGED:
 		"Something changed while it ran, so it stopped. A later review can measure the rest.",
+	PRACTICES_DISABLED:
+		"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
 	RESULT_WITHHELD: "Its candidate observations were withheld.",
 	READINESS_REFUSED: "Something the review needs was not ready.",
 	SUSPECT_LISTING: "The file listing changed too much to trust, so files were not removed.",

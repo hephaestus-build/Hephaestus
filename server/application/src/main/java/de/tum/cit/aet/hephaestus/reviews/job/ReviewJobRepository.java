@@ -50,12 +50,17 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
     boolean existsByReviewIdAndWorkspaceIdAndCancellationReason(
             UUID reviewId, long workspaceId, ReviewJobCancellationReason cancellationReason);
 
-    /** Whether a boundary refused one of the review's jobs because its work could no longer go on (ADR 0134). */
+    /**
+     * The {@link RefusalOutcome} of the last job of the review that a boundary refused, because its work could no longer
+     * go on (ADR 0134). Empty when no boundary refused one. A job that has not ended does not count.
+     */
     @Query(value = """
-        SELECT EXISTS(SELECT 1 FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
-          AND output->>'outcome'='AUTHORITY_CHANGED')
+        SELECT output->>'outcome' FROM review_job WHERE review_id=:reviewId AND workspace_id=:workspaceId
+          AND output->>'outcome' IN ('AUTHORITY_CHANGED', 'PRACTICES_DISABLED', 'TEAM_AI_NOT_PERMITTED')
+          AND completed_at IS NOT NULL
+        ORDER BY completed_at DESC LIMIT 1
         """, nativeQuery = true)
-    boolean existsAuthorityRefusal(@Param("reviewId") UUID reviewId, @Param("workspaceId") long workspaceId);
+    Optional<String> findAuthorityRefusal(@Param("reviewId") UUID reviewId, @Param("workspaceId") long workspaceId);
 
     @Query(
             "SELECT j.id FROM ReviewJob j WHERE j.reviewId=:reviewId AND j.workspaceId=:workspaceId AND j.status IN :statuses")
@@ -613,7 +618,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             @Param("output") JsonNode output);
 
     /**
-     * Ends the job of a run that a boundary refused because the workspace's access narrowed (ADR 0134). Its output tells
+     * Ends the job of a run that a boundary refused because it may no longer go on (ADR 0134). Its output tells
      * settlement why; admitted results stay. Fenced on the run, which the caller ends in the same transaction.
      */
     @Modifying(flushAutomatically = true, clearAutomatically = true)

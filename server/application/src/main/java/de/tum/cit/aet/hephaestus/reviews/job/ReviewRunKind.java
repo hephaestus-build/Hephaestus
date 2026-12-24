@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.Counter;
 import io.micrometer.core.instrument.MeterRegistry;
@@ -68,6 +69,11 @@ public class ReviewRunKind implements WorkspaceRunHandler {
 
     /** A review that may no longer go on (ADR 0134). It names no cause: some causes are private to one person. */
     static final String AUTHORITY_CHANGED = "Something changed while the review ran, so it stopped.";
+
+    static final String PRACTICES_DISABLED = "Practice reviews were turned off while the review ran, so it stopped.";
+
+    static final String TEAM_AI_NOT_PERMITTED =
+            "AI review of team work was turned off while the review ran, so it stopped.";
 
     private static final Logger log = LoggerFactory.getLogger(ReviewRunKind.class);
 
@@ -225,32 +231,48 @@ public class ReviewRunKind implements WorkspaceRunHandler {
         return new Requeue();
     }
 
+    /** Records what the workspace turned off, because an admin did that for everybody. Any other cause stays unnamed. */
+    @Override
+    public void refused(AgentRunRef run, int lastEpoch, ServingAnswer.@Nullable EndReason cause) {
+        ReviewJob job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
+        if (job == null) return;
+        // AgentRunAuthority checks the claim under this lock first; this keeps the job unchanged if the domain ever
+        // reaches here for a job that no longer holds the run.
+        if (!run.id().equals(job.getRunId())
+                || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED)) return;
+        var outcome = cause == ServingAnswer.EndReason.SWITCHED_OFF
+                ? RefusalOutcome.PRACTICES_DISABLED
+                : cause == ServingAnswer.EndReason.TEAM_AI_OFF
+                        ? RefusalOutcome.TEAM_AI_NOT_PERMITTED
+                        : RefusalOutcome.AUTHORITY_CHANGED;
+        // Settlement reads the outcome: the review stops for it, and its admitted results stay.
+        jobs.failForAuthority(
+                job.getId(),
+                run.workspaceId(),
+                run.id(),
+                Instant.now(),
+                switch (outcome) {
+                    case PRACTICES_DISABLED -> PRACTICES_DISABLED;
+                    case TEAM_AI_NOT_PERMITTED -> TEAM_AI_NOT_PERMITTED;
+                    default -> AUTHORITY_CHANGED;
+                },
+                mapper.createObjectNode().put("outcome", outcome.name()));
+        // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
+        // repair was for stops waiting for it.
+        if (job.getProcessingStatus() == ProcessingStatus.DONE)
+            repairs.stop(job.getWorkspaceId(), job.getReviewId(), outcome.name());
+        log.info("Review run ended because it may no longer go on: jobId={}, outcome={}", job.getId(), outcome);
+    }
+
     @Override
     public void ended(AgentRunRef run, int lastEpoch, AgentRunStopReason reason) {
+        if (reason == AgentRunStopReason.AUTHORITY_CHANGED) {
+            refused(run, lastEpoch, null);
+            return;
+        }
         ReviewJob job = jobs.lockByRun(run.id(), run.workspaceId()).orElse(null);
         if (job == null) return;
         Instant now = Instant.now();
-        if (reason == AgentRunStopReason.AUTHORITY_CHANGED) {
-            // AgentRunAuthority checks the claim under this lock first; this keeps the job unchanged if the domain ever
-            // reaches here for a job that no longer holds the run.
-            if (!run.id().equals(job.getRunId())
-                    || (job.getStatus() != ReviewJobStatus.RUNNING && job.getStatus() != ReviewJobStatus.QUEUED))
-                return;
-            // Settlement reads the outcome: the review stops for its access, and its admitted results stay.
-            jobs.failForAuthority(
-                    job.getId(),
-                    run.workspaceId(),
-                    run.id(),
-                    now,
-                    AUTHORITY_CHANGED,
-                    mapper.createObjectNode().put("outcome", RefusalOutcome.AUTHORITY_CHANGED.name()));
-            // A repair resumes a review that settled already: its review keeps its result, and the feedback that the
-            // repair was for stops waiting for it.
-            if (job.getProcessingStatus() == ProcessingStatus.DONE)
-                repairs.stop(job.getWorkspaceId(), job.getReviewId(), RefusalOutcome.AUTHORITY_CHANGED.name());
-            log.info("Review run ended because its access narrowed: jobId={}", job.getId());
-            return;
-        }
         boolean queued = job.getStatus() == ReviewJobStatus.QUEUED;
         if (queued && !ResultAdmissionService.isAdmitted(job)) {
             jobs.transitionStatus(

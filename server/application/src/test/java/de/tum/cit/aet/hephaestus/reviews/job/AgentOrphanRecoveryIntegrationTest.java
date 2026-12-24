@@ -717,7 +717,65 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         assertThat(practiceResultRepository.findById(observed.getId())).isPresent();
         assertThat(jdbc.queryForObject(
                         "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
-                .isEqualTo("PARTIAL/AUTHORITY_CHANGED");
+                .isEqualTo("PARTIAL/PRACTICES_DISABLED");
+    }
+
+    /**
+     * Every cause that ends the running review of a person's work, with what the review records. {@code change} takes the
+     * workspace and the person. Only an admin's switch has a reason of its own: the review of a person has
+     * other readers, and a cause that lies with the person is theirs to tell.
+     */
+    private enum EndsAReview {
+        PRACTICES_OFF("UPDATE workspace SET practices_enabled = false WHERE id = %1$d"),
+        PAUSED("UPDATE workspace SET status = 'SUSPENDED' WHERE id = %1$d"),
+        CLOSING("UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = %1$d"),
+        WORKSPACE_REMOVED("UPDATE workspace SET status = 'PURGED' WHERE id = %1$d"),
+        LEFT("UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
+        MEMBERSHIP_REMOVED("DELETE FROM membership WHERE workspace_id = %1$d AND account_id = %2$d"),
+        LEFT_AND_CAME_BACK("UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d"),
+        CHOSE_NO_AI("UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = %2$d"),
+        BLOCKED("UPDATE account SET status = 'BLOCKED' WHERE id = %2$d"),
+        BEING_REMOVED("UPDATE account SET status = 'DELETING' WHERE id = %2$d");
+
+        private final String change;
+
+        EndsAReview(String change) {
+            this.change = change;
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource
+    void shouldEndAReviewWithAReasonAndASentenceThatAreTrueForItsCause(EndsAReview cause) {
+        UUID jobId = runningJobOwnedBy("cause-" + cause, Instant.now(), 0);
+        jdbc.update(
+                "UPDATE review_item SET job_id = ? WHERE review_id = ?",
+                jobId,
+                jobRepository.findById(jobId).orElseThrow().getReviewId());
+        long person = reviewedPerson(jobId);
+        AgentRunFence fence =
+                RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
+        assertThatCode(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .doesNotThrowAnyException();
+
+        jdbc.update(cause.change.formatted(workspace.getId(), person));
+        if (cause == EndsAReview.LEFT_AND_CAME_BACK)
+            jdbc.update("UPDATE membership SET left_at = NULL WHERE account_id = ?", person);
+
+        assertThatThrownBy(() -> authority.require(fence, AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        settle();
+
+        boolean practicesOff = cause == EndsAReview.PRACTICES_OFF;
+        ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getErrorMessage())
+                .isEqualTo(
+                        practicesOff
+                                ? "Practice reviews were turned off while the review ran, so it stopped."
+                                : "Something changed while the review ran, so it stopped.");
+        assertThat(jdbc.queryForObject(
+                        "SELECT status||'/'||stop_reason FROM review WHERE id=?", String.class, ended.getReviewId()))
+                .isEqualTo(practicesOff ? "CANCELLED/PRACTICES_DISABLED" : "CANCELLED/AUTHORITY_CHANGED");
     }
 
     /**

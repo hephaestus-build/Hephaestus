@@ -111,7 +111,7 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         assertThatThrownBy(() -> authority.check(FENCE, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(AuthorityRefusedException.class);
         verifyNoInteractions(transactions);
-        verify(handler, never()).ended(any(), anyInt(), any());
+        verify(handler, never()).refused(any(), anyInt(), any());
         verify(runs, never()).end(any(), any());
     }
 
@@ -159,7 +159,7 @@ class AgentRunAuthorityTest extends BaseUnitTest {
         assertThatThrownBy(() -> authority.require(FENCE, AuthorityBoundary.CONTEXT_READ))
                 .isInstanceOf(StaleRunException.class);
         verify(handler).lock(FENCE.run());
-        verify(handler, never()).ended(any(), anyInt(), any());
+        verify(handler, never()).refused(any(), anyInt(), any());
         verify(runs, never()).end(any(), any());
         verify(status).setRollbackOnly();
     }

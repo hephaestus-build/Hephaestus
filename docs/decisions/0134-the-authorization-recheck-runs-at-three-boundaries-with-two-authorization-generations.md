@@ -114,6 +114,8 @@ One rule now says if work for a person may go on (`ServingRequest`), so the rech
   A leave, a block or a new AI choice ends only the runs for that person.
 - The membership keeps the time of the last leave. A person who left and joined again does not get the work that they asked for before.
 - A send of feedback asks the same rule. It holds the rows behind the answer until the write is recorded as started.
+- A review records when it ended because an admin turned practices off. Its work does not count as reviewed.
+  Every other cause stays unnamed, because it can be private.
 - A check during a pause of the workspace ends the run. A run that meets no check during the pause goes on after it.
 - A run without a workspace keeps the account generation. The first claim of a run that the server holds still compares its stamp.
 - A lost workspace role ends no run, because no read of a running question or review depends on the role. Each route that needs a role asks for it at the request.

@@ -11,8 +11,10 @@ import de.tum.cit.aet.hephaestus.reviews.handler.ResultAdmissionService.Admissio
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRunKind;
 import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
 import java.util.Optional;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
@@ -66,6 +68,12 @@ public class ReviewComposeRunKind implements WorkspaceRunHandler {
     public LossOutcome overdue(AgentRunFence fence) {
         release(fence.runId(), fence.workspaceId(), fence.epoch());
         return review.continueOverdueComposition(fence);
+    }
+
+    @Override
+    public void refused(AgentRunRef run, int lastEpoch, ServingAnswer.@Nullable EndReason cause) {
+        release(run.id(), run.workspaceId(), lastEpoch);
+        review.refused(run, lastEpoch, cause);
     }
 
     @Override

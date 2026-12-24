@@ -58,8 +58,8 @@ The model proxy also refuses the next call of a review that already runs.
    The cap is under **AI usage → Set provider cap** in the workspace administration.
 3. To stop every model on one connection, open **Instance administration → AI models**.
    Turn off **Active** for the connection, and select **Turn off connection**.
-4. To stop new reviews in a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
-   Reviews that already run can finish.
+4. To stop the reviews of a workspace, a workspace admin turns off **Review settings → Automated review → Start practice reviews**.
+   No new review starts. A running review ends before its next source read or model call.
 
 To stop all model calls at once, stop reviews and conversations, as the next section describes.
 

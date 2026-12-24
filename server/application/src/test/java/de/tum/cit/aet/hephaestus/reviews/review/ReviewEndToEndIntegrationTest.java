@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
@@ -200,6 +201,9 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
     @Autowired
     private ReviewService reviews;
+
+    @Autowired
+    private ReviewRequestPolicy requests;
 
     @Autowired
     private JdbcTemplate jdbc;
@@ -1370,6 +1374,53 @@ class ReviewEndToEndIntegrationTest extends AbstractWorkspaceIntegrationTest {
                         trial)
                 .headers(headers -> headers.setBearerAuth("mock-jwt-user-sub-" + account))
                 .exchange();
+    }
+
+    /**
+     * An admin turns practices off while the review runs, and on again later. The review ends with that reason, and the
+     * work does not count as reviewed: the next event reviews it, and so does the next request, also while the item's
+     * cooldown would hold back another one.
+     */
+    @ParameterizedTest
+    @EnumSource(Asked.class)
+    void shouldReviewTheSameWorkAgainWhenPracticesWereOffDuringItsReviewAndAreOnAgain(Asked next) {
+        var work = work(IdentityProviderType.GITHUB);
+        long workspace = work.workspace().getId();
+        var practice = practice(work.workspace(), Reads.THE_WORK);
+        jdbc.update("UPDATE workspace SET practice_cooldown_minutes = 60 WHERE id = ?", workspace);
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                accountId(work.developer()));
+        sandbox.prepare(() -> jdbc.update("UPDATE workspace SET practices_enabled = false WHERE id = ?", workspace));
+
+        UUID stopped = requested(work, practice);
+        runtime.settle(stopped);
+
+        assertThat(reviewRow(stopped))
+                .containsEntry("status", "CANCELLED")
+                .containsEntry("stop_reason", "PRACTICES_DISABLED");
+        assertThat(membership(stopped, practice))
+                .containsEntry("state", "WITHHELD")
+                .containsEntry("reason", "NOT_RUN");
+        assertThat(practicesWithResults(work, stopped)).isEmpty();
+
+        jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", workspace);
+        sandbox.prepare(() -> {});
+        assertThat(requests.refusal(
+                        WorkspacePortFixtures.reviewWorkspace(
+                                workspaces.findById(workspace).orElseThrow()),
+                        work.item().itemId(),
+                        accountId(work.developer())))
+                .as("a review that practices off ended starts no cooldown")
+                .isEmpty();
+        UUID again = next == Asked.BY_EVENT
+                ? opened(work.workspace(), work.item(), work.pull(), IdentityProviderType.GITHUB, work.developer())
+                : requested(work, practice);
+        runtime.settle(again);
+
+        assertThat(reviewRow(again)).containsEntry("status", "COMPLETE").containsEntry("stop_reason", null);
+        assertThat(membership(again, practice)).containsEntry("state", "JUDGED");
+        assertThat(practicesWithResults(work, again)).containsExactly(practice.getId());
     }
 
     private Map<String, @Nullable Object> reviewRow(UUID reviewId) {

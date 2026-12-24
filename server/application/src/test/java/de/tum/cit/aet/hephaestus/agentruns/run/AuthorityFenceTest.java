@@ -26,6 +26,7 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -182,6 +183,88 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
         assertThatCode(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
                 .doesNotThrowAnyException();
         assertThat(statusOf(turn)).isEqualTo(ConversationTurn.Status.RUNNING);
+    }
+
+    /** Whether the asker can open the conversation once their question ended, and so read why it did. */
+    private enum Reader {
+        OPENS_THE_CONVERSATION,
+        /** The workspace does not exist for them, as for every person who is no member. */
+        FINDS_NO_WORKSPACE,
+        /** The sign-in page tells them the state of their account, so no sentence of the question reaches them. */
+        CANNOT_SIGN_IN
+    }
+
+    /**
+     * Every cause that ends a running question. {@code change} takes the workspace and the asker. Practices that are off
+     * are no cause: a question is no review.
+     */
+    private enum EndsAQuestion {
+        PAUSED("UPDATE workspace SET status = 'SUSPENDED' WHERE id = %1$d", Reader.FINDS_NO_WORKSPACE),
+        CLOSING(
+                "UPDATE workspace SET status = 'SUSPENDED', closing_at = now() WHERE id = %1$d",
+                Reader.FINDS_NO_WORKSPACE),
+        WORKSPACE_REMOVED("UPDATE workspace SET status = 'PURGED' WHERE id = %1$d", Reader.FINDS_NO_WORKSPACE),
+        LEFT(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d",
+                Reader.FINDS_NO_WORKSPACE),
+        MEMBERSHIP_REMOVED(
+                "DELETE FROM membership WHERE workspace_id = %1$d AND account_id = %2$d", Reader.FINDS_NO_WORKSPACE),
+        LEFT_AND_CAME_BACK(
+                "UPDATE membership SET left_at = now() WHERE workspace_id = %1$d AND account_id = %2$d",
+                Reader.OPENS_THE_CONVERSATION),
+        CHOSE_NO_AI(
+                "UPDATE account SET ai_choice = 'NO_AI', ai_choice_at = now() WHERE id = %2$d",
+                Reader.OPENS_THE_CONVERSATION),
+        CLEARED_THE_AI_CHOICE(
+                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL WHERE id = %2$d",
+                Reader.OPENS_THE_CONVERSATION),
+        BLOCKED("UPDATE account SET status = 'BLOCKED' WHERE id = %2$d", Reader.CANNOT_SIGN_IN),
+        BEING_REMOVED("UPDATE account SET status = 'DELETING' WHERE id = %2$d", Reader.CANNOT_SIGN_IN);
+
+        private final String change;
+        private final Reader reader;
+
+        EndsAQuestion(String change, Reader reader) {
+            this.change = change;
+            this.reader = reader;
+        }
+    }
+
+    /** One sentence for all causes, because some are private to the asker and a conversation can have other readers. */
+    @ParameterizedTest
+    @EnumSource
+    void shouldEndAQuestionWithOneSentenceThatIsTrueForEveryCause(EndsAQuestion cause) {
+        User mentor = persistUser("mentor");
+        ensureMembership(workspace, mentor, Membership.WorkspaceRole.MEMBER);
+        long account = accountId(mentor);
+        signInAndChooseCloud(account);
+        ConversationTurn turn = runningTurn(conversations.findOrCreateMain(workspace.getId(), account));
+
+        jdbc.update(cause.change.formatted(workspace.getId(), account));
+        if (cause == EndsAQuestion.LEFT_AND_CAME_BACK) comeBack(account);
+
+        assertThatThrownBy(() -> authority.require(fence(turn), AuthorityBoundary.CONTEXT_READ))
+                .isInstanceOf(AuthorityRefusedException.class);
+        ConversationTurn ended = turnRepository.findById(turn.getId()).orElseThrow();
+        assertThat(ended.getStatus()).isEqualTo(ConversationTurn.Status.FAILED);
+        assertThat(ended.getError())
+                .isEqualTo("Something changed while Hephaestus replied, so it stopped."
+                        + " Ask again to see if it can answer now.");
+        switch (cause.reader) {
+            case OPENS_THE_CONVERSATION ->
+                openedConversation().expectStatus().isOk().expectBody(Void.class);
+            case FINDS_NO_WORKSPACE ->
+                openedConversation().expectStatus().isNotFound().expectBody(Void.class);
+            case CANNOT_SIGN_IN -> {}
+        }
+    }
+
+    /** Signs in as the user with the login {@code mentor}. */
+    private WebTestClient.ResponseSpec openedConversation() {
+        return client.get()
+                .uri("/workspaces/{slug}/conversation", workspace.getWorkspaceSlug())
+                .headers(headers -> headers.setBearerAuth("mock-jwt-token-for-mentor-user"))
+                .exchange();
     }
 
     /** No read of a running question rests on the asker's role, and each staff read asks for the role of now. */

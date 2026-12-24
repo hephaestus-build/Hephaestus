@@ -1333,6 +1333,26 @@ export const WithRequestedReview = meta.story({
 	},
 });
 
+/** An admin turned practice reviews off while this review ran, and the history says so. */
+export const StoppedWhenPracticeReviewsWereTurnedOff = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			status: "PARTIAL",
+			stopReason: "PRACTICES_DISABLED",
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const history = within(panel.getByRole("list", { name: "History" }));
+		await expect(
+			history.getByText(
+				"Practice reviews were turned off while it ran, so it stopped. A later review can measure the rest.",
+			),
+		).toBeVisible();
+	},
+});
+
 export const Loading = meta.story({
 	args: { review: { status: "loading" } },
 	play: async () => {

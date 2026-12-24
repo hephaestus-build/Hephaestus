@@ -560,7 +560,8 @@ This section gives the mechanism for runs.
 - The claim of a server run (`AgentRuns.claimServer`) and the recheck of a run without a workspace compare the stamp with the current generation.
   The recheck of a run in a workspace does not.
 - When the work may not go on, `AgentRunAuthority` ends the run as the reaper does.
-  It locks the domain row, calls `AgentRunHandler.ended` with `AUTHORITY_CHANGED`, and ends the run under the holder's fence.
+  It locks the domain row, calls `AgentRunHandler.refused` with the cause that every reader may learn, and ends the run under the holder's fence.
+  A review records practices that are off, and the team mentor that is off for team work. Every other cause stays unnamed.
   The route answers `409` with the boundary and the reason, so the loop stops.
 - Code that waits or reads again after that check checks again before it reads or answers: a folder rebuild or resume once it holds the folder, a turn's load in its worker, and the answer of `/admit-results`.
   Where ending the run would take a lock that the caller already holds, it uses `AgentRunAuthority.check`, which refuses without ending the run, and the route ends the run once nothing is held.
