@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.SoftAssertions.assertSoftly;
 
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
@@ -140,6 +141,39 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         assertThat(after.at("/reviews/complete").asInt()).isEqualTo(10);
         assertThat(after.at("/feedback/delivered").asInt()).isEqualTo(10);
         assertThat(after.at("/buckets/0/feedback").asInt()).isEqualTo(10);
+    }
+
+    /** A zero in a row of four reviews tells what none of them found, so personal reviews must not lift the row. */
+    @Test
+    void shouldNotLetPersonalReviewsLiftAPracticeRowOverItsFloor() {
+        IntStream.range(0, 4)
+                .forEach(i -> review(data.onOtherWork(scenario), ResultOutcome.MET, DAY.plusSeconds(3600L + i)));
+        var at = DAY.plusSeconds(7200);
+        IntStream.range(0, 5)
+                .forEach(i -> createdAt(data.result(data.onOtherWork(scenario), ResultOutcome.MET, at), at));
+        var busy = otherPractice("busy-practice");
+        IntStream.range(0, 5)
+                .forEach(i -> review(data.onOtherWork(busy), ResultOutcome.MET, DAY.plusSeconds(3700L + i)));
+
+        var overview = body("/overview" + ONE_DAY);
+
+        var practices = overview.get("practices");
+        assertSoftly(softly -> {
+            // The total minus the shown five would give the four away, so the total is withheld with the row.
+            softly.assertThat(overview.at("/results/met").isNull())
+                    .as("total withheld")
+                    .isTrue();
+            softly.assertThat(slugs(practices))
+                    .as("withheld row last")
+                    .containsExactly(
+                            busy.practice().getSlug(), scenario.practice().getSlug());
+            softly.assertThat(row(practices, busy).at("/results/met").asInt())
+                    .as("busy row")
+                    .isEqualTo(5);
+            softly.assertThat(row(practices, scenario).path("results").isNull())
+                    .as("small row withheld")
+                    .isTrue();
+        });
     }
 
     @Test
@@ -388,6 +422,10 @@ class ReviewFiguresFloorIntegrationTest extends BaseIntegrationTest {
         return StreamSupport.stream(practices.spliterator(), false)
                 .map(row -> row.get("practiceSlug").asString())
                 .toList();
+    }
+
+    private static JsonNode row(JsonNode practices, Scenario of) {
+        return practices.get(slugs(practices).indexOf(of.practice().getSlug()));
     }
 
     private JsonNode body(String path) {
