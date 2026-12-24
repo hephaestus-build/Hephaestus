@@ -2650,13 +2650,13 @@ Without a filter it can keep the plan of a query, but not of a query with a list
 `DraftPracticeFilterArchTest` fails on:
 
 - a method of `PracticeRepository` that names neither the state nor drafts.
-- a read of practices in another repository, or through the entity manager.
+- a read of practices through the entity manager, or in another repository. Only `PracticeVersionRepository.findWithPracticesAndDrafts` may do this.
 - an inherited read, such as `findAll`.
 - a new association that leads to practices.
 - an enabled Hibernate filter.
 - a native read of `practice` that says neither `state = 'ACTIVE'` nor `state <> 'DRAFT'`.
 
-It exempts only the native reads in the classes that it names.
+Of the native reads, it exempts only those in the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
 A version that `PracticeVersionService.tryOut` saves beside a practice in use has `tried` set. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave tried versions out.
