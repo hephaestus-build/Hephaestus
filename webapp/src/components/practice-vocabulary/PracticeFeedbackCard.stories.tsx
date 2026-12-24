@@ -520,7 +520,7 @@ export const ProgressSides = meta.story({
 });
 
 /**
- * The work resolved it: the card wears the success colour's wash, the badge, the green tick leading
+ * The work resolved it: the band wears the success colour's wash; the badge, the green tick leading
  * the band and the filled meter carry the state, the closing sentence stands under "Your last
  * reviewed work", and the footer dates the resolution.
  */

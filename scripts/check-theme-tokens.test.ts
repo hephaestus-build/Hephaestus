@@ -20,6 +20,7 @@ const GROUNDS = `
 	--background: oklch(1 0 0);
 	--card: oklch(1 0 0);
 	--popover: oklch(1 0 0);
+	--accent: oklch(1 0 0);
 	--foreground: oklch(0.2 0 0);
 	--muted-foreground: oklch(0.4 0 0);
 	--destructive: oklch(0.3 0 0);

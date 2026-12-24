@@ -108,7 +108,7 @@ const fixtures: Fixture[] = [
 	{
 		path: "src/lint-contract-scale-steps.tsx",
 		code: null,
-		// `text-2xs`, `type-display` and `ease-drawer` exist only in `styles.css`; the fixture fails
+		// `text-2xs`, `type-display` and `ease-drawer` exist only in our stylesheets; the fixture fails
 		// if the plugin lints against Tailwind's defaults alone.
 		source:
 			'export const good = <span className="text-2xs rounded-xs type-display ease-drawer" />;',

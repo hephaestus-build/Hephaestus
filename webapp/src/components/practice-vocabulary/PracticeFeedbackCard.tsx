@@ -939,7 +939,7 @@ export function PracticeFeedbackCardSkeleton() {
 				</div>
 				<Skeleton className="h-5 w-52 self-end" />
 			</div>
-			<div className="mx-4 flex flex-col gap-1 rounded-lg bg-sidebar px-4 py-3 pl-11">
+			<div className="mx-4 flex flex-col gap-1 rounded-lg border border-transparent bg-sidebar px-4 py-3 pl-11">
 				<Skeleton className="h-5 w-20" />
 				<Skeleton className="h-5 w-full max-w-xl" />
 			</div>
@@ -1116,8 +1116,8 @@ function Reaction({
 }
 
 /**
- * The hover and focus tint: a layer under the card's content and over its ground. The card isolates its stacking, so the layer sits
- * above the card's own ground and never takes a press.
+ * The hover and focus tint: a layer under the card's content and over its ground. The card isolates
+ * its stacking, so the layer stays between the two and never takes a press.
  */
 function CardTint() {
 	return (

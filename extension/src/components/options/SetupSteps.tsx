@@ -38,7 +38,7 @@ export function SetupSteps({ current }: SetupStepsProps) {
 							className={cn(
 								"flex size-6 items-center justify-center rounded-full border text-xs font-semibold",
 								done && "border-primary bg-primary text-primary-foreground",
-								active && "border-marked bg-marked text-marked-foreground",
+								active && "border-warm bg-warm text-warm-foreground",
 								!done && !active && "border-border text-muted-foreground",
 							)}
 						>

@@ -101,10 +101,11 @@ html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] 
 }
 
 /* Dimmed's lighter ground: its own accent (#478be6) and the shared error colour fall just under 4.5:1
-   for 12px text there, so both are raised: Primer's earlier dimmed accent, and the same hue a step
-   lighter. */
+   for 12px text there, and its focus ring (#316dca) just under 3:1. The link and the ring take
+   Primer's earlier dimmed accent, and the error the same hue a step lighter. */
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"] {
 	--link: #539bf5;
+	--ring: #539bf5;
 }
 
 html[data-surface="inline"][data-provider="github"][data-palette="dark_dimmed"],
