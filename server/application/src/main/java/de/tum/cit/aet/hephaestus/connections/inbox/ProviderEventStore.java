@@ -269,8 +269,9 @@ public class ProviderEventStore {
     }
 
     /**
-     * Ends a leased event. False when its lease was taken back meanwhile, or when its workspace is paused: a handler can
-     * look for the connection, find none because of the pause, and return with nothing written.
+     * Ends a leased event as handled and empties its payload. False when its lease was taken back meanwhile, or when its
+     * workspace is paused: a handler can look for the connection, find none because of the pause, and return with nothing
+     * written.
      */
     @Transactional
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")

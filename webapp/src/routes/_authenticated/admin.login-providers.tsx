@@ -30,7 +30,12 @@ import { Button } from "@/components/ui/button";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { filedUnder, pathString, usePendingMutationIds } from "@/hooks/use-pending-mutation-ids";
 import { instanceAdminHead } from "@/lib/page-title";
-import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import {
+	isProblemType,
+	problemDetailOf,
+	type StepUpChallenge,
+	stepUpChallengeOf,
+} from "@/lib/problem-detail";
 import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-refusal";
 
 export const Route = createFileRoute("/_authenticated/admin/login-providers")({
@@ -175,7 +180,15 @@ function AdminLoginProvidersPage() {
 			void invalidate();
 			toast.success("Login provider deleted");
 		},
-		onError: (error) => reportError(error, "We could not delete the login provider. Try again."),
+		onError: (error) => {
+			// The provider is deleted; only the journal copy is late.
+			if (isProblemType(error, "journal-pending")) {
+				void invalidate();
+				toast.info("Login provider deleted. The recovery copy is pending.");
+				return;
+			}
+			reportError(error, "We could not delete the login provider. Try again.");
+		},
 	});
 
 	const mutatingIds = usePendingMutationIds(PROVIDER_WRITE_MUTATION_KEY, (variables) =>

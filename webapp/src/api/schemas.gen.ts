@@ -5166,17 +5166,11 @@ export const FeedbackCheckFactsSchema = {
 	description:
 		"The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).",
 	properties: {
-		admittedRolloutRevision: {
-			type: "string",
-		},
 		approvalCurrent: {
 			type: "boolean",
 		},
 		currentVersion: {
 			type: "boolean",
-		},
-		evaluatedRolloutRevision: {
-			type: "string",
 		},
 		evidenceAllowed: {
 			type: "boolean",
@@ -5192,10 +5186,8 @@ export const FeedbackCheckFactsSchema = {
 		},
 	},
 	required: [
-		"admittedRolloutRevision",
 		"approvalCurrent",
 		"currentVersion",
-		"evaluatedRolloutRevision",
 		"evidenceAllowed",
 		"inScope",
 		"incorrectBasis",
@@ -5434,7 +5426,7 @@ export const FeedbackDecisionSchema = {
 
 export const FeedbackDecisionActionSchema = {
 	type: "string",
-	enum: ["APPROVE", "REJECT", "WITHDRAW", "RESTORE"],
+	enum: ["WITHDRAW", "RESTORE"],
 } as const;
 
 export const FeedbackDecisionReasonSchema = {
@@ -8810,6 +8802,24 @@ export const McpClientGrantSchema = {
 	],
 } as const;
 
+export const McpConsentApprovalSchema = {
+	type: "object",
+	description: "What the account allows on the consent page.",
+	properties: {
+		scopes: {
+			type: "array",
+			description: "The scopes that the account chose. Each one is a scope of the consent request",
+			items: {
+				type: "string",
+				minLength: 1,
+			},
+			maxItems: 16,
+			minItems: 1,
+		},
+	},
+	required: ["scopes"],
+} as const;
+
 export const McpConsentRedirectSchema = {
 	type: "object",
 	description: "Where the browser goes next: the client's redirect, with the code or the refusal.",
@@ -12154,10 +12164,6 @@ export const PracticeReviewSettingsSchema = {
 			description:
 				"Explicit all-or-selected repository and person coverage. Selected-empty means nobody.",
 		},
-		revision: {
-			type: "string",
-			description: "Monotonic rollout revision carried by automatically admitted review jobs",
-		},
 		scopeSummary: {
 			$ref: "#/components/schemas/PracticeReviewScopeSummary",
 		},
@@ -12178,7 +12184,6 @@ export const PracticeReviewSettingsSchema = {
 		"etag",
 		"generatedPaths",
 		"reviewScope",
-		"revision",
 		"scopeSummary",
 		"workCopyEnabled",
 	],

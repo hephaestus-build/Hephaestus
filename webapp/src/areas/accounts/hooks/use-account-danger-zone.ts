@@ -158,14 +158,9 @@ async function saveDeliveredRecords(id: string): Promise<void> {
 		parseAs: "blob",
 		throwOnError: true,
 	});
-	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = data;
-	if (!(payload instanceof Blob)) {
-		throw new Error("The delivered records response is not a file.");
-	}
 	// The server names the file. The fallback serves only a proxy that drops the header.
 	saveBlobFile(
-		payload,
+		data,
 		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-records.json",
 	);
 }
@@ -176,14 +171,9 @@ async function saveDataExport(exportId: number): Promise<void> {
 		parseAs: "blob",
 		throwOnError: true,
 	});
-	// The SDK types this response as a string, although parseAs returns a Blob.
-	const payload: unknown = data;
-	if (!(payload instanceof Blob)) {
-		throw new Error("The data export response is not a file.");
-	}
 	// The server names the file. The fallback serves only a proxy that drops the header.
 	saveBlobFile(
-		payload,
+		data,
 		attachmentFilename(response.headers.get("Content-Disposition")) ?? "hephaestus-export.json",
 	);
 }

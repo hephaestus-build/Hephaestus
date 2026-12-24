@@ -63,6 +63,7 @@ class GitHubPullRequestReviewCommentSyncServiceTest extends BaseUnitTest {
         // The review-comment webhook stores a thread under its root comment's id, with no node id and unresolved.
         var stored = storedThread(null);
         var root = new PullRequestReviewComment();
+        root.setThread(stored);
         when(comments.processCreated(any(), anyLong(), anyInt(), any())).thenReturn(root);
 
         service.processThread(read("PRRT_kwDOQNWqEc5hJ2Ab", true), pullRequest(), 1L, SyncResult.Status.COMPLETED);

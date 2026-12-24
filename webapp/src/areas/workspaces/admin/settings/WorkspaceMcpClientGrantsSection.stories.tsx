@@ -40,6 +40,15 @@ export const MayChange = meta.story({
 	},
 });
 
+/** A client for plans reaches no practice, and the list does not say that it does. */
+export const PlansOnly = meta.story({
+	args: { grants: [{ ...grant, scopes: ["plans:read", "plans:draft"] }] },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("Reads plans. Drafts plans")).toBeVisible();
+		await expect(canvas.queryByText(/practice configuration/u)).toBeNull();
+	},
+});
+
 /** In a workspace that requires an admin passkey, the list says that a passkey confirmed the approval. */
 export const ConfirmedWithPasskey = meta.story({
 	args: {

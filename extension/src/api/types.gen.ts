@@ -2732,10 +2732,8 @@ export type FeedbackCheck = {
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export type FeedbackCheckFacts = {
-	admittedRolloutRevision: string;
 	approvalCurrent: boolean;
 	currentVersion: boolean;
-	evaluatedRolloutRevision: string;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
@@ -2808,7 +2806,7 @@ export type FeedbackDecision = {
 	reasonCode: FeedbackDecisionReason | null;
 };
 
-export type FeedbackDecisionAction = "APPROVE" | "REJECT" | "WITHDRAW" | "RESTORE";
+export type FeedbackDecisionAction = "WITHDRAW" | "RESTORE";
 
 export type FeedbackDecisionReason =
 	| "INCORRECT"
@@ -4655,6 +4653,16 @@ export type McpClientGrant = {
 };
 
 /**
+ * What the account allows on the consent page.
+ */
+export type McpConsentApproval = {
+	/**
+	 * The scopes that the account chose. Each one is a scope of the consent request
+	 */
+	scopes: Array<string>;
+};
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export type McpConsentRedirect = {
@@ -6232,10 +6240,6 @@ export type PracticeReviewSettings = {
 	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
 	 */
 	reviewScope: WorkspaceReviewScope;
-	/**
-	 * Monotonic rollout revision carried by automatically admitted review jobs
-	 */
-	revision: string;
 	scopeSummary: PracticeReviewScopeSummary;
 	/**
 	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
@@ -16476,13 +16480,6 @@ export type AuthorizeMcpClientErrors = {
 
 export type AuthorizeMcpClientError = AuthorizeMcpClientErrors[keyof AuthorizeMcpClientErrors];
 
-export type AuthorizeMcpClientResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type RefuseMcpConsentRequestData = {
 	body?: never;
 	path: {
@@ -16550,7 +16547,7 @@ export type GetMcpConsentRequestResponse =
 	GetMcpConsentRequestResponses[keyof GetMcpConsentRequestResponses];
 
 export type ApproveMcpConsentRequestData = {
-	body?: never;
+	body: McpConsentApproval;
 	path: {
 		requestId: string;
 	};
@@ -17689,9 +17686,9 @@ export type DownloadDataExportError = DownloadDataExportErrors[keyof DownloadDat
 
 export type DownloadDataExportResponses = {
 	/**
-	 * OK
+	 * The data export as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadDataExportResponse =
@@ -18400,9 +18397,9 @@ export type DownloadPersonDataDeliveryError =
 
 export type DownloadPersonDataDeliveryResponses = {
 	/**
-	 * OK
+	 * The delivered records as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadPersonDataDeliveryResponse =
@@ -23036,10 +23033,13 @@ export type RevokeMcpClientGrantError =
 
 export type RevokeMcpClientGrantResponses = {
 	/**
-	 * OK
+	 * The client is disconnected
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type RevokeMcpClientGrantResponse =
+	RevokeMcpClientGrantResponses[keyof RevokeMcpClientGrantResponses];
 
 export type ListMembershipsData = {
 	body?: never;

@@ -19,7 +19,7 @@ import org.springframework.modulith.NamedInterface;
  * span per stage, a child of the span that is current when the stage starts.
  *
  * <p>The stages do not add up to the attempt. Composition includes its wait for a composition slot, and a resumed
- * attempt has no capture and no sandbox stage. Admission is the runner's requests to the server, which
+ * attempt has no capture stage. Admission is the runner's requests to the server, which
  * {@code http.server.requests} already times by route. Each owner builds its own instance from the shared registry,
  * which hands both the same timers.
  */
@@ -28,7 +28,7 @@ public final class ReviewStageTelemetry {
 
     private static final Logger log = LoggerFactory.getLogger(ReviewStageTelemetry.class);
 
-    /** A capture takes seconds; a sandbox can run for its whole deadline. */
+    /** The operator sets the composition timeout, so the bounds go past its default of ten minutes. */
     private static final Duration[] BOUNDS = {
         Duration.ofMillis(100),
         Duration.ofMillis(500),
@@ -49,8 +49,6 @@ public final class ReviewStageTelemetry {
     public enum Stage {
         /** The evidence capture and the inputs of the practices, before the sandbox. */
         CAPTURE,
-        /** The sandbox that runs the practice sessions, from its launch to its result. */
-        SANDBOX,
         /** The composition of the feedback, from the claim of its run in the review's sandbox to the run's end. */
         COMPOSITION;
 
@@ -61,8 +59,6 @@ public final class ReviewStageTelemetry {
     public enum Outcome {
         OK,
         FAILED,
-        /** The sandbox left a practice without a result and staged the rest; another attempt may continue it. */
-        PARTIAL,
         /** The composition stopped for a passing cause, and another attempt continues it. */
         HANDED_ON,
         /** The work could no longer go on while the stage ran, and a recheck stopped it (ADR 0134). */
@@ -138,16 +134,6 @@ public final class ReviewStageTelemetry {
                     .addKeyValue("review.stage.outcome", outcome.tag)
                     .addKeyValue("duration.ms", TimeUnit.NANOSECONDS.toMillis(nanos))
                     .log("Review stage ended");
-            close();
-        }
-
-        /** Ends the span without a sample: the stage did not run, for example because the sandbox had no room. */
-        public void discard() {
-            if (ended) return;
-            close();
-        }
-
-        private void close() {
             ended = true;
             scope.close();
             span.end();

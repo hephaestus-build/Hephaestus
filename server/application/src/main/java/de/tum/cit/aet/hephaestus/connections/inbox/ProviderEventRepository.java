@@ -323,10 +323,12 @@ interface ProviderEventRepository extends Repository<ProviderEventRow, Long> {
             @Param("handlerKey") String handlerKey,
             @Param("supported") boolean supported);
 
+    /** Nothing reads the payload of a handled event again. The row stays, so a repeated delivery finds it. */
     @WorkspaceAgnostic("The event id and its lease epoch identify the claimed row")
     @Modifying
     @Query(value = """
-            UPDATE provider_event e SET state = 'DONE', leased_until = NULL, lock_wait_started_at = NULL, ended_at = clock_timestamp()
+            UPDATE provider_event e SET state = 'DONE', payload = ''::bytea, leased_until = NULL,
+                   lock_wait_started_at = NULL, ended_at = clock_timestamp()
             WHERE id = :id AND state = 'LEASED' AND lease_epoch = :epoch
               AND NOT EXISTS (SELECT 1 FROM workspace_standing w
                               WHERE w.workspace_id = e.workspace_id AND\s""" + WAITS_FOR_RESUME + """

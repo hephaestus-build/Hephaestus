@@ -533,6 +533,39 @@ class ActivityLedgerReconcilerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReplaceTheCloseOfMergedWorkByItsMergeAndKeepEveryOtherClose() {
+        long pr = issue("PULL_REQUEST", 1, authorId);
+        long declined = issue("PULL_REQUEST", 2, authorId);
+        for (long id : new long[] {pr, declined}) {
+            jdbc.update(
+                    "UPDATE issue SET state='CLOSED',closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(1)), id);
+        }
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        // Reopened, and merged later. A partial payload stored the merge without its flag.
+        jdbc.update("UPDATE issue SET closed_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+        jdbc.update(
+                "INSERT INTO activity_event SELECT (jsonb_populate_record(e, jsonb_build_object("
+                        + "'id', gen_random_uuid(), 'event_key', ?::text, 'occurred_at', ?::timestamptz))).*"
+                        + " FROM activity_event e WHERE e.workspace_id=? AND e.event_key=?",
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(5)),
+                Timestamp.from(at.plusSeconds(5)),
+                workspaceId,
+                ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)));
+        jdbc.update("UPDATE issue SET merged_at=? WHERE id=?", Timestamp.from(at.plusSeconds(5)), pr);
+
+        reconciler.reconcileRepository(workspaceId, repositoryId);
+        assertThat(reconciler.reconcileRepository(workspaceId, repositoryId)).isZero();
+
+        assertThat(keys(workspaceId))
+                .containsExactlyInAnyOrder(
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, pr, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, pr, at.plusSeconds(1)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_MERGED, pr, at.plusSeconds(5)),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_OPENED, declined, at),
+                        ActivityEvent.buildKey(ActivityEventType.PULL_REQUEST_CLOSED, declined, at.plusSeconds(1)));
+    }
+
+    @Test
     void shouldRepairAcrossChunkBoundariesWithoutDuplicatingChangedTimestamps() {
         jdbc.update("""
             INSERT INTO issue(issue_type,native_id,provider_id,repository_id,number,

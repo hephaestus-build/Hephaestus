@@ -1092,6 +1092,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                             List.of(
                                     "The summary has an @-mention or Slack mention. Mention no one, and put code such as"
                                             + " `@Override` in backticks.")));
+            var repeatsAKey = raise(resultIds, "Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.");
+            assertThat(workPlaces.call(PlaceKind.WORK_PLACE, sealed, prompt, "check_package", repeatsAKey))
+                    .isEqualTo(new WorkPlaceCompositions.Check.Refused(
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                            List.of("The summary repeats a key, token or password (GitHub token). Leave its value out."
+                                    + " Name its kind, and write its place in backticks, such as `Config.java:12`.")));
             var stale = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),
@@ -4314,8 +4320,12 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    @Test
-    void shouldStoreNoFeedbackWhenTheComposedTextLinksBeyondTheCompositionInput() {
+    @ParameterizedTest
+    @ValueSource(strings = {"LINK", "CREDENTIAL"})
+    void shouldStoreNoFeedbackWhenTheComposedTextBreaksATextRule(String rule) {
+        String broken = rule.equals("LINK")
+                ? " See [the fix](https://other.example.net/fix)."
+                : " Revoke `ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0`.";
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var response = admitStaged(review.identity(), request(review));
             var context = compositionAdmissions
@@ -4323,10 +4333,9 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .publicationContext();
 
             assertThatThrownBy(() -> compositionAdmissions.publishPackage(
-                            review.identity(),
-                            composition(response, SUMMARY + " See [the fix](https://other.example.net/fix).", context)))
+                            review.identity(), composition(response, SUMMARY + broken, context)))
                     .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
-                        assertThat(refused.rule()).isEqualTo("LINK");
+                        assertThat(refused.rule()).isEqualTo(rule);
                         assertThat(refused.field()).isEqualTo("summary");
                     });
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.platform.logging;
 
 import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.classic.spi.ThrowableProxy;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import java.io.IOException;
 import java.io.UncheckedIOException;
 import java.util.Map;
@@ -41,8 +42,8 @@ public final class LocalLogFormatter implements StructuredLogFormatter<ILoggingE
                 .append(' ')
                 .append(LoggingUtils.sanitizeForLog(event.getLoggerName()))
                 .append(" : ")
-                .append(LoggingUtils.sanitizeForLog(CredentialMaskingCustomizer.maskCredentials(
-                        Objects.requireNonNullElse(event.getFormattedMessage(), ""))))
+                .append(LoggingUtils.sanitizeForLog(
+                        CredentialForm.mask(Objects.requireNonNullElse(event.getFormattedMessage(), ""))))
                 .append(' ')
                 .append(LoggingUtils.sanitizeForLog(contextWriter.writeToString(event)))
                 .append('\n');

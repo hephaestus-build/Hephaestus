@@ -5205,8 +5205,16 @@ paths:
         schema:
           type: string
       responses:
-        "200":
-          description: OK
+        "302":
+          description: "The consent page of the web app, or the address of the client\
+            \ with an error"
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -5295,6 +5303,12 @@ paths:
         schema:
           type: string
           format: uuid
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/McpConsentApproval"
+        required: true
       responses:
         "200":
           content:
@@ -6570,8 +6584,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The data export as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -7297,8 +7311,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The delivered records as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -13208,8 +13222,8 @@ paths:
           type: string
           format: uuid
       responses:
-        "200":
-          description: OK
+        "204":
+          description: The client is disconnected
         "4XX":
           content:
             application/problem+json:
@@ -27234,14 +27248,10 @@ components:
       description: The facts of a check that staff read. It leaves out whether the
         person allows a model and comments (ADR 0125 decision 1).
       properties:
-        admittedRolloutRevision:
-          type: string
         approvalCurrent:
           type: boolean
         currentVersion:
           type: boolean
-        evaluatedRolloutRevision:
-          type: string
         evidenceAllowed:
           type: boolean
         inScope:
@@ -27251,10 +27261,8 @@ components:
         writeStarted:
           type: boolean
       required:
-      - admittedRolloutRevision
       - approvalCurrent
       - currentVersion
-      - evaluatedRolloutRevision
       - evidenceAllowed
       - inScope
       - incorrectBasis
@@ -27463,8 +27471,6 @@ components:
     FeedbackDecisionAction:
       type: string
       enum:
-      - APPROVE
-      - REJECT
       - WITHDRAW
       - RESTORE
     FeedbackDecisionReason:
@@ -30364,6 +30370,21 @@ components:
       - id
       - passkeyBacked
       - scopes
+    McpConsentApproval:
+      type: object
+      description: What the account allows on the consent page.
+      properties:
+        scopes:
+          type: array
+          description: The scopes that the account chose. Each one is a scope of the
+            consent request
+          items:
+            type: string
+            minLength: 1
+          maxItems: 16
+          minItems: 1
+      required:
+      - scopes
     McpConsentRedirect:
       type: object
       description: "Where the browser goes next: the client's redirect, with the code\
@@ -33121,10 +33142,6 @@ components:
           $ref: "#/components/schemas/WorkspaceReviewScope"
           description: Explicit all-or-selected repository and person coverage. Selected-empty
             means nobody.
-        revision:
-          type: string
-          description: Monotonic rollout revision carried by automatically admitted
-            review jobs
         scopeSummary:
           $ref: "#/components/schemas/PracticeReviewScopeSummary"
         workCopyEnabled:
@@ -33143,7 +33160,6 @@ components:
       - etag
       - generatedPaths
       - reviewScope
-      - revision
       - scopeSummary
       - workCopyEnabled
     PracticeScriptRun:

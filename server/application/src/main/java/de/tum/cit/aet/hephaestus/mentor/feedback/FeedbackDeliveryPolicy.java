@@ -1,10 +1,8 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.delivery.spi.OnWorkCopyDeadline;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.FeedbackSendStateMachine;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
@@ -18,7 +16,6 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -108,11 +105,5 @@ public class FeedbackDeliveryPolicy {
                 else sendQueue.queueBySeal(row, deadline);
             } else withhold(row, Objects.requireNonNull(automatic.reason()));
         }
-    }
-
-    public FeedbackState restoredState(Optional<FeedbackDecision> last) {
-        return last.filter(d -> d.getAction() == FeedbackDecisionAction.REJECT).isPresent()
-                ? FeedbackState.REJECTED
-                : FeedbackState.READY;
     }
 }

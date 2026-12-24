@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemChecks;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventState;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
 import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
@@ -339,11 +340,13 @@ class ReviewPlanner {
                                 covered.repository(),
                                 pinned.state().get("baseBranch"),
                                 roles.size() == 1 ? roles.getFirst() : null,
-                                pinned.item().kind().value().equals("scm.pull_request")
-                                        || pinned.item().kind().value().equals("scm.pull_request_review")))
-            reason = ReviewWithholdings.OUTSIDE_REVIEW_SCOPE;
+                                hasBaseBranch(pinned.item().kind()))) reason = ReviewWithholdings.OUTSIDE_REVIEW_SCOPE;
         if (reason == null) reason = readiness(definition, checksSource, checks);
         return new SelectedPractice(practice, version, PracticeLevel.ITEM, roles, reason);
+    }
+
+    static boolean hasBaseBranch(ItemKind kind) {
+        return kind.value().equals("scm.pull_request") || kind.value().equals("scm.pull_request_review");
     }
 
     /**

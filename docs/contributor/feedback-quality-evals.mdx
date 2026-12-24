@@ -212,7 +212,7 @@ It runs the composer that production runs: the Node `review_compose` loop, over 
 The sessions render the prompts, check each draft and accept its publication, as in production.
 A case is accepted when the loop publishes a draft that the server checked.
 Its review is that draft, or else the last draft that the loop checked.
-The run stops at preparation, before approval and delivery:
+The run stops at preparation, before delivery:
 
 ```bash
 (cd server && COMPOSITION_EVAL_CHECKED=/tmp/ev/in-house.json \

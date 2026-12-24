@@ -173,7 +173,7 @@ public class GitLabMilestoneSyncService {
                     Map<String, Object> typedNode = node;
                     GitLabMilestoneDTO dto = GitLabMilestoneDTO.fromGraphQlNode(typedNode);
                     if (dto != null) {
-                        syncedNumbers.add(dto.iid());
+                        syncedNumbers.add(dto.storedNumber());
                         Milestone milestone = admission
                                 .write(pageRead, () -> milestoneProcessor.process(dto, repository, context))
                                 .orElse(null);
@@ -252,7 +252,7 @@ public class GitLabMilestoneSyncService {
      * but the {@code milestone} table is rooted at {@code repository_id} for per-repository
      * reads. We therefore fan out each group milestone to every repo in the group.
      * Each fan-out row uses a deterministic negative {@code nativeId} keyed on
-     * {@code (repositoryId, iid)} (see {@link GitLabMilestoneProcessor#process}), which avoids
+     * the repository and the milestone's GitLab id (see {@link GitLabMilestoneProcessor#process}), which avoids
      * {@code (provider_id, native_id)} collisions without introducing a new schema column.
      * Pagination continues until {@code hasNextPage=false} or the response list is empty.
      *
@@ -364,12 +364,10 @@ public class GitLabMilestoneSyncService {
                 }
 
                 for (Map<String, Object> node : nodes) {
-                    // Force groupMilestone=true so the processor routes these rows onto the
-                    // deterministic-negative nativeId path (avoids (provider_id, native_id)
-                    // collisions when the same group milestone is fanned out to every repo).
-                    node.put("groupMilestone", true);
+                    // The descendants of a group include its projects. A project's milestone belongs to that project
+                    // alone, and the project's own sync reads it.
                     GitLabMilestoneDTO dto = GitLabMilestoneDTO.fromGraphQlNode(node);
-                    if (dto != null) {
+                    if (dto != null && dto.groupMilestone()) {
                         collected.add(dto);
                     }
                 }

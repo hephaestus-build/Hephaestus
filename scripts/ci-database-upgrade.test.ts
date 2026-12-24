@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { test } from "node:test";
 
@@ -9,6 +9,7 @@ import { pathFilters } from "./check-affected.ts";
 import { evaluateTierOutput, expandExpressions, jobRuns } from "./ci-contract-support.ts";
 import { isRecord } from "./lib/json.ts";
 
+const java = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
 const workflow = (name: string): Record<string, unknown> => {
 	const parsed: unknown = parse(readFileSync(`.github/workflows/${name}`, "utf8"));
 	assert.ok(isRecord(parsed));
@@ -48,15 +49,35 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 		"server/application/src/test/resources/db/cutover-seeds/a.seed.sql",
 		"server/application/src/test/resources/db/practice-native/assert-migrated.sql",
 		"server/application/src/test/resources/db/practice-native/result-parent.sql",
+		`${java}/workspaces/WorkspaceCreationService.java`,
+		`${java}/workspaces/WorkspaceRegistryController.java`,
+		`${java}/workspaces/dto/CreateWorkspaceRequestDTO.java`,
+		`${java}/workspaces/spi/FirstSource.java`,
+		`${java}/connections/connection/ConnectedFirstSource.java`,
+		`${java}/connections/provider/calls/ProviderReads.java`,
+		`${java}/connections/provider/github/client/GitHubRest.java`,
+		`${java}/connections/provider/github/connection/GitHubTokenCheck.java`,
+		`${java}/connections/provider/gitlab/client/GitLabClient.java`,
+		`${java}/connections/provider/gitlab/connection/GitLabTokenCheck.java`,
 	]) {
+		if (input.startsWith(java)) {
+			assert.ok(existsSync(input), `${input} moved: name its new path in the filter`);
+		}
 		assert.ok(
 			filter.some((glob) => path.posix.matchesGlob(input, glob)),
 			`Changes to ${input} must run the upgrade`,
 		);
 	}
-	assert.ok(
-		!filter.some((glob) => path.posix.matchesGlob("scripts/release-upgrade-paths.test.ts", glob)),
-	);
+	for (const input of [
+		"scripts/release-upgrade-paths.test.ts",
+		`${java}/workspaces/WorkspaceMembershipService.java`,
+		`${java}/connections/provider/slack/client/SlackClient.java`,
+	]) {
+		assert.ok(
+			!filter.some((glob) => path.posix.matchesGlob(input, glob)),
+			`Changes to ${input} must not run the upgrade`,
+		);
+	}
 
 	const outputs = record(record(jobs["detect-changes"], "detect-changes").outputs, "outputs");
 	for (const event of ["push", "merge_group", "pull_request", "workflow_dispatch"]) {
@@ -70,17 +91,26 @@ void test("a main push or merge group that changes the upgrade inputs runs it on
 			);
 		}
 	}
-	assert.match(
-		String(outputs["server-image"]),
-		/github\.event_name == 'merge_group' && steps\.filter\.outputs\.database-upgrade == 'true'/u,
-	);
+	for (const event of ["push", "merge_group", "pull_request"]) {
+		assert.equal(
+			evaluateTierOutput(String(outputs["server-image"]), event, {
+				filter: { "database-upgrade": "true" },
+			}),
+			String(event === "merge_group"),
+			`${event} server image`,
+		);
+	}
 
 	const upgrade = record(jobs["Database-upgrade"], "Database-upgrade");
 	assert.equal(upgrade.uses, "./.github/workflows/release-upgrade.yml");
 	assert.deepEqual(upgrade.needs, ["detect-changes", "Docker"]);
 	assert.match(String(upgrade.if), /needs\.detect-changes\.outputs\.seeded-upgrade == 'true'/u);
-	// Without inputs the reusable workflow resolves the last release and this commit's images.
-	assert.equal(upgrade.with, undefined);
+	// Without a version or an image, the reusable workflow resolves the last release and the images of the
+	// tagging commit. The drill's own files come from the commit that the images were built from.
+	assert.deepEqual(upgrade.with, {
+		"candidate-sha": `\${{ github.event.pull_request.head.sha || github.sha }}`,
+		"candidate-source-sha": `\${{ github.sha }}`,
+	});
 
 	const gate = record(jobs["all-ci-passed"], "all-ci-passed");
 	assert.ok(Array.isArray(gate.needs) && gate.needs.includes("Database-upgrade"));
@@ -145,5 +175,76 @@ void test("a workflow-only drill change packages the server and requires both pu
 			}),
 			`upgrade cannot run without the ${image} image`,
 		);
+	}
+});
+
+void test("ci:full runs the seeded upgrade on a pull request that builds its images", () => {
+	const document = parseDocument(readFileSync(".github/workflows/cicd.yml", "utf8"));
+	const event = "pull_request";
+	const result = "success";
+	const own = "owner/repo";
+	const run = (
+		full: string | undefined,
+		{ changed = "true", repository = own, draft = false, images = "false" } = {},
+	) => {
+		const output = (name: string): string =>
+			evaluateTierOutput(
+				String(document.getIn(["jobs", "detect-changes", "outputs", name])),
+				event,
+				{
+					...(full === undefined ? {} : { full }),
+					images,
+					light: "false",
+					filter: { "database-upgrade": changed, server: "true" },
+					pullRequest: { draft, head: { repo: { full_name: repository } } },
+				},
+			);
+		const names = [
+			"any-code",
+			"draft",
+			"images",
+			"publishable",
+			"seeded-upgrade",
+			"server-image",
+			"upgrade-postgres",
+		];
+		return Object.fromEntries(names.map((name) => [name, output(name)]));
+	};
+
+	const selected = run("true");
+	assert.equal(selected["seeded-upgrade"], "true");
+	const needs = {
+		"detect-changes": { result, outputs: selected },
+		Security: { result },
+		"vulnerability-database": { result },
+		"server-package": { result },
+		Docker: {
+			result,
+			outputs: { "server-digest": "sha256:server", "postgres-digest": "sha256:postgres" },
+		},
+	};
+	for (const job of ["server-package", "Docker", "Database-upgrade"]) {
+		assert.ok(jobRuns(document, job, event, needs), `${job} must run`);
+	}
+	const docker = (input: string) =>
+		expandExpressions(document.getIn(["jobs", "Docker", "with", input]), {
+			needs,
+		});
+	for (const image of ["server", "postgres"]) {
+		assert.equal(docker(image), "true", `${image} image must build`);
+	}
+	// The alias job would write the same tag as the build.
+	assert.equal(docker("postgres_image_changed"), "true");
+	assert.equal(run("true", { draft: true, images: "true" })["seeded-upgrade"], "true");
+
+	// The gate requires a selected upgrade, so each run without its images must leave it out.
+	for (const [reason, outputs] of [
+		["no label", run("false")],
+		["an unreadable label", run(undefined)],
+		["no upgrade input", run("true", { changed: "false" })],
+		["a fork", run("true", { repository: "fork/repo" })],
+		["a draft without images", run("true", { draft: true })],
+	] as const) {
+		assert.equal(outputs["seeded-upgrade"], "false", reason);
 	}
 });

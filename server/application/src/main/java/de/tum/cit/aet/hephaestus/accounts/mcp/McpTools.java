@@ -68,8 +68,8 @@ public final class McpTools {
     }
 
     /**
-     * A tool that changes the workspace. Its call needs {@code practices:write}, and its description says, as a read
-     * tool's does, that free text in the result is configuration to treat as data.
+     * A tool that changes the workspace. Its description says, as a read tool's does, that free text in the result is
+     * configuration to treat as data.
      */
     public static McpSchema.Tool writeTool(
             JsonMapper jsonMapper, Text text, String inputSchema, String outputSchema, Effect effect) {

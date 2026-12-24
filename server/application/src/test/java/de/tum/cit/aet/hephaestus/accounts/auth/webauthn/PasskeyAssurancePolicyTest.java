@@ -10,12 +10,14 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpCallGrant;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AdminPasskeyAccess;
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Tag;
@@ -274,7 +276,8 @@ class PasskeyAssurancePolicyTest {
     @Test
     void shouldAcceptAnMcpCallWhoseGrantHoldsAPasskeyProof() {
         SecurityContextHolder.getContext().setAuthentication(mcpClient());
-        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), true, NOW.minus(Duration.ofDays(90))));
+        onMcpCall(new McpCallGrant(
+                1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), NOW.minus(Duration.ofDays(90))));
 
         policy(false, false).requireWorkspaceAdmin(true, false, true);
         policy(false, true).requireWorkspaceAdmin(true, false, false);
@@ -288,7 +291,7 @@ class PasskeyAssurancePolicyTest {
                         .header("alg", "ES256")
                         .subject("42")
                         .build()));
-        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), true, NOW));
+        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), NOW));
 
         assertThatThrownBy(() -> policy(false, false).requireWorkspaceAdmin(true, false, false))
                 .isInstanceOf(PasskeyRequiredException.class);
@@ -298,7 +301,7 @@ class PasskeyAssurancePolicyTest {
     @Test
     void shouldRefuseAnMcpCallWhoseGrantHoldsNoPasskeyProof() {
         SecurityContextHolder.getContext().setAuthentication(mcpClient());
-        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), true, null));
+        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), null));
 
         assertThatThrownBy(() -> policy(false, false).requireWorkspaceAdmin(true, false, false))
                 .isInstanceOf(PasskeyRequiredException.class);
@@ -308,7 +311,7 @@ class PasskeyAssurancePolicyTest {
     @Test
     void shouldAcceptAnInstanceAdminsMcpCallWhoseGrantHoldsAPasskeyProof() {
         SecurityContextHolder.getContext().setAuthentication(mcpClient());
-        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), true, NOW));
+        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), NOW));
         account.setAppRole(Account.AppRole.APP_ADMIN);
 
         policy(true, false).requireWorkspaceAdmin(true, false, true);
@@ -317,7 +320,7 @@ class PasskeyAssurancePolicyTest {
     @Test
     void shouldNeverLetAGrantsPasskeyProofStandForInstanceAdministrationElevationOrARecovery() {
         SecurityContextHolder.getContext().setAuthentication(mcpClient());
-        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), true, NOW));
+        onMcpCall(new McpCallGrant(1L, UUID.randomUUID(), Set.of(McpScope.PRACTICES_WRITE), NOW));
         PasskeyAssurancePolicy instance = policy(true, false);
         account.setAppRole(Account.AppRole.APP_ADMIN);
         assertThatThrownBy(() -> instance.requireInstanceAdmin(mcpClient(), false))

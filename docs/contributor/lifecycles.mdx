@@ -293,6 +293,7 @@ It also refuses a GitLab token that another active connection to the same server
 `SharedTokens` finds the connections that already shared a token. The index leaves them out while they report `CREDENTIAL_SHARED`.
 If the new credential replaces one that an active connection used, it adds an entry to that history.
 Then it publishes `ConnectionCredentialsReplacedEvent`, which ends a warning about the old credential and starts the waiting removals again.
+If the old credential was refused or unreadable, the event names that problem, and one sync starts after the check of the webhooks ([Sync lifecycle](./sync-lifecycle.mdx)).
 [Provider resource cleanup and adoption](./provider-resource-cleanup.mdx) owns the resource, credential and generation fences.
 
 The OAuth flow of a first connection writes no connection row before the provider confirms.

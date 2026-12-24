@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.scan;
 
+import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
+import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.runtime.RuntimeRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
@@ -59,7 +61,21 @@ public class ScanDriver {
     @WorkspaceAgnostic("Enumerates bounded active scan identities; each mutation carries its workspace")
     public void tick() {
         boolean enumerated = false;
-        for (var candidate : scans.active(ACTIVE_SCAN_LIMIT)) {
+        for (var active : scans.active(ACTIVE_SCAN_LIMIT)) {
+            ScanExecutionSnapshot candidate;
+            try {
+                candidate = load(active);
+            } catch (RuntimeException failure) {
+                log.atWarn()
+                        .addKeyValue("event.name", "practice_review.scan_load_failed")
+                        .addKeyValue("review.id", active.reviewId())
+                        .addKeyValue(StructuredLogKeys.WORKSPACE_ID, active.workspaceId())
+                        .addKeyValue("error.type", failure.getClass().getName())
+                        .setCause(failure)
+                        .log("Scan could not be loaded; a later tick tries again");
+                continue;
+            }
+            if (candidate.itemRemoved()) continue;
             if (!candidate.inventoryRecorded()) {
                 if (enumerated) continue;
                 enumerated = true;
@@ -71,8 +87,7 @@ public class ScanDriver {
                                 candidate.review().workspaceId(),
                                 candidate.review().id());
                         if (state.inventoryRecorded() || state.status().isTerminal()) return false;
-                        if (state.cancellationRequested()
-                                || !clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline()))) {
+                        if (mustEnd(state)) {
                             advance(state);
                             return false;
                         }
@@ -86,9 +101,7 @@ public class ScanDriver {
                                 candidate.review().workspaceId(),
                                 candidate.review().id());
                         if (state.status().isTerminal()) return;
-                        if (!state.cancellationRequested()
-                                && clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline())))
-                            inventory.record(state.review(), prepared);
+                        if (!mustEnd(state)) inventory.record(state.review(), prepared);
                     });
                 }
                 if (hasUnknownAttributionCancellation(candidate.review())) {
@@ -141,19 +154,38 @@ public class ScanDriver {
         }
     }
 
+    /** Ends a scan whose item is gone at once: the team AI rule, the budget, reuse and the listing need the item. */
+    private ScanExecutionSnapshot load(ReviewScanStore.ActiveScan active) {
+        return Objects.requireNonNull(transactions.execute(status -> {
+            var state = scans.lock(active.workspaceId(), active.reviewId());
+            if (state.itemRemoved()) advance(state);
+            return state;
+        }));
+    }
+
     public void advance(ScanExecutionSnapshot state) {
         if (state.status() != ReviewStatus.QUEUED && state.status() != ReviewStatus.RUNNING) return;
         var review = state.review();
         var active = jobs.findActiveId(review.id(), review.workspaceId(), ACTIVE);
         if (active.isPresent()) {
-            if (state.cancellationRequested()
-                    || !clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline())))
-                lifecycle.cancel(review.workspaceId(), active.get());
+            if (state.itemRemoved() && !state.cancellationRequested())
+                lifecycle.cancel(review.workspaceId(), active.get(), ReviewJobCancellationReason.REVIEW_ENDED);
+            else if (mustEnd(state)) lifecycle.cancel(review.workspaceId(), active.get());
             return;
         }
         if (jobs.hasUnsettledInvocation(review.workspaceId(), review.id())) return;
         if (state.cancellationRequested()) {
             close(state, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+            return;
+        }
+        if (state.itemRemoved()) {
+            close(state, ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+            // The stop reason is that of a person's cancellation, so only this record names the cause.
+            TransactionCallbacks.afterCommit(() -> log.atInfo()
+                    .addKeyValue("event.name", "practice_review.item_removed")
+                    .addKeyValue("review.id", review.id())
+                    .addKeyValue(StructuredLogKeys.WORKSPACE_ID, review.workspaceId())
+                    .log("Scan ended because its item was removed"));
             return;
         }
         if (hasUnknownAttributionCancellation(review)) {
@@ -183,7 +215,7 @@ public class ScanDriver {
                     ReviewStopReason.valueOf(refused.orElseThrow()));
             return;
         }
-        if (!clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline()))) {
+        if (pastDeadline(state)) {
             close(state, ReviewStatus.PARTIAL, ReviewStopReason.DEADLINE);
             return;
         }
@@ -246,6 +278,15 @@ public class ScanDriver {
         }
     }
 
+    /** Whether the scan starts no further work, whatever is left of it. */
+    private boolean mustEnd(ScanExecutionSnapshot state) {
+        return state.cancellationRequested() || state.itemRemoved() || pastDeadline(state);
+    }
+
+    private boolean pastDeadline(ScanExecutionSnapshot state) {
+        return !clock.instant().isBefore(state.createdAt().plus(limits.scanDeadline()));
+    }
+
     /**
      * Closes a scan that the team AI rule refuses, once no file runs: what it measured stays, and the files it did not
      * reach stay listed.
@@ -278,15 +319,28 @@ public class ScanDriver {
                 ReviewStopReason.PERSON_ATTRIBUTION_UNKNOWN);
     }
 
+    /** Never fails the tick: the scans of other workspaces wait behind this one. A later tick tries again. */
     private void closeAfterFailure(ScanExecutionSnapshot candidate, ReviewStopReason reason) {
-        transactions.executeWithoutResult(status -> {
-            var state = scans.lock(
-                    candidate.review().workspaceId(), candidate.review().id());
-            if (state.status() != ReviewStatus.QUEUED && state.status() != ReviewStatus.RUNNING) return;
-            if (jobs.findActiveId(state.review().id(), state.review().workspaceId(), ACTIVE)
-                    .isEmpty())
-                close(state, state.inventoryRecorded() ? ReviewStatus.PARTIAL : ReviewStatus.FAILED, reason);
-        });
+        try {
+            transactions.executeWithoutResult(status -> {
+                var state = scans.lock(
+                        candidate.review().workspaceId(), candidate.review().id());
+                if (state.status() != ReviewStatus.QUEUED && state.status() != ReviewStatus.RUNNING) return;
+                // The removal explains the failure: the work went while the driver read it.
+                if (state.itemRemoved()) {
+                    advance(state);
+                    return;
+                }
+                if (jobs.findActiveId(state.review().id(), state.review().workspaceId(), ACTIVE)
+                        .isEmpty())
+                    close(state, state.inventoryRecorded() ? ReviewStatus.PARTIAL : ReviewStatus.FAILED, reason);
+            });
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "Scan {} could not close after a failure",
+                    candidate.review().id(),
+                    failure);
+        }
     }
 
     private void close(ScanExecutionSnapshot state, ReviewStatus status, @Nullable ReviewStopReason reason) {

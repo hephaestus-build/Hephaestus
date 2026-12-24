@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
@@ -35,7 +34,6 @@ public class FeedbackMarkListener {
     private final FeedbackOutcomes outcomes;
     private final FeedbackBasisRepository basis;
     private final FeedbackCopyRepository copies;
-    private final FeedbackDecisionRepository decisionHistory;
     private final FeedbackVisibilityService visibility;
     private final FeedbackSendQueue sendQueue;
     private final FeedbackDeliveryPolicy policy;
@@ -195,20 +193,18 @@ public class FeedbackMarkListener {
             return;
         }
 
-        FeedbackState state = policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id));
-        if (state == FeedbackState.READY && target.isEmpty()) {
+        if (target.isEmpty()) {
             if (!waiting) defer(row, false);
             return;
         }
         if (waiting) recordWaiting(row, false);
         copies.restoreUnsent(workspaceId, id);
-        outcomes.update(row, state, null, row.getDeliveredAt());
-        if (state == FeedbackState.READY)
-            sendQueue.queueForMarkRestoration(
-                    row,
-                    FeedbackSendAction.POST,
-                    target.orElseThrow(),
-                    sendDone ? null : send.orElseThrow().getExpiresAt());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
+        sendQueue.queueForMarkRestoration(
+                row,
+                FeedbackSendAction.POST,
+                target.get(),
+                sendDone ? null : send.orElseThrow().getExpiresAt());
     }
 
     /**
@@ -223,11 +219,7 @@ public class FeedbackMarkListener {
                 || row.getStopReason() != FeedbackStopReason.RESULT_MARKED_INCORRECT
                 || basis.isIncorrect(workspaceId, id)) return;
         copies.restoreUnsent(workspaceId, id);
-        outcomes.update(
-                row,
-                policy.restoredState(decisionHistory.findLatestApproval(workspaceId, id)),
-                null,
-                row.getDeliveredAt());
+        outcomes.update(row, FeedbackState.READY, null, row.getDeliveredAt());
     }
 
     /** Brings the restored copies of feedback that no mark withheld as a whole to where its other copies are. */

@@ -8,9 +8,9 @@ import jakarta.servlet.http.HttpServletRequestWrapper;
 import java.io.ByteArrayInputStream;
 import java.nio.charset.Charset;
 import java.nio.charset.StandardCharsets;
-import java.util.List;
+import java.util.Optional;
 import java.util.Set;
-import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import org.springframework.http.MediaType;
 import org.springframework.web.servlet.function.HandlerFilterFunction;
 import org.springframework.web.servlet.function.HandlerFunction;
@@ -21,40 +21,38 @@ import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /**
- * Answers a call of a write tool under a grant without {@code practices:write} with 403 {@code insufficient_scope}
- * before the MCP server runs it, so the client can ask the admin for that scope (ADR 0110 decision 14). It runs after
- * {@link McpRequestGuard}, which leaves the checked grant on the request.
+ * Answers a call of a tool whose scope the grant lacks with 403 {@code insufficient_scope} before the MCP server runs
+ * it, so the client can ask the admin for that scope (ADR 0110 decision 14). It runs after {@link McpRequestGuard},
+ * which leaves the checked grant on the request.
  */
-final class McpWriteScopeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
+final class McpScopeFilter implements HandlerFilterFunction<ServerResponse, ServerResponse> {
 
-    private final Set<String> writeTools;
+    private final McpToolScopes scopes;
     private final JsonMapper jsonMapper;
     private final McpRequestGuard grantGuard;
 
-    McpWriteScopeFilter(List<McpTool> tools, JsonMapper jsonMapper, McpRequestGuard grantGuard) {
-        this.writeTools = tools.stream()
-                .filter(McpTool::writes)
-                .map(tool -> tool.definition().name())
-                .collect(Collectors.toUnmodifiableSet());
+    McpScopeFilter(McpToolScopes scopes, JsonMapper jsonMapper, McpRequestGuard grantGuard) {
+        this.scopes = scopes;
         this.jsonMapper = jsonMapper;
         this.grantGuard = grantGuard;
     }
 
     @Override
     public ServerResponse filter(ServerRequest request, HandlerFunction<ServerResponse> next) throws Exception {
-        boolean writes = request.attribute(McpCallGrant.ATTRIBUTE)
+        Set<McpScope> held = request.attribute(McpCallGrant.ATTRIBUTE)
                 .filter(McpCallGrant.class::isInstance)
                 .map(McpCallGrant.class::cast)
-                .map(McpCallGrant::writes)
-                .orElse(false);
-        if (writes || writeTools.isEmpty()) {
+                .map(McpCallGrant::scopes)
+                .orElse(Set.of());
+        if (held.containsAll(scopes.offered())) {
             return next.handle(request);
         }
         byte[] body = request.body(byte[].class);
         Charset charset =
                 request.headers().contentType().map(MediaType::getCharset).orElse(StandardCharsets.UTF_8);
-        if (callsAWriteTool(new String(body, charset))) {
-            return grantGuard.insufficientWriteScope(request.pathVariable("workspaceSlug"));
+        Optional<McpScope> missing = missingScope(new String(body, charset), held);
+        if (missing.isPresent()) {
+            return grantGuard.insufficientScope(request.pathVariable("workspaceSlug"), missing.get());
         }
         // The servlet stream is read once, and the MCP transport reads that stream and not the request's body() copy.
         return next.handle(
@@ -62,31 +60,25 @@ final class McpWriteScopeFilter implements HandlerFilterFunction<ServerResponse,
     }
 
     /**
-     * A JSON-RPC message, or a batch of them, that calls a write tool. It reads the body as the MCP server does, as text
-     * in the request's charset with malformed bytes replaced, so the two cannot see different messages. A body that is not JSON goes on to
-     * the server's own refusal; the tool invocation checks the scope again in any case.
+     * The scope that a JSON-RPC message, or the first such message of a batch, needs and the grant lacks. It reads the
+     * body as the MCP server does, as text in the request's charset with malformed bytes replaced, so the two cannot
+     * see different messages. A body that is not JSON goes on to the server's own refusal; the tool invocation checks
+     * the scope again in any case.
      */
-    private boolean callsAWriteTool(String body) {
-        JsonNode message;
+    private Optional<McpScope> missingScope(String body, Set<McpScope> held) {
+        JsonNode content;
         try {
-            message = jsonMapper.readTree(body);
+            content = jsonMapper.readTree(body);
         } catch (JacksonException malformed) {
-            return false;
+            return Optional.empty();
         }
-        if (message.isArray()) {
-            for (JsonNode element : message) {
-                if (callsAWriteTool(element)) {
-                    return true;
-                }
-            }
-            return false;
-        }
-        return callsAWriteTool(message);
-    }
-
-    private boolean callsAWriteTool(JsonNode message) {
-        return "tools/call".equals(message.path("method").asString(""))
-                && writeTools.contains(message.path("params").path("name").asString(""));
+        Stream<JsonNode> messages = content.isArray() ? content.valueStream() : Stream.of(content);
+        return messages.filter(
+                        message -> "tools/call".equals(message.path("method").asString("")))
+                .map(call -> scopes.of(call.path("params").path("name").asString("")))
+                .flatMap(Optional::stream)
+                .filter(needed -> !held.contains(needed))
+                .findFirst();
     }
 
     private static final class ReplayedBody extends HttpServletRequestWrapper {

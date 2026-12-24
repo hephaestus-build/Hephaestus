@@ -2,14 +2,12 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.lenient;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -25,9 +23,6 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private RepositoryToMonitorRepository monitors;
-
-    @Mock
     private WorkspaceScopeFilter scopeFilter;
 
     @Mock
@@ -37,7 +32,7 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        scope = new WorkspaceEventScopeAdapter(workspaces, monitors, scopeFilter);
+        scope = new WorkspaceEventScopeAdapter(workspaces, scopeFilter);
         lenient().when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
         lenient().when(workspace.getId()).thenReturn(WS);
         lenient().when(workspace.getStatus()).thenReturn(Workspace.WorkspaceStatus.ACTIVE);
@@ -80,26 +75,6 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
         assertThat(scope.admitted(WS)).isEmpty();
         assertThat(scope.admittedWhilePaused(WS)).isEmpty();
-    }
-
-    @Test
-    void shouldListOnlyTheMonitoredRepositoriesThatTheScopeFilterAllows() {
-        RepositoryToMonitor allowed = mock(RepositoryToMonitor.class);
-        RepositoryToMonitor filtered = mock(RepositoryToMonitor.class);
-        when(allowed.getNameWithOwner()).thenReturn("acme/app");
-        when(filtered.getNameWithOwner()).thenReturn("acme/secret");
-        when(workspace.getRepositoriesToMonitor()).thenReturn(Set.of(allowed, filtered));
-        when(scopeFilter.isRepositoryAllowed("acme/app")).thenReturn(true);
-        when(scopeFilter.isRepositoryAllowed("acme/secret")).thenReturn(false);
-
-        assertThat(scope.monitoredRepositories(WS)).containsExactly("acme/app");
-    }
-
-    @Test
-    void shouldFindTheWorkspacesThatMonitorARepository() {
-        when(monitors.findWorkspaceIdsByNameWithOwner("acme/app")).thenReturn(List.of(WS, 9L));
-
-        assertThat(scope.monitoring("acme/app")).containsExactly(WS, 9L);
     }
 
     @Test

@@ -36,12 +36,11 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
     }
 
     @Override
-    public PracticeReviewPolicy saveReviewPolicy(
-            long workspaceId, PracticeReviewPolicy policy, boolean rolloutChanged) {
+    public PracticeReviewPolicy saveReviewPolicy(long workspaceId, PracticeReviewPolicy policy, boolean sendingPaused) {
         var workspace = workspaces.findByIdForUpdate(workspaceId).orElseThrow();
         var settings = workspace.getReviewSettings();
         settings.replaceOverrides(policy);
-        if (rolloutChanged) settings.incrementRolloutRevision();
+        if (sendingPaused) settings.incrementRolloutRevision();
         settings.incrementConfigVersion();
         workspaces.save(workspace);
         return settings.snapshot();

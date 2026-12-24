@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
+import de.tum.cit.aet.hephaestus.work.scm.domain.common.ProcessingContext;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.GitHubIssueCommentProcessor;
 import de.tum.cit.aet.hephaestus.work.scm.github.issuecomment.dto.GitHubIssueCommentEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.GitHubPullRequestProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequest.dto.GitHubPullRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.pullrequestreview.dto.GitHubPullRequestReviewEventDTO;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -373,6 +375,23 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
     }
 
     @Test
+    void shouldReportNoNewHeadWhenASyncOnlyFillsInTheCounts() throws Exception {
+        handle(handler, loadPayload("pull_request_review.submitted"));
+        assertThat(storedPullRequest().countsKnown()).isFalse();
+        ObjectNode pullRequest =
+                (ObjectNode) json("pull_request_review.submitted").get("pull_request");
+        pullRequest.put("commits", 2).put("additions", 1).put("deletions", 1).put("changed_files", 1);
+
+        pullRequests.process(
+                objectMapper.treeToValue(pullRequest, GitHubPullRequestDTO.class),
+                ProcessingContext.forSync(null, testRepository, IdentityProviderType.GITHUB));
+
+        assertThat(storedPullRequest().getCommits()).isEqualTo(2);
+        assertThat(occasions("scm.pull_request.edited", storedPullRequest().getId()))
+                .isEmpty();
+    }
+
+    @Test
     void shouldReportNoNewHeadAfterAPayloadWithoutCounts() throws Exception {
         receivePullRequest("2025-10-28T21:37:58Z", 2);
 
@@ -511,7 +530,13 @@ class GitHubPullRequestReviewEventHandlerIntegrationTest extends BaseIntegration
         labeled.put("action", "labeled").put("number", 1);
         ObjectNode pullRequest = (ObjectNode) labeled.get("pull_request");
         pullRequest.put("updated_at", updatedAt);
-        if (commits > 0) pullRequest.put("commits", commits).put("changed_files", 1);
+        if (commits > 0) {
+            pullRequest
+                    .put("commits", commits)
+                    .put("additions", 1)
+                    .put("deletions", 1)
+                    .put("changed_files", 1);
+        }
         var event = objectMapper.treeToValue(labeled, GitHubPullRequestEventDTO.class);
         pullRequests.process(
                 required(event.pullRequest()), contexts.forWebhookEvent(event).orElseThrow());

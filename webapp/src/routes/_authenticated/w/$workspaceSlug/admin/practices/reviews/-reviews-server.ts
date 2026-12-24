@@ -270,7 +270,7 @@ const createMarkSchema = z.object({
 const removeMarkSchema = z.object({ reason: z.string().min(1) });
 
 const createDecisionSchema = z.object({
-	action: z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]),
+	action: z.enum(["WITHDRAW", "RESTORE"]),
 	reasonCode: z
 		.enum([
 			"INCORRECT",

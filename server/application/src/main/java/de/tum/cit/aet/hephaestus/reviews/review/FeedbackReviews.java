@@ -39,6 +39,9 @@ public interface FeedbackReviews {
      */
     UUID requireReadable(long workspaceId, UUID reviewId, long readerAccountId, TeamContent content);
 
+    /** Whether the review scope covers the repository and the base branch of the review's work, as both are now. */
+    boolean admitsWork(long workspaceId, UUID reviewId);
+
     /** What occasioned the review and when it was ordered. */
     @NamedInterface(name = "review", propagate = false)
     record Timing(ReviewOrigin origin, Instant orderedAt) {}

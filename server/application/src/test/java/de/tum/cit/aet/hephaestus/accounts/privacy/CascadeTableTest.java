@@ -319,7 +319,7 @@ class CascadeTableTest extends BaseUnitTest {
                             CLAIMED + "shouldRedactTheAnswersThatShowedFeedbackWhenItsSourceIsWithdrawn",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItIsTombstoned",
                             OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenItsCollectionIsRemoved",
-                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenOutlineIsDisconnected"),
+                            OUTLINE_SOURCE + "shouldEraseTheAnswersThatReadADocumentWhenAnAdminDisconnectsOutline"),
                     "A Slack disconnect erases every entry written in Slack and every tool result that could have"
                             + " copied a message, and a channel erasure erases those tool results, each with the answers"
                             + " written after such a result and every answer whose basis read one of them. A withdrawal"
@@ -496,13 +496,14 @@ class CascadeTableTest extends BaseUnitTest {
                     List.of(
                             "mentor.slack.events.SlackIngestServiceTest#"
                                     + "eraseChannel_revokesConsentErasesDerivedFeedbackAndDeletesStoredContentPromptly",
-                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased",
+                            DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt",
                             DERIVED_RESULTS + "shouldEraseOnlyTheRowsOfTheWorkThatTheEndedConnectionBrought"),
                     "A Slack channel erasure, a Slack disconnect, an Outline disconnect and an SCM mirror erasure"
                             + " delete the results about their work, with the feedback based on them and the"
                             + " scan-report members that name them (DerivedResultEraser). An Outline collection removal"
-                            + " and a repository removal keep the results about the removed work, which follow the"
-                            + " feedback retention (personal-data map, practice proof)."),
+                            + " does this for the documents whose rows it deletes. A document that Outline deleted and"
+                            + " a repository removal keep the results about the work, which follow the feedback"
+                            + " retention (personal-data map, practice proof)."),
             new Cell(
                     CascadeCause.ERASURE,
                     CascadeDependent.PRACTICE_RESULT,
