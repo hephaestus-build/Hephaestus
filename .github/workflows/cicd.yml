@@ -68,6 +68,7 @@ jobs:
       # The pull request's base when the run read it. A re-run replays the event, whose base may be old.
       pull-request-base: ${{ steps.opt_in.outputs.base }}
       tooling: ${{ steps.filter.outputs.tooling }}
+      alert-rules: ${{ steps.filter.outputs.alert-rules }}
       windows: ${{ steps.filter.outputs.windows }}
       evals: ${{ steps.filter.outputs.evals }}
       # The seeded upgrade installs the merge group's candidate image, even for a drill-only change.
@@ -573,8 +574,8 @@ jobs:
               # test:agents runs on this leg, and these files are what it tests.
               - 'server/application/src/main/resources/agent/**'
               - 'server/application/src/test/resources/agent/**'
-              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows, and
-              # test:alerts runs promtool on the alert rules in its files/ on this leg.
+              # test:tooling renders this chart with the real Helm CLI on this leg and on Windows. For a
+              # change of `alert-rules`, test:alerts runs promtool on this leg.
               - 'deploy/chart/**'
               # k3s-platform.test.ts renders the chart with these values and reads these files, and
               # gate:config-format checks them.
@@ -631,6 +632,10 @@ jobs:
               - 'security/scorecard-baseline.json'
               - 'project.code-workspace'
               - '.vscode/settings.json'
+            # What decides the verdict of promtool: the rules, their cases, and the script with the pinned image.
+            alert-rules:
+              - 'deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
+              - 'scripts/check-alert-rules.ts'
             evals:
               - 'evals/**'
             # Select Windows early for paths outside the excluded trees and instruction files.
@@ -1467,6 +1472,7 @@ jobs:
       extension_changed: ${{ (needs.detect-changes.outputs.extension == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       application_server_changed: ${{ (needs.detect-changes.outputs.server == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       tooling_changed: ${{ (needs.detect-changes.outputs.tooling == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
+      alert_rules_changed: ${{ (needs.detect-changes.outputs.alert-rules != 'false' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       evals_changed: ${{ (needs.detect-changes.outputs.evals == 'true' || needs.detect-changes.outputs.quality-config == 'true' || needs.detect-changes.outputs.unfiltered == 'true') && 'true' || 'false' }}
       windows_changed: ${{ needs.detect-changes.outputs.light-tier != 'true' && needs.detect-changes.outputs.draft-tier != 'true' && (needs.detect-changes.outputs.windows != 'false' || needs.detect-changes.outputs.queue-tier != 'false') && 'true' || 'false' }}
       client_generators_changed: ${{ (needs.detect-changes.outputs.client-generators == 'true' || needs.detect-changes.outputs.unfiltered == 'true' || needs.detect-changes.outputs.release-candidate == 'true') && 'true' || 'false' }}

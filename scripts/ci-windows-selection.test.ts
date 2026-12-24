@@ -129,6 +129,44 @@ void test("a file of an app that Node runs starts the Windows leg, and its page 
 	assert.ok(starts("webapp/scripts/export-assets.ts"));
 });
 
+function alertCases(outputs: Record<string, string>) {
+	return evaluate(cicd.getIn(["jobs", "Quality", "with", "alert_rules_changed"]), {
+		needs: { "detect-changes": { outputs } },
+	});
+}
+
+void test("only a change that promtool can judge differently runs the alert rule cases", async () => {
+	const alertFilter = filters.get("alert-rules", true);
+	const toolingFilter = filters.get("tooling", true);
+	assert.ok(isSeq(alertFilter) && isSeq(toolingFilter));
+	const matches = (list: typeof alertFilter, file: string) =>
+		asArray(list.toJSON(), "paths").some((pattern) =>
+			minimatch(file, asString(pattern, "path"), { dot: true }),
+		);
+	const known = { "quality-config": "false", unfiltered: "false" };
+	const script = await readFile("scripts/check-alert-rules.ts", "utf8");
+	const files = [...script.matchAll(/^const \w+File = "(?<name>hephaestus-alerts[^"]*)";$/gmu)].map(
+		(match) => `deploy/chart/hephaestus/files/${match.groups?.name ?? ""}`,
+	);
+	assert.equal(files.length, 2, "the rules and their cases");
+	for (const file of [...files, "scripts/check-alert-rules.ts"]) {
+		assert.ok(existsSync(file), file);
+		assert.ok(matches(alertFilter, file), file);
+		// The cases run on the tooling leg, so the same file must start that leg.
+		assert.ok(matches(toolingFilter, file), file);
+	}
+	assert.ok(!matches(alertFilter, "docs/admin/alert-rules.mdx"));
+	assert.equal(alertCases({ ...known, "alert-rules": "false" }), "false");
+	assert.equal(alertCases({ ...known, "alert-rules": "true" }), "true");
+	assert.equal(alertCases(known), "true", "a missing selection runs the cases");
+	assert.equal(alertCases({ ...known, "alert-rules": "false", unfiltered: "true" }), "true");
+	assert.equal(alertCases({ ...known, "alert-rules": "false", "quality-config": "true" }), "true");
+	assert.equal(
+		quality.getIn(["on", "workflow_call", "inputs", "alert_rules_changed", "default"]),
+		"true",
+	);
+});
+
 function generators(event: string, outputs: Record<string, string>) {
 	return evaluate(cicd.getIn(["jobs", "Quality", "with", "client_generators_changed"]), {
 		github: { event_name: event },
