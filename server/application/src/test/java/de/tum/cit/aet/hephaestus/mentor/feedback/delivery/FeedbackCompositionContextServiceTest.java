@@ -114,7 +114,7 @@ class FeedbackCompositionContextServiceTest {
         when(check.allowed()).thenReturn(true);
         when(gate.evaluateComposition(any(), anyLong(), anyList(), any())).thenReturn(check);
         when(gate.mode(any())).thenReturn(FeedbackMode.AUTOMATIC);
-        when(conversation.isReady(1)).thenReturn(true);
+        when(conversation.answers(1, 7)).thenReturn(true);
         when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(Optional.empty(), List.of(current, historical)));
         when(support.select(1, 7, 5, reviewId, now, now))
@@ -324,9 +324,11 @@ class FeedbackCompositionContextServiceTest {
         verifyNoInteractions(history, conversation);
     }
 
+    /** A note comes only in an answer to the person. One who never chose gets no answer, so no note waits for them. */
     @Test
-    void shouldReportTheConversationUnavailableWhenTheConversationIsNotReady() {
-        when(conversation.isReady(1)).thenReturn(false);
+    void shouldReportTheConversationUnavailableWhenHephaestusCannotAnswerThePerson() {
+        when(conversation.isReady(1)).thenReturn(true);
+        when(conversation.answers(1, 7)).thenReturn(false);
         assertThat(service.conversationDecision(snapshot, current))
                 .isEqualTo(new FeedbackCompositionContextService.ConversationAdmission(
                         ConversationDecision.CONVERSATION_UNAVAILABLE, FeedbackStopReason.RECIPIENT_UNAVAILABLE));

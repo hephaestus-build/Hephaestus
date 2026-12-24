@@ -46,9 +46,10 @@ public final class MentorMetrics {
     public static final String REVIEW_CALL_REFUSED = "mentor.review.call.refused";
 
     /**
-     * A request that ended {@code PROVIDER_UNAVAILABLE}: its claims ran out, and the AI provider failed the last call of
-     * the last one. By {@code owner}: {@code person}, {@code work_place} or {@code team}. The refused calls before it
-     * count as {@code passing} in {@link #REVIEW_CALL_REFUSED}.
+     * A review call that the AI provider failed: no connection, a stall, HTTP 408, 429 or 5xx, or a pause of the
+     * connection after such failures. By {@code owner}: {@code person}, {@code work_place} or {@code team}. It counts
+     * while the request still waits for the provider. The call also counts as {@code passing} in {@link
+     * #REVIEW_CALL_REFUSED}.
      */
     public static final String PROVIDER_UNAVAILABLE = "mentor.request.provider.unavailable";
 

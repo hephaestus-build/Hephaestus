@@ -44,10 +44,17 @@ import org.springframework.transaction.annotation.Transactional;
 @OwnerScope.StoredOwnerOperation
 @RequiredArgsConstructor
 public class MentorReviewIntakePass {
-    /** A review's mentor work ends this long after its seal: when its work-place handoff expires. */
+    /** A team's or a work place's review ends this long after its seal: when its work-place handoff expires. */
     static final Duration LIFETIME = Duration.ofHours(2);
 
+    /**
+     * A person's review ends this long after its seal: when its inputs are no longer kept. After {@link #LIFETIME} only
+     * the practice page is written.
+     */
+    static final Duration PERSONAL_LIFETIME = Duration.ofHours(24);
+
     private static final double LIFETIME_SECONDS = (double) LIFETIME.toSeconds();
+    private static final double PERSONAL_LIFETIME_SECONDS = (double) PERSONAL_LIFETIME.toSeconds();
 
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence fence;
@@ -104,7 +111,7 @@ public class MentorReviewIntakePass {
             var _ = rows.insertOwner(account);
             if (rows.lockOwnerOrSkip(account).isEmpty()) return 0;
         }
-        var pending = rows.lockPendingOrSkip(account, LIFETIME_SECONDS, limit);
+        var pending = rows.lockPendingOrSkip(account, PERSONAL_LIFETIME_SECONDS, limit);
         return take(new ReviewScope.Personal(account), pending, admitted ? null : Reason.OWNER_REFUSED);
     }
 
@@ -173,7 +180,7 @@ public class MentorReviewIntakePass {
         UUID attempt = UUID.randomUUID();
         boolean opened = switch (scope) {
             case ReviewScope.Personal(long account) ->
-                rows.openRequest(request, event, account, LIFETIME_SECONDS) == 1
+                rows.openRequest(request, event, account, PERSONAL_LIFETIME_SECONDS) == 1
                         && rows.queueAttempt(attempt, request, account) == 1
                         && rows.markOpened(event, account, request) == 1;
             case ReviewScope.Team(long workspace, UUID team) ->

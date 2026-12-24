@@ -61,7 +61,10 @@ import org.jspecify.annotations.Nullable;
 @Getter
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class MentorAttempt {
-    /** How many claims an attempt gets: a lease that lapses this often ends the attempt. */
+    /**
+     * How many claims an attempt gets: a lease that lapses this often ends the attempt. A claim whose call
+     * cost nothing, as in most outages, is given back ({@link MentorAttempts#returnClaim}).
+     */
     public static final int MAX_CLAIMS = 3;
 
     /**
