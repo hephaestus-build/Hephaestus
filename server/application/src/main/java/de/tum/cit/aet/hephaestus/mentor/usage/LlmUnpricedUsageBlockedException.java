@@ -22,8 +22,8 @@ public class LlmUnpricedUsageBlockedException extends RuntimeException {
     private static String message(UsageFundingSource fundingSource) {
         return fundingSource == UsageFundingSource.WORKSPACE
                 ? "Some usage has no price, so the server cannot check it against the cap. A workspace admin can "
-                        + "add the price or remove the cap."
+                        + "add the price or choose No limit."
                 : "Some usage has no price, so the server cannot check it against the budget. An instance admin "
-                        + "can add the price or remove the budget.";
+                        + "can add the price or choose No limit.";
     }
 }

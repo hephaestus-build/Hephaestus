@@ -4,8 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthProperties;
 import de.tum.cit.aet.hephaestus.accounts.auth.AuthPropertiesFixture;
@@ -316,8 +314,6 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
             List<String> bootstrapAdmins) {
         var seed = new AuthProperties.LoginProviderSeed(
                 LoginProvider.ProviderType.FIGMA, "https://www.figma.com", "client", "secret", "Figma", true);
-        var bootstrap = mock(AuthProperties.class);
-        when(bootstrap.bootstrapAdmins()).thenReturn(bootstrapAdmins);
         return new AccountProvisioningService(
                 accountRepository,
                 identityRepository,
@@ -325,7 +321,7 @@ class AccountProvisioningIntegrationTest extends RealAuthIntegrationTest {
                 loginProviderRepository,
                 emails,
                 creator,
-                new AdminBootstrapPolicy(bootstrap),
+                new AdminBootstrapPolicy(AuthPropertiesFixture.withBootstrap(bootstrapAdmins, "")),
                 Clock.systemUTC(),
                 events,
                 fence,

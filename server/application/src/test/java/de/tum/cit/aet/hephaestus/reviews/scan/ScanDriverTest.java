@@ -64,13 +64,14 @@ class ScanDriverTest extends BaseUnitTest {
     private final ReviewQueue queue = mock(ReviewQueue.class);
     private final ReviewJobRepository jobs = mock(ReviewJobRepository.class);
     private final ReviewJobLifecycleService lifecycle = mock(ReviewJobLifecycleService.class);
+    private final ReviewStart starts = mock(ReviewStart.class);
     private final ReviewAssignmentSnapshot assignment = RuntimeReviewTestData.assignment(null, null);
     private final ReviewSnapshot review = RuntimeReviewTestData.review(ReviewKind.SCAN, assignment);
     private final ScanDriver driver = new ScanDriver(
             scans,
             reuse,
             reviews,
-            mock(ReviewStart.class),
+            starts,
             inventory,
             budget,
             queue,
@@ -122,6 +123,22 @@ class ScanDriverTest extends BaseUnitTest {
         driver.advance(state(1, 0, 0, 0, false));
         assertCompletion(ReviewStatus.PARTIAL, ReviewStopReason.BUDGET);
         verifyNoInteractions(queue);
+    }
+
+    @Test
+    void shouldWaitWithoutClosingUntilSomeoneChoosesTheMonthlyBudget() {
+        var state = state(1, 0, 0, 0, false);
+        when(budget.permits(state, List.of(assignment)))
+                .thenThrow(new ScanBudgetNotChosenException("Nobody has chosen a monthly budget."))
+                .thenReturn(true);
+
+        driver.advance(state);
+        verify(starts).requeue(1, review.id());
+        verifyNoInteractions(queue, reviews);
+
+        driver.advance(state);
+        verify(queue).enqueue(review, assignment.item().itemId(), List.of(assignment.id()));
+        verifyNoInteractions(reviews);
     }
 
     @Test

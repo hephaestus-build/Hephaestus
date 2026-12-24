@@ -4,7 +4,13 @@ import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 
-/** Verified identity closure, never inferred from names, logins, email or cached actor ids. */
+/**
+ * Verified identity closure, never inferred from names, logins, email or cached actor ids.
+ *
+ * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no
+ *     person: they only tell whether a text still names this one. A request keeps them, because the restriction of an
+ *     erased person removes their profile before the erasure reads the last texts.
+ */
 public record PersonScope(
         @Nullable Long accountId,
         List<PersonIdentity> identities,
@@ -12,9 +18,15 @@ public record PersonScope(
         List<Long> conversationIds,
         List<Long> outlineDocumentIds,
         List<Long> scmArtifactIds,
-        List<UUID> derivedJobIds) {
+        List<UUID> derivedJobIds,
+        List<String> names) {
     public PersonScope(@Nullable Long accountId, List<PersonIdentity> identities, List<Long> userIds) {
-        this(accountId, identities, userIds, List.of(), List.of(), List.of(), List.of());
+        this(accountId, identities, userIds, List.of());
+    }
+
+    public PersonScope(
+            @Nullable Long accountId, List<PersonIdentity> identities, List<Long> userIds, List<String> names) {
+        this(accountId, identities, userIds, List.of(), List.of(), List.of(), List.of(), names);
     }
 
     public PersonScope(
@@ -27,6 +39,25 @@ public record PersonScope(
         this(accountId, identities, userIds, conversationIds, outlineDocumentIds, scmArtifactIds, List.of());
     }
 
+    public PersonScope(
+            @Nullable Long accountId,
+            List<PersonIdentity> identities,
+            List<Long> userIds,
+            List<Long> conversationIds,
+            List<Long> outlineDocumentIds,
+            List<Long> scmArtifactIds,
+            List<UUID> derivedJobIds) {
+        this(
+                accountId,
+                identities,
+                userIds,
+                conversationIds,
+                outlineDocumentIds,
+                scmArtifactIds,
+                derivedJobIds,
+                List.of());
+    }
+
     public PersonScope {
         identities = List.copyOf(identities);
         userIds = List.copyOf(userIds);
@@ -34,5 +65,7 @@ public record PersonScope(
         outlineDocumentIds = List.copyOf(outlineDocumentIds);
         scmArtifactIds = List.copyOf(scmArtifactIds);
         derivedJobIds = List.copyOf(derivedJobIds);
+        // A request that the previous release froze has none.
+        names = names == null ? List.of() : List.copyOf(names);
     }
 }

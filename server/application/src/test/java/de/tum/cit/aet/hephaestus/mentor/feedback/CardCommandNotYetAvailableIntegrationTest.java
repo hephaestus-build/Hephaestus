@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.PracticePageFeedbackRo
 import de.tum.cit.aet.hephaestus.reviews.model.ResultFacts;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultVisibilityPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
 import java.time.Clock;
@@ -22,6 +23,7 @@ import java.util.stream.Collectors;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 
@@ -41,7 +43,7 @@ class CardCommandNotYetAvailableIntegrationTest extends AbstractCardCommandInteg
     @MockitoBean
     PracticePageFeedbackRouter pageRouter;
 
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean

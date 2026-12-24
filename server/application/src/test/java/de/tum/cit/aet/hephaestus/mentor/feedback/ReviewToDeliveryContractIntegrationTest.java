@@ -6,7 +6,6 @@ import static org.assertj.core.api.Assertions.tuple;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.Application;
@@ -4796,8 +4795,19 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         try (var review = claimedReview(FeedbackMode.AUTOMATIC)) {
             var ended = completedCompositionAwaitingReadback(review);
             // An ended run's attempt is final, so the release reads a limit that even a first attempt exceeds.
-            var capacity = spy(context.getBean(AgentCapacityProperties.class));
-            when(capacity.reviewRetries()).thenReturn(-1);
+            var limits = context.getBean(AgentCapacityProperties.class);
+            var capacity = new AgentCapacityProperties(
+                    limits.leaseTtl(),
+                    limits.turnLeaseTtl(),
+                    limits.turns(),
+                    limits.leaseRenewal(),
+                    -1,
+                    limits.bandAging(),
+                    limits.permitAging(),
+                    limits.sandboxStart(),
+                    limits.sandboxIdle(),
+                    limits.conversationSandboxIdle(),
+                    limits.modelOutageWindow());
             var release = new CompositionInputsRelease(
                     jobs,
                     new ReviewCompositionContinuation(
