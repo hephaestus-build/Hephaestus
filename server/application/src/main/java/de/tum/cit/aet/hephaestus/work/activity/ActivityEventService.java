@@ -57,7 +57,8 @@ public class ActivityEventService implements ActivityRecorder {
                 .description("Number of duplicate activity events skipped")
                 .register(meterRegistry);
         this.eventsFailedCounter = Counter.builder(ActivityMetrics.ACTIVITY_EVENTS_FAILED)
-                .description("Number of activity events that were not recorded")
+                .description(
+                        "Number of activity events not recorded: the write failed, the workspace is missing, or it does not follow the repository")
                 .register(meterRegistry);
         this.meterRegistry = meterRegistry;
     }

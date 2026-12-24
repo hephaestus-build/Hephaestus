@@ -51,7 +51,7 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
-    /** Activity overload applies backpressure to the producer instead of rejecting committed events. */
+    /** Adds the authors of commits to Activity once they are known. When it is full, the producer runs the task itself. */
     @Bean(name = "activityExecutor")
     public ThreadPoolTaskExecutor activityExecutor() {
         ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();

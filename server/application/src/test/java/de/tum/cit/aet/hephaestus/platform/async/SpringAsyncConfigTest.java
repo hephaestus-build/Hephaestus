@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnosticAspect;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
@@ -91,6 +92,32 @@ class SpringAsyncConfigTest {
         executor.initialize();
         executor.shutdown();
         assertThatThrownBy(() -> executor.execute(() -> {})).isInstanceOf(TaskRejectedException.class);
+    }
+
+    @Test
+    void shouldRunActivityOnTheCallerWhenTheQueueIsFull() throws Exception {
+        var executor = new SpringAsyncConfig().activityExecutor();
+        executor.initialize();
+        var busy = new CountDownLatch(executor.getMaxPoolSize());
+        var release = new CompletableFuture<Void>();
+        try {
+            for (int thread = 0; thread < executor.getMaxPoolSize(); thread++) {
+                executor.execute(() -> {
+                    busy.countDown();
+                    release.join();
+                });
+            }
+            assertThat(busy.await(2, TimeUnit.SECONDS)).isTrue();
+            for (int waiting = 0; waiting < executor.getQueueCapacity(); waiting++) executor.execute(() -> {});
+            var ranOn = new AtomicReference<Thread>();
+
+            executor.execute(() -> ranOn.set(Thread.currentThread()));
+
+            assertThat(ranOn.get()).isSameAs(Thread.currentThread());
+        } finally {
+            release.complete(null);
+            executor.shutdown();
+        }
     }
 
     static class AsyncProbe {

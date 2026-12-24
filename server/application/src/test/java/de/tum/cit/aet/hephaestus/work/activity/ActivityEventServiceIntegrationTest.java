@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.work.scm.domain.common.DataSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -612,26 +613,74 @@ class ActivityEventServiceIntegrationTest extends BaseIntegrationTest {
         }
 
         @Test
-        void shouldTakeTheRemovedStoreOutOfAnOpenErasure() throws Exception {
-            UUID request = UUID.randomUUID();
-            jdbc.update(
-                    """
-                    INSERT INTO person_data_request(id,state,selections_json,counts_json,completed_json,created_at,expires_at,version)
-                    VALUES (?,'FAILED',?,?,?,now(),now(),0)
-                    """,
-                    request,
-                    "{\"activity_event\":[],\"activity_publication\":[]}",
-                    "{\"activity_event\":2,\"activity_publication\":1}",
-                    "{\"activity_publication\":1}");
+        void shouldWriteNoActWhenTheWorkspaceIsNotConnected() throws Exception {
+            ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
+            connections.saveAndFlush(connection);
+            String by = "\"actorId\":" + testUser.getId() + ",\"repositoryId\":" + testRepository.getId();
+            stored(NAME, false, "issue.created", "2026-01-10T01:00:00Z", by, "issue", 1, null);
 
             upgrade();
 
-            assertThat(jdbc.queryForMap(
-                            "SELECT selections_json, counts_json, completed_json FROM person_data_request WHERE id=?",
-                            request))
-                    .containsEntry("selections_json", "{\"activity_event\": []}")
-                    .containsEntry("counts_json", "{\"activity_event\": 2}")
-                    .containsEntry("completed_json", "{}");
+            assertThat(keys()).isEmpty();
+            assertThat(storedEvents()).isEmpty();
+        }
+
+        @Test
+        void shouldTakeTheRemovedStoreOutOfOpenRequestsAndKeepAReceipt() throws Exception {
+            for (String state : List.of("PREVIEW", "ERASING", "FAILED"))
+                request(state, "{\"activity_publication\":{}}");
+            request("COMPLETE", null);
+
+            upgrade();
+
+            assertThat(jdbc.queryForList(
+                            "SELECT concat_ws(' ',state,selections_json,counts_json,completed_json) FROM person_data_request",
+                            String.class))
+                    .containsExactlyInAnyOrder(
+                            "PREVIEW {} {\"activity_event\": 2} {}",
+                            "ERASING {} {\"activity_event\": 2} {}",
+                            "FAILED {} {\"activity_event\": 2} {}",
+                            "COMPLETE {\"activity_event\":2,\"activity_publication\":1} {\"activity_publication\":{\"count\":1}}");
+        }
+
+        @Test
+        void shouldKeepTheFinishedExportOfAnotherPersonInAWorkspaceOfTheRequest() throws Exception {
+            long person = Objects.requireNonNull(schemaOwner.queryForObject(
+                    "INSERT INTO account(display_name) VALUES ('Another person') RETURNING id", Long.class));
+            schemaOwner.update(
+                    "INSERT INTO conversation(id,workspace_id,account_id,created_at,last_activity_at) VALUES (?,?,?,now(),now())",
+                    UUID.randomUUID(),
+                    testWorkspace.getId(),
+                    person);
+            request(
+                    "FAILED",
+                    "{\"activity_publication\":{},\"conversation_entry_tool_result_copy\":{\"rows\":[{\"columns\":{\"workspace_id\":"
+                            + testWorkspace.getId() + "}}]}}");
+            schemaOwner.update(
+                    ReadyExportFence.CTE + "INSERT INTO account_export(account_id,status,expires_at,payload)"
+                            + " SELECT ?,'READY',now()+interval '1 day','\\x01' FROM fence",
+                    person,
+                    person);
+
+            upgrade();
+
+            assertThat(schemaOwner.queryForMap(
+                            "SELECT status, encode(payload,'hex') AS payload FROM account_export WHERE account_id=?",
+                            person))
+                    .containsEntry("status", "READY")
+                    .containsEntry("payload", "01");
+        }
+
+        private void request(String state, @Nullable String selections) {
+            jdbc.update(
+                    """
+                    INSERT INTO person_data_request(id,state,selections_json,counts_json,completed_json,created_at,expires_at,version)
+                    VALUES (gen_random_uuid(),?,?,?,?,now(),now(),0)
+                    """,
+                    state,
+                    selections,
+                    "{\"activity_event\":2,\"activity_publication\":1}",
+                    "{\"activity_publication\":{\"count\":1}}");
         }
 
         private void stored(

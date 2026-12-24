@@ -35,7 +35,7 @@ class PublicationMoveChangelogTest extends HephaestusArchitectureTest {
     /** The moves that also give a class a new simple name. Every other move changes the package alone. */
     private static final Set<String> RENAMES = Set.of("connections-final-names");
 
-    /** Events whose last registered listener is gone. A later move finds no listener for them, so it leaves their names. */
+    /** A listener that is gone, and the events of listeners that are gone. A later move leaves these names as they are. */
     private static final Set<String> WITHOUT_LISTENER = Set.of(
             ROOT + "connections.api" + ".ConnectionLifecycleEvent$Deactivated",
             ROOT + "work.activity" + ".ActivityFact",
