@@ -39,6 +39,7 @@ public class ConversationSituation {
     static final int MAX_THREADS = 10;
     private static final int EXCERPT_CHARS = 120;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+
     /**
      * The question that ends an answer when Hephaestus asks for the next try. The prompt gives this question in English
      * and German. In another language the turn has only the prompt's rule.
