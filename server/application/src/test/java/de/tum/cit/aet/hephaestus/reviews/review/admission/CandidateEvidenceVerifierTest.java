@@ -19,9 +19,11 @@ import de.tum.cit.aet.hephaestus.reviews.handler.EvidenceSnapshotFixtures;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.Candidate;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.candidate.CandidateParser;
+import de.tum.cit.aet.hephaestus.reviews.spi.BasisToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CandidateRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationRefusal;
+import de.tum.cit.aet.hephaestus.reviews.spi.CitationToCheck;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerdict;
 import de.tum.cit.aet.hephaestus.reviews.spi.CitationVerifier;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
@@ -423,6 +425,116 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
         assertThat(candidate.citations().getFirst().anchor()).isNull();
     }
 
+    /** A Not met with one problem for each quote, which cites that line of {@link #TEXT} under the duty beside it. */
+    private Candidate problems(List<String> quotes, List<String> duties) {
+        var problems = new ArrayList<String>();
+        for (int line = 1; line <= quotes.size(); line++) {
+            problems.add("""
+                {"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
+                 "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                   "startLine":%d,"endLine":%d,"quote":"%s"}],
+                 "basis":{"type":"duty","criterionQuote":"%s","event":0,"explanation":"The document must meet this"}}
+                """.formatted(line, line, quotes.get(line - 1), duties.get(line - 1)));
+        }
+        return CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
+             "problems":[%s],"evidence":{},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """.formatted(String.join(",", problems))));
+    }
+
+    private CandidateEvidenceVerifier.Unverified refusalOf(CandidateEvidenceVerifier verifier, Candidate candidate) {
+        try {
+            verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true));
+        } catch (CandidateEvidenceVerifier.Unverified refused) {
+            return refused;
+        }
+        throw new AssertionError("The candidate was verified");
+    }
+
+    @Test
+    void shouldNameEveryUnverifiedQuoteInOneRefusal() {
+        var candidate = problems(
+                List.of("Not in the text", "Exact quote", "Also not in the text"),
+                List.of("Use clear names.", "Use clear names.", "Use clear names."));
+
+        var refused = refusalOf(verifier(TEXT), candidate);
+
+        assertThat(refused.refusals())
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote is absent or ambiguous in the captured text at document/body:1-1;"
+                                + " The quote is absent or ambiguous in the captured text at document/body:3-3"));
+        assertThat(refused.failure()).isEqualTo(candidate.allCitations().getFirst());
+    }
+
+    /** The one correction must fix all of them, whichever check finds them. */
+    @Test
+    void shouldNameAWrongQuoteAWrongDutyAndEveryRangeAcrossElementsTogether() {
+        var verifier = verifier(TEXT);
+        when(domain.verify(any()))
+                .thenReturn(CitationVerdict.refused(List.of(
+                        new CitationRefusal(1, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "Lines 2-2 cross two"),
+                        new CitationRefusal(2, CandidateRefusal.CITATION_ELEMENT_UNRESOLVED, "Lines 3-3 cross two"))));
+
+        var refused = refusalOf(
+                verifier,
+                problems(
+                        List.of("Not in the text", "Exact quote", "After"),
+                        List.of("Use clear names.", "Use clearer names.", "Use clearest names.")));
+
+        assertThat(refused.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED);
+        assertThat(refused.refusals())
+                .containsExactly(
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.QUOTE_UNVERIFIED,
+                                "The quote is absent or ambiguous in the captured text at document/body:1-1"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.DUTY_QUOTE_UNVERIFIED,
+                                "problems.1.basis.criterionQuote is absent from the pinned criteria and questions;"
+                                        + " problems.2.basis.criterionQuote is absent from the pinned criteria and"
+                                        + " questions"),
+                        new ReviewOutputService.Refused(
+                                CandidateRefusal.CITATION_ELEMENT_UNRESOLVED,
+                                "Lines 2-2 cross two; Lines 3-3 cross two"));
+        var check = ArgumentCaptor.forClass(CitationCheck.class);
+        verify(domain).verify(check.capture());
+        assertThat(check.getValue().citations())
+                .extracting(CitationToCheck::index)
+                .containsExactly(1, 2);
+    }
+
+    /** The domain would call the basis out of range, and the citation is there: only its quote is wrong. */
+    @Test
+    void shouldNotAskTheDomainAboutABasisWhoseCitationIsRefused() {
+        var verifier = verifier(TEXT);
+        var candidate = CandidateParser.parse(MAPPER.readTree("""
+            {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
+             "problems":[{"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
+               "citations":[
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":1,"endLine":1,"quote":"Not in the text"},
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":2,"endLine":2,"quote":"Exact quote"}],
+               "basis":{"type":"worsened","base":0,"head":1,"explanation":"The change makes the text worse"}},
+              {"severity":"MINOR","summary":"Another problem","explanation":"The body has another problem",
+               "citations":[
+                 {"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                  "startLine":3,"endLine":3,"quote":"After"}],
+               "basis":{"type":"introduced","head":0,"explanation":"The change adds the text"}}],
+             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """));
+
+        assertThat(refusalOf(verifier, candidate).refusals())
+                .extracting(ReviewOutputService.Refused::reason)
+                .containsExactly(CandidateRefusal.QUOTE_UNVERIFIED);
+        var check = ArgumentCaptor.forClass(CitationCheck.class);
+        verify(domain).verify(check.capture());
+        assertThat(check.getValue().bases())
+                .extracting(BasisToCheck::problemIndex)
+                .containsExactly(1);
+    }
+
     @Test
     void shouldRefuseAnExampleAtTheProblemWhenDeclaredLinesHideTheOverlap() {
         var verifier = verifier(TEXT);
@@ -544,7 +656,8 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                             verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting(quote), captured))
                     .isInstanceOfSatisfying(
                             CandidateEvidenceVerifier.Unverified.class,
-                            refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED));
+                            refusal -> assertThat(refusal.refusal()).isEqualTo(CandidateRefusal.QUOTE_UNVERIFIED))
+                    .hasMessageContaining("document/body:1-1 includes a message");
         }
         assertThat(verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, quoting("Exact quote"), captured)
                         .citations())
