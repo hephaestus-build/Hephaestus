@@ -1456,5 +1456,65 @@
 		"claimed": false,
 		"consulted": true,
 		"tied": true
+	},
+	{
+		"name": "the reworded category claim is backed by a search for each of its words",
+		"patterns": [
+			"(?i)persisted|contract|auth"
+		],
+		"subject": "the words persisted, contract and auth",
+		"texts": [
+			"no file in the repository contains the words persisted, contract or auth"
+		],
+		"claimed": true,
+		"consulted": false,
+		"tied": true,
+		"patternsWithMatches": [],
+		"owesHits": false
+	},
+	{
+		"name": "the reworded category claim needs each of its words searched",
+		"patterns": [
+			"(?i)auth"
+		],
+		"subject": "the words persisted, contract and auth",
+		"texts": [
+			"no file in the repository contains the words persisted, contract or auth"
+		],
+		"claimed": true,
+		"consulted": false,
+		"tied": false,
+		"patternsWithMatches": [],
+		"owesHits": false
+	},
+	{
+		"name": "the reworded category claim needs a search, also when the result names no source",
+		"patterns": [],
+		"subject": "the words persisted, contract and auth",
+		"texts": [
+			"no file in the repository contains the words persisted, contract or auth"
+		],
+		"claimed": true,
+		"consulted": false,
+		"tied": false,
+		"patternsWithMatches": [],
+		"owesHits": false
+	},
+	{
+		"name": "the reworded category claim must say what a match is",
+		"patterns": [
+			"(?i)persisted|contract|auth"
+		],
+		"subject": "the words persisted, contract and auth",
+		"texts": [
+			"no file in the repository contains the words persisted, contract or auth"
+		],
+		"claimed": true,
+		"consulted": false,
+		"tied": true,
+		"patternsWithMatches": [
+			"(?i)persisted|contract|auth"
+		],
+		"owesHits": true
 	}
 ]

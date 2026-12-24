@@ -14,14 +14,6 @@ public interface McpTool {
     /** The tool's name, description and input and output schemas. */
     McpSchema.Tool definition();
 
-    /**
-     * Whether a call needs {@code practices:write} (ADR 0110 decision 14): the tool changes the workspace, or it returns
-     * what only that scope may read ({@link McpToolFor#needsWriteScope}).
-     */
-    default boolean writes() {
-        return false;
-    }
-
     /** Runs the tool. The arguments have passed the input schema. */
     McpSchema.CallToolResult call(Map<String, Object> arguments);
 

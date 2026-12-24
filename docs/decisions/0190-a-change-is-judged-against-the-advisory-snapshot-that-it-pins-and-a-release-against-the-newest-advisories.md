@@ -63,7 +63,7 @@ No registry holds them, so Renovate reads that list through a custom datasource.
 - Good: a release still cannot ship a known, fixable HIGH or CRITICAL finding, and the daily rescan still reports a new finding on `main` within a day.
 - Bad: a pull request can add a package that the newest database calls vulnerable, if the snapshot does not know the advisory yet. The daily rescan and the Version PR find it.
 - Bad: the 7-day bound of ADR 0174 rarely applies. A change does not see an advisory that is newer than its snapshot, and the bump that brings it in judges the whole tree. Thus, an advisory puts no pressure on other changes before the bump merges.
-- Bad: if nobody completes a bump pull request, the snapshot gets older, and pull requests check against older advisories. The daily rescan and the release still use the newest database. The daily rescan fails when the snapshot is 14 days old, and `scheduled-failures.yml` opens an issue for the maintainers.
+- Bad: if nobody completes a bump pull request, the snapshot gets older, and pull requests check against older advisories. The daily rescan and the release still use the newest database. The daily rescan fails when the snapshot is 14 days old, and the [main status](../contributor/ci-cd.mdx#main-status) issue tells the maintainers.
 - Bad: the bump pull request is the most expensive pull request of the week: it builds and scans every image.
 
 ## Confirmation

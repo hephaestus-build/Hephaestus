@@ -313,6 +313,8 @@ export interface TierRun {
 	readonly filter?: Readonly<Record<string, string>>;
 	readonly pullRequest?: Readonly<Record<string, unknown>>;
 	readonly releaseCandidate?: string;
+	/** Whether a changed path belongs to no leg. */
+	readonly unnamedPath?: string;
 	/** The opt-in step's light-tier decision for a layer of a stack. */
 	readonly light?: string;
 	/** The live draft read; undefined is a read that failed before it wrote the output. */
@@ -359,6 +361,7 @@ export function evaluateTierOutput(source: string, event: string, run: TierRun =
 				opt_in: { outputs: optIn },
 				filter: { outputs: run.filter ?? {} },
 				release_candidate: { outputs: { "release-candidate": run.releaseCandidate ?? "false" } },
+				unnamed_paths: { outputs: { found: run.unnamedPath ?? "false" } },
 			},
 		}),
 		data.reviver,

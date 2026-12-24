@@ -49,6 +49,7 @@ export const METASPACE_SHARE = 0.85;
 export const READY_RATIO_LIMIT = 1.25;
 const WARM_UP_SECONDS = 60;
 const READY_TIMEOUT_MS = 240_000;
+const MIGRATION_TIMEOUT_MS = 600_000;
 /** No request may hold the job: an accepted connection that never answers fails the run. */
 const REQUEST_TIMEOUT_MS = 10_000;
 const SYSTEM_KEY = "startupTestEncryptionKey01234567";
@@ -164,42 +165,52 @@ function databaseEnvironment(database: string, migrationMode = false): string[] 
 	];
 }
 
-function migrate(chart: Chart, subject: Subject, label: string): void {
+/** What a failed `output` call printed. */
+function printed(error: unknown): string {
+	return isRecord(error) && typeof error.stderr === "string"
+		? `${String(error.stdout)}${error.stderr}`
+		: String(error);
+}
+
+async function migrate(chart: Chart, subject: Subject, label: string): Promise<void> {
 	const name = `${runId}-${label}`;
 	started.push(name);
-	// The migrate run mode sets no JVM options of its own, as the chart's migration Job does.
-	const result = spawnSync(
-		"docker",
-		[
-			"run",
-			"--rm",
-			"--name",
-			name,
-			"--network",
-			network,
-			"--cpus",
-			chart.migration.cpus,
-			"--memory",
-			chart.migration.memory,
-			"--env",
-			"SPRING_PROFILES_ACTIVE=e2e,migrate",
-			"--env",
-			"JAVA_TOOL_OPTIONS=-XX:AOTMode=on",
-			...databaseEnvironment(subject.database, true),
-			subject.image,
-		],
-		{ encoding: "utf8", maxBuffer: CAPTURE_LIMIT_BYTES, timeout: 600_000 },
-	);
-	if (result.status !== 0) {
+	try {
+		// The migrate run mode sets no JVM options of its own, as the chart's migration Job does.
+		await output(
+			"docker",
+			[
+				"run",
+				"--rm",
+				"--name",
+				name,
+				"--network",
+				network,
+				"--cpus",
+				chart.migration.cpus,
+				"--memory",
+				chart.migration.memory,
+				"--env",
+				"SPRING_PROFILES_ACTIVE=e2e,migrate",
+				"--env",
+				"JAVA_TOOL_OPTIONS=-XX:AOTMode=on",
+				...databaseEnvironment(subject.database, true),
+				subject.image,
+			],
+			{ signal: AbortSignal.timeout(MIGRATION_TIMEOUT_MS) },
+		);
+	} catch (error) {
+		const ended = isRecord(error) ? error : {};
+		// oxlint-disable-next-line eslint/preserve-caught-error -- its message is the whole command, with the passwords
 		throw new Error(
-			`The migrate run mode of ${subject.image} exited with ${String(result.status ?? result.signal)}; with -XX:AOTMode=on, a rejected AOT cache stops it:\n${result.stdout}${result.stderr}`,
+			`The migrate run mode of ${subject.image} ended with ${String(ended.code ?? ended.signal)}; with -XX:AOTMode=on, a rejected AOT cache stops it:\n${String(ended.stdout)}${String(ended.stderr)}`,
 		);
 	}
 }
 
-interface Run {
+interface Server {
 	readonly name: string;
-	readonly exposition: string;
+	readonly address: string;
 }
 
 async function start(
@@ -208,8 +219,7 @@ async function start(
 	label: string,
 	address: string,
 	aotMode: "on" | "off",
-	warmUp: boolean,
-): Promise<Run> {
+): Promise<Server> {
 	const name = `${runId}-${label}`;
 	started.push(name);
 	docker(
@@ -250,46 +260,51 @@ async function start(
 		...databaseEnvironment(subject.database),
 		subject.image,
 	);
-	const application = `http://${address}:8080`;
-	const management = `http://${address}:9090`;
 	const deadline = Date.now() + READY_TIMEOUT_MS;
 	for (;;) {
 		if (docker("inspect", "--format", "{{.State.Running}}", name) !== "true") {
 			throw new Error(`${label} stopped before it was ready:\n${docker("logs", name)}`);
 		}
-		const ready = await fetch(`${application}/readyz`, {
+		const ready = await fetch(`http://${address}:8080/readyz`, {
 			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
 		})
 			.then((response) => response.ok)
 			.catch(() => false);
 		if (ready) {
-			break;
+			return { name, address };
 		}
 		if (Date.now() > deadline) {
 			throw new Error(`${label} was not ready within ${String(READY_TIMEOUT_MS / 1000)} s`);
 		}
 		await sleep(500);
 	}
-	if (warmUp) {
-		for (const path of PUBLIC_PATHS) {
-			const response = await fetch(`${application}${path}`, {
-				signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-			});
-			await response.arrayBuffer();
-		}
-		// The schedulers start and their first runs load their classes.
-		await sleep(WARM_UP_SECONDS * 1000);
+}
+
+/** The answer of a server that is ready. A server that no longer answers fails the job with its log. */
+async function answer(
+	{ name, address }: Server,
+	port: number,
+	route: string,
+): Promise<{ status: number; body: string }> {
+	try {
+		const response = await fetch(`http://${address}:${String(port)}${route}`, {
+			signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
+		});
+		return { status: response.status, body: await response.text() };
+	} catch (error) {
+		throw new Error(`${name} did not answer ${route}:\n${docker("logs", name)}`, { cause: error });
 	}
-	const scrape = await fetch(`${management}/actuator/prometheus`, {
-		signal: AbortSignal.timeout(REQUEST_TIMEOUT_MS),
-	});
-	const exposition = await scrape.text();
-	if (!scrape.ok || !exposition.includes("jvm_classes_loaded_classes")) {
+}
+
+/** The metrics of a running server. */
+async function metricsOf(server: Server): Promise<string> {
+	const { status, body } = await answer(server, 9090, "/actuator/prometheus");
+	if (status !== 200 || !body.includes("jvm_classes_loaded_classes")) {
 		throw new Error(
-			`${label}'s Prometheus endpoint answered ${String(scrape.status)}:\n${exposition.slice(0, 2000)}`,
+			`${server.name}'s Prometheus endpoint answered ${String(status)}:\n${body.slice(0, 2000)}`,
 		);
 	}
-	return { name, exposition };
+	return body;
 }
 
 /** The ratio of the image's fastest ready time to the base image's. */
@@ -312,31 +327,60 @@ function report(lines: readonly string[]): void {
 	}
 }
 
+/**
+ * `docker run` would pull an image itself, with no second try, so a registry connection that drops once
+ * fails the job. This pull is read again after a transient registry failure.
+ */
+async function pull(reference: string): Promise<void> {
+	await retryRegistryRead(reference, async () => output("docker", ["pull", "--quiet", reference]));
+}
+
+/** Without the base image there is no ratio, so the job fails here and says why. */
+async function pullBase(): Promise<void> {
+	try {
+		await pull(baseImage);
+	} catch (error) {
+		throw new Error(
+			`The base image ${baseImage} could not be pulled, so the startup time has nothing to compare against. A push to main publishes it.\n${printed(error)}`,
+			{ cause: error },
+		);
+	}
+}
+
+/** The ready times in seconds of two starts of each image with the AOT cache. */
+async function timedStarts(
+	chart: Chart,
+	image: Subject,
+	base: Subject,
+): Promise<Record<"image" | "base", number[]>> {
+	const readyTimes: Record<"image" | "base", number[]> = { image: [], base: [] };
+	// The two images alternate, so a runner that slows down during the job slows both alike.
+	for (const [subject, key, host] of [
+		[image, "image", 10],
+		[base, "base", 13],
+		[base, "base", 14],
+		[image, "image", 12],
+	] as const) {
+		const cached = await start(
+			chart,
+			subject,
+			`cache-on-${String(host)}`,
+			`${subnet}.${String(host)}`,
+			"on",
+		);
+		readyTimes[key].push(sample(await metricsOf(cached), "application_ready_time_seconds"));
+		// A synchronous stop would hold the requests to the server that runs beside this one.
+		await output("docker", ["stop", cached.name]);
+	}
+	return readyTimes;
+}
+
 async function main(): Promise<void> {
 	const classCount = Number(serverBuildEnvironment().get("BPE_DEFAULT_BPL_JVM_LOADED_CLASS_COUNT"));
 	if (!Number.isInteger(classCount) || classCount <= 0) {
 		throw new Error("server/application/project.toml sets no BPL_JVM_LOADED_CLASS_COUNT default");
 	}
-	// `docker run` would pull these itself, with no second try, so a registry connection that drops
-	// once fails the job. Each pull here is read again after a transient registry failure.
-	for (const reference of [serverImage, postgresImage]) {
-		await retryRegistryRead(reference, async () =>
-			output("docker", ["pull", "--quiet", reference]),
-		);
-	}
-	// Without the base image there is no ratio, so the job fails here and says why.
-	try {
-		await retryRegistryRead(baseImage, async () =>
-			output("docker", ["pull", "--quiet", baseImage]),
-		);
-	} catch (error) {
-		const detail =
-			isRecord(error) && typeof error.stderr === "string" ? error.stderr : String(error);
-		throw new Error(
-			`The base image ${baseImage} could not be pulled, so the startup time has nothing to compare against. A push to main publishes it.\n${detail}`,
-			{ cause: error },
-		);
-	}
+	await Promise.all([pull(serverImage), pull(postgresImage), pullBase()]);
 	const baseDigest = docker("image", "inspect", "--format", "{{index .RepoDigests 0}}", baseImage);
 	const failures: string[] = [];
 	try {
@@ -366,28 +410,33 @@ async function main(): Promise<void> {
 		docker("exec", postgres, "createdb", "--username=root", base.database);
 		applyDatabaseRoles(postgres, image.database, credentials);
 		applyDatabaseRoles(postgres, base.database, credentials);
-		migrate(chart, image, "migrate");
-		migrate(chart, base, "migrate-base");
+		await Promise.all([migrate(chart, image, "migrate"), migrate(chart, base, "migrate-base")]);
 
-		// The two images alternate, so a runner that slows down during the job slows both alike.
-		const readyTimes: Record<"image" | "base", number[]> = { image: [], base: [] };
-		for (const [subject, key, host] of [
-			[image, "image", 10],
-			[base, "base", 13],
-			[base, "base", 14],
-			[image, "image", 12],
-		] as const) {
-			const cached = await start(
-				chart,
-				subject,
-				`cache-on-${String(host)}`,
-				`${subnet}.${String(host)}`,
-				"on",
-				false,
-			);
-			docker("stop", cached.name);
-			readyTimes[key].push(sample(cached.exposition, "application_ready_time_seconds"));
+		// The run without the cache has a database of its own, so no scheduled job of a timed server keeps it from its jobs.
+		const uncachedDatabase: Subject = { image: serverImage, database: "hephaestus_uncached" };
+		docker(
+			"exec",
+			postgres,
+			"createdb",
+			"--username=root",
+			"--template",
+			image.database,
+			uncachedDatabase.database,
+		);
+		applyDatabaseRoles(postgres, uncachedDatabase.database, credentials);
+		// It takes the CPU while it starts, so the timed starts wait for that. It then stays up until the last of
+		// them has ended: a server that stopped earlier would leave a quieter runner to the later starts.
+		const uncached = await start(chart, uncachedDatabase, "cache-off", `${subnet}.11`, "off");
+		for (const route of PUBLIC_PATHS) {
+			await answer(uncached, 8080, route);
 		}
+		const [exposition, readyTimes] = await Promise.all([
+			// The schedulers start and their first runs load their classes.
+			sleep(WARM_UP_SECONDS * 1000).then(async () => metricsOf(uncached)),
+			timedStarts(chart, image, base),
+		]);
+		// It stood beside every timed start only if it still answers.
+		await metricsOf(uncached);
 		const ratio = readyRatio(readyTimes.image, readyTimes.base);
 		if (ratio > READY_RATIO_LIMIT) {
 			failures.push(
@@ -395,11 +444,9 @@ async function main(): Promise<void> {
 			);
 		}
 
-		const uncached = await start(chart, image, "cache-off", `${subnet}.11`, "off", true);
-		docker("stop", uncached.name);
-		const classes = sample(uncached.exposition, "jvm_classes_loaded_classes");
-		const metaspaceUsed = sample(uncached.exposition, "jvm_memory_used_bytes", 'id="Metaspace"');
-		const metaspaceMax = sample(uncached.exposition, "jvm_memory_max_bytes", 'id="Metaspace"');
+		const classes = sample(exposition, "jvm_classes_loaded_classes");
+		const metaspaceUsed = sample(exposition, "jvm_memory_used_bytes", 'id="Metaspace"');
+		const metaspaceMax = sample(exposition, "jvm_memory_max_bytes", 'id="Metaspace"');
 		if (classes * CLASS_MARGIN > classCount) {
 			failures.push(
 				`A run without the AOT cache loaded ${String(classes)} classes. With the margin of ${String(CLASS_MARGIN)}, that exceeds BPE_DEFAULT_BPL_JVM_LOADED_CLASS_COUNT=${String(classCount)} in server/application/project.toml. Raise it.`,

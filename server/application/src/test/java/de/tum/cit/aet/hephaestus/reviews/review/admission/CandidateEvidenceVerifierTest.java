@@ -69,6 +69,8 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.mockito.ArgumentCaptor;
 import tools.jackson.databind.json.JsonMapper;
 import tools.jackson.databind.node.ObjectNode;
@@ -535,23 +537,70 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                 .containsExactly(1);
     }
 
-    @Test
-    void shouldRefuseAnExampleAtTheProblemWhenDeclaredLinesHideTheOverlap() {
-        var verifier = verifier(TEXT);
-        var candidate = CandidateParser.parse(MAPPER.readTree("""
+    private static final String EXAMPLE_ON_ITS_PROBLEM = """
             {"outcome":"NOT_MET","summary":"A problem","explanation":"The body has a problem","citations":[],
              "problems":[{"severity":"MINOR","summary":"A problem","explanation":"The body has a problem",
               "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
                 "startLine":1,"endLine":1,"quote":"Exact quote"}],"basis":{"type":"duty","criterionQuote":"Use clear names.","event":0,"explanation":"The body is the witness"}}],
              "example":{"citation":{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
                 "startLine":999,"endLine":999,"quote":"Exact quote"},"note":"The same quote is called an example"},
-             "evidence":{},"coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
-            """));
+             "evidence":{"openQuestions":[{"openQuestion":"Who reads it?","wouldSettleIt":"The list of readers",
+               "citation":{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+                "startLine":3,"endLine":3,"quote":"After"}}]},
+             "coverage":{"source":"host","reads":1,"truncatedReads":0,"failedReads":0,"receipts":[],"complete":true}}
+            """;
+
+    @Test
+    void shouldKeepTheProblemWithoutTheExampleWhenBothQuoteOnePlaceThatTheirDeclaredLinesHide() {
+        var verifier = verifier(TEXT);
+
+        var verified = verifier.verifyCandidate(
+                files,
+                assignment(),
+                ReviewKind.ITEM,
+                CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM)),
+                captured(true));
+
+        assertThat(verified.example()).isNull();
+        assertThat(verified.problems()).singleElement().satisfies(problem -> {
+            assertThat(problem.summary()).isEqualTo("A problem");
+            assertThat(problem.citations().getFirst().startLine()).isEqualTo(2);
+            assertThat(problem.citations().getFirst().verification()).isNotNull();
+        });
+        assertThat(verified.openQuestions()).hasSize(1);
+    }
+
+    /** Only the overlap is forgiven: the problem still needs its own proof, and so does the example's quote. */
+    @ParameterizedTest
+    @CsvSource({
+        "Use clear names., Use short names., DUTY_QUOTE_UNVERIFIED",
+        "'\"startLine\":999,\"endLine\":999,\"quote\":\"Exact quote\"', '\"startLine\":999,\"endLine\":999,\"quote\":\"No such words\"', QUOTE_UNVERIFIED",
+    })
+    void shouldStillRefuseAProblemWithAnExampleOnItsPlaceWhenAProofFails(
+            String proof, String broken, CandidateRefusal refusal) {
+        var verifier = verifier(TEXT);
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace(proof, broken)));
+
         assertThatThrownBy(
                         () -> verifier.verifyCandidate(files, assignment(), ReviewKind.ITEM, candidate, captured(true)))
-                .isInstanceOf(CandidateEvidenceVerifier.Unverified.class)
-                .satisfies(failure -> assertThat(((CandidateEvidenceVerifier.Unverified) failure).refusal())
-                        .isEqualTo(CandidateRefusal.EXAMPLE_OVERLAPS_PROBLEM));
+                .isInstanceOfSatisfying(
+                        CandidateEvidenceVerifier.Unverified.class,
+                        failure -> assertThat(failure.refusal()).isEqualTo(refusal));
+    }
+
+    /** A wrong quote beside the overlap comes first: the correction hears of it, and no example is left out in silence. */
+    @Test
+    void shouldRefuseTheWrongQuoteWhenAnExampleAlsoStandsOnItsProblem() {
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace("""
+            "citations":[{""", """
+            "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+              "startLine":3,"endLine":3,"quote":"Not in the text"},{""")));
+        assertThat(candidate.problems().getFirst().citations()).hasSize(2);
+
+        assertThat(refusalOf(verifier(TEXT), candidate).refusals())
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote is absent or ambiguous in the captured text at document/body:3-3"));
     }
 
     @Test
