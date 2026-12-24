@@ -86,6 +86,7 @@ jobs:
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
+      cluster-variants: ${{ steps.filter.outputs.cluster-variants }}
       kubernetes-recovery: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.kubernetes-recovery == 'true' }}
       release-history: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.release-history == 'true' }}
       # Checks that a release runs, selected when a change touches what they guard, so the change
@@ -591,6 +592,12 @@ jobs:
               # github-app-manifest.test.ts compares the App's permissions and events with these sources.
               - 'server/generated-clients/src/main/resources/graphql/github/**'
               - 'server/application/src/main/java/**/github/**'
+              # ci-windows-selection.test.ts names files of these packages, so a move of one runs that test.
+              - 'server/application/src/main/java/**/agentruns/{sandbox,gateway}/**'
+              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release,Slack}Properties.java'
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
@@ -910,6 +917,11 @@ jobs:
               - 'scripts/lib/slack-turn.ts'
               - 'server/application/src/main/java/**/slack/**'
               - 'scripts/sandbox-isolation*.ts'
+              # The isolation gate imports these two, and each k3s node loads the ICMP table of the host firewall.
+              - 'scripts/lib/{json,process}.ts'
+              - 'scripts/host-firewall.ts'
+              # kubernetes-cluster.ts reads the pinned Gateway API through these two.
+              - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
               - 'scripts/sandbox-prepull-drill.ts'
               - 'scripts/release-history-drill.ts'
               - 'scripts/crd-schemas.ts'
@@ -920,6 +932,10 @@ jobs:
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
+              # Each turn of the drills calls the model from its sandbox through this proxy.
+              - 'server/application/src/main/java/**/aimodels/proxy/**'
+              # The release history drill proves which revision each restart and rollback records.
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
               # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
               # and that no later model request holds the removed text.
               - 'server/application/src/main/java/**/mentor/conversation/**'
@@ -936,9 +952,39 @@ jobs:
               # The cluster's runner sets up Docker through this action.
               - '.github/actions/docker-hub-mirror/**'
               - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
+            # What the lowest minor and Calico can judge differently from the latest k3s: the chart, the platform
+            # files, the network policies, the sandbox Pods, the port of the sandbox gateway, the isolation gate,
+            # and how these two clusters start. They open the gateway's port but call no route of it, and they
+            # replace the agent's command, so its programs are not here. Each path also selects `kubernetes`.
+            cluster-variants:
+              - 'docker/**'
+              - 'deploy/chart/**'
+              # Neither cluster installs the dashboards or the alert rules.
+              - '!deploy/chart/hephaestus/files/dashboards/**'
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
+              - 'deploy/platform/**'
+              - 'scripts/kubernetes-cluster.ts'
+              - 'scripts/sandbox-isolation*.ts'
+              - 'scripts/lib/{json,process}.ts'
+              - 'scripts/host-firewall.ts'
+              - 'scripts/lib/ci-tool-{catalog,resolver}.ts'
+              - 'scripts/prepare-kubernetes-runner.ts'
+              - 'scripts/lib/runner-disk.ts'
+              - 'server/application/src/main/java/**/agentruns/sandbox/**'
+              - 'server/application/src/main/java/**/agentruns/gateway/**'
+              - 'server/application/src/main/java/**/mentor/gateway/**'
+              - 'server/application/src/main/resources/application*.yml'
+              # The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
+              - 'server/application/src/main/java/**/{AgentCapacity,Agent,Application,Auth,BackupSchedule,Cors,DatabaseVolume,GitRepository,PublicWorkspaceHost,Release}Properties.java'
+              - '.github/workflows/ci-kubernetes.yml'
+              - '.github/actions/setup-kubernetes-tools/**'
+              - '.github/actions/docker-hub-mirror/**'
+              - '.github/ci-tools/{helm,k3d,kind,kubeconform,gateway-api}.json'
             # The upgrade from the latest release's chart to this one (chart-upgrade.yml).
             chart-upgrade:
               - 'deploy/chart/**'
+              # The drill installs no alert rules. test:alerts proves them on the tooling leg.
+              - '!deploy/chart/hephaestus/files/hephaestus-alerts*.yml'
               - 'scripts/chart-upgrade-drill.ts'
               - 'scripts/lib/chart-*.ts'
               - 'scripts/kubernetes-cluster.ts'
@@ -977,10 +1023,12 @@ jobs:
               - 'scripts/kubernetes-cluster.ts'
               - '.github/workflows/ci-kubernetes.yml'
               - '.github/workflows/kubernetes-nightly.yml'
-            # The release history drill runs only where the Kubernetes legs run, so only its script also selects them.
+            # The release history drill runs only where the Kubernetes legs run, so each path here also selects `kubernetes`.
             release-history:
               - 'deploy/chart/hephaestus/templates/server.yaml'
               - 'scripts/release-history-drill.ts'
+              # The drill reads the revisions that this package takes from the cluster.
+              - 'server/application/src/main/java/**/operations/release/kubernetes/**'
             migrations:
               - 'server/application/src/main/resources/db/**'
             # Release notes and generated schema docs accompany a migration without changing Java behavior.
@@ -1748,6 +1796,8 @@ jobs:
       # kind and a parallel roll, using the commit that main receives. ci:full reproduces
       # those legs on a PR too. Only the nightly run adds arm64.
       queue: ${{ needs.detect-changes.outputs.queue-tier == 'true' }}
+      # A missing selection runs the floor and Calico.
+      variants: ${{ needs.detect-changes.outputs.cluster-variants != 'false' || needs.detect-changes.outputs.unfiltered == 'true' }}
       eviction-drill: ${{ github.event_name == 'workflow_dispatch' && inputs.eviction-drill }}
       backup-drill: ${{ needs.detect-changes.outputs.kubernetes-recovery == 'true' }}
       history-drill: ${{ needs.detect-changes.outputs.release-history == 'true' }}
