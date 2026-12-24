@@ -207,7 +207,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 0,
                 null, // syncLabels
                 null, // syncAssignees
-                null, // milestoneIid
+                null, // milestone
                 null, // typeName
                 null); // closedAsDuplicateOfGid
     }
@@ -258,7 +258,7 @@ class GitLabSyncOfErasedAuthorIntegrationTest extends BaseIntegrationTest {
                 null, // syncReviewers
                 null, // syncApprovers
                 null, // syncParticipants
-                null, // milestoneIid
+                null, // milestone
                 GitLabHeadPipeline.NOT_CAPTURED,
                 null, // closingIssueNumbers
                 null); // approvalRows

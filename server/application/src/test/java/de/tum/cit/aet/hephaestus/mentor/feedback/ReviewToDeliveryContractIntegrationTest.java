@@ -3350,7 +3350,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
      * recovery itself; this one leaves it to the production sweep, on a lease that really expires.
      *
      * <p>The killed server leases for {@link #KILLED_SERVER_LEASE} instead of the production five minutes, so the lease ends
-     * within the test; the sweep and its renewal interval are the production ones.
+     * within the test; the sweep is the production one.
      */
     @Test
     @Timeout(value = 8, unit = TimeUnit.MINUTES)
@@ -3365,6 +3365,8 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                                     .toString(),
                             // A second application context on a CI runner beside the test's own: bound its heap.
                             "-Xmx768m",
+                            // It lives for seconds, too short for the optimizing compiler to pay off.
+                            "-XX:TieredStopAtLevel=1",
                             "-cp",
                             System.getProperty("java.class.path"),
                             LostServer.class.getName(),
@@ -3378,7 +3380,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             builder.environment().put("LOST_SERVER_JDBC_USER", database.username());
             builder.environment().put("LOST_SERVER_JDBC_PASSWORD", database.password());
             Process lost = builder.start();
-            Duration renewEvery = agentRuns.capacity().leaseRenewal();
             try {
                 // A reader thread drains the output, so the lost server never blocks on a full pipe and a stalled
                 // server
@@ -3395,15 +3396,18 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 awaitLine(lines, LostServer.STAGED, Duration.ofMinutes(3));
                 awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
                 Instant renewedOnce = leasedUntil(jobId);
-                awaitLine(lines, LostServer.RENEWED, Duration.ofSeconds(30));
-                assertThat(leasedUntil(jobId))
-                        .as("the server process renews its lease with the heartbeat's statement")
-                        .isAfter(renewedOnce);
+                await("the server process renews its lease with the heartbeat's statement")
+                        .atMost(Duration.ofSeconds(30))
+                        .until(() -> leasedUntil(jobId).isAfter(renewedOnce));
 
-                // Without its renewals the lease would run out and be taken within the sweep's quiet time after a
-                // start plus its one-interval cutoff; the attempt stays the lost server's for longer than both.
-                Instant alive = Instant.now().plus(renewEvery.multipliedBy(2)).plusSeconds(5);
-                while (Instant.now().isBefore(alive)) {
+                // Without more renewals this lease would run out, and the next sweep would take it. The attempt stays
+                // the lost server's also in a sweep that starts one more lease after that.
+                Instant outlived = leasedUntil(jobId).plus(KILLED_SERVER_LEASE).plusSeconds(1);
+                boolean last = false;
+                while (!last) {
+                    // PostgreSQL's clock, as the lease and the sweep use it.
+                    last = Objects.requireNonNull(jdbc.queryForObject("SELECT clock_timestamp()", Instant.class))
+                            .isAfter(outlived);
                     reaper.reap();
                     assertThat(lost.isAlive()).isTrue();
                     assertThat(jobs.findById(jobId).orElseThrow().getStatus())
@@ -3427,10 +3431,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .singleElement()
                     .satisfies(staged -> assertThat(staged.attempt()).isZero());
 
-            Instant deadline = Instant.now()
-                    .plus(KILLED_SERVER_LEASE)
-                    .plus(renewEvery.multipliedBy(2))
-                    .plusSeconds(30);
+            Instant deadline = Instant.now().plus(KILLED_SERVER_LEASE).plusSeconds(30);
             while (jobs.findById(jobId).orElseThrow().getStatus() == ReviewJobStatus.RUNNING
                     && Instant.now().isBefore(deadline)) {
                 reaper.reap();
