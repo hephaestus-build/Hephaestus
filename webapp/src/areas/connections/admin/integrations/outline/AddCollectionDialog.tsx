@@ -125,6 +125,7 @@ export function AddCollectionDialog({
 				</DialogHeader>
 
 				<form
+					className="min-w-0"
 					onSubmit={(e) => {
 						e.preventDefault();
 						void submit();
