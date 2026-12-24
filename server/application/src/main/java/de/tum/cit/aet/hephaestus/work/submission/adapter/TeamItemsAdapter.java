@@ -3,12 +3,13 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.spi.TeamItems;
+import de.tum.cit.aet.hephaestus.work.submission.CapturedVersionFacts;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
-import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.ItemKindRow;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.StandingItemRow;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.TeamSubmission;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -24,6 +25,7 @@ import org.springframework.transaction.annotation.Transactional;
 class TeamItemsAdapter implements TeamItems {
     private final TeamItemVersionRepository items;
     private final ItemIndexService itemIndex;
+    private final CapturedVersionFacts captures;
 
     @Override
     @Transactional(readOnly = true)
@@ -41,8 +43,10 @@ class TeamItemsAdapter implements TeamItems {
     @Transactional(readOnly = true)
     public Map<Long, String> kindsOf(long workspaceId, Collection<Long> teamItemIds) {
         if (teamItemIds.isEmpty()) return Map.of();
-        return items.findStandingItemKinds(workspaceId, teamItemIds).stream()
-                .collect(Collectors.toMap(ItemKindRow::itemId, ItemKindRow::kind));
+        var kinds = new HashMap<Long, String>();
+        items.findStandingItemKinds(workspaceId, teamItemIds).forEach(row -> kinds.put(row.itemId(), row.kind()));
+        captures.ofWorks(workspaceId, teamItemIds).forEach(fact -> kinds.put(fact.workId(), fact.kind()));
+        return Map.copyOf(kinds);
     }
 
     @Override

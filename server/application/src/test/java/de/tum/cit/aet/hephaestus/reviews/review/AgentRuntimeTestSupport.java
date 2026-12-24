@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.CreateWorkspaceLlmModelRequest
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettings;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.InstanceLlmSettingsRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmAuthMode;
+import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.PricingMode;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmConnectionService;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelService;
@@ -47,6 +48,7 @@ import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
 import mockwebserver3.RecordedRequest;
 import org.awaitility.core.ConditionTimeoutException;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.DisposableBean;
 import org.springframework.beans.factory.InitializingBean;
 import org.springframework.boot.test.context.TestComponent;
@@ -148,6 +150,15 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
      * admin's workspace context stays set for the caller; the test clears it after each test.
      */
     public void bindReviewModel(Workspace workspace) {
+        bindReviewModel(workspace, null, DataHandlingTier.UNDECLARED);
+    }
+
+    /** A model of an outside provider: it also serves the private review of a member who allows cloud AI. */
+    public void bindCloudReviewModel(Workspace workspace) {
+        bindReviewModel(workspace, LlmDataOperator.PROVIDER, DataHandlingTier.CLOUD);
+    }
+
+    private void bindReviewModel(Workspace workspace, @Nullable LlmDataOperator operator, DataHandlingTier tier) {
         InstanceLlmSettings settings = instanceLlmSettings.findById((short) 1).orElseGet(() -> {
             InstanceLlmSettings created = new InstanceLlmSettings();
             created.setId((short) 1);
@@ -179,7 +190,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 CONTEXT_WINDOW,
                                 MAX_OUTPUT_TOKENS,
                                 null,
-                                null,
+                                operator,
                                 null,
                                 true,
                                 PricingMode.PRICED,
@@ -191,10 +202,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
                                 null))
                 .getId();
         bindings.upsertBinding(
-                context,
-                ModelPurpose.PRACTICE_REVIEW,
-                DataHandlingTier.UNDECLARED,
-                new ModelAssignmentRequestDTO(null, model, null, true));
+                context, ModelPurpose.PRACTICE_REVIEW, tier, new ModelAssignmentRequestDTO(null, model, null, true));
     }
 
     /**

@@ -208,36 +208,43 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
 
     /** A future change to an old source fails here: it then needs a new cut and an explicit upgrade. */
     @Test
-    void shouldKeepEveryPredecessorSourceIdenticalSoItsPinsStillRun() throws IOException {
+    void shouldKeepEverySourceOfEachEarlierContractIdenticalSoItsPinsStillRun() throws IOException {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
-        var predecessor = read("contracts/source-use/3.0.0/catalog.json");
 
-        var kinds = new ArrayList<SourceKind>();
-        predecessor
-                .path("sources")
-                .forEach(source -> kinds.add(new SourceKind(source.path("kind").asString())));
+        assertThat(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS).containsExactly("3.0.0", "3.1.0");
+        for (String version : ClasspathSourceCatalogRegistry.EARLIER_VERSIONS) {
+            var kinds = new ArrayList<SourceKind>();
+            read("contracts/source-use/" + version + "/catalog.json")
+                    .path("sources")
+                    .forEach(source ->
+                            kinds.add(new SourceKind(source.path("kind").asString())));
 
-        assertThat(kinds).isNotEmpty();
-        assertThat(registry.predecessorSources()).containsExactlyInAnyOrderElementsOf(kinds);
-        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE, kinds))
-                .isTrue();
+            assertThat(kinds).as(version).isNotEmpty();
+            assertThat(registry.acceptedSources(version)).as(version).containsExactlyInAnyOrderElementsOf(kinds);
+            assertThat(registry.acceptsPin(version, kinds)).as(version).isTrue();
+        }
     }
 
     @Test
-    void shouldAcceptTheCurrentPinAndThePredecessorPinOnlyForItsOwnSources() {
+    void shouldAcceptTheCurrentPinAndEachEarlierPinOnlyForItsOwnSources() {
         var registry = new ClasspathSourceCatalogRegistry(mapper, clock);
+        var design = new SourceKind("design.work.elements");
         var team = new SourceKind("team.work.elements");
         var core = new SourceKind("scm.pull-request.core");
 
-        assertThat(registry.acceptsPin(ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(team, core)))
+        assertThat(registry.acceptsPin(
+                        ClasspathSourceCatalogRegistry.CURRENT_VERSION_VALUE, List.of(design, team, core)))
                 .isTrue();
+        assertThat(registry.acceptsPin("3.1.0", List.of(core, team))).isTrue();
+        assertThat(registry.acceptsPin("3.1.0", List.of(team, design))).isFalse();
         assertThat(registry.acceptsPin("3.0.0", List.of(core))).isTrue();
         assertThat(registry.acceptsPin("3.0.0", List.of(core, team))).isFalse();
         assertThat(registry.acceptsPin("2.0.0", List.of(core))).isFalse();
+        assertThat(registry.acceptsPin("2.0.0", List.of())).isFalse();
     }
 
     @Test
-    void shouldEndThePredecessorPinForASourceWhoseEntryOrDecisionChanged() throws IOException {
+    void shouldEndTheEarlierPinForASourceWhoseEntryOrDecisionChanged() throws IOException {
         var catalog = read(ClasspathSourceCatalogRegistry.CATALOG_RESOURCE);
         var decisions = read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE);
         for (var source : catalog.path("sources")) {
@@ -253,11 +260,9 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
                 mapper,
                 clock,
                 new ByteArrayResource(mapper.writeValueAsBytes(catalog)),
-                new ByteArrayResource(mapper.writeValueAsBytes(decisions)),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_CATALOG_RESOURCE),
-                new ClassPathResource(ClasspathSourceCatalogRegistry.PREDECESSOR_USE_DECISIONS_RESOURCE));
+                new ByteArrayResource(mapper.writeValueAsBytes(decisions)));
 
-        assertThat(registry.predecessorSources())
+        assertThat(registry.acceptedSources("3.0.0"))
                 .doesNotContain(new SourceKind("scm.issue.core"), new SourceKind("slack.conversation.thread"))
                 .contains(new SourceKind("scm.pull-request.core"));
         assertThat(registry.acceptsPin("3.0.0", List.of(new SourceKind("scm.issue.core"))))

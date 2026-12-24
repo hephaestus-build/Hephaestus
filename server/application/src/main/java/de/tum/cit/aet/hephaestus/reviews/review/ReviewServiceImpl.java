@@ -271,7 +271,7 @@ public class ReviewServiceImpl implements ReviewService {
                 pinned,
                 planner.plan(request, workspace(request), ref, pinned, currentness)
                         .gatedVersions()));
-        var submittedVersion = pinned.item().kind().isTeamWork() ? pinned.version() : null;
+        var submittedVersion = pinned.item().kind().isSubmittedWork() ? pinned.version() : null;
         return new ReviewSourceReads.UnlockedRead(
                 currentness,
                 kinds,

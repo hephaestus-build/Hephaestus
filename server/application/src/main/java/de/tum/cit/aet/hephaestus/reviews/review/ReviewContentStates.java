@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewVersionKind;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.api.TeamItemAttribution;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Instant;
@@ -24,7 +25,8 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 
 /**
- * Selects what a review read shows (ADR 0167 decision 3). A team review is {@code HIDDEN} to a reader outside the team.
+ * Selects what a review read shows (ADR 0167 decision 3). A team review is {@code HIDDEN} to a reader outside the team,
+ * and a private review to every reader of these pages.
  * For an admitted reader, the read checks whether the submitted version is unavailable or ended first.
  * It then checks source attribution. Both checks can give {@code UNAVAILABLE}.
  * If both checks pass, the content is {@code SHOWN}. Coverage by file checks the audience guard directly.
@@ -33,8 +35,11 @@ import org.springframework.stereotype.Component;
 @ConditionalOnServerRole
 @RequiredArgsConstructor
 public class ReviewContentStates {
-    /** The label of reviewed work whose content a read does not show. */
+    /** The label of a team's reviewed work whose content a read does not show. */
     public static final String WITHHELD_LABEL = "Team work";
+
+    /** The label of a member's captured work on every page that is not their own. */
+    public static final String CAPTURED_LABEL = "Captured board";
 
     private final ItemIndexService items;
     private final SubmittedVersions versions;
@@ -82,10 +87,12 @@ public class ReviewContentStates {
         return states;
     }
 
-    /** Whether the reader reads {@code review}'s content: any review but a team's, and a team's through the guard. */
+    /**
+     * Whether the reader reads {@code review}'s content on a shared page: a team's review through the guard, a private
+     * review never, and any other review.
+     */
     public boolean shows(long workspaceId, Review review) {
-        return review.getAudience() != ReviewAudience.TEAM
-                || TeamReaders.readable(review, readers.readableTeams(workspaceId));
+        return TeamAudience.shown(review) || TeamReaders.readable(review, readers.readableTeams(workspaceId));
     }
 
     /**
@@ -162,7 +169,7 @@ public class ReviewContentStates {
         Map<UUID, SubmittedVersions.Ref> refs = new LinkedHashMap<>();
         for (var review : submitted) {
             var item = itemRows.get(review.itemId());
-            var ref = item == null || !item.kind().isTeamWork()
+            var ref = item == null || !item.kind().isSubmittedWork()
                     ? null
                     : SubmittedVersions.Ref.of(item.sourceId(), review.itemVersion());
             if (ref != null) refs.put(review.id(), ref);
@@ -204,7 +211,7 @@ public class ReviewContentStates {
                 item.kind(),
                 null,
                 item.provider(),
-                WITHHELD_LABEL,
+                new ItemKind(item.kind()).isCapturedWork() ? CAPTURED_LABEL : WITHHELD_LABEL,
                 null,
                 null,
                 null,

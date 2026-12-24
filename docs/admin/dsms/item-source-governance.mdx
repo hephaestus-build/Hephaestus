@@ -55,7 +55,7 @@ contract version in which that decision no longer permits it. For an immediate l
 Existing registry permission is not an operator instruction to keep processing.
 
 The runtime registry is
-[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.1.0/source-use-decisions.json).
+[`source-use-decisions.json`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/resources/contracts/source-use/3.2.0/source-use-decisions.json).
 It is an engineering gate and contains only releasable decision summaries. Each record governs exactly one source-use purpose. A source references separate records for automated review, feedback delivery, Hephaestus context, and operator evidence review:
 
 - `ENGINEERING_BASELINE` with `ENGINEERING_APPROVED` records maintainer approval of the shipped, permitted product scope.
@@ -64,6 +64,26 @@ It is an engineering gate and contains only releasable decision summaries. Each 
   It is the only basis the contract can express.
   A use with no maintainer approval has no record, rather than a refusal record.
   The controller must record its decision separately.
+
+### Captured work for a private review
+
+Version 3.2.0 adds one source, `design.work.elements`, with four use decisions.
+
+:::caution[CAUTION: The maintainer has not approved this source]
+The four decisions name `PENDING: maintainer approval` as the reviewer.
+The decisions schema has no value for a pending decision, so the basis and the outcome read as approved.
+Do not release this version before the maintainer approves the uses.
+The approval replaces the reviewer and the decision time in each of the four records.
+:::
+
+- **Purpose.** One member asks for a private review of a board that they captured. The review reads that one version.
+- **Subjects.** The member. The board can also hold notes that other people wrote, and the server cannot know who wrote them.
+- **Fields.** The text of the board's elements, in list order, with the kind of each element. The capture leaves out the authors of the notes, the title and the link to the source.
+- **Processor.** The AI model that the workspace assigned. The member's own AI choice limits the model. The workspace must also permit AI on shared work.
+- **Audience.** Only the member reads the results, and only while they are a member of the workspace. Staff see that a review ran, without its content.
+- **Retention.** The captured version ends 365 days after its capture. The results of its reviews go with it.
+- **Necessity.** The review measures practices on the board, so it cannot work without the text of the elements. The member chooses the part of the board that they capture.
+- **Notice.** An editor that sends a board must give a notice before the capture. The board can hold other people's notes, and the notes go to the AI model.
 
 ### Full job-folder scope
 

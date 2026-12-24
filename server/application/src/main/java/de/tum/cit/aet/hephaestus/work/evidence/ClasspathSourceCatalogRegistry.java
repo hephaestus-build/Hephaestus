@@ -27,27 +27,23 @@ import tools.jackson.databind.node.ObjectNode;
 
 @Component
 public final class ClasspathSourceCatalogRegistry {
-    public static final String CURRENT_VERSION_VALUE = "3.1.0";
+    public static final String CURRENT_VERSION_VALUE = "3.2.0";
     public static final SourceContractVersion CURRENT_VERSION = new SourceContractVersion(CURRENT_VERSION_VALUE);
     static final String CATALOG_RESOURCE = "contracts/source-use/" + CURRENT_VERSION_VALUE + "/catalog.json";
     static final String USE_DECISIONS_RESOURCE =
             "contracts/source-use/" + CURRENT_VERSION_VALUE + "/source-use-decisions.json";
 
     /**
-     * The one earlier contract whose pins the current one still accepts: a minor version adds sources and changes none
-     * it keeps. A pin to it is accepted for a source whose catalog entry and use decisions are identical in both, and a
-     * changed source ends the acceptance (item-source-contract.mdx, Compatible predecessor).
+     * The earlier contracts whose pins the current one still accepts, oldest first: a minor version adds sources and
+     * changes none it keeps. A pin to one is accepted for a source whose catalog entry and use decisions are identical
+     * in both, and a changed source ends the acceptance (item-source-contract.mdx, Compatible earlier versions).
      */
-    public static final String PREDECESSOR_VERSION_VALUE = "3.0.0";
+    public static final List<String> EARLIER_VERSIONS = List.of("3.0.0", "3.1.0");
 
-    static final String PREDECESSOR_CATALOG_RESOURCE =
-            "contracts/source-use/" + PREDECESSOR_VERSION_VALUE + "/catalog.json";
-    static final String PREDECESSOR_USE_DECISIONS_RESOURCE =
-            "contracts/source-use/" + PREDECESSOR_VERSION_VALUE + "/source-use-decisions.json";
     private final SourceCatalog catalog;
     private final String catalogDigest;
     private final Map<String, SourceUseDecision> useDecisions;
-    private final Set<SourceKind> predecessorSources;
+    private final Map<String, Set<SourceKind>> earlierSources;
     private final Clock clock;
 
     @Autowired
@@ -61,22 +57,6 @@ public final class ClasspathSourceCatalogRegistry {
 
     ClasspathSourceCatalogRegistry(
             JsonMapper objectMapper, Clock clock, Resource catalogResource, Resource decisionsResource) {
-        this(
-                objectMapper,
-                clock,
-                catalogResource,
-                decisionsResource,
-                new ClassPathResource(PREDECESSOR_CATALOG_RESOURCE),
-                new ClassPathResource(PREDECESSOR_USE_DECISIONS_RESOURCE));
-    }
-
-    ClasspathSourceCatalogRegistry(
-            JsonMapper objectMapper,
-            Clock clock,
-            Resource catalogResource,
-            Resource decisionsResource,
-            Resource predecessorCatalogResource,
-            Resource predecessorDecisionsResource) {
         this.clock = clock;
         var mapper = StrictJson.configure(objectMapper.rebuild())
                 .enable(DeserializationFeature.FAIL_ON_MISSING_CREATOR_PROPERTIES)
@@ -88,34 +68,44 @@ public final class ClasspathSourceCatalogRegistry {
         byte[] decisionBytes = readBytes(decisionsResource);
         this.useDecisions = decisions(mapper.readValue(decisionBytes, UseDecisions.class));
         validateUseDecisions(catalog, useDecisions);
-        this.predecessorSources = identicalSources(
-                mapper.readTree(catalogBytes),
-                mapper.readTree(decisionBytes),
-                mapper.readTree(readBytes(predecessorCatalogResource)),
-                mapper.readTree(readBytes(predecessorDecisionsResource)));
+        var currentCatalog = mapper.readTree(catalogBytes);
+        var currentDecisions = mapper.readTree(decisionBytes);
+        this.earlierSources = EARLIER_VERSIONS.stream()
+                .collect(Collectors.toUnmodifiableMap(
+                        version -> version,
+                        version -> identicalSources(
+                                currentCatalog,
+                                currentDecisions,
+                                mapper.readTree(readBytes(resource(version, "catalog.json"))),
+                                mapper.readTree(readBytes(resource(version, "source-use-decisions.json"))))));
+    }
+
+    private static Resource resource(String version, String file) {
+        return new ClassPathResource("contracts/source-use/" + version + "/" + file);
     }
 
     /**
      * Whether a definition pinned to {@code contract} can read these sources under the current catalog: the current
-     * contract, or the predecessor while every source it reads is identical in both.
+     * contract, or an earlier one while every source it reads is identical in both.
      */
     public boolean acceptsPin(String contract, Collection<SourceKind> reads) {
-        return contract.equals(CURRENT_VERSION_VALUE)
-                || (contract.equals(PREDECESSOR_VERSION_VALUE) && predecessorSources.containsAll(reads));
+        if (contract.equals(CURRENT_VERSION_VALUE)) return true;
+        var identical = earlierSources.get(contract);
+        return identical != null && identical.containsAll(reads);
     }
 
-    /** The sources whose catalog entry and use decisions are the same in the predecessor and the current contract. */
-    public Set<SourceKind> predecessorSources() {
-        return predecessorSources;
+    /** The sources whose catalog entry and use decisions are the same in an earlier and in the current contract. */
+    public Set<SourceKind> acceptedSources(String earlierVersion) {
+        return earlierSources.getOrDefault(earlierVersion, Set.of());
     }
 
     /** The sources whose catalog entry and every use decision it names are equal in both contracts. */
     static Set<SourceKind> identicalSources(
-            JsonNode catalog, JsonNode decisions, JsonNode predecessorCatalog, JsonNode predecessorDecisions) {
+            JsonNode catalog, JsonNode decisions, JsonNode earlierCatalog, JsonNode earlierDecisionDocument) {
         var current = entries(catalog);
-        var earlier = entries(predecessorCatalog);
+        var earlier = entries(earlierCatalog);
         var currentDecisions = decisionNodes(decisions);
-        var earlierDecisions = decisionNodes(predecessorDecisions);
+        var earlierDecisions = decisionNodes(earlierDecisionDocument);
         var identical = new HashSet<SourceKind>();
         earlier.forEach((kind, entry) -> {
             var now = current.get(kind);

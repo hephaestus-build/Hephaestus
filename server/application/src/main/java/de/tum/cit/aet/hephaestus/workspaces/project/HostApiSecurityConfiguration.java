@@ -60,6 +60,12 @@ class HostApiSecurityConfiguration {
             // The refresh secret lets the editor end its session after the access token expires.
             ApiPath.matchers().matcher(HttpMethod.POST, "/host/session/logout"));
 
+    /**
+     * The workspace's host routes that name no team. Every other path below a workspace answers like an unknown team.
+     */
+    private static final Pattern HOST_WORKSPACE_ROUTE = Pattern.compile(
+            "^/workspaces/([^/]+)/host/(?:practices|previews|submissions|latest-review|reviews(?:/[^/]+)?)$");
+
     /** The host API: the account's own routes, and the routes of a workspace. */
     private static final String[] HOST_PATHS = {ApiPath.of("/host/**"), ApiPath.of("/workspaces/*/host/**")};
 
@@ -95,19 +101,29 @@ class HostApiSecurityConfiguration {
                 .authorizeHttpRequests(requests -> {
                     requests.requestMatchers(HOST_WITHOUT_TOKEN).permitAll();
                     var api = ApiPath.matchers();
-                    String team = "/workspaces/{workspaceSlug}/host/teams/{teamId}";
+                    String workspace = "/workspaces/{workspaceSlug}/host";
+                    String team = workspace + "/teams/{teamId}";
                     for (var method : List.of(HttpMethod.GET, HttpMethod.HEAD)) {
-                        requests.requestMatchers(api.matcher(method, "/host/teams"), api.matcher(method, team))
+                        requests.requestMatchers(
+                                        api.matcher(method, "/host/teams"),
+                                        api.matcher(method, team),
+                                        api.matcher(method, "/host/workspaces"),
+                                        api.matcher(method, workspace + "/practices"))
                                 .hasAuthority(HostScope.SUBMIT.authority());
                         requests.requestMatchers(
                                         api.matcher(method, team + "/latest-review"),
-                                        api.matcher(method, team + "/reviews/{reviewId}"))
+                                        api.matcher(method, team + "/reviews/{reviewId}"),
+                                        api.matcher(method, workspace + "/latest-review"),
+                                        api.matcher(method, workspace + "/reviews/{reviewId}"))
                                 .hasAuthority(HostScope.READ_FEEDBACK.authority());
                     }
                     requests.requestMatchers(
                                     api.matcher(HttpMethod.POST, team + "/previews"),
                                     api.matcher(HttpMethod.POST, team + "/submissions"),
-                                    api.matcher(HttpMethod.POST, team + "/reviews"))
+                                    api.matcher(HttpMethod.POST, team + "/reviews"),
+                                    api.matcher(HttpMethod.POST, workspace + "/previews"),
+                                    api.matcher(HttpMethod.POST, workspace + "/submissions"),
+                                    api.matcher(HttpMethod.POST, workspace + "/reviews"))
                             .hasAuthority(HostScope.SUBMIT.authority());
                     requests.anyRequest().denyAll();
                 })
@@ -171,9 +187,9 @@ class HostApiSecurityConfiguration {
      * Reads the host session token from {@code Authorization: Bearer} and checks rule 5 at this request. A request
      * without the header is left to the entry point (401). A route that a host calls without a token never reads it: a
      * host that pairs again may still send the token of the session that ended. An ended, unknown or foreign token
-     * answers 401. A workspace's host route answers like an unknown team (404) unless it names, under the current slug
-     * of its workspace, a team that the account is a member of: this runs before the workspace context filter, so that
-     * filter never redirects an old slug or tells a host which workspaces exist. A standing session becomes the
+     * answers 401. A workspace's host route answers like an unknown team or an unknown workspace (404) unless it names,
+     * under the workspace's current slug, a team or a workspace that the account is a member of: this runs before the
+     * workspace context filter, so that filter never redirects an old slug or tells a host which workspaces exist. A standing session becomes the
      * request's principal, with the scopes granted by both the token and the client kind.
      */
     private static final class HostSessionAuthenticationFilter extends OncePerRequestFilter {
@@ -197,14 +213,20 @@ class HostApiSecurityConfiguration {
             }
             String path = Objects.requireNonNullElse(ApiPath.relative(request), "");
             boolean ofWorkspace = HOST_WORKSPACE_PATH.matcher(path).matches();
-            var team = teamPath(path);
-            switch (authenticator.authenticate(header.substring(BEARER.length()).strip(), team)) {
+            var route = HOST_WORKSPACE_ROUTE.matcher(path);
+            boolean namesNoTeam = route.matches();
+            var named = namesNoTeam ? new HostSessionAuthenticator.HostPath(route.group(1), null) : teamPath(path);
+            switch (authenticator.authenticate(header.substring(BEARER.length()).strip(), named)) {
                 case HostSessionAuthenticator.Outcome.Invalid invalid -> refuseGrant(response);
                 case HostSessionAuthenticator.Outcome.NotMember notMember ->
-                    ProblemResponse.write(response, HostSessionAuthenticator.unknownTeam());
-                // A workspace has no host route beside its teams'.
+                    ProblemResponse.write(
+                            response,
+                            namesNoTeam
+                                    ? HostSessionAuthenticator.unknownWorkspace()
+                                    : HostSessionAuthenticator.unknownTeam());
+                // A path below a workspace that is none of its host routes.
                 case HostSessionAuthenticator.Outcome.Granted granted
-                when ofWorkspace && team == null ->
+                when ofWorkspace && named == null ->
                     ProblemResponse.write(response, HostSessionAuthenticator.unknownTeam());
                 case HostSessionAuthenticator.Outcome.Granted granted -> {
                     var principal = granted.principal();
@@ -226,13 +248,13 @@ class HostApiSecurityConfiguration {
         }
 
         /** The team that a path names; null for a path that names none, or none that can be a team's id. */
-        private static HostSessionAuthenticator.@Nullable TeamPath teamPath(String path) {
+        private static HostSessionAuthenticator.@Nullable HostPath teamPath(String path) {
             var team = HOST_TEAM_PATH.matcher(path);
             if (!team.matches()) {
                 return null;
             }
             try {
-                return new HostSessionAuthenticator.TeamPath(team.group(1), UUID.fromString(team.group(2)));
+                return new HostSessionAuthenticator.HostPath(team.group(1), UUID.fromString(team.group(2)));
             } catch (IllegalArgumentException notATeamId) {
                 return null;
             }

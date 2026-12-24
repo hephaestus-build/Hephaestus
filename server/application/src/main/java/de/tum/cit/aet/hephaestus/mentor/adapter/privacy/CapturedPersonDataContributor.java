@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataSelection;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonScope;
 import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
@@ -68,19 +69,14 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
             default -> "";
         };
         if (ownerTable.isEmpty() || rows.isEmpty()) return rows;
-        String ownerColumn = store.store().equals(ownerTable) ? "person_account_id" : ownerTable + "_id";
+        String ownerColumn = store.store().equals(ownerTable) ? "id" : ownerTable + "_id";
         Long accountId = frozenScope.accountId();
-        Set<UUID> owned = accountId == null || ownerColumn.equals("person_account_id")
-                ? Set.of()
-                : ownedReferences(rows, ownerTable, ownerColumn, accountId);
+        Set<UUID> owned = accountId == null ? Set.of() : ownedReferences(rows, ownerTable, ownerColumn, accountId);
         var keys = selection.rows().getFirst().columns().keySet();
         return rows.stream()
                 .map(row -> {
                     var reference = row.path(ownerColumn);
-                    boolean own = accountId != null
-                            && (ownerColumn.equals("person_account_id")
-                                    ? reference.asLong() == accountId
-                                    : reference.isString() && owned.contains(UUID.fromString(reference.asString())));
+                    boolean own = reference.isString() && owned.contains(UUID.fromString(reference.asString()));
                     if (own) return row;
                     var metadata = mapper.createObjectNode();
                     keys.forEach(key -> metadata.set(key, row.path(key)));
@@ -96,9 +92,14 @@ final class CapturedPersonDataContributor implements PersonDataContributor, Pers
                 .map(row -> UUID.fromString(row.asString()))
                 .collect(Collectors.toSet());
         if (ids.isEmpty()) return Set.of();
+        // A result of a private review names no person and belongs to the requester.
+        String ofPrivateReview = table.equals("result")
+                ? " OR EXISTS(SELECT 1 FROM review v WHERE v.id=t.review_id AND v.workspace_id=t.workspace_id"
+                        + " AND v.requested_by_id=:account AND " + PrivateReviews.REVIEW_V + ")"
+                : "";
         return Set.copyOf(jdbc.query(
-                "SELECT id FROM " + table
-                        + " WHERE person_account_id=:account AND id=ANY(:ids) AND workspace_id=ANY(:workspaces)",
+                "SELECT t.id FROM " + table + " t WHERE (t.person_account_id=:account" + ofPrivateReview
+                        + ") AND t.id=ANY(:ids) AND t.workspace_id=ANY(:workspaces)",
                 Map.of(
                         "account",
                         accountId,

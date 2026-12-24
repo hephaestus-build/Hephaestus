@@ -5,6 +5,7 @@ import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.
 
 import de.tum.cit.aet.hephaestus.platform.persistence.StorableText;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndexer;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotRefusal;
@@ -19,6 +20,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Optional;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -63,12 +65,7 @@ class SubmittedDraftReader {
             List<SnapshotIndex.Limitation> limitations) {}
 
     Reading read(Draft draft) {
-        var indexer = indexers.stream()
-                .filter(candidate -> candidate.normalizer().equals(draft.normalizer())
-                        && draft.kind().isTeamWork()
-                        && candidate.kinds().contains(draft.kind()))
-                .findFirst()
-                .orElseThrow(() -> new TeamSubmissionRefusedException(UNSUPPORTED_KIND));
+        var indexer = indexer(draft);
         @Nullable String title = title(draft.title());
         @Nullable Note note = note(draft.note());
         @Nullable URI liveLink = liveLink(draft.liveLink());
@@ -83,6 +80,20 @@ class SubmittedDraftReader {
                 Integer.parseInt(normalizer.substring(slash + 1)),
                 elements(index.elements()),
                 index.limitations());
+    }
+
+    /** The draft's board for practice scripts, or empty when its normalizer gives none. */
+    Optional<SnapshotBoard> board(Draft draft) {
+        return indexer(draft).board(draft.document());
+    }
+
+    private SnapshotIndexer indexer(Draft draft) {
+        return indexers.stream()
+                .filter(candidate -> candidate.normalizer().equals(draft.normalizer())
+                        && draft.kind().isSubmittedWork()
+                        && candidate.kinds().contains(draft.kind()))
+                .findFirst()
+                .orElseThrow(() -> new TeamSubmissionRefusedException(UNSUPPORTED_KIND));
     }
 
     private static SnapshotIndex index(SnapshotIndexer indexer, byte[] document) {

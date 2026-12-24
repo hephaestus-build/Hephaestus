@@ -162,7 +162,7 @@ public class ReviewBatchService {
 
     /** A team's kind is never a batch's: its items are reviewed only for their team (ADR 0167 decision 1). */
     public ItemDescriptor requireKind(String kind) {
-        if (new ItemKind(kind).isTeamWork()) throw new InvalidInputException("Choose a reviewable item kind.");
+        if (new ItemKind(kind).isSubmittedWork()) throw new InvalidInputException("Choose a reviewable item kind.");
         return catalog.descriptorFor(new ItemKind(kind))
                 .filter(ItemDescriptor::reviewable)
                 .orElseThrow(() -> new InvalidInputException("Choose a reviewable item kind."));

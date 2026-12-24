@@ -99,7 +99,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         HOST_PAIRING("host-pairing", false, false, true, true),
         // A member's pairing page: the read, the approval and the refusal of a pairing request.
         HOST_CODE_ENTRY("host-code-entry", true, false, true, true),
-        // An editor host's previews and submissions of team work, keyed by the session's account (ADR 0175).
+        // An editor host's previews and submissions of work, keyed by the session's account (ADR 0175).
         HOST_SUBMISSION("host-submission", true, false),
         // An editor host's reads of a review and of its team's items, which a plugin polls while the review runs.
         HOST_REVIEW_READ("host-review-read", true, false);
@@ -247,7 +247,7 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
         // share one bucket only while the app token's subject is the account id, which the host session's key uses.
         if ("POST".equals(method)
                 && (path.matches("/workspaces/[^/]+/practices/review-requests")
-                        || path.matches("/workspaces/[^/]+/host/teams/[^/]+/reviews"))) {
+                        || path.matches("/workspaces/[^/]+/host/(teams/[^/]+/)?reviews"))) {
             return Endpoint.REVIEW_REQUEST;
         }
         if ("POST".equals(method) && path.matches("/workspaces/[^/]+/mcp")) {
@@ -271,13 +271,14 @@ public class AuthRateLimitFilter extends OncePerRequestFilter {
                                 || path.matches("/user/host-pairings/[^/]+/approval")))) {
             return Endpoint.HOST_CODE_ENTRY;
         }
-        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/teams/[^/]+/(previews|submissions)")) {
+        if ("POST".equals(method) && path.matches("/workspaces/[^/]+/host/(teams/[^/]+/)?(previews|submissions)")) {
             return Endpoint.HOST_SUBMISSION;
         }
         // A plugin polls a review and its team's items, and asks its teams in turn for the latest review of a source,
         // each with the account's own budget of host reads.
         if (("GET".equals(method) || "HEAD".equals(method))
-                && path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+|/latest-review)?")) {
+                && (path.matches("/workspaces/[^/]+/host/teams/[^/]+(/reviews/[^/]+|/latest-review)?")
+                        || path.matches("/workspaces/[^/]+/host/(reviews/[^/]+|latest-review|practices)"))) {
             return Endpoint.HOST_REVIEW_READ;
         }
         if ("POST".equals(method) && (path.equals("/web-vitals") || path.equals("/browser-faults"))) {

@@ -1225,7 +1225,13 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                         ? SourceSuppression.PERSON_RESTRICTED
                         : SourceSuppression.NONE);
         var realPolicy = new ReviewMemberAiPolicy(
-                routing, runModels, preferences, suppression, assignments, (workspaceId, reviewId) -> true);
+                routing,
+                runModels,
+                preferences,
+                suppression,
+                assignments,
+                (workspaceId, reviewId) -> true,
+                (workspaceId, reviewId) -> Optional.empty());
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(
@@ -2940,7 +2946,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 mock(MemberAiPreferences.class),
                 suppression,
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                (workspaceId, reviewId) -> Optional.empty());
         var claims = new ReviewJobClaimService(
                 jobs,
                 realPolicy,
@@ -3049,7 +3056,8 @@ class ReviewJobPolicyIntegrationTest extends BaseIntegrationTest {
                 preferences,
                 suppression,
                 assignments,
-                (workspaceId, reviewId) -> true);
+                (workspaceId, reviewId) -> true,
+                (workspaceId, reviewId) -> Optional.empty());
         var budgets = mock(RunModelBudgets.class);
         when(budgets.verdict(anyLong(), any())).thenReturn(LlmBudgetBlockReason.NONE);
         var claims = new ReviewJobClaimService(

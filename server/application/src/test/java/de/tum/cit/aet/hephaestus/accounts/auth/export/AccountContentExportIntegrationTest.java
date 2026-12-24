@@ -5,16 +5,21 @@ import static org.assertj.core.api.Assertions.tuple;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRunRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecision;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -22,7 +27,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.ObjectMapper;
 
 class AccountContentExportIntegrationTest extends BaseIntegrationTest {
@@ -49,6 +56,21 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcClient jdbc;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private TransactionTemplate transactions;
+
+    @Autowired
+    private TeamStorageData submitted;
+
+    @Autowired
+    private ErasableExportSources erasable;
+
+    @Autowired
+    private OwnerScope owners;
 
     private long seq;
 
@@ -106,6 +128,8 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         feedbackExport.received(account),
                         feedbackExport.responses(account),
                         null,
+                        List.of(),
+                        List.of(),
                         List.of());
 
         assertThat(bundle.conversationMessages())
@@ -147,6 +171,45 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
                         "Replaced words",
                         "another member",
                         "The wording was wrong");
+    }
+
+    /** The board that a member captured, byte for byte, and what its private review observed: theirs, and no one else's. */
+    @Test
+    void shouldExportTheCapturedBoardAndTheObservationsOfItsPrivateReviewToTheirMemberAlone() {
+        var scenario = data.scenario();
+        long account = Objects.requireNonNull(scenario.account().getId());
+        long other =
+                Objects.requireNonNull(data.member(scenario.workspace().getId()).getId());
+        var rows = new PrivateReviewRows(jdbcTemplate, transactions, submitted);
+        var at = Instant.now().minusSeconds(3600).truncatedTo(ChronoUnit.MICROS);
+        var own = rows.review(scenario, account, "Who returns the cups?", at);
+        var expired = rows.review(data.onOtherWork(scenario), account, "An ended board", at);
+        rows.expire(expired.versionId());
+        rows.review(data.onOtherWork(scenario), other, "Another member's board", at);
+
+        var bundle = Objects.requireNonNull(transactions.execute(status -> {
+            owners.ofJob(account);
+            return erasable.addTo(assembler.assemble(account), account);
+        }));
+
+        assertThat(bundle.capturedWork()).singleElement().satisfies(board -> {
+            assertThat(board.versionId()).isEqualTo(own.versionId());
+            assertThat(board.title()).isEqualTo("Who returns the cups?");
+            assertThat(new String(board.content(), StandardCharsets.UTF_8))
+                    .isEqualTo(PrivateReviewRows.document("Who returns the cups?"));
+        });
+        assertThat(bundle.privateReviewObservations())
+                .filteredOn(observation -> observation.reviewId().equals(own.reviewId()))
+                .singleElement()
+                .satisfies(observation -> {
+                    assertThat(observation.versionId())
+                            .isEqualTo(own.versionId().toString());
+                    assertThat(observation.outcome()).isEqualTo("NOT_MET");
+                    assertThat(observation.summary()).isEqualTo("Who returns the cups?");
+                    assertThat(observation.problems()).containsExactly("Who returns the cups?");
+                    assertThat(observation.recordedAt()).isEqualTo(at);
+                });
+        assertThat(mapper.writeValueAsString(bundle)).doesNotContain("Another member's board");
     }
 
     private UUID conversation(long workspace, long account) {

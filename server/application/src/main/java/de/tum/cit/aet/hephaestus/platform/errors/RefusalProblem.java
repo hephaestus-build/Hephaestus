@@ -10,6 +10,10 @@ public record RefusalProblem(ProblemType type, HttpStatus status, String detail,
     public static final RefusalProblem UNKNOWN_TEAM = new RefusalProblem(
             ProblemType.UNKNOWN_TEAM, HttpStatus.NOT_FOUND, "This team project does not exist.", "UNAVAILABLE");
 
+    /** The same for a host request that names a workspace and no team. */
+    public static final RefusalProblem UNKNOWN_WORKSPACE = new RefusalProblem(
+            ProblemType.UNKNOWN_WORKSPACE, HttpStatus.NOT_FOUND, "This workspace does not exist.", "UNAVAILABLE");
+
     public ProblemDetail create() {
         var problem = type.problem(status, status.getReasonPhrase(), detail);
         problem.setProperty("reason", reason);

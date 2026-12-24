@@ -277,10 +277,11 @@ function RequestStep({
 				editor shows none of these codes, decline.
 			</p>
 			<p className="text-sm text-muted-foreground">
-				The editor can then submit your work. Only current members of your team can see what it
-				submits. It can also read your feedback and your team’s feedback in every team that you
-				belong to. It can do nothing else in Hephaestus. You can sign it out in Settings, under
-				Active sessions.
+				The editor can then send the work that you choose. If you send it for a team, only current
+				members of that team can see it. If you send it for a private review, only you can see it.
+				The editor can also see your workspaces and read your feedback. It can read your team’s
+				feedback in every team that you belong to. It can do nothing else in Hephaestus. You can
+				sign it out in Settings, under Active sessions.
 			</p>
 			<AlertRegion>
 				{notice !== undefined && (

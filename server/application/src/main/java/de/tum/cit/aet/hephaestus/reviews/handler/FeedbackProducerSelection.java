@@ -250,7 +250,9 @@ public class FeedbackProducerSelection {
             new ItemKind("scm.file"),
             new ItemKind("scm.repository"),
             new ItemKind("docs.document"),
-            new ItemKind("chat.thread"));
+            new ItemKind("chat.thread"),
+            // A private review of a captured board shows its observations to the member who asked, and nothing more.
+            new ItemKind(ItemKind.CAPTURED_BOARD));
 
     /**
      * The item kinds of a person's own work, which skip the team rule. Any other kind, such as a team's submitted

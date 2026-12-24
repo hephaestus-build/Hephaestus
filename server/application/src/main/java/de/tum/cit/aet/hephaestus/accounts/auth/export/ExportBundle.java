@@ -2,9 +2,11 @@ package de.tum.cit.aet.hephaestus.accounts.auth.export;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AccountAuditExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountCapturedWorkExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountConversationExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountFeedbackExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPersonalContextExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountPrivateReviewExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountTeamMessageExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.NotificationPreferencesExportQuery;
 import java.time.Instant;
@@ -38,9 +40,11 @@ public record ExportBundle(
         List<AccountFeedbackExport.Received> feedbackReceived,
         List<AccountFeedbackExport.Response> feedbackResponses,
         @Nullable String personalGoal,
-        List<AccountPersonalContextExport.Grant> slackPersonalContext) {
+        List<AccountPersonalContextExport.Grant> slackPersonalContext,
+        List<AccountCapturedWorkExport.Version> capturedWork,
+        List<AccountPrivateReviewExport.Observation> privateReviewObservations) {
     /** Current export schema version: the major part changes on a breaking shape change, the minor on a new field. */
-    public static final String SCHEMA_VERSION = "2.6";
+    public static final String SCHEMA_VERSION = "2.7";
 
     /** The sources that another person's erasure can remove, which the worker reads under the owner's export fence. */
     public ExportBundle withErasableSources(
@@ -49,7 +53,9 @@ public record ExportBundle(
             List<AccountFeedbackExport.Received> received,
             List<AccountFeedbackExport.Response> responses,
             @Nullable String goal,
-            List<AccountPersonalContextExport.Grant> grants) {
+            List<AccountPersonalContextExport.Grant> grants,
+            List<AccountCapturedWorkExport.Version> captured,
+            List<AccountPrivateReviewExport.Observation> observations) {
         return new ExportBundle(
                 schemaVersion,
                 generatedAt,
@@ -67,7 +73,9 @@ public record ExportBundle(
                 received,
                 responses,
                 goal,
-                grants);
+                grants,
+                captured,
+                observations);
     }
 
     public record Passkey(

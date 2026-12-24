@@ -3,6 +3,8 @@ package de.tum.cit.aet.hephaestus.work.submission.adapter;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedSnapshots;
 import de.tum.cit.aet.hephaestus.work.spi.SubmittedVersions;
+import de.tum.cit.aet.hephaestus.work.submission.CapturedVersionFacts;
+import de.tum.cit.aet.hephaestus.work.submission.CapturedVersionFacts.Lock;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository;
 import de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.VersionItem;
 import java.util.Collection;
@@ -24,12 +26,14 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots {
     private final TeamItemVersionRepository versions;
+    private final CapturedVersionFacts captures;
 
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
     public State hold(long workspaceId, Ref ref) {
         // The lock is its own statement: a read joined to it could answer from a snapshot taken before the wait.
         versions.lockForShare(workspaceId, ref.versionId());
+        captures.ofVersions(workspaceId, List.of(ref.versionId()), Lock.SHARE);
         return read(workspaceId, List.of(ref)).getOrDefault(ref, State.UNKNOWN);
     }
 
@@ -43,6 +47,7 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockWorkspace(long workspaceId) {
         versions.lockWorkspace(workspaceId);
+        captures.lockWorkspace(workspaceId);
     }
 
     @Override
@@ -67,8 +72,11 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
         if (refs.isEmpty()) return Map.of();
         return only(
                 refs,
-                versions.findNumbers(workspaceId, versionIds(refs)).stream()
-                        .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getNumber())));
+                Stream.concat(
+                        versions.findNumbers(workspaceId, versionIds(refs)).stream()
+                                .map(row -> Map.entry(new Ref(row.getItemId(), row.getVersionId()), row.getNumber())),
+                        captures.ofVersions(workspaceId, versionIds(refs), Lock.NONE).stream()
+                                .map(fact -> Map.entry(new Ref(fact.workId(), fact.versionId()), fact.sequence()))));
     }
 
     @Override
@@ -149,7 +157,14 @@ class SubmittedVersionsAdapter implements SubmittedVersions, SubmittedSnapshots 
                         refs.stream().map(Ref::versionId).distinct().toList())
                 .stream()
                 .collect(Collectors.toMap(TeamItemVersionRepository.VersionEnd::getVersionId, Function.identity()));
+        // Both stores take their ids from one sequence, so a reference names at most one of them. A captured version is
+        // deleted at its end, and its work with the last one, so one that is not found has ended.
+        var available = captures.ofVersions(workspaceId, versionIds(refs), Lock.NONE).stream()
+                .filter(CapturedVersionFacts.Fact::available)
+                .map(fact -> new Ref(fact.workId(), fact.versionId()))
+                .collect(Collectors.toSet());
         return refs.stream().distinct().collect(Collectors.toMap(Function.identity(), ref -> {
+            if (available.contains(ref)) return State.AVAILABLE;
             if (!standing.contains(ref.teamItemId())) return State.ENDED;
             var version = found.get(ref.versionId());
             if (version == null || version.getItemId() != ref.teamItemId()) return State.UNKNOWN;

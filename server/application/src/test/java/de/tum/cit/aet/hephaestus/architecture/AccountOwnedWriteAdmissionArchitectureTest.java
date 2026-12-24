@@ -112,6 +112,8 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .containsExactlyInAnyOrder(
                         EXPORT_TABLE,
                         PERSONAL_GOAL_TABLE,
+                        "captured_work",
+                        "captured_version",
                         "mentor_check_in",
                         "mentor_message",
                         "mentor_place",
@@ -130,6 +132,32 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                                 type.getAnnotationOfType(PersonDataStores.class).value())))
                 .contains(EXPORT_TABLE)
                 .doesNotContain(PERSONAL_GOAL_TABLE);
+    }
+
+    /** A capture binds its owner from the principal and holds the account's record write fence before it stores. */
+    @Test
+    void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
+        String repository = "de.tum.cit.aet.hephaestus.work.submission.CapturedWorkRepository";
+        var captures = classes.get("de.tum.cit.aet.hephaestus.work.submission.CapturedWorkService");
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getMethodCallsFromSelf().stream())
+                        .filter(call -> call.getTargetOwner().getName().equals(repository))
+                        .filter(call -> call.getName().startsWith("insert"))
+                        .map(call -> call.getOriginOwner().getName())
+                        .distinct())
+                .as("Store a capture through CapturedWorkService")
+                .containsExactly(captures.getName());
+        assertThat(captures.getMethods().stream()
+                        .filter(method -> method.getName().equals("holdMember"))
+                        .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                        && call.getName().equals("fromPrincipal"))
+                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                        && call.getName().equals("holdForAccountRecordWrite"));
+        assertThat(captures.getMethods().stream()
+                        .filter(method -> method.getName().equals("submit"))
+                        .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                .anyMatch(call -> call.getName().equals("holdMember"));
     }
 
     @Test

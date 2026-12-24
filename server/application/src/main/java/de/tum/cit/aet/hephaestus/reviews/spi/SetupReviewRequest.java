@@ -26,6 +26,14 @@ public record SetupReviewRequest(long workspaceId, UUID setupId, ReviewedItem it
         return nameBased(setupId, versionId + "/" + practiceVersions + "/" + retries);
     }
 
+    /**
+     * The key of a member's private review of a version that they captured: one review for each version and set of
+     * practice versions, and a new one after each review of them that failed or stopped partway ({@code retries}).
+     */
+    public static UUID privateKey(UUID versionId, String practiceVersions, long retries) {
+        return nameBased(versionId, "private/" + practiceVersions + "/" + retries);
+    }
+
     /** The JDK makes only version 3 (MD5); version 5 is the same layout over SHA-1. */
     static UUID nameBased(UUID namespace, String name) {
         MessageDigest sha1;

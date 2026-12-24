@@ -199,7 +199,7 @@ class PracticeReleaseServiceIntegrationTest extends AbstractWorkspaceIntegration
         var ctx = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
         var source = catalog.effectiveCatalog().installablePractices().getFirst();
         var bundled = source.effective().definition();
-        assertThat(bundled.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.PREDECESSOR_VERSION_VALUE);
+        assertThat(bundled.reads().contract()).isEqualTo(ClasspathSourceCatalogRegistry.EARLIER_VERSIONS.getFirst());
         var onCurrent = DefinitionTestFixtures.onCurrentContract(bundled);
         var practice = service.getPractice(ctx, source.slug());
         movePin(practice, onCurrent);

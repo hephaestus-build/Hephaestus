@@ -229,6 +229,7 @@ public class ReviewJobClaimService {
         var suppressed = memberAiPolicy.suppressedAssignment(job, assigned);
         if (suppressed == ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN) return cancelUnattributed(job);
         if (suppressed != null) return cancelErased(job);
+        if (memberAiPolicy.requesterLeft(job)) return cancelLeft(job);
 
         // A trial or a review handed to another producer has no composition to resume after a lost lease.
         if (ResultAdmissionService.isAdmitted(job) && !reviewRuns.composes(job)) {
@@ -492,6 +493,17 @@ public class ReviewJobClaimService {
                 Instant.now());
         jobRepository.save(job);
         jobTelemetry.claimRefused("person_data_erased");
+        return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
+    }
+
+    /** Only the member who asked reads a private review, and only while they are a member: nobody would read this one. */
+    private TerminalClaim cancelLeft(ReviewJob job) {
+        job.cancel(
+                ReviewJobCancellationReason.REVIEW_ENDED,
+                "The member who asked for this private review is no longer a member.",
+                Instant.now());
+        jobRepository.save(job);
+        jobTelemetry.claimRefused("requester_left");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 

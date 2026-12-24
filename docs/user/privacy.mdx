@@ -18,6 +18,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
 | --- | --- | --- | --- | --- |
 | Practice profile and its feedback | No | That feedback exists and its delivery state, not its text and not whom it is about | How much feedback was delivered, in review summaries. The feedback view needs their own admin or owner role in the workspace, the same as workspace admins | No |
 | Practice observations | Team findings for current team members, otherwise only unnamed counts | The Observations and Problems tabs show operational reviews and reviews of teams the admin belongs to | Only with their own admin or owner role in the workspace, the same as workspace admins | No |
+| A board that you captured for a private review, and its observations | No | That a review ran, with its status, cost and day. Not the board, its title or the observations | In a workspace that they open as an admin, the same as workspace admins | No |
 | Your answers to feedback | No | No, a **Disagree** included | In a workspace that they open as an admin, the same as workspace admins. If you allow research use, a research dataset also holds your other answers and your ratings, but never a **Disagree**. | No |
 | Your conversation with Hephaestus | No | No | Only a question and its answers that you share with one of them, until the share ends | No |
 | Security events, such as your sign-ins, with IP address and browser | No | No | Yes, and they can export them | No |
@@ -165,6 +166,7 @@ For data in a published dataset, contact your instance’s privacy contact.
 
 Your AI choice decides which AI models may receive your data when you ask Hephaestus a question.
 Practice reviews in a team workspace use the model that the workspace chose.
+A private review of a board that you captured also follows your choice. It does not start before you choose.
 **No AI** stops new reviews and feedback about you.
 [Your AI choice in User settings](./user-settings.mdx#your-ai-choice) explains the three answers and how to change them.
 
@@ -246,11 +248,13 @@ If you delete one of its messages, or the message is erased, the admin no longer
 
 [Export your data in User settings](./user-settings.mdx#export-your-data) gives you your account data and your goal.
 It also gives you your conversations, your messages in team discussions, and the feedback delivered to you.
+It includes each board that you captured for a private review, with the observations of that review.
 The conversations include what you and Hephaestus wrote. They leave out quotes from sources linked in the answers.
 For withdrawn feedback, the export keeps the dates and leaves out the text.
+
 For the records that the export leaves out, ask the privacy contact of your instance:
 
-- Observations, the text of withdrawn feedback, and feedback never delivered.
+- Observations of other reviews, the text of withdrawn feedback, and feedback never delivered.
 - Activity records and copies of source content.
 - Product feedback reports.
 - Other kept copies.

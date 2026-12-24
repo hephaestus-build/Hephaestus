@@ -8,7 +8,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.web.ErrorResponseException;
 
 /**
- * A refusal of {@link TeamSubmissions}, which stored nothing. Its problem type and its {@code reason} member name the
+ * A refusal of {@link TeamSubmissions} or {@link MemberCaptures}, which stored nothing. Its problem type and its {@code reason} member name the
  * reason, and for a refused document the {@code refusal} member names the code of the refusal. It carries no submitted
  * content.
  */
@@ -22,6 +22,13 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
          * the team. One answer for each, as for a team that does not exist.
          */
         UNAVAILABLE(RefusalProblem.UNKNOWN_TEAM),
+        /** For a capture, which names no team: the workspace or the account is not active, or the sender is no member. */
+        WORKSPACE_UNAVAILABLE(RefusalProblem.UNKNOWN_WORKSPACE),
+        /** The workspace permits no AI on shared work, so it takes no capture for a review either. */
+        SHARED_WORK_AI_OFF(
+                ProblemType.SHARED_WORK_AI_OFF,
+                HttpStatus.CONFLICT,
+                "This workspace does not let AI read shared work. A workspace admin can change this."),
         /** The team has no standing item with this id. */
         ITEM_UNAVAILABLE(ProblemType.UNKNOWN_ITEM, HttpStatus.NOT_FOUND, "This team item does not exist."),
         /** No indexer reads this normalizer for this item kind, or the item has another kind. */

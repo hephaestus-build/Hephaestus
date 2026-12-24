@@ -7,9 +7,9 @@ package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
  */
 public enum RowSweepRule {
     /**
-     * KR-08: deletes a purged workspace's conversations and the kept places of its deleted feedback copies (#5584).
-     * Changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation},
-     * {@code feedback_copy_location}.
+     * KR-08: deletes a purged workspace's conversations, captured work and the kept places of its deleted feedback
+     * copies (#5584). Changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation},
+     * {@code captured_version}, {@code captured_work}, {@code feedback_copy_location}.
      */
     WORKSPACE_PURGE(true),
 
@@ -18,6 +18,12 @@ public enum RowSweepRule {
      * {@code account_export}.
      */
     EXPIRED_EXPORTS(false),
+
+    /**
+     * ADR 0165: deletes captured versions past their expiry date, and a captured work with its last version. Changes
+     * {@code captured_version}, {@code captured_work}.
+     */
+    EXPIRED_CAPTURES(false),
 
     /**
      * KR-08: moves an unclaimed account's conversations, and the kept places of its deleted feedback copies (#5584), to

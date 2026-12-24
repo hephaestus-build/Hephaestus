@@ -347,6 +347,65 @@ class OwnerFunctionsDatabaseTest {
         }
     }
 
+    /** Two features added rows to the same rules, each with its own replacement of the whole function. */
+    @Test
+    void shouldSweepTheKeptPlacesOfDeletedCopiesAndTheCapturedWorkByTheSameRules() throws SQLException {
+        TestDatabase purged = TestDatabaseCleanup.copyDatabase("sweep_joined_purge", SEEDED);
+        seedKeptPlacesAndCaptures(purged);
+
+        sweepAsApplication(purged, RowSweepRule.WORKSPACE_PURGE, 1, null);
+
+        assertThat(keptPlacesAndCaptures(purged))
+                .as("the purge takes both from its workspace and neither from another")
+                .containsExactly("work 904 of 12", "place second of 12");
+
+        TestDatabase absorbed = TestDatabaseCleanup.copyDatabase("sweep_joined_absorb", SEEDED);
+        seedKeptPlacesAndCaptures(absorbed);
+
+        sweepAsApplication(absorbed, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
+
+        assertThat(keptPlacesAndCaptures(absorbed))
+                .as("the kept places follow the claimed account; an unclaimed account captures nothing to move")
+                .containsExactly("work 903 of 11", "work 904 of 12", "place first of 11", "place second of 11");
+
+        TestDatabase expired = TestDatabaseCleanup.copyDatabase("sweep_joined_expiry", SEEDED);
+        seedKeptPlacesAndCaptures(expired);
+
+        sweepAsApplication(expired, "SELECT public.person_row_sweep('EXPIRED_CAPTURES', NULL, NULL, now())");
+
+        assertThat(keptPlacesAndCaptures(expired))
+                .as("the expiry of captured work takes no kept place")
+                .containsExactly("work 903 of 11", "place first of 11", "place second of 12");
+    }
+
+    /** One kept place and one captured work in each workspace; the capture in the second is past its expiry. */
+    private static void seedKeptPlacesAndCaptures(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            JdbcTemplate owner = jdbc(connection);
+            insertCapture(owner, 903, 11, 1, 1);
+            insertCapture(owner, 904, 12, 2, 400);
+            owner.update("""
+                    INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
+                    VALUES (1, gen_random_uuid(), 'first', now(), 11), (2, gen_random_uuid(), 'second', now(), 12)
+                    """);
+        }
+    }
+
+    private static List<String> keptPlacesAndCaptures(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            JdbcTemplate owner = jdbc(connection);
+            var rows = new ArrayList<>(owner.queryForList(
+                    "SELECT 'work ' || w.id || ' of ' || w.account_id FROM captured_work w"
+                            + " JOIN captured_version v ON v.work_id = w.id ORDER BY w.id",
+                    String.class));
+            rows.addAll(owner.queryForList(
+                    "SELECT 'place ' || locator || ' of ' || person_account_id FROM feedback_copy_location"
+                            + " ORDER BY locator",
+                    String.class));
+            return rows;
+        }
+    }
+
     /**
      * Several change sets replace {@code person_row_sweep} whole, each on top of the one before, so a replacement built
      * on an older body drops a later branch's clause without any conflict. Each rule here shows the effect of its newest
@@ -371,6 +430,8 @@ class OwnerFunctionsDatabaseTest {
                             "INSERT INTO conversation (id, created_at, last_activity_at, account_id, workspace_id)"
                                     + " VALUES ('00000000-0000-0000-0000-00000000c001', now(), now(), 13, ?)",
                             space);
+                    insertCapture(owner, 901, 13, space, 1);
+                    insertCapture(owner, 902, 11, 1, 1);
                 }
                 sweepAsApplication(database, rule, space, null);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
@@ -378,6 +439,29 @@ class OwnerFunctionsDatabaseTest {
                                     .queryForList(
                                             "SELECT id FROM conversation WHERE workspace_id = ?", UUID.class, space))
                             .isEmpty();
+                    assertThat(jdbc(connection).queryForList("SELECT id FROM captured_work ORDER BY id", Long.class))
+                            .as("the captured work goes with its workspace alone")
+                            .containsExactly(902L);
+                    assertThat(jdbc(connection).queryForList("SELECT work_id FROM captured_version", Long.class))
+                            .containsExactly(902L);
+                }
+            }
+            case EXPIRED_CAPTURES -> {
+                // One call deletes at most a batch, and a work goes only with its last version.
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    JdbcTemplate owner = jdbc(connection);
+                    for (int n = 0; n < 21; n++) insertCapture(owner, 900 + n, 11, 1, 400);
+                    insertCapture(owner, 950, 12, 1, 1);
+                }
+                try (Connection connection = connect(PostgreSQLTestContainer.asApplication(database))) {
+                    assertThat(sweep(jdbc(connection), rule, null, null)).isEqualTo(20);
+                }
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    JdbcTemplate owner = jdbc(connection);
+                    assertThat(owner.queryForList("SELECT work_id FROM captured_version ORDER BY work_id", Long.class))
+                            .containsExactly(920L, 950L);
+                    assertThat(owner.queryForList("SELECT id FROM captured_work ORDER BY id", Long.class))
+                            .containsExactly(920L, 950L);
                 }
             }
             case EXPIRED_EXPORTS -> {
@@ -913,13 +997,14 @@ class OwnerFunctionsDatabaseTest {
     void shouldAnswerEveryRegisteredRuleThroughItsOwnBranch(RowSweepRule rule) throws SQLException {
         var arguments = switch (rule) {
             case WORKSPACE_PURGE -> new @Nullable Object[] {rule.name(), -1L, null, null};
+            case EXPIRED_CAPTURES -> new @Nullable Object[] {rule.name(), null, null, "-infinity"};
             case EXPIRED_EXPORTS -> new @Nullable Object[] {rule.name(), null, null, "-infinity"};
             case ACCOUNT_ABSORB -> new @Nullable Object[] {rule.name(), 11L, 11L, null};
             case EXPORT_SOURCES_CHANGED -> new @Nullable Object[] {rule.name(), -1L, null, null};
         };
         var refusal = switch (rule) {
             case WORKSPACE_PURGE -> Optional.of("lifecycle admission required");
-            case EXPIRED_EXPORTS -> Optional.<String>empty();
+            case EXPIRED_CAPTURES, EXPIRED_EXPORTS -> Optional.<String>empty();
             case ACCOUNT_ABSORB -> Optional.of("ACCOUNT_ABSORB needs two different accounts");
             case EXPORT_SOURCES_CHANGED -> Optional.of("runs only from the triggers of its sources");
         };
@@ -979,6 +1064,26 @@ class OwnerFunctionsDatabaseTest {
                     .as("branches of person_row_sweep")
                     .isEqualTo(names(RowSweepRule.values()));
         }
+    }
+
+    /** A captured work with one version that is this old and expires 365 days after its capture. */
+    private static void insertCapture(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
+        owner.update(
+                "INSERT INTO captured_work (id, workspace_id, account_id, kind, source_key, created_at)"
+                        + " VALUES (?, ?, ?, 'design.board', gen_random_uuid(), now())",
+                work,
+                workspace,
+                account);
+        owner.update(
+                "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                        + " content, content_sha256, normalizer_id, normalizer_version, captured_at, expires_at)"
+                        + " SELECT gen_random_uuid(), ?, ?, ?, 1, gen_random_uuid(), '\\x01', repeat('0', 64),"
+                        + " 'figma-selection', 1, at, at + interval '365 days'"
+                        + " FROM (SELECT now() - make_interval(days => ?) AS at) captured",
+                workspace,
+                account,
+                work,
+                ageDays);
     }
 
     private static Set<String> branches(JdbcTemplate jdbc, String function, String parameter) {

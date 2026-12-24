@@ -558,6 +558,7 @@ de.tum.cit.aet.hephaestus.mentor.slack.sync.SlackDataSyncScheduler
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.existsDue()
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.expireDue(int)
 de.tum.cit.aet.hephaestus.work.submission.TeamItemVersionRepository.findIdsSubmittedBy(long)
+de.tum.cit.aet.hephaestus.work.submission.adapter.CapturedWorkExpirySweeper
 de.tum.cit.aet.hephaestus.work.submission.adapter.TeamVersionExpirySweeper
 de.tum.cit.aet.hephaestus.mentor.checkin.CheckInController
 de.tum.cit.aet.hephaestus.mentor.checkin.FirstAgreementController

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
@@ -55,7 +56,15 @@ class ReviewRequestAdmission {
         }
         if (request.origin() == ReviewOrigin.REQUEST && request.kind() == ReviewKind.ITEM) {
             long requester = Objects.requireNonNull(request.requestedById());
-            if (request.audience() == ReviewAudience.TEAM) {
+            boolean captured = items.find(request.workspaceId(), request.itemId())
+                    .filter(item -> item.kind().isCapturedWork())
+                    .isPresent();
+            // Captured work belongs to one member. Any request but that member's own is answered as for unknown work.
+            if (captured && request.audience() != ReviewAudience.PERSONAL)
+                throw new EntityNotFoundException("Item", Long.toString(request.itemId()));
+            // One review of each version and set of practices replaces the cooldown and the duplicate check, as for a
+            // team. The plan refuses what the requester's own AI choice does not allow, with a reason they can read.
+            if (request.audience() == ReviewAudience.TEAM || captured) {
                 if (policy.quotaExhausted(request.workspaceId(), requester))
                     throw new ReviewRequestRejected(
                             ReviewRequestRejected.Reason.REQUESTER_QUOTA_EXHAUSTED,

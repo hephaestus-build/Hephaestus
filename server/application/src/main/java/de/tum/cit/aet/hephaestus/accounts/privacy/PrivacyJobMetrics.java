@@ -23,6 +23,7 @@ public class PrivacyJobMetrics implements ConnectionErasureRuns {
     public enum Job {
         ACCOUNT_ERASURE("account_erasure"),
         AUTH_EVENT_RETENTION("auth_event_retention"),
+        CAPTURED_WORK_EXPIRY("captured_work_expiry"),
         CONNECTION_ERASURE("connection_erasure"),
         CONVERSATION_RETENTION("conversation_retention"),
         CONVERSATION_COPY_RETENTION("conversation_copy_retention"),

@@ -518,7 +518,13 @@ A team item names no developer, so no member choice covers it.
 `TeamAiReviewCheck` is the one read of whether the team AI rule permits a model to read a review.
 No caller classifies a review itself.
 
-- Personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
+A private review is not team work: its audience is `PERSONAL` and it reads a version that its requester captured.
+But the board can hold other people's words, so the check also asks the team AI rule for it.
+A private review also obeys the full AI choice of its requester, although no result names a person.
+`ReviewModelScope` adds the requester to the people that the model route asks.
+No choice, No AI, or a choice that no ready model is within stops the review.
+
+- Other personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
 - For team work, the check asks the workspace port `TeamAiPermission`.
 - It refuses a review that the workspace does not hold.
 - It reads the review with its practices, and at most the review's own item, whatever the number of assignments. A scan's practice declares the kind of every item that it lists.
@@ -527,7 +533,7 @@ No caller classifies a review itself.
 The rule is the team AI rule of [ADR 0165](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md).
 The port permits the team work of a workspace that has the team mentor on (`team_mentor_enabled`).
 It reads the column at each question and keeps no cache, so a change applies to the next claim, scan step, seal and model call.
-No member choice applies to team work.
+No member choice applies to a team's review.
 
 A refused review stops with the reason `TEAM_AI_NOT_PERMITTED`.
 Nothing runs it again by itself.

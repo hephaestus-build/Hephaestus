@@ -15,6 +15,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewMethod;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings.RequesterAiRefusal;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewWithholdings;
@@ -207,14 +208,21 @@ class ReviewPlanner {
             if (plan.reason() == null)
                 developers.add(plan.roles().size() == 1 ? plan.roles().getFirst() : null);
         }
-        var models = bindings.models(request.workspaceId(), developers);
+        Long requester = ref.kind().isCapturedWork() ? Objects.requireNonNull(request.requestedById()) : null;
+        if (requester != null)
+            bindings.requesterRefusal(request.workspaceId(), requester).ifPresent(refused -> {
+                throw requesterRefusal(refused);
+            });
+        var models = requester != null
+                ? bindings.modelsForRequester(request.workspaceId(), requester)
+                : bindings.models(request.workspaceId(), developers);
         if (models.size() != 1 || !models.getFirst().slot().equals("review"))
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
                     "The review method must contain the one frozen review slot.");
         if (!developers.isEmpty() && models.getFirst().model() == null) {
             // A ready model that a reviewed person's AI choice keeps from the work is no outage: no retry helps.
-            if (bindings.choiceExcludesReadyModel(request.workspaceId(), developers))
+            if (requester == null && bindings.choiceExcludesReadyModel(request.workspaceId(), developers))
                 throw aiChoiceRefusal(request, developers);
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
@@ -270,6 +278,18 @@ class ReviewPlanner {
         if (ownChoice) refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
         else if (trial) refusal.getBody().setProperty("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE);
         return refusal;
+    }
+
+    /** Only the person who chose asks for a private review, so each cause has its own words. */
+    private static ReviewRequestRejected requesterRefusal(RequesterAiRefusal refused) {
+        return new ReviewRequestRejected(
+                ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
+                switch (refused) {
+                    case NO_CHOICE -> ReviewRefusal.NO_AI_CHOICE;
+                    case NO_AI -> ReviewRefusal.OWN_AI_CHOICE;
+                    case ONLY_IN_HOUSE -> ReviewRefusal.NO_IN_HOUSE_AI;
+                },
+                ReviewRequestReason.MEMBER_AI_DECLINED);
     }
 
     private PracticeDefinition definition(PracticeVersionFacts version) {

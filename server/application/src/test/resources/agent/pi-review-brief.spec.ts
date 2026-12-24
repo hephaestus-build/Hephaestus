@@ -247,8 +247,13 @@ for (const [surface, file, kind, derived] of [
 	});
 }
 
-void test("a team review's brief shows the board's snapshot whole, with its line numbers, up to the diff's bound", () => {
-	const kind = "team.work.elements";
+void test("the brief of a submitted or captured board shows its snapshot whole, with its line numbers, up to the diff's bound", () => {
+	for (const kind of ["team.work.elements", "design.work.elements"]) {
+		assertSnapshotBrief(kind);
+	}
+});
+
+function assertSnapshotBrief(kind: string) {
 	const file = "inputs/context/snapshot/main.txt";
 	const board = ["Section: Station journey", "Sticky note in Pains × Ride: Hills are hard"].join(
 		"\n",
@@ -296,7 +301,7 @@ void test("a team review's brief shows the board's snapshot whole, with its line
 	} finally {
 		rmSync(root, { recursive: true, force: true });
 	}
-});
+}
 
 void test("nothing captured and nothing missing is an empty brief", () => {
 	const root = workspace({});

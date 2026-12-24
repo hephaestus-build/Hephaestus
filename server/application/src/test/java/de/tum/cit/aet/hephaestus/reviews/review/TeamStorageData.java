@@ -227,6 +227,28 @@ public class TeamStorageData {
                 problemCitations);
     }
 
+    /**
+     * The observation of a private review of the captured {@code version}: not met, about nobody, with its citations on
+     * its one problem. The review's requester is the scenario's account.
+     */
+    @Transactional
+    public UUID privateResultWithProblem(
+            ReviewIntegrationData.Scenario scenario, long item, UUID version, Instant at, String problemCitations) {
+        return copy(
+                scenario,
+                ResultOutcome.NOT_MET,
+                "PERSONAL",
+                null,
+                "SUBMITTED_VERSION",
+                item,
+                version.toString(),
+                null,
+                at,
+                false,
+                "{\"citations\":[]}",
+                problemCitations);
+    }
+
     /** A team review's result on {@code itemVersion} whose review is still running: it has no seal and no close. */
     public UUID openResult(ReviewIntegrationData.Scenario scenario, UUID team, long itemId, String itemVersion) {
         return copy(

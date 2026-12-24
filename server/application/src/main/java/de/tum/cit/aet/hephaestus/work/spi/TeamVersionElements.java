@@ -6,7 +6,7 @@ import java.util.Set;
 import java.util.UUID;
 
 /**
- * The elements of one pinned version of submitted team work, for the review that names the element a citation cites
+ * The elements of one pinned version of a team's or a member's submitted work, for the review that names the element a citation cites
  * (ADR 0165). The module that stores submitted work implements it. It keeps its rows and its staged paths: a caller
  * gets immutable spans and identifiers, never a stored row.
  */

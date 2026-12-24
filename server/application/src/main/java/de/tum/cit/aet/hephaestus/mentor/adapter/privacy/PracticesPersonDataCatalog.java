@@ -21,6 +21,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackCopyLocations;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackResultErasure;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.model.EvidenceVersion;
+import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviews;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReferenceErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import java.util.Arrays;
@@ -106,9 +107,17 @@ public class PracticesPersonDataCatalog
                     + "copy.practice_id,copy.item_id FROM jsonb_array_elements(CAST(:copies AS jsonb)) person"
                     + " JOIN review_item_copied_identity copy ON " + CopiedIdentityMatch.PERSON + "))";
 
+    /**
+     * The private reviews that the person asked for (ADR 0165). Their results name no person, and only the requester
+     * reads them, so they are the requester's.
+     */
+    private static final String PRIVATE_REVIEW_IDS =
+            "SELECT v.id FROM review v WHERE v.requested_by_id=:account AND " + PrivateReviews.REVIEW_V;
+
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     private static final String RESULT_IDS =
-            "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
+            "SELECT id FROM result WHERE person_account_id=:account OR review_id IN(" + PRIVATE_REVIEW_IDS
+                    + ") OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs))"
                     + " OR id IN(SELECT m.result_id FROM review_item m WHERE m.result_id IS NOT NULL AND "
@@ -473,7 +482,7 @@ public class PracticesPersonDataCatalog
                                 bindings,
                                 "review_item",
                                 "review_item",
-                                "t.result_id IN(" + RESULT_IDS
+                                "t.review_id IN(" + PRIVATE_REVIEW_IDS + ") OR t.result_id IN(" + RESULT_IDS
                                         + ") OR EXISTS(SELECT 1 FROM review_item m WHERE"
                                         + " (m.workspace_id,m.review_id,m.practice_id,m.item_id)="
                                         + "(t.workspace_id,t.review_id,t.practice_id,t.item_id) AND "

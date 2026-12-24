@@ -8,6 +8,7 @@
 
 **Amended by:** [ADR 0167](0167-a-project-has-one-reviews-workflow.md) (one Reviews workflow), [ADR 0185](0185-hephaestus-reads-a-figma-version-with-the-members-own-grant-at-the-members-request.md) (the Figma link import). The [amendment of 2026-12-02](#amendment-of-2026-12-02-a-private-answer-from-team-evidence) (accepted, Felix 2026-12-02): when a private answer from team evidence is deleted.
 The [amendment of 2026-12-07](#amendment-of-2026-12-07-only-current-team-members-read-team-work) (accepted, Felix 2026-12-07, voice): only current team members read team work.
+The [amendment of 2026-12-24](#amendment-of-2026-12-24-a-member-reviews-their-own-captured-work) (proposed): a member asks for a private review without a team project.
 
 **Builds on:** [ADR 0090](0090-a-review-cites-only-captured-bytes-and-admission-verifies-each-citation-once.md), [ADR 0099](0099-aggregates-own-their-lifecycle-and-module-boundaries.md), [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md)
 
@@ -239,3 +240,53 @@ Not enforced yet. Before the team mentor is enabled, tests must add these checks
 **Status of this amendment:** Accepted (Felix, 2026-12-02). The rest of this ADR stays proposed.
 
 - A private answer that uses team evidence is deleted only in two cases. The version ends (withdrawn or expired), or the person's own erasure removes it. Leaving the team, turning off the team mentor and switching models only hide its evidence labels. The control that asks privately about a team review does not ship in 1.0.
+
+## Amendment of 2026-12-24: a member reviews their own captured work
+
+**Status of this amendment:** Proposed.
+
+A member of a workspace can capture work and get a private review of it, without a team project.
+Decisions 1, 3, 7 and 10 above describe the work of a team. This amendment adds a second owner beside the team: one member.
+The rules for team work do not change.
+
+1. **The owner is one member.** The work belongs to the member's account in one workspace.
+   It has its own two stores, `captured_work` and `captured_version`, under the owner row policy of [ADR 0127](0127-every-record-and-route-resolves-to-concrete-readers.md).
+   A captured version is immutable. A change is a new version. The first kind is `design.board`.
+2. **What the server knows about the source.** The editor does not give a file or a version of the source tool.
+   The record holds the captured bytes, their digest, the time of the capture and a random source key.
+   Text about it says when the member captured it. It never names a version of the source tool.
+3. **The review.** Its audience is `PERSONAL` and its version kind is `SUBMITTED_VERSION`. The pair marks a private review.
+   The member chooses the practices, from the practices of the workspace for this kind that are ready to run. No review setup applies.
+   The review shows observations. No composer runs.
+4. **No result names a person.** A capture does not say who wrote each part.
+   Thus a private review reaches no standing, trend, activity, count or research export.
+5. **Readers.** The member who asked reads the review, and only while they are a member of the workspace. Their own export holds it also later.
+   Anyone else gets the same answer as for an unknown review. Staff see its status, its cost and its day, and no title, practice text or observation.
+6. **AI.** Two rules apply together, at the request and again at each run.
+   The workspace permits AI on shared work (`teamMentorEnabled`), because the board can hold other people's words.
+   The AI choice of the member who asks applies in full, although no result names them.
+7. **Reverses.** A captured version is deleted 365 days after its capture, with the results that rest on it.
+   Erasure of the member and purge of the workspace delete the work, its versions and the reviews' results.
+8. **One sequence of ids.** `team_item` and `captured_work` take their ids from one sequence, `submitted_work_id_seq`.
+   Readers that look up submitted work by its id then cannot confuse the two stores.
+
+### Considered options for the private review
+
+- **A team project of one person.** It needs no new store. But the team reads its content, and an erasure keeps the version with the team. An admin must also create the project.
+- **An owner column on `team_item`.** One store would then have two access rules and two erasure rules.
+- **Two stores of its own (chosen).** The owner row policy covers every row, and erasure deletes every row.
+
+### Consequences of this amendment
+
+- Good: a member can use the review alone, and before anyone sets up a team project.
+- Good: a team's stores and routes stay as they are.
+- Bad: two families of stores hold submitted work, so a change to submitted versions must consider both.
+- Bad: the board can hold the words of people who did not ask for the review. The editor must say so in its preview, and the member can leave parts out.
+
+### Confirmation of this amendment
+
+- `HostPrivateReviewControllerIntegrationTest` covers the readers, the AI rules, the request keys and the purge.
+- `TeamContentCanarySweepIntegrationTest.shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt` calls every read route as each reader.
+- `TeamReviewResultReadersIntegrationTest.shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport` covers rule 4.
+- `ReviewModelBindingsAdapterTest` covers the model choice, and that the model choice for team reviews stays the same.
+- `CapturedWorkExpirySweeperIntegrationTest` and `EndedVersionResultSweeperIntegrationTest` cover the end by age.

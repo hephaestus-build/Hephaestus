@@ -28,6 +28,10 @@ public enum ReviewRefusal {
     OCCASION_EVIDENCE_UNAVAILABLE,
     CANNOT_TRY,
     OWN_AI_CHOICE,
+    /** For a private review: the person who asks has not chosen yet which AI may work with them. */
+    NO_AI_CHOICE,
+    /** For a private review: the person who asks allows only AI that the organization runs, and none is ready. */
+    NO_IN_HOUSE_AI,
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     TEAM_AI_NOT_PERMITTED,

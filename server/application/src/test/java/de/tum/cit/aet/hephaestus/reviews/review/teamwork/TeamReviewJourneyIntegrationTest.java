@@ -5,6 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.mcp.McpAuthorizationFlow;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostPrivateReviewDTO.HostPrivateCitationDTO;
+import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
@@ -15,9 +18,12 @@ import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
+import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
 import io.fabric8.kubernetes.client.KubernetesClient;
 import java.io.Serial;
 import java.net.URI;
+import java.nio.charset.StandardCharsets;
+import java.util.Base64;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -35,12 +41,15 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import tools.jackson.databind.JsonNode;
 
 /**
  * The first integrated proof of a team review: submit a pinned synthetic version from an editor, run the practice
@@ -121,6 +130,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @Autowired
     private MembershipService memberships;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Value("${hephaestus.auth.cookie-name:__Host-HEPHAESTUS_AT}")
     private String cookieName;
 
@@ -170,6 +182,94 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
             assertThat(stopped).hasStackTraceContaining(failure);
             assertThat(stopped.step).isEqualTo(missing);
         });
+    }
+
+    /** The same board without a team project: one member captures it, asks for its review and alone reads it. */
+    @Test
+    void shouldReviewAMembersOwnCaptureAndShowItToNobodyElse() {
+        var space = data.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
+        runtime.bindCloudReviewModel(space.workspace());
+        long workspace = Objects.requireNonNull(space.workspace().getId());
+        new TeamProjectRows(jdbc).teamMentoring(workspace, true);
+        var capture = Captures.figma();
+        String session = person(space.workspace(), "private-asker", WorkspaceRole.MEMBER);
+        jdbc.update(
+                "UPDATE account SET ai_choice = 'CLOUD', ai_choice_at = now() WHERE id = ?",
+                McpAuthorizationFlow.accountId(session));
+        String editor = host.pair(session).accessToken();
+        String root = "/workspaces/" + space.workspace().getWorkspaceSlug();
+
+        String version = posted(
+                        editor,
+                        root + "/host/submissions",
+                        Map.of(
+                                "kind",
+                                ItemKind.CAPTURED_BOARD,
+                                "normalizer",
+                                "figma-selection/1",
+                                "document",
+                                Base64.getEncoder()
+                                        .encodeToString(capture.version1().getBytes(StandardCharsets.UTF_8)),
+                                "title",
+                                "Cup return",
+                                "sourceKey",
+                                UUID.randomUUID(),
+                                "requestKey",
+                                UUID.randomUUID()))
+                .path("versionId")
+                .asString();
+        var review = UUID.fromString(posted(
+                        editor,
+                        root + "/host/reviews",
+                        Map.of(
+                                "versionId",
+                                version,
+                                "practiceIds",
+                                List.of(Objects.requireNonNull(space.practice().getId()))))
+                .path("reviewId")
+                .asString());
+        runtime.settleCiting(
+                review, capture.cited().stream().map(Captures.Cited::quote).toList());
+
+        var read = host.get(editor, root + "/host/reviews/" + review)
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
+            assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
+            assertThat(observation.citations())
+                    .containsExactlyElementsOf(capture.cited().stream()
+                            .map(cited -> new HostPrivateCitationDTO(cited.elementId(), capture.label(cited)))
+                            .toList());
+        });
+        assertThat(jdbc.queryForList("SELECT person_account_id FROM result WHERE review_id = ?", Long.class, review))
+                .as("the result names nobody")
+                .hasSize(1)
+                .containsOnlyNulls();
+        String staff = person(space.workspace(), "private-staff", WorkspaceRole.ADMIN);
+        for (String path : List.of("/reviews/" + review, "/reviews/" + review + "/results"))
+            for (String reader : List.of(staff, session))
+                host.get(reader, root + path).expectStatus().isNotFound().expectBody(Void.class);
+        host.get(host.pair(staff).accessToken(), root + "/host/reviews/" + review)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    private JsonNode posted(String token, String uri, Map<String, ?> body) {
+        return Objects.requireNonNull(http.post()
+                .uri(uri)
+                .headers(headers -> headers.setBearerAuth(token))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .is2xxSuccessful()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     private void journey(Captures.Capture capture) {

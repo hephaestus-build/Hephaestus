@@ -79,7 +79,8 @@ final class ReviewSandboxStub implements SandboxClaims {
     record Judged(String practiceSlug, String path) {}
 
     private static final String TREE = "scm.repository.tree";
-    private static final String TEAM_ELEMENTS = "team.work.elements";
+    /** The sources whose text is the whole work: a team's submitted version, and a member's captured board. */
+    private static final Set<String> SNAPSHOT_ELEMENTS = Set.of("team.work.elements", "design.work.elements");
 
     private final ObjectMapper mapper;
     private final HttpClient http =
@@ -390,7 +391,8 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     private ObjectNode met(JsonNode manifest, Map<String, byte[]> workspace) {
         for (var text : manifest.path("citableTexts")) {
-            if (!TEAM_ELEMENTS.equals(text.path("source").asString())) continue;
+            String source = text.path("source").asString();
+            if (!SNAPSHOT_ELEMENTS.contains(source)) continue;
             String staged = text.path("stagedPath").asString();
             var bytes = Objects.requireNonNull(workspace.get(staged));
             var lines = List.of(new String(bytes, StandardCharsets.UTF_8).split("\n"));
@@ -399,7 +401,7 @@ final class ReviewSandboxStub implements SandboxClaims {
             for (String quote : teamLines.isEmpty() ? List.of(lines.getFirst()) : teamLines) {
                 int line = lines.indexOf(quote);
                 if (line < 0) throw new IllegalStateException("The captured version has no line: " + quote);
-                cite(candidate, TEAM_ELEMENTS, staged, text.path("path").asString(), line + 1, quote);
+                cite(candidate, source, staged, text.path("path").asString(), line + 1, quote);
             }
             return candidate;
         }

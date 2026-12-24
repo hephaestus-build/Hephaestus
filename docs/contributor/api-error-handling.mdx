@@ -332,6 +332,12 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
 
 A request to the editor host API carries the Hephaestus session cookie. The host API takes a host session token only.
 
+### shared-work-ai-off
+
+The workspace does not permit AI on shared work, so it takes no board for a private review.
+A workspace admin permits it with the team mentor setting.
+The member `reason` is `SHARED_WORK_AI_OFF`.
+
 ### unknown-team
 
 The team project is not one that the caller can submit to or read here.
@@ -339,6 +345,14 @@ The team does not exist or was removed, the account is not a current member, or 
 All of these causes give the same answer.
 The member `reason` is `UNAVAILABLE`.
 An editor host asks for its teams again.
+
+### unknown-workspace
+
+The workspace is not one in which the caller can ask for a private review or read one.
+The workspace does not exist or is not active, or the account is not a current member.
+All of these causes give the same answer.
+The member `reason` is `UNAVAILABLE`.
+An editor host asks for its workspaces again.
 
 ### unknown-item
 

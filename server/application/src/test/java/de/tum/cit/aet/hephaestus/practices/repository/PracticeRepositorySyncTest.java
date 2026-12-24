@@ -176,7 +176,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
         assertThat(report.practices()).containsExactly(untried("explain", PracticeSyncStatus.UPDATED));
     }
 
-    /** A folder that still pins the predecessor contract can equal a version that was saved at 3.1.0. */
+    /** A folder that still pins the predecessor contract can equal a version that was saved at 3.2.0. */
     @Test
     void shouldTakeAFolderOnThePredecessorContractAsUnchangedWhenItsSavedFormIsTheStoredVersion() {
         var folder = DefinitionTestFixtures.onPredecessorContract(CHANGED);

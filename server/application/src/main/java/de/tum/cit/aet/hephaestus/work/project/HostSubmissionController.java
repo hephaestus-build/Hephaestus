@@ -77,10 +77,10 @@ public class HostSubmissionController {
     private final TeamSubmissions submissions;
 
     /**
-     * What an editor of one client kind captures: the route its documents arrive by, the item kinds it sends, and the
-     * hosts that its live links may name.
+     * What an editor of one client kind captures: the route its documents arrive by, the item kinds it sends for a team
+     * and for a member's private review, and the hosts that its live links may name.
      */
-    record Capture(CaptureRoute route, Set<ItemKind> kinds, Set<String> linkHosts) {}
+    record Capture(CaptureRoute route, Set<ItemKind> kinds, Set<ItemKind> privateKinds, Set<String> linkHosts) {}
 
     @PostMapping("/previews")
     @Operation(
@@ -190,6 +190,7 @@ public class HostSubmissionController {
                 new Capture(
                         CaptureRoute.PLUGIN_CAPTURE,
                         Set.of(new ItemKind("team.board"), new ItemKind("team.design")),
+                        Set.of(new ItemKind(ItemKind.CAPTURED_BOARD)),
                         Set.of("figma.com", "www.figma.com"));
             case BROWSER_EXTENSION, MCP_CLIENT -> throw new TeamSubmissionRefusedException(UNSUPPORTED_KIND);
         };
@@ -221,7 +222,7 @@ public class HostSubmissionController {
         return link;
     }
 
-    private static byte[] decodeDocument(String encoded) {
+    static byte[] decodeDocument(String encoded) {
         // Refused before decoding, so an oversize document is never decoded.
         if (encoded.length() > MAX_BASE64_LENGTH) throw new TeamSubmissionRefusedException(SnapshotRefusal.TOO_LARGE);
         byte[] decoded;

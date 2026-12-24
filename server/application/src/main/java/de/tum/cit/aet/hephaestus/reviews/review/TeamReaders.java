@@ -32,8 +32,9 @@ public class TeamReaders {
                 .orElse(Set.of());
     }
 
-    /** Whether a reader of {@code teams} reads the review's content: any review but a team's, and one of those teams. */
+    /** Whether a reader of {@code teams} reads the review's content: any review but a team's or a private one, and one of those teams. */
     public static boolean readable(Review review, Set<UUID> teams) {
+        if (PrivateReviews.is(review)) return false;
         return review.getAudience() != ReviewAudience.TEAM || teams.contains(review.getAudienceTeamId());
     }
 

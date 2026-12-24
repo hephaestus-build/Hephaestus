@@ -37,7 +37,6 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.EnumMap;
 import java.util.HashMap;
-import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -165,21 +164,31 @@ public class ReviewResultQueryService {
                 .toList();
     }
 
-    private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
+    /**
+     * The elements that the citations of each of {@code readable} and of its problems name, in citation order, keyed by
+     * result id. A result that names none is absent. The caller found the results and their sources readable.
+     */
+    Map<UUID, List<String>> citedElements(long workspaceId, List<Result> readable) {
+        Map<UUID, List<String>> elements = new HashMap<>();
+        citations(workspaceId, readable)
+                .forEach((id, cited) -> elements.put(
+                        id,
+                        cited.stream().map(CitedElement::elementId).distinct().toList()));
+        return elements;
+    }
+
+    private Map<UUID, List<CitedElement>> citations(long workspaceId, List<Result> readable) {
         Map<UUID, List<CitedElement>> byResult = new HashMap<>();
-        Set<SubmittedSnapshots.SnapshotRef> refs = new HashSet<>();
-        var readable =
-                content.stream().map(Result::getId).filter(permitted::contains).toList();
         // A problem's citations name elements too, and the permit above read their sources as it read the result's.
         Map<UUID, List<JsonNode>> problemCitations = new HashMap<>();
         if (!readable.isEmpty())
-            for (var row : problems.findCitations(workspaceId, readable))
+            for (var row : problems.findCitations(
+                    workspaceId, readable.stream().map(Result::getId).toList()))
                 row.citations()
                         .forEach(citation -> problemCitations
                                 .computeIfAbsent(row.resultId(), id -> new ArrayList<>())
                                 .add(citation));
-        for (var result : content) {
-            if (!permitted.contains(result.getId())) continue;
+        for (var result : readable) {
             var elements = Stream.concat(
                             result.citations().stream(),
                             problemCitations.getOrDefault(result.getId(), List.of()).stream())
@@ -187,11 +196,22 @@ public class ReviewResultQueryService {
                     .filter(Objects::nonNull)
                     .distinct()
                     .toList();
-            if (elements.isEmpty()) continue;
-            byResult.put(result.getId(), elements);
-            elements.forEach(element -> refs.add(element.snapshot()));
+            if (!elements.isEmpty()) byResult.put(result.getId(), elements);
         }
-        if (refs.isEmpty()) return Map.of();
+        return byResult;
+    }
+
+    private Map<UUID, List<ReviewAnchorDTO>> anchors(long workspaceId, List<Result> content, Set<UUID> permitted) {
+        var byResult = citations(
+                workspaceId,
+                content.stream()
+                        .filter(result -> permitted.contains(result.getId()))
+                        .toList());
+        if (byResult.isEmpty()) return Map.of();
+        var refs = byResult.values().stream()
+                .flatMap(List::stream)
+                .map(CitedElement::snapshot)
+                .collect(Collectors.toSet());
 
         var snapshotIds = snapshots.ids(workspaceId, refs);
         var versionIds =

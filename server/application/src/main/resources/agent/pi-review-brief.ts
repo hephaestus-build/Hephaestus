@@ -21,10 +21,14 @@ const DEFAULT_BRIEF_LIMITS: BriefLimits = {
 };
 
 /**
- * The source kind of a team's work under review, as the source-use catalog names it. It is the whole work, as the diff
- * is for a change, so it shares the diff's larger bound.
+ * The source kinds of a stored snapshot under review, as the source-use catalog names them: a team's submitted work, and
+ * the work that one member captured. It is the whole work, as the diff is for a change, so it shares the diff's larger
+ * bound.
  */
-const TEAM_ELEMENTS = "team.work.elements";
+const SNAPSHOT_ELEMENTS: ReadonlySet<string> = new Set([
+	"team.work.elements",
+	"design.work.elements",
+]);
 
 export interface BriefPaths {
 	contextRoot: string;
@@ -117,7 +121,7 @@ function candidates(
 		context("commits.json"),
 		context("document.json"),
 		context("document.md", "markdown"),
-		...teamSnapshots(root, limits, scope),
+		...workSnapshots(root, limits, scope),
 		context("linked_work_items.json", "json", "linked"),
 		...linkedWorkItems(root, paths, limits, scope),
 		context("review_threads.json", "json", "discussion"),
@@ -128,10 +132,10 @@ function candidates(
 	].filter((candidate) => candidate.kind !== undefined && scope.declared.has(candidate.kind));
 }
 
-/** The team's snapshot files: the work a team review judges. */
-function teamSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
+/** The snapshot files: the work that a review of a submitted or captured version judges. */
+function workSnapshots(root: string, limits: BriefLimits, scope: BriefScope): Candidate[] {
 	return [...scope.fileKinds]
-		.filter(([, kind]) => kind === TEAM_ELEMENTS)
+		.filter(([, kind]) => SNAPSHOT_ELEMENTS.has(kind))
 		.toSorted(([a], [b]) => a.localeCompare(b))
 		.map(([label, kind]) => ({
 			layer: "core",

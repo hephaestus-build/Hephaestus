@@ -73,6 +73,8 @@ public class PersonBindings {
             case DOCUMENTS -> person.outlineDocumentIds();
             // The team keeps its work after an erasure, so a person's scope names no team item.
             case TEAM_ITEMS -> List.of();
+            // The Mentor holds nothing about captured work, and the owner's membership names its workspace.
+            case CAPTURED_WORK -> List.of();
         };
     }
 }

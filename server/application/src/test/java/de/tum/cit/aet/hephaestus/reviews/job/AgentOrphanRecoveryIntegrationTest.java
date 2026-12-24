@@ -1076,7 +1076,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(0);
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
@@ -1757,7 +1757,7 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
             job.setAdmissionAttempt(job.getAttempt());
             job.setCapture(objectMapper
                     .createObjectNode()
-                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.1.0")));
+                    .set("manifest", objectMapper.createObjectNode().put("contractVersion", "3.2.0")));
             jobRepository.saveAndFlush(job);
             return row;
         }));
