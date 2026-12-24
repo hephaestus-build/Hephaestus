@@ -735,6 +735,11 @@ jobs:
             extension-e2e:
               - 'scripts/ci-browser.ts'
               - 'scripts/e2e-server-watch.ts'
+              - 'scripts/promises/**'
+              - 'server/openapi.yaml'
+              - 'scripts/lib/e2e-llm.ts'
+              - 'scripts/lib/json.ts'
+              - 'scripts/lib/research-consent.ts'
               - '.github/playwright-image.json'
               - '.java-version'
               - 'extension/**'
