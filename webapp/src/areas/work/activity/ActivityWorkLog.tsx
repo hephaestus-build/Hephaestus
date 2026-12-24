@@ -27,6 +27,7 @@ import { ActionChips } from "./ActionChip";
 import { goneWork, workOf } from "./activity-kind-defs";
 import { STALE } from "./activity-tones";
 import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
+import type { CopyWorkActionProps } from "./CopyWorkAction";
 import { PeopleStack } from "./PeopleStack";
 import { goneWorkVisual, workStateVisual } from "./work-state-defs";
 
@@ -41,14 +42,14 @@ export type ActivityWorkLogItem = Pick<ActivityWork, "id" | "actions" | "lastOcc
 
 /**
  * A work log once its first page is in: the work loaded so far, the paging, whether it is the
- * previous range's standing in while the range just chosen loads. A supplied `onCopy` copies every
- * page; without that capability, the region offers no copy action.
+ * previous range's standing in while the range just chosen loads. A supplied `copy` offers the whole
+ * range as text; without it, the region offers no copy action.
  */
 export type ActivityWorkLogState = PanelState<
 	{
 		items: ActivityWorkLogItem[];
 		stale: boolean;
-		onCopy?: () => Promise<void>;
+		copy?: CopyWorkActionProps;
 		/** A sync is running, so an empty list may not stay empty. */
 		syncing?: boolean;
 	} & MorePages

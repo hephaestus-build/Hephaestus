@@ -272,9 +272,12 @@ public class ReviewJobClaimService {
             return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
         }
 
-        if (!memberAiPolicy.permitsReview(job, assigned)) {
+        // One gate and one metric for each choice that keeps the models from the work. What staff see of the job
+        // must not tell In-house from No AI, because the choice is private (ADR 0125 decision 1).
+        if (!memberAiPolicy.permitsReview(job, assigned)
+                || memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned)) {
             if (composing) return claimToWithhold(job, fence, assigned, CompositionStop.NO_AI);
-            return refuseMemberAi(job, "member_ai_declined");
+            return refuseMemberAi(job);
         }
 
         ReviewStopReason replaced = reviewStart.replaceByNewerOccasion(job.getWorkspaceId(), job.getReviewId());
@@ -331,17 +334,7 @@ public class ReviewJobClaimService {
         // Before the job starts, refresh availability and grants. Refuse a changed binding so the queued job keeps the
         // model, behavior and price it froze at submission.
         ModelRoute route = memberAiPolicy.route(job, assigned).orElse(null);
-        if (route == null) {
-            // A choice that changed after the review was admitted keeps its models from it; that is no outage.
-            if (memberAiPolicy.choiceExcludesEveryReadyModel(job, assigned))
-                return composing || retained
-                        ? claimToWithhold(job, fence, assigned, CompositionStop.NO_AI)
-                        : refuseMemberAi(job, "member_ai_choice_excludes_models");
-            return composing || retained
-                    ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
-                    : refuseUnavailableModel(job);
-        }
-        FrozenRunModel model = admitModels(job, route, assigned);
+        FrozenRunModel model = route == null ? null : admitModels(job, route, assigned);
         if (model == null)
             return composing || retained
                     ? claimToWithhold(job, fence, assigned, CompositionStop.MODEL_UNAVAILABLE)
@@ -473,17 +466,14 @@ public class ReviewJobClaimService {
         };
     }
 
-    /**
-     * Cancels a job that the AI choice of a person of the review does not allow. {@code telemetryReason} tells the
-     * permission gate from a choice that keeps every ready model from the job.
-     */
-    private TerminalClaim refuseMemberAi(ReviewJob job, String telemetryReason) {
+    /** Cancels a job that the AI choice of a person of the review does not allow. */
+    private TerminalClaim refuseMemberAi(ReviewJob job) {
         job.cancel(
                 ReviewJobCancellationReason.MEMBER_AI_DECLINED,
                 "The AI choice of a person of this review does not allow it.",
                 Instant.now());
         jobRepository.save(job);
-        jobTelemetry.claimRefused(telemetryReason);
+        jobTelemetry.claimRefused("member_ai_declined");
         return new TerminalClaim(job, ReviewJobStatus.CANCELLED);
     }
 

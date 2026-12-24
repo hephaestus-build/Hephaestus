@@ -123,7 +123,8 @@ export const InvalidPatternLength = meta.story({
 	play: async ({ canvas }) => {
 		// Nothing is saved for it, so its row starts closed.
 		await userEvent.click(canvas.getByRole("button", { name: "Generated paths for owner/repo" }));
-		await userEvent.type(canvas.getByRole("textbox", { name: "owner/repo" }), "a".repeat(513));
+		await userEvent.click(canvas.getByRole("textbox", { name: "owner/repo" }));
+		await userEvent.paste("a".repeat(513));
 		await expect(
 			canvas.getByText("Use at most 100 patterns, each no longer than 512 characters."),
 		).toBeVisible();

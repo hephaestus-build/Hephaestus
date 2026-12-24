@@ -344,8 +344,11 @@ The `label` code names the refusal as `review.refused.<refusal>`, and `detail` g
 `ReviewRefusal` lists every code, and the `copy/mentoring.*.json` catalogs give its text.
 The OpenAPI description of each endpoint lists the codes that it can answer.
 
-- A refusal about the reviewed person's own AI choice has its own code, `review.refused.own-ai-choice`, only for that person.
-  Everyone else gets `review.refused.no-practice`, or `review.refused.cannot-try` for a trial, exactly as for any other cause.
+- A person whose own AI choice stops the review that they ask for gets `review.refused.own-ai-choice`.
+  Anyone else's request is accepted, and the review withholds its practices without the cause.
+  A trial of that person's work gets `review.refused.cannot-try`, as for other causes.
+- A person who asks for a private review and has not chosen yet gets `review.refused.no-ai-choice`.
+  A person who chose In-house gets `review.refused.no-in-house-ai` when only other models are ready.
 - `review.refused.cannot-try` carries `withheldReason`.
 - `review.refused.default-branch-only` carries `supportedRef`.
 - A practice version, a practice or an item that another workspace owns answers 404, as one that does not exist.

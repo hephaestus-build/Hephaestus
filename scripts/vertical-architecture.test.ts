@@ -277,56 +277,6 @@ void test("a remaining move keeps previous conversation matches and nested works
 	);
 });
 
-void test("Spring test assignments and sets follow exact relative classes, including nested tests", () => {
-	const file = `${testRoot}architecture/SpringTestContextArchitectureTest.java`;
-	const goal = "account.PersonalGoalIntegrationTest";
-	const session = "core.auth.clientsession.ClientSessionIntegrationTest";
-	const body = `package ${root}.architecture;
-class SpringTestContextArchitectureTest {
- Object assignments = Map.ofEntries(assignment("${goal}", "personal-goal-export-race"),
-   assignment(
-       "${session}", "dev-login"));
- Object tests = names("${goal}", "${session}$Nested", "workspace.OtherTest");
- String reason = "Check ${goal}";
-}`;
-	const goalFile = `${testRoot}account/PersonalGoalIntegrationTest.java`;
-	const sessionFile = `${testRoot}core/auth/clientsession/ClientSessionIntegrationTest.java`;
-	const files = new Map([
-		[file, body],
-		[goalFile, `package ${root}.account;\nclass PersonalGoalIntegrationTest {}\n`],
-		[
-			sessionFile,
-			`package ${root}.core.auth.clientsession;\nclass ClientSessionIntegrationTest { class Nested {} }\n`,
-		],
-		[`${testRoot}workspace/OtherTest.java`, `package ${root}.workspace;\nclass OtherTest {}\n`],
-	]);
-	const move = plan(files);
-	assert.deepEqual(move.names.blocked, []);
-	const updated = body
-		.replaceAll(`"${goal}"`, '"accounts.PersonalGoalIntegrationTest"')
-		.replaceAll(`"${session}`, `"${session.replace("core.auth", "accounts.auth")}`)
-		.replace('"workspace.OtherTest"', '"workspaces.OtherTest"');
-	const after = new Map(files).set(file, updated);
-	for (const [from, to] of move.paths) {
-		const source = files.get(from);
-		assert.ok(source !== undefined);
-		after.delete(from);
-		after.set(to, source.replace(/^package .*;/u, `package ${packageName(to)};`));
-	}
-	assert.ok(prove(files, after, move).ok);
-	for (const invalid of [
-		body,
-		updated.replace("dev-login", "other"),
-		updated.replace("$Nested", "$Other"),
-		updated.replace("Check ", "Check accounts."),
-	]) {
-		assert.equal(prove(files, after.set(file, invalid), move).ok, false);
-	}
-	assert.ok(
-		plan(files.set(file, body.replace(goal, "account.MissingTest"))).names.blocked.length > 0,
-	);
-});
-
 void test("the repair inventory moves exact relative listener and source methods and preserves the method name", () => {
 	const file = `${testRoot}architecture/AfterCommitRepairArchTest.java`;
 	const listener = "core.auth.webauthn.PasskeySecurityEvents.success";

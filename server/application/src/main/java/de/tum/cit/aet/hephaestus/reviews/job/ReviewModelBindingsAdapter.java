@@ -69,6 +69,12 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateR
 
     @Override
     @Transactional(readOnly = true)
+    public boolean noModelReady(long workspaceId) {
+        return !routing.hasReadyModel(workspaceId, RunModelUse.PRACTICE_REVIEW);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public boolean choiceExcludesReadyModel(long workspaceId, List<@Nullable Long> developerIds) {
         return !developerIds.isEmpty()
                 && ReviewModelScope.of(null, developerIds).choiceExcludesEveryReadyModel(routing, workspaceId);

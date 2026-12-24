@@ -56,6 +56,20 @@ describe("workspace review model readiness", () => {
 		).toBeUndefined();
 	});
 
+	it("names the members whom a model outside the organization leaves out", () => {
+		for (const dataHandlingTier of ["CLOUD", "UNDECLARED"] as const) {
+			expect(
+				reviewReadinessDescription({
+					enabled: true,
+					model: {
+						status: "ready",
+						binding: { ...cloud, dataHandlingTier, servedTiers: ["CLOUD", "UNDECLARED"] },
+					},
+				}),
+			).toMatch(/every member except those who chose No AI or In-house\./u);
+		}
+	});
+
 	it("says which declared tier is in force while reviews run", () => {
 		expect(
 			reviewReadinessDescription({ enabled: true, model: { status: "ready", binding: inHouse } }),

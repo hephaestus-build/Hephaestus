@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.reviews.project.dto.HostReviewDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -53,6 +54,7 @@ import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The first integrated proof of a team review: submit a pinned synthetic version from an editor, run the practice
@@ -215,7 +217,30 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                 .as("the result names nobody")
                 .hasSize(1)
                 .containsOnlyNulls();
+        // The row policy of the table hides a person's row from the application's role, so the owner reads it.
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForList(
+                                "SELECT concat_ws(':', audience, coalesce(account_id::text, 'nobody'), state, reason)"
+                                        + " FROM review_feedback WHERE review_id = ?",
+                                String.class,
+                                board.review()))
+                .as("the one record of the feedback is about the work and names nobody")
+                .containsExactly("WORK:nobody:SILENT:OBSERVATIONS_ONLY");
         String staff = person(board.workspace(), "private-staff", WorkspaceRole.ADMIN);
+        var trace = host.get(staff, board.root() + "/practices/reviews/" + board.review() + "/trace")
+                .expectStatus()
+                .isOk()
+                .expectBody(JsonNode.class)
+                .returnResult()
+                .getResponseBody();
+        var day = Objects.requireNonNull(trace).path("day").asString();
+        assertThat(trace)
+                .as("staff learn that a review ran, and neither what it found nor who asked")
+                .isEqualTo(JsonMapper.shared().readTree("""
+                        {"reviewId": "%s", "audience": "PERSONAL", "status": "COMPLETE", "day": "%s",
+                         "contentState": "HIDDEN", "content": null}
+                        """.formatted(board.review(), day)));
+        assertThat(day).as("the day alone, not the time of the request").endsWith("T00:00:00Z");
         for (String path : List.of("/reviews/" + board.review(), "/reviews/" + board.review() + "/results"))
             for (String reader : List.of(staff, board.session()))
                 host.get(reader, board.root() + path)

@@ -1112,6 +1112,22 @@ class PullRequestContentSourceTest extends BaseUnitTest {
         assertThat(captured.captureLimitations().get(CORE)).contains(LeftOutWords.LIMITATION);
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n"})
+    void shouldKeepAnEmptyDescriptionOfARefusingAuthorAsEmpty(String body) throws Exception {
+        var author = user("refusing");
+        author.setId(11L);
+        Objects.requireNonNull(mirroredPullRequest).setAuthor(author);
+
+        var captured = provider.capture(
+                ScmCaptureFixtures.leavingOut(request(sampleMetadata().put("body", body)), 11L), Set.of(CORE));
+
+        JsonNode record = objectMapper.readTree(captured.files().get("context/metadata.json"));
+        assertThat(record.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(record.path("body").asString()).isEqualTo(body);
+        assertThat(captured.files().get("context/description.md")).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
+    }
+
     private ScmCaptureContext coreWithDiffPlan() {
         var original = request(sampleMetadata());
         var plan = new CaptureRequest(

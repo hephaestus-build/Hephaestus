@@ -140,45 +140,23 @@ export const Default = meta.story({
 		).toHaveLength(2);
 		canvas.getByTitle("Found while reviewing past work, which is measured but never sent.");
 		canvas.getByTitle("The work was already merged, so a note on it would arrive too late.");
-	},
-});
-
-/**
- * The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends inside
- * a fenced code block. The row previews no text at all, so none of it reaches the list: the note is
- * read on its sheet.
- */
-/**
- * Feedback on a practice page names nobody to staff. Feedback on the work keeps
- * its developer: it is posted to them there, as the work names them.
- */
-export const OnlyFeedbackOnTheWorkNamesItsDeveloper = meta.story({
-	play: async ({ canvas }) => {
-		await canvas.findByText("18 pieces of feedback.");
+		// Feedback on a practice page names nobody to staff. Feedback on the work keeps its developer: it
+		// is posted to them there, as the work names them.
 		await expect(canvas.queryByRole("button", { name: "Developer" })).toBeNull();
 		await expect(canvas.getAllByText("Not shown").length).toBeGreaterThan(0);
-	},
-});
-
-export const LongFeedbackReadsAsProse = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas }) => {
-		await canvas.findAllByRole("link", { name: /^Open feedback /u });
-		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
-		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
-	},
-});
-
-/** Staff see feedback on the work and on practice pages. */
-export const EveryRowNamesItsLocation = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas }) => {
-		await canvas.findByText("18 pieces of feedback.");
+		// Staff see feedback on the work and on practice pages.
 		const table = within(canvas.getByRole("table", { name: "Feedback" }));
 		await expect(table.getAllByText("On GitHub").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("On GitLab").length).toBeGreaterThan(0);
 		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
+		// The endpoint sends a fixed-character cut of the stored Markdown, which on a real note ends
+		// inside a fenced code block. The row previews no text at all, so none of it reaches the list.
+		await expect(canvas.getAllByRole("link", { name: /^Open feedback /u }).length).toBeGreaterThan(
+			0,
+		);
+		await expect(canvas.queryByText(/2 issues to tighten in this change/u)).not.toBeInTheDocument();
+		await expect(canvas.queryByText(/```java/u)).not.toBeInTheDocument();
 	},
 });
 
@@ -203,9 +181,13 @@ export const FilteredByPractice = meta.story({
 	},
 });
 
-export const FilterToOneDestination = meta.story({
+/**
+ * Composed order is the server's, like every other: the control only puts the choice in the search
+ * the route turns into a request, and `-lists-route.test.tsx` pins that the endpoint spells it `sort`.
+ */
+export const FilterAndSort = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
+	play: async ({ args, canvas, userEvent }) => {
 		await canvas.findByText("18 pieces of feedback.");
 		const trigger = canvas.getByRole("combobox", { name: "Destination" });
 		await userEvent.click(trigger);
@@ -220,24 +202,19 @@ export const FilterToOneDestination = meta.story({
 		await expect(table.queryByText("On GitHub")).not.toBeInTheDocument();
 		await expect(table.getAllByText("On the practice page").length).toBeGreaterThan(0);
 		await expect(table.queryByText("In conversation")).toBeNull();
+		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
+		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
+		await expect(args.onSearchChange).toHaveBeenLastCalledWith(
+			expect.objectContaining({ order: "OLDEST" }),
+		);
 	},
 });
 
 /**
  * The facet offers families rather than every withholding reason, which is what fits it on the
- * toolbar. A row still shows its own precise sentence; only the question is grouped.
+ * toolbar. A row still shows its own precise sentence, and a family keeps exactly the rows whose
+ * sentence sits under its heading.
  */
-export const WhyWithheldFacetOpen = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ canvas, userEvent }) => {
-		await userEvent.click(canvas.getByRole("combobox", { name: "Why withheld" }));
-		const listbox = await screen.findByRole("listbox");
-		await within(listbox).findByRole("option", { name: /The work moved on/u });
-		within(listbox).getByRole("option", { name: /Reason not shown/u });
-	},
-});
-
-/** Filtering by a family returns exactly the rows whose own sentence sits under that heading. */
 export const FilterToOneWithholdingFamily = meta.story({
 	parameters: { chromatic: { viewports: [1440] } },
 	play: async ({ canvas, userEvent }) => {
@@ -245,6 +222,7 @@ export const FilterToOneWithholdingFamily = meta.story({
 		const trigger = canvas.getByRole("combobox", { name: "Why withheld" });
 		await userEvent.click(trigger);
 		const listbox = await screen.findByRole("listbox", { name: "Why withheld options" });
+		await within(listbox).findByRole("option", { name: /The work moved on/u });
 		await userEvent.click(
 			await within(listbox).findByRole("option", { name: /Reason not shown/u }),
 		);
@@ -265,22 +243,6 @@ export const FilterToOneWithholdingFamily = meta.story({
 		await canvas.findByText("No feedback matches these filters");
 		await userEvent.click(canvas.getByRole("button", { name: "Clear all filters" }));
 		await canvas.findByText("18 pieces of feedback.");
-	},
-});
-
-/**
- * Composed order is the server's, like every other: the control only puts the choice in the search
- * the route turns into a request, and `-lists-route.test.tsx` pins that the endpoint spells it `sort`.
- */
-export const SortOldestFirst = meta.story({
-	parameters: { chromatic: { viewports: [1440] } },
-	play: async ({ args, canvas, userEvent }) => {
-		await canvas.findByText("18 pieces of feedback.");
-		await userEvent.click(canvas.getByRole("combobox", { name: /Sort/u }));
-		await userEvent.click(await screen.findByRole("option", { name: "Oldest first" }));
-		await expect(args.onSearchChange).toHaveBeenLastCalledWith(
-			expect.objectContaining({ order: "OLDEST" }),
-		);
 	},
 });
 

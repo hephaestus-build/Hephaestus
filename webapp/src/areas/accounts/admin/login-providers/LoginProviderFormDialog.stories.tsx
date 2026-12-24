@@ -84,7 +84,8 @@ export const InvalidAt320Pixels = meta.story({
 		const footerTop = submit.getBoundingClientRect().top;
 
 		await userEvent.type(registrationId, "GitLab Acme");
-		await userEvent.type(baseUrl, "http://gitlab.example.com");
+		await userEvent.click(baseUrl);
+		await userEvent.paste("http://gitlab.example.com");
 		await userEvent.type(screen.getByLabelText("Client ID"), "client");
 		await userEvent.type(screen.getByLabelText("Client secret"), "secret");
 		await userEvent.click(submit);
@@ -215,7 +216,8 @@ export const EditOpenIdConnect = meta.story({
 		await expectSettledVisible(await screen.findByText("Edit login provider"));
 		await expect(screen.getByLabelText("Issuer URL")).toBeDisabled();
 		await expect(screen.getByRole("textbox", { name: "Identifier claim" })).toHaveValue("uid");
-		await userEvent.type(screen.getByLabelText("Display name"), " for students");
+		await userEvent.click(screen.getByLabelText("Display name"));
+		await userEvent.paste(" for students");
 		await userEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await expect(args.onUpdate).toHaveBeenCalledWith(
 			"school",

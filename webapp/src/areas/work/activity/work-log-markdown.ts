@@ -1,4 +1,5 @@
-import type { ActivityWork, WorkItem } from "@/api/types.gen";
+import type { ActivityCoverage, ActivityWork, WorkItem } from "@/api/types.gen";
+import { formatNumber } from "@/lib/numbers";
 import { getProviderTerms, type ProviderType } from "@/lib/provider/provider-terms";
 import { hasText } from "@/lib/text";
 
@@ -18,6 +19,27 @@ export interface WorkLogMarkdownOptions {
 	provider: ProviderType;
 	/** Several people's work: each line ends with whom it counts for. */
 	people: boolean;
+	/** The time zone of the days in the title. */
+	timeZone: string;
+	coverage: ActivityCoverage;
+}
+
+/** "12 items", as the copy, its button and its confirmation count the pieces of work. */
+export const itemCount = (count: number): string =>
+	`${formatNumber(count)} ${count === 1 ? "item" : "items"}`;
+
+/** What the list covers and what it leaves out, so a pasted copy says it without the page. */
+function scopeNotes(count: number, { timeZone, coverage }: WorkLogMarkdownOptions): string[] {
+	const incomplete = coverage.totalRepositories - coverage.completeRepositories;
+	return [
+		`${itemCount(count)}. Days are in ${timeZone} time.`,
+		"Only repositories that every member may read are included.",
+		...(incomplete > 0
+			? [
+					`The history of ${incomplete} of ${coverage.totalRepositories} repositories is not complete yet, so work can be missing.`,
+				]
+			: []),
+	];
 }
 
 /** The same list twice: Markdown for a text field, HTML for a rich one. */
@@ -120,9 +142,10 @@ export function workLogMarkdown(
 		const head = url === undefined ? title : `<a href="${escapeHtml(url)}">${title}</a>`;
 		return `<li>${[head, ...details(item, options, (text) => text).map(escapeHtml)].join(" · ")}</li>`;
 	});
+	const notes = scopeNotes(items.length, options);
 	return {
-		text: [`## ${escapeMarkdown(options.title)}`, "", ...markdownLines].join("\n"),
-		html: `<h2>${escapeHtml(options.title)}</h2><ul>${htmlItems.join("")}</ul>`,
+		text: [`## ${escapeMarkdown(options.title)}`, "", ...notes, "", ...markdownLines].join("\n"),
+		html: `<h2>${escapeHtml(options.title)}</h2><p>${notes.map(escapeHtml).join("<br>")}</p><ul>${htmlItems.join("")}</ul>`,
 		count: items.length,
 	};
 }

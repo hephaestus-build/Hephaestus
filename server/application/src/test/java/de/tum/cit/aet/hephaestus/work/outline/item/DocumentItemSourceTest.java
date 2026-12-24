@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.outline.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -179,6 +180,18 @@ class DocumentItemSourceTest extends BaseUnitTest {
         readyDocument();
         when(permission.permits(7L, 19L)).thenReturn(false);
         assertCode(item, ItemCaptureCode.ITEM_NOT_VISIBLE);
+    }
+
+    @Test
+    void shouldAnswerAsForADocumentItsPeopleWithheldWhenItsCreatorRefuses() {
+        readyDocument();
+        var pinned = source.pin(item, null);
+        when(permission.permits(7L, 19L)).thenReturn(false);
+        var withheld = catchThrowableOfType(ItemCaptureException.class, () -> source.pin(item, null));
+
+        assertThat(catchThrowableOfType(ItemCaptureException.class, () -> source.hasOtherWriters(pinned, Set.of())))
+                .hasMessage(withheld.getMessage())
+                .returns(withheld.code(), ItemCaptureException::code);
     }
 
     @Test

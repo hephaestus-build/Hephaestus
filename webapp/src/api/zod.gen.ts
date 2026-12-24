@@ -1212,7 +1212,7 @@ export const zFeedbackCheckFacts = z.object({
 
 export const zFeedbackCheckStage = z.enum(["COMPOSITION", "AUTOMATIC", "APPROVED", "EGRESS"]);
 
-export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED"]);
+export const zFeedbackClosedBy = z.enum(["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"]);
 
 export const zFeedbackCopyCounts = z.object({
 	failed: z
@@ -5569,6 +5569,7 @@ export const zReviewReadinessBlocker = z.enum([
 	"NO_AI",
 	"OUTSIDE_REVIEW_SCOPE",
 	"NOT_ELIGIBLE",
+	"NO_IN_HOUSE_MODEL",
 	"NO_MODEL",
 	"NO_PRACTICE",
 	"ON_REQUEST_ONLY",
@@ -9539,6 +9540,17 @@ export const zActivityWork = z.object({
 	lastOccurredAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	people: z.array(zUserInfo),
 	work: z.lazy((): any => zWorkItem).optional(),
+});
+
+/**
+ * All activity in a time range, or none of it when the range holds too much to list at once
+ */
+export const zActivityWorkList = z.object({
+	content: z.array(zActivityWork),
+	coverage: zActivityCoverage,
+	from: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	to: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	tooLong: z.boolean(),
 });
 
 /**

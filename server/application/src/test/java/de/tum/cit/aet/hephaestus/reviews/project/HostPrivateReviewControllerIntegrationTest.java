@@ -26,7 +26,6 @@ import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
-import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -67,7 +66,6 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
-import org.springframework.test.context.TestPropertySource;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -76,8 +74,7 @@ import tools.jackson.databind.JsonNode;
  * A member previews and submits a board, asks for its private review and reads it, through the host routes that name a
  * workspace and no team (ADR 0165, ADR 0175). Only that member reads it, while they are a member of the workspace.
  */
-@TestPropertySource(properties = "hephaestus.auth.dev-login-enabled=true")
-class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest {
+class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionIntegrationTest {
     private static final String REVIEWS = "/reviews";
     private static final String SUBMISSIONS = "/submissions";
     private static final String PREVIEWS = "/previews";

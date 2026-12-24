@@ -32,8 +32,10 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries.ReviewWorkspace;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -190,6 +192,7 @@ class ReviewPlanner {
                 .map(p -> selection(
                         p, versionFor.apply(p), request.kind(), pinned, itemCoverage, checksSource, headChecks))
                 .toList();
+        if (itemCoverage != null && refusedByOwnChoice(request, planned, itemCoverage)) throw ownAiChoiceRefusal();
         refuseWorkThatNoPracticeReviews(planned);
         // A scan lists the files of its commit for its file practices; without one it has nothing to list.
         if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
@@ -221,13 +224,7 @@ class ReviewPlanner {
             throw new ReviewRequestRejected(
                     ReviewRequestRejected.Reason.MODEL_UNAVAILABLE,
                     "The review method must contain the one frozen review slot.");
-        if (!developers.isEmpty() && models.getFirst().model() == null) {
-            // A ready model that a reviewed person's AI choice keeps from the work is no outage: no retry helps.
-            if (requester == null && bindings.choiceExcludesReadyModel(request.workspaceId(), developers))
-                throw aiChoiceRefusal(request, developers);
-            throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.MODEL_UNAVAILABLE, "The review model is unavailable.");
-        }
+        if (!developers.isEmpty() && models.getFirst().model() == null) throw ReviewRequestRejected.modelUnavailable();
         var digest = reviews.modelDigest(json.writeValueAsString(models));
         var method = new ReviewMethod(1, digest, models);
         ObjectNode checks = json.createObjectNode();
@@ -263,21 +260,25 @@ class ReviewPlanner {
     }
 
     /**
-     * The refusal of work that the AI choice of a person the review is about keeps from every ready review model. Only
-     * that person reads the cause: anyone else reads what they read when no practice can review the work, because the
+     * Whether the AI choice of the person who asks keeps every selected practice from a ready model. Only that person
+     * reads the cause. For anyone else the practices are withheld as they are for a person who chose No AI, because the
      * choice is private (ADR 0125 decision 1).
      */
-    static ReviewRequestRejected aiChoiceRefusal(ReviewRequest request, List<@Nullable Long> developers) {
-        boolean ownChoice = request.requestedById() != null
-                && developers.stream()
-                        .allMatch(developer -> request.requestedById().equals(developer));
-        boolean trial = request.origin() == ReviewOrigin.TRIAL;
+    private boolean refusedByOwnChoice(ReviewRequest request, List<SelectedPractice> planned, ItemCoverage covered) {
+        var requester = request.requestedById();
+        return requester != null
+                && planned.stream()
+                        .allMatch(plan -> covered.refusedFor(
+                                        definition(plan.version()).about())
+                                .contains(requester));
+    }
+
+    static ReviewRequestRejected ownAiChoiceRefusal() {
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.MEMBER_AI_DECLINED,
-                ownChoice ? ReviewRefusal.OWN_AI_CHOICE : trial ? ReviewRefusal.CANNOT_TRY : ReviewRefusal.NO_PRACTICE,
+                ReviewRefusal.OWN_AI_CHOICE,
                 ReviewRequestReason.MEMBER_AI_DECLINED);
-        if (ownChoice) refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
-        else if (trial) refusal.getBody().setProperty("withheldReason", ReviewWithholdings.ROLE_UNAVAILABLE);
+        refusal.getBody().setProperty("withheldReason", ReviewRequestReason.MEMBER_AI_DECLINED.name());
         return refusal;
     }
 
@@ -346,6 +347,10 @@ class ReviewPlanner {
                     List.of(),
                     null);
         var covered = Objects.requireNonNull(itemCoverage);
+        // The writer's choice covers their work, also for a practice about somebody else or about nobody.
+        if (!covered.refusedWriters().isEmpty())
+            return new SelectedPractice(
+                    practice, version, PracticeLevel.ITEM, List.of(), ReviewWithholdings.ROLE_UNAVAILABLE);
         var roles = definition.about() == null
                 ? List.<Long>of()
                 : covered.accounts().getOrDefault(definition.about(), List.of());
@@ -366,7 +371,7 @@ class ReviewPlanner {
     }
 
     static boolean hasBaseBranch(ItemKind kind) {
-        return kind.value().equals("scm.pull_request") || kind.value().equals("scm.pull_request_review");
+        return kind.value().equals("scm.pull_request") || ReviewWriters.isReview(kind);
     }
 
     /**
@@ -395,7 +400,8 @@ class ReviewPlanner {
 
     private static String missingRoleReason(AboutRole role, ItemSnapshot item) {
         boolean authoredWork = role == AboutRole.AUTHOR
-                || (role == AboutRole.REVIEWER && item.item().kind().value().equals("scm.pull_request_review"));
+                || (role == AboutRole.REVIEWER
+                        && ReviewWriters.isReview(item.item().kind()));
         var holders =
                 item.roles().stream().filter(holder -> holder.role() == role).toList();
         return authoredWork && !holders.isEmpty() && holders.stream().allMatch(RoleHolder::bot)
@@ -410,32 +416,60 @@ class ReviewPlanner {
             List<Long> roles,
             @Nullable String reason) {}
 
-    /** What every practice of one item review is checked against: who holds each role, and the review scope. */
+    /**
+     * What every practice of one item review is checked against: who holds each role, and the review scope.
+     *
+     * @param accounts the eligible holders of each role whose AI choice allows a ready review model
+     * @param refused the holders of each role whose AI choice keeps every ready review model from their work
+     * @param refusedWriters {@link ReviewWriters#refusing} of the item
+     */
     private record ItemCoverage(
             PracticeReviewCoverageService.Admission admission,
             @Nullable Long repository,
-            Map<AboutRole, List<Long>> accounts) {}
+            Map<AboutRole, List<Long>> accounts,
+            Map<AboutRole, List<Long>> refused,
+            Set<Long> refusedWriters) {
+        /** The people whose AI choice keeps a practice about {@code role} from the item. */
+        Collection<Long> refusedFor(@Nullable AboutRole role) {
+            if (!refusedWriters.isEmpty() || role == null) return refusedWriters;
+            return refused.getOrDefault(role, List.of());
+        }
+    }
 
     private ItemCoverage itemCoverage(ReviewWorkspace workspace, ItemSnapshot pinned) {
         var admission = coverage.admission(workspace);
         var accounts = new EnumMap<AboutRole, List<Long>>(AboutRole.class);
-        for (var role : AboutRole.values())
+        var refused = new EnumMap<AboutRole, List<Long>>(AboutRole.class);
+        var excluded = new HashMap<Long, Boolean>();
+        for (var role : AboutRole.values()) {
+            var holders = pinned.roles().stream()
+                    .filter(r -> r.human() && r.role() == role)
+                    .map(r -> identities.resolveAccountId(
+                            r.identity().providerId(),
+                            r.identity().subject(),
+                            r.identity().teamId()))
+                    .flatMap(Optional::stream)
+                    .distinct()
+                    .sorted()
+                    .toList();
+            var refusedHolders = holders.stream()
+                    .filter(account -> excluded.computeIfAbsent(
+                            account,
+                            id -> bindings.choiceExcludesReadyModel(workspace.id(), List.<@Nullable Long>of(id))))
+                    .toList();
+            refused.put(role, refusedHolders);
             accounts.put(
                     role,
-                    pinned.roles().stream()
-                            .filter(r -> r.human() && r.role() == role)
-                            .map(r -> identities.resolveAccountId(
-                                    r.identity().providerId(),
-                                    r.identity().subject(),
-                                    r.identity().teamId()))
-                            .flatMap(Optional::stream)
+                    holders.stream()
+                            .filter(account -> !refusedHolders.contains(account))
                             .filter(admission.eligible()::contains)
-                            .distinct()
-                            .sorted()
                             .toList());
+        }
         return new ItemCoverage(
                 admission,
                 coverage.repositoryItemId(workspace.id(), pinned.item().itemId()),
-                accounts);
+                accounts,
+                refused,
+                items.refusingWriters(pinned));
     }
 }

@@ -85,4 +85,12 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
                 .as("no model is ready at all")
                 .isEmpty();
     }
+
+    @Test
+    void shouldNameAnOutageOnlyWhenNoReviewModelIsReady() {
+        when(routing.hasReadyModel(1L, RunModelUse.PRACTICE_REVIEW)).thenReturn(true);
+
+        assertThat(adapter.noModelReady(1L)).isFalse();
+        assertThat(adapter.noModelReady(2L)).isTrue();
+    }
 }

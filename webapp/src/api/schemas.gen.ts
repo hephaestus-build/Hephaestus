@@ -114,6 +114,7 @@ export const ActionKindSchema = {
 		"CLEANUP_ISSUE",
 		"TRANSFER_ISSUE",
 		"SLACK_REPLY_DELETE",
+		"SLACK_ANSWER_DELETE",
 	],
 } as const;
 
@@ -548,6 +549,42 @@ export const ActivityWorkSchema = {
 		},
 	},
 	required: ["actions", "id", "lastOccurredAt", "people"],
+} as const;
+
+export const ActivityWorkListSchema = {
+	type: "object",
+	description:
+		"All activity in a time range, or none of it when the range holds too much to list at once",
+	properties: {
+		content: {
+			type: "array",
+			description:
+				"Each pull request or issue once, by its latest activity in the range, newest first",
+			items: {
+				$ref: "#/components/schemas/ActivityWork",
+			},
+		},
+		coverage: {
+			$ref: "#/components/schemas/ActivityCoverage",
+			description: "How complete the history of the listed repositories is",
+		},
+		from: {
+			type: "string",
+			format: "date-time",
+			description: "First instant of the range",
+		},
+		to: {
+			type: "string",
+			format: "date-time",
+			description: "End of the range, not included",
+		},
+		tooLong: {
+			type: "boolean",
+			description:
+				"True when the range holds more than 1000 pull requests and issues; the content is then empty",
+		},
+	},
+	required: ["content", "coverage", "from", "to", "tooLong"],
 } as const;
 
 export const AdminAccountViewSchema = {
@@ -5239,7 +5276,7 @@ export const FeedbackCheckStageSchema = {
 
 export const FeedbackClosedBySchema = {
 	type: "string",
-	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED"],
+	enum: ["WORK", "DEVELOPER", "PRACTICE_CHANGED", "DISAGREED"],
 } as const;
 
 export const FeedbackCopySchema = {
@@ -9392,7 +9429,7 @@ export const ModelAssignmentSchema = {
 		servedTiers: {
 			type: "array",
 			description:
-				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment for all three. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.",
+				"The members this model assignment serves now, named by the tier of their choice: IN_HOUSE and CLOUD for the members who chose them, UNDECLARED for the members who have not chosen. Practice reviews of a team workspace run on one assignment. It serves IN_HOUSE only when it is an IN_HOUSE assignment. Conversations serve no member who has not chosen. Empty when the model assignment serves no member.",
 			items: {
 				$ref: "#/components/schemas/DataHandlingTier",
 			},
@@ -18452,6 +18489,7 @@ export const ReviewReadinessBlockerSchema = {
 		"NO_AI",
 		"OUTSIDE_REVIEW_SCOPE",
 		"NOT_ELIGIBLE",
+		"NO_IN_HOUSE_MODEL",
 		"NO_MODEL",
 		"NO_PRACTICE",
 		"ON_REQUEST_ONLY",

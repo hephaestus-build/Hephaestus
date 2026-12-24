@@ -357,8 +357,9 @@ The counts and the cursor change in the same row update.
 A pause or a deferral leaves the cursor at the last target that the batch processed.
 The batch starts from that cursor after a restart.
 
-A person's AI choice is private, so a skip for `MEMBER_AI_DECLINED` counts as `NO_ACTIVE_PRACTICE`.
-The batch row keeps only that count.
+A person's AI choice is private, so it skips no target.
+The batch offers the work, and the review [withholds the practices](#a-model-for-the-people-of-a-review).
+A row from an earlier release counted such a skip as `NO_ACTIVE_PRACTICE`.
 See [What staff read of a private reason](#what-staff-read-of-a-private-reason).
 
 Batches from earlier releases keep their totals.
@@ -453,8 +454,10 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
 
 - In a team workspace, a review is the institution's work.
   It uses the workspace's review binding: the first ready one of In-house, Cloud, then Not declared.
-  A person's ceiling and a missing choice do not filter it.
-  Only No AI and erasure stop a review about a person.
+  Cloud and a missing choice do not filter it.
+  In-house filters it: a review about that person runs only on a binding that is In-house.
+  No AI and erasure stop every review about a person.
+  A private review is the exception: [its requester's choice applies in full](#team-work-and-ai-models).
 - In a personal workspace, a review is the person's own mentoring.
   A person without a choice gets no review.
   A person who chose In-house or Cloud is served only by a model within that tier.
@@ -470,33 +473,55 @@ Admission tells two stops apart.
 
 The workspace has no ready review model:
 
-- Admission refuses with `MODEL_UNAVAILABLE`.
+- Admission refuses with `MODEL_UNAVAILABLE` before the pin of the item, for each origin.
+  The pin of a document or a thread already reads the AI choice of the people who wrote it.
+  Thus, the refusal also comes before the limits and the budget.
 - A request answers 503, a batch pauses, and an event waits.
+  The answer is thus the same for each AI choice.
 - A retry can pass when an admin fixes the binding.
 
-The workspace has a ready review model, and the AI choice of a reviewed person keeps every one from the work.
-In a team workspace, that choice is No AI.
-In a personal workspace, it can also be a missing choice or a tier that no ready model is within:
+The AI choice of a person keeps every ready review model from the work.
+In a team workspace, that choice is No AI, or In-house when no In-house binding is ready.
+In a personal workspace, it can also be a missing choice or a tier that no ready model is within.
+If no ready review model is left when a queued job starts, the choice is still the cause when no binding is within it.
+An In-house binding that is off is an outage for a person who chose In-house, not a refusal.
 
-- Admission refuses with `MEMBER_AI_DECLINED`.
-- A request answers 422, and a trial carries `withheldReason`.
-  Only a requester who is the one person of the review reads the AI choice as the cause.
-  Any other requester reads what they read when no practice can review the work.
-- A batch skips the item.
-- An event is withheld for good, with that reason, and no retry follows.
-  A person who changes their AI choice after the event is reviewed on the next event of that item.
-- A comment request gets a public reply on the work.
-  A person's AI choice is private, so both stops get the same reply.
+Such a choice has these results:
+
+- The choice of the person who wrote the work withholds each practice.
+  The choice of another person withholds only the practices about them.
+- The choice of one writer of a Slack thread withholds the thread only if nobody else wrote in it.
+  A thread or a document that is withheld gives the same capture code as for No AI.
+- A withheld practice has the reason `ROLE_UNAVAILABLE`, for each of these choices.
+  An event, a batch and a request by another person record the review.
+  Thus, the answer does not tell which choice it is.
+- A person who asks for a review of their own work gets a 422 if their choice withholds it.
+  The label is `review.refused.own-ai-choice`. For a document or a thread, it is the label of the capture code.
+  The answer comes before the limits, the budget and the practices in use.
+  Only two answers come first: what the workspace refuses, and that the person may not ask.
+- A person who chose No AI cannot ask for a review of a teammate's work.
+  The answer is the status `REFUSED` with the reason `MEMBER_AI_DECLINED`.
+- The pin of a document or a thread can fail for the choice of a person who wrote it.
+  Thus, only an admin reads the cause of a failed pin. Any other person gets the 403, also the person who wrote the work.
+- A trial of another person's work answers with `withheldReason` `ROLE_UNAVAILABLE`.
+- A person who changes their AI choice after the event is reviewed on the next event of that item.
+- A comment request that is refused gets a public reply on the work.
+  A person's AI choice is private.
+  Thus, each choice gives the same reply and the same log line as a missing model.
   The reply is "an AI review is not available for this pull request now".
   Staff do not read the real reason on any screen.
   [What staff read of a private reason](#what-staff-read-of-a-private-reason) gives the mapping.
-- A retry cannot pass until the person changes their choice.
+- A retry can pass when the person changes their choice.
+  For In-house, it can also pass when an admin assigns an In-house model.
 
 The check for the choice is false for a person under erasure.
 Capture usually stops such work first, with `CONSENT_WITHHELD`.
 A person under erasure who still reaches the planner gives `MODEL_UNAVAILABLE`.
 The claim then cancels the job with the erasure reason.
 
+Each attempt checks the choice of the person who wrote the work again, before it captures the work.
+It asks about the model of the attempt.
+If the choice refuses that model, each open practice is withheld with `CONSENT_WITHHELD`.
 The claim uses the same check when a choice changes after admission.
 A job that no model may serve for that cause is cancelled with `MEMBER_AI_DECLINED`.
 A composition withholds with `NO_AI`.
@@ -514,7 +539,7 @@ A staff read replaces it with a reason that also has other causes:
 | `CONSENT_WITHHELD` of a practice | `ROLE_UNAVAILABLE` | Reviews, coverage, item traces, trials and scan reports |
 | A candidate refusal of a practice in a personal review | `RESULT_WITHHELD` | Reviews, coverage and item traces |
 | The script error of a personal review | No error | Reviews and review detail |
-| `MEMBER_AI_DECLINED` of an event or a batch skip | `NO_ACTIVE_PRACTICE` | Item traces, review events and review batch skip counts |
+| `MEMBER_AI_DECLINED` of an event from an earlier release | `NO_ACTIVE_PRACTICE` | Item traces and review events |
 | `CONSENT_WITHHELD` of an event | `NO_ACTIVE_PRACTICE` and the state `WITHHELD` | Item traces and review events |
 | `MEMBER_AI_DECLINED` of a job | The message of a missing model | Review detail |
 
@@ -548,9 +573,12 @@ No caller classifies a review itself.
 
 A private review is not team work: its audience is `PERSONAL` and it reads a version that its requester captured.
 But the board can hold other people's words, so the check also asks the team AI rule for it.
-A private review also obeys the full AI choice of its requester, although no result names a person.
+Only its requester reads a private review, so it is personal help, also in a team workspace ([ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-24-team-review-or-personal-help)).
+Thus, it obeys the full AI choice of that person, although no result names them.
 `ReviewModelScope` adds the requester to the people that the model route asks.
 No choice, No AI, or a choice that no ready model is within stops the review.
+The preview and the submission ask the same question as the request, so they store no board that the choice refuses.
+Like each request, the request for a private review refuses a workspace without a ready review model first.
 
 - Other personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
 - For team work, the check asks the workspace port `TeamAiPermission`.

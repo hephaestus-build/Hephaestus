@@ -60,8 +60,12 @@ public class ExactPersonIdentityResolver implements PersonIdentityResolver {
                         Objects.requireNonNull(rs.getString(3))));
     }
 
+    // A caller takes the conflict as an answer and goes on in its own transaction. Nothing is written here to undo.
     @Override
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
+    @Transactional(
+            readOnly = true,
+            isolation = Isolation.REPEATABLE_READ,
+            noRollbackFor = ResponseStatusException.class)
     public Optional<Long> accountFor(PersonIdentity identity) {
         var providers = providerRows();
         Set<PersonIdentity> identities = new LinkedHashSet<>(List.of(identity));

@@ -36,6 +36,8 @@ import de.tum.cit.aet.hephaestus.reviews.context.JobFolderIndexBuilder;
 import de.tum.cit.aet.hephaestus.reviews.handler.spi.PreparedJobInputs;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobAssignments;
+import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewWriters;
 import de.tum.cit.aet.hephaestus.reviews.spi.PinnedPractice;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
@@ -94,6 +96,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.function.LongPredicate;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
@@ -109,6 +112,8 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private final JobEvidenceFiles files = mock(JobEvidenceFiles.class);
     private final PracticeCatalogInjector catalog = mock(PracticeCatalogInjector.class);
     private final ReviewAssignmentStore members = mock(ReviewAssignmentStore.class);
+    private final ReviewWriters writers = mock(ReviewWriters.class);
+    private final ReviewMemberAiPolicy memberAi = mock(ReviewMemberAiPolicy.class);
     // The registered descriptors: the execution check reads the same offered events and roles as authoring.
     private final ItemDescriptorRegistry items = new ItemDescriptorRegistry(List.of(
             new DocumentItemDescriptor(),
@@ -122,7 +127,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
     private static final ItemRef PULL_REQUEST = new ItemRef(1, 2, new ItemKind("scm.pull_request"), 20L, null, null);
     private final DefaultReviewExecutionHandler handler = new DefaultReviewExecutionHandler(
             assignments,
-            List.of(source),
+            new AttemptItems(List.of(source), writers, memberAi),
             context,
             files,
             members,
@@ -293,6 +298,27 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
             assertThat(decision.facts().path("practiceSlug").asString()).isEqualTo(original.practiceSlug());
         });
         verify(files).abortPersonCapture(job);
+        verify(files, never()).prepare(any(), any(), any());
+    }
+
+    /** The writer chose after the review was planned, and no practice needs to be about them. */
+    @Test
+    void shouldReadNothingWhenTheWritersAiChoiceNowRefusesTheWork() {
+        var job = prepare(true);
+        when(memberAi.choiceExcludesModel(job, 5L)).thenReturn(true);
+        when(writers.refusing(eq(source), any(), any()))
+                .thenAnswer(call -> call.<LongPredicate>getArgument(2).test(5L) ? Set.of(5L) : Set.of());
+
+        try (var prepared = handler.prepareInputs(job)) {
+            assertThat(prepared.folderIndex()).isNull();
+            assertThat(prepared.automatedReviewReadinessReport()).isNull();
+        }
+
+        assertThat(recordedDecisions(job)).singleElement().satisfies(decision -> {
+            assertThat(decision.status()).isEqualTo(ReviewPracticeStatus.WITHHELD);
+            assertThat(decision.reason()).isEqualTo(ReviewWithholdings.CONSENT_WITHHELD);
+        });
+        verify(context, never()).prepare(any(), any());
         verify(files, never()).prepare(any(), any(), any());
     }
 
@@ -498,7 +524,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         when(assignments.review(job)).thenReturn(RuntimeReviewTestData.review(ReviewKind.SCAN, assignment));
         var itemHandler = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -545,7 +571,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                 .thenReturn(List.of("docs/rules.md"));
         var scanHandler = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -1066,7 +1092,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
                         List.of(assignment.practice())));
         var trial = new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 context,
                 files,
                 members,
@@ -1158,7 +1184,7 @@ class DefaultReviewExecutionHandlerTest extends BaseUnitTest {
         });
         return new DefaultReviewExecutionHandler(
                 assignments,
-                List.of(source),
+                new AttemptItems(List.of(source), writers, memberAi),
                 new ItemEvidenceCapture(
                         List.of(source), sourceCatalog, new JobFolderIndexBuilder(sourceCatalog, mapper, clock)),
                 files,

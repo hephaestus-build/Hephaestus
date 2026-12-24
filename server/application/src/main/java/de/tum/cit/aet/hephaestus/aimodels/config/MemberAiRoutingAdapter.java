@@ -27,10 +27,11 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Which model serves whom. A practice review job of a team workspace is authorized by the workspace: it runs on the
- * workspace's assignment, and of a person only erasure and No AI keep their work from it. The mentor's work on such a
- * review follows the same rule. Everything else is a person's own scope, where their AI choice is a ceiling and a
- * missing choice serves nothing: their conversations and the reviews of a personal workspace. {@link AiModelScope} owns
- * which kinds of model each of the two scopes allows.
+ * workspace's assignment, also for a person without a choice. Erasure and No AI keep a person's work from it, and
+ * In-house keeps their work from a model that is not declared In-house. The mentor's work on such a review follows the
+ * same rule. Everything else is a person's own scope, where their AI choice is a ceiling and a missing choice serves
+ * nothing: their conversations, the private reviews that they ask for and the reviews of a personal workspace. {@link
+ * AiModelScope} owns which kinds of model each scope allows.
  */
 @Service
 @RequiredArgsConstructor
@@ -85,14 +86,20 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     }
 
     /**
-     * Whether a person's choice rules out every ready assignment that could serve this purpose. Only No AI stops a
-     * team review. For a conversation or personal review, a missing choice or a tier ceiling can also stop the call.
-     * Erasure and the absence of a usable assignment are separate reasons.
+     * Whether a person's choice rules out every ready assignment that could serve this purpose. No AI stops a team
+     * review, and In-house stops one that has no ready In-house assignment. For a team review, such a choice is also the
+     * cause if nothing is ready and no assignment is within it. A workspace without an In-house assignment thus gives the
+     * same answer for both choices at any time. For a conversation or personal review, a missing choice can also stop the
+     * call. Erasure is a separate reason, and so is the absence of a usable assignment.
      */
     @Transactional(readOnly = true)
     public boolean choiceExcludesEveryReadyModel(long workspaceId, ModelPurpose purpose, List<@Nullable Long> people) {
         if (people.stream().anyMatch(person -> person != null && suppression.isAccountSuppressed(person))) return false;
         if (routePeople(workspaceId, purpose, people).isPresent()) return false;
+        if (scope(workspaceId, purpose) == AiModelScope.TEAM_REVIEW) {
+            var assigned = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose);
+            return people.stream().anyMatch(person -> person != null && limitsTeamReview(person, assigned));
+        }
         // A choice can enable Ask only if a personal ceiling reaches an assignment.
         if (purpose == ModelPurpose.CONVERSATION)
             return loosestOf(
@@ -101,6 +108,15 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
                     .isPresent();
         return routePeople(workspaceId, purpose, Collections.singletonList(null))
                 .isPresent();
+    }
+
+    private boolean limitsTeamReview(long accountId, List<WorkspaceModelAssignment> assigned) {
+        var allowed = AiModelScope.TEAM_REVIEW.models(
+                preferences.forDeveloper(accountId).choice());
+        if (allowed.containsAll(AiModelScope.TEAM_REVIEW.modelsForNobody())) return false;
+        // Another person gets a review now, or no assignment is within the choice, ready or not.
+        return assigned.stream().anyMatch(this::ready)
+                || assigned.stream().noneMatch(row -> allowed.contains(row.getDataHandlingTier()));
     }
 
     private Optional<WorkspaceModelAssignment> routePeople(
@@ -114,8 +130,7 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         var candidates = bindings.findByWorkspaceIdAndPurpose(workspaceId, purpose).stream()
                 .filter(row -> teamModel || scope.modelsForNobody().contains(row.getDataHandlingTier()))
                 .filter(this::ready)
-                .filter(row -> people.stream()
-                        .allMatch(person -> permitsModel(workspaceId, person, models.connectionRef(row), scope)));
+                .filter(row -> people.stream().allMatch(person -> permitsAssignment(workspaceId, person, row, scope)));
         var ordered = candidates
                 .sorted(Comparator.comparingInt(row -> switch (row.getDataHandlingTier()) {
                     case IN_HOUSE -> 0;
@@ -123,10 +138,11 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
                     case UNDECLARED -> 2;
                 }))
                 .toList();
-        // The workspace's own assignment serves every member. Within people's ceilings, the loosest one serves them.
+        // A team review takes the strictest assignment, whoever it is about. Within people's own scope, the loosest one
+        // that their ceilings allow serves them.
         return ordered.isEmpty()
                 ? Optional.empty()
-                : Optional.of(scope == AiModelScope.WORKSPACE || noPerson ? ordered.getFirst() : ordered.getLast());
+                : Optional.of(scope == AiModelScope.TEAM_REVIEW || noPerson ? ordered.getFirst() : ordered.getLast());
     }
 
     private AiModelScope scope(long workspaceId, ModelPurpose purpose) {
@@ -158,9 +174,9 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
 
     /**
      * For each purpose and assignment tier of the workspace, the members that the assignment serves now, named by the
-     * tier of their choice. A team workspace's practice reviews run on one assignment for every member, with or without
-     * a choice. Elsewhere {@code IN_HOUSE} and {@code CLOUD} name the members who chose them, and a member without a
-     * choice is not served.
+     * tier of their choice; {@code UNDECLARED} names the members without a choice. A team workspace's practice reviews
+     * run on one assignment. It serves the members who chose {@code IN_HOUSE} only if it is an In-house one. Elsewhere a
+     * member without a choice is not served.
      */
     @Transactional(readOnly = true)
     public Map<ModelPurpose, Map<DataHandlingTier, List<DataHandlingTier>>> servedTiers(long workspaceId) {
@@ -172,10 +188,10 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         var served = new EnumMap<ModelPurpose, Map<DataHandlingTier, List<DataHandlingTier>>>(ModelPurpose.class);
         rows.forEach((purpose, own) -> {
             var bySlot = new EnumMap<DataHandlingTier, List<DataHandlingTier>>(DataHandlingTier.class);
-            if (scope(workspaceId, purpose) == AiModelScope.WORKSPACE) {
+            if (scope(workspaceId, purpose) == AiModelScope.TEAM_REVIEW) {
                 routePeople(workspaceId, purpose, Collections.singletonList(null))
-                        .ifPresent(binding ->
-                                bySlot.put(binding.getDataHandlingTier(), List.of(DataHandlingTier.values())));
+                        .map(WorkspaceModelAssignment::getDataHandlingTier)
+                        .ifPresent(slot -> bySlot.put(slot, servedByTeamReview(slot)));
             } else {
                 for (var choice : List.of(AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD)) {
                     var allowed = AiModelScope.PERSON.models(choice);
@@ -190,7 +206,17 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
         return served;
     }
 
-    /** Whether {@code model} is within the person's own scope: their conversation. */
+    /** The members whose work a team's review assignment in {@code slot} may read, named as {@link #servedTiers} does. */
+    private static List<DataHandlingTier> servedByTeamReview(DataHandlingTier slot) {
+        var served = new ArrayList<DataHandlingTier>();
+        if (AiModelScope.TEAM_REVIEW.models(AiChoice.IN_HOUSE_ONLY).contains(slot))
+            served.add(DataHandlingTier.IN_HOUSE);
+        if (AiModelScope.TEAM_REVIEW.models(AiChoice.CLOUD).contains(slot)) served.add(DataHandlingTier.CLOUD);
+        if (AiModelScope.TEAM_REVIEW.models(null).contains(slot)) served.add(DataHandlingTier.UNDECLARED);
+        return List.copyOf(served);
+    }
+
+    /** Whether {@code model} is within the person's own scope: their conversation or private review. */
     @Transactional(readOnly = true)
     public boolean allows(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, AiModelScope.PERSON);
@@ -200,6 +226,17 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     @Transactional(readOnly = true)
     public boolean allowsInReview(long workspaceId, @Nullable Long developerId, LlmModelResolver.ConnectionRef model) {
         return permitsModel(workspaceId, developerId, model, reviewScope(workspaceId));
+    }
+
+    /**
+     * The choice must allow the slot of the assignment and its model. {@link #servedTiers} and {@link #options} report
+     * the slot, and the slot for undeclared models can hold a model that was declared In-house later.
+     */
+    private boolean permitsAssignment(
+            long workspaceId, @Nullable Long developerId, WorkspaceModelAssignment row, AiModelScope scope) {
+        if (!permitsModel(workspaceId, developerId, models.connectionRef(row), scope)) return false;
+        return developerId == null
+                || scope.models(preferences.forDeveloper(developerId).choice()).contains(row.getDataHandlingTier());
     }
 
     private boolean permitsModel(
@@ -217,11 +254,13 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
     @Transactional(readOnly = true)
     public List<Option> options(long workspaceId) {
         var workspace = workspaces.findById(workspaceId).orElseThrow();
-        // Onboarding is a team workspace's page: reviews there run on the workspace's model whatever the choice is, so
-        // the choice only names the models that answer the person's own questions.
-        boolean reviewsReady = Boolean.TRUE.equals(workspace.features().practicesEnabled())
-                && routePeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, Collections.singletonList(null))
-                        .isPresent();
+        // Onboarding is a team workspace's page: one assignment runs its reviews, and In-house accepts only an In-house
+        // one. The named models are those that answer the person's own questions.
+        Optional<DataHandlingTier> reviewTier =
+                Boolean.TRUE.equals(workspace.features().practicesEnabled())
+                        ? routePeople(workspaceId, ModelPurpose.PRACTICE_REVIEW, Collections.singletonList(null))
+                                .map(WorkspaceModelAssignment::getDataHandlingTier)
+                        : Optional.empty();
         var conversationRows = bindings.findByWorkspaceIdAndPurpose(workspaceId, ModelPurpose.CONVERSATION);
         var choices = List.of(AiChoice.IN_HOUSE_ONLY, AiChoice.CLOUD);
         var options = new ArrayList<Option>();
@@ -229,6 +268,9 @@ public class MemberAiRoutingAdapter implements WorkspaceAiAvailability {
             var conversation = loosestOf(conversationRows, AiModelScope.PERSON.models(choice));
             var models =
                     conversation.flatMap(MemberAiRoutingAdapter::model).stream().toList();
+            boolean reviewsReady = reviewTier
+                    .filter(AiModelScope.TEAM_REVIEW.models(choice)::contains)
+                    .isPresent();
             options.add(new Option(choice, reviewsReady, conversation.isPresent(), models));
         }
         return List.copyOf(options);

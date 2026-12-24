@@ -35,8 +35,8 @@ class CapturedWorkExpirySweeperIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldDeleteEachDueVersionInBatchesAndItsWorkWithTheLastOne() {
-        databaseTestUtils.cleanDatabase();
         var scenario = data.scenario();
+        long workspace = Objects.requireNonNull(scenario.workspace().getId());
         long account = Objects.requireNonNull(scenario.account().getId());
         var rows = new PrivateReviewRows(jdbc, transactions, submitted);
         var kept = rows.review(
@@ -54,9 +54,9 @@ class CapturedWorkExpirySweeperIntegrationTest extends BaseIntegrationTest {
         sweeper.sweepNow();
 
         var owner = PostgreSQLTestContainer.ownerJdbc();
-        assertThat(owner.queryForList("SELECT id FROM captured_version", UUID.class))
+        assertThat(owner.queryForList("SELECT id FROM captured_version WHERE workspace_id = ?", UUID.class, workspace))
                 .containsExactly(kept.versionId());
-        assertThat(owner.queryForList("SELECT id FROM captured_work", Long.class))
+        assertThat(owner.queryForList("SELECT id FROM captured_work WHERE workspace_id = ?", Long.class, workspace))
                 .containsExactly(kept.workId());
     }
 
