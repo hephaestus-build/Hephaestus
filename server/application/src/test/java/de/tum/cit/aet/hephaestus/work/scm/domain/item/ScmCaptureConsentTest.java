@@ -498,6 +498,23 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         refusal -> assertThat(refusal.code()).isEqualTo(ItemCaptureCode.CONSENT_WITHHELD));
     }
 
+    /** A result copies its people from the capture, and an erasure finds the result by them. */
+    @ParameterizedTest
+    @MethodSource("commitSources")
+    void shouldRecordAPersonThatOnlyTheCloneNamesAsAPersonOfTheCapture(SourceKind source) {
+        var people = new People();
+        var author = people.add(11, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var committed = people.add(22, Account.Status.ACTIVE, AiChoice.CLOUD);
+        when(people.users.findAllById(List.of(22L))).thenReturn(List.of(committed));
+        var work = new PullRequest();
+        work.setId(456L);
+        work.setAuthor(author);
+
+        people.contributors().require(work, null, Set.of(source), List.of(22L), List.of());
+
+        verify(people.copies).recordIdentity(people.copyOf(committed));
+    }
+
     static Stream<SourceKind> commitSources() {
         return Stream.of(PullRequestContentSource.DIFF, RepositoryTreeContentSource.KIND);
     }

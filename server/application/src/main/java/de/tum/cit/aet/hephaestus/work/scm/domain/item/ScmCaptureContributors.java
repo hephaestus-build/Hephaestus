@@ -93,7 +93,7 @@ public class ScmCaptureContributors {
             if (review != null && work.getAuthor() != null) subjects.add(work.getAuthor());
             var changed = new LinkedHashSet<Long>(queries.diffContributors(work.getId()));
             changed.addAll(commitPeople);
-            users.findAllById(changed).forEach(subjects::add);
+            users.findAllById(List.copyOf(changed)).forEach(subjects::add);
         }
         var named = new ArrayList<User>(work.getAssignees());
         if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());
