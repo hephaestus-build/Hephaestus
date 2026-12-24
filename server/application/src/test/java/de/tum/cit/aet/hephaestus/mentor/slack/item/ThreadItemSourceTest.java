@@ -118,9 +118,6 @@ class ThreadItemSourceTest extends BaseUnitTest {
         lenient()
                 .when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U1", 55L)));
-        lenient()
-                .when(messages.findLiveTurnTimestamps(anyLong(), any(), any()))
-                .thenReturn(List.of("1700000000.000000", "1700000001.000000"));
         lenient().when(providers.findProviderId("SLACK", "https://slack.com")).thenReturn(Optional.of(3L));
     }
 

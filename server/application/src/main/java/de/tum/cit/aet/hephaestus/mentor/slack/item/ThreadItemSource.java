@@ -194,7 +194,8 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         thread.getSlackThreadTs(),
                         Pageable.unpaged())
                 .stream()
-                .filter(row -> row.authorAccountId() != null && row.authorSlackUserId() != null)
+                // A turn without text: its author chose No AI and gets no review.
+                .filter(row -> row.text() != null && row.authorAccountId() != null && row.authorSlackUserId() != null)
                 .map(row -> new RoleHolder(
                         AboutRole.AUTHOR,
                         new PersonIdentity(
