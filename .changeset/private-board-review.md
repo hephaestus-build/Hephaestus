@@ -2,7 +2,7 @@
 "hephaestus": minor
 ---
 
-You can get a private review of a FigJam board without a team project. An editor that you connected can list your workspaces and their practices for boards, send a board, and ask for a review with the practices you choose. Only you can read the board and the observations, and only while you are a member of the workspace. Hephaestus keeps the board for 365 days and includes it in your account export. The Figma plugin that uses this comes in a later release.
+You can get a private review of a FigJam board without a team project. An editor that you connected can list your workspaces and their practices for boards, send a board, and ask for a review with the practices you choose. The editor says whether it sends the whole page or only a part of it, and the review takes this into account. Only you can read the board and the observations, and only while you are a member of the workspace. Hephaestus keeps the board for 365 days and includes it in your account export. The Figma plugin that uses this comes in a later release.
 
 A private review needs an AI choice that permits a model of the workspace. The workspace must also permit AI on shared work with the team mentor setting. A private review names no person and counts in no standing, trend or number. Workspace admins see its status, cost and day, but not its content.
 

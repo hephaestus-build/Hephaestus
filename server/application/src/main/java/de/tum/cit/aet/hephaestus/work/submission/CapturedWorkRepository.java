@@ -23,6 +23,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             int sequence,
             @Nullable String title,
             String contentSha256,
+            String extent,
             Instant capturedAt,
             Instant expiresAt,
             boolean available) {}
@@ -53,8 +54,8 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("sourceKey") UUID sourceKey);
 
     @NativeQuery("""
-            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.captured_at,
-                   v.expires_at, v.expires_at > clock_timestamp()
+            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.extent,
+                   v.captured_at, v.expires_at, v.expires_at > clock_timestamp()
             FROM captured_version v JOIN captured_work w ON w.id = v.work_id AND w.workspace_id = v.workspace_id
             WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND v.request_key = :requestKey
             """)
@@ -64,8 +65,8 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("requestKey") UUID requestKey);
 
     @NativeQuery("""
-            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.captured_at,
-                   v.expires_at, v.expires_at > clock_timestamp()
+            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.extent,
+                   v.captured_at, v.expires_at, v.expires_at > clock_timestamp()
             FROM captured_version v JOIN captured_work w ON w.id = v.work_id AND w.workspace_id = v.workspace_id
             WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND v.work_id = :workId
             ORDER BY v.sequence_number DESC LIMIT 1
@@ -74,8 +75,8 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("workId") long workId);
 
     @NativeQuery("""
-            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.captured_at,
-                   v.expires_at, v.expires_at > clock_timestamp()
+            SELECT v.id, v.work_id, w.kind, w.source_key, v.sequence_number, v.title, v.content_sha256, v.extent,
+                   v.captured_at, v.expires_at, v.expires_at > clock_timestamp()
             FROM captured_version v JOIN captured_work w ON w.id = v.work_id AND w.workspace_id = v.workspace_id
             WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND v.id = :versionId
               AND v.expires_at > clock_timestamp()
@@ -106,10 +107,13 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
         String getNormalizerId();
 
         int getNormalizerVersion();
+
+        String getExtent();
     }
 
     @NativeQuery("""
-            SELECT content AS "content", normalizer_id AS "normalizerId", normalizer_version AS "normalizerVersion"
+            SELECT content AS "content", normalizer_id AS "normalizerId", normalizer_version AS "normalizerVersion",
+                   extent AS "extent"
             FROM captured_version
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND id = :versionId
               AND expires_at > clock_timestamp()
@@ -132,6 +136,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             String contentSha256,
             String normalizerId,
             int normalizerVersion,
+            String extent,
             int retentionDays) {}
 
     record Times(Instant capturedAt, Instant expiresAt) {}
@@ -139,10 +144,10 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
     /** Empty when another capture of the account took the request key while this one ran. */
     @NativeQuery("""
             INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key, title,
-                content, content_sha256, normalizer_id, normalizer_version, captured_at, expires_at)
+                content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)
             SELECT :#{#row.id()}, :#{#row.workspaceId()}, :#{#row.accountId()}, :#{#row.workId()}, :#{#row.sequence()},
                 :#{#row.requestKey()}, CAST(:#{#row.title()} AS varchar), :#{#row.content()}, :#{#row.contentSha256()},
-                :#{#row.normalizerId()}, :#{#row.normalizerVersion()}, now.at,
+                :#{#row.normalizerId()}, :#{#row.normalizerVersion()}, :#{#row.extent()}, now.at,
                 now.at + make_interval(days => :#{#row.retentionDays()})
             FROM (SELECT clock_timestamp() AS at) now
             ON CONFLICT ON CONSTRAINT uk_captured_version_request DO NOTHING

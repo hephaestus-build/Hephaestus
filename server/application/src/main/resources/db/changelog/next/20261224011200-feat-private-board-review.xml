@@ -49,6 +49,7 @@ CREATE TABLE public.captured_version (
     content_sha256 varchar(64) NOT NULL,
     normalizer_id varchar(64) NOT NULL,
     normalizer_version integer NOT NULL,
+    extent varchar(16) NOT NULL,
     captured_at timestamp(6) with time zone NOT NULL,
     expires_at timestamp(6) with time zone NOT NULL,
     CONSTRAINT uk_captured_version_sequence UNIQUE (work_id, sequence_number),
@@ -58,6 +59,7 @@ CREATE TABLE public.captured_version (
     CONSTRAINT ck_captured_version_sequence CHECK (sequence_number > 0),
     CONSTRAINT ck_captured_version_content CHECK (octet_length(content) BETWEEN 1 AND 2097152),
     CONSTRAINT ck_captured_version_digest CHECK (content_sha256 ~ '^[0-9a-f]{64}$'),
+    CONSTRAINT ck_captured_version_extent CHECK (extent IN ('WHOLE_PAGE', 'PART_OF_PAGE')),
     CONSTRAINT ck_captured_version_expiry CHECK (expires_at > captured_at)
 );
 CREATE INDEX idx_captured_version_work ON public.captured_version (work_id, workspace_id, account_id);

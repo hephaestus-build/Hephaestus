@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
 import de.tum.cit.aet.hephaestus.work.spi.MemberCaptures;
@@ -79,11 +80,11 @@ class CapturedWorkService implements MemberCaptures {
 
     @Override
     @Transactional(isolation = Isolation.READ_COMMITTED)
-    public Submitted submit(PersonAct act, long workspaceId, Draft draft, UUID requestKey) {
+    public Submitted submit(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent, UUID requestKey) {
         try {
             long accountId = holdMember(act, workspaceId);
             requireSharedWorkAi(workspaceId);
-            return store(workspaceId, accountId, draft, read(draft), requestKey);
+            return store(workspaceId, accountId, draft, read(draft), extent, requestKey);
         } catch (RuntimeException failure) {
             if (SubmittedDocuments.lostToAnotherWriter(failure))
                 throw new TeamSubmissionRefusedException(BUSY, failure);
@@ -92,7 +93,12 @@ class CapturedWorkService implements MemberCaptures {
     }
 
     private Submitted store(
-            long workspaceId, long accountId, Draft draft, SubmittedDraftReader.Reading reading, UUID requestKey) {
+            long workspaceId,
+            long accountId,
+            Draft draft,
+            SubmittedDraftReader.Reading reading,
+            CapturedExtent extent,
+            UUID requestKey) {
         var sourceKey = Objects.requireNonNull(draft.sourceKey());
         var document = draft.document();
         var digest = SubmittedDocuments.sha256(document);
@@ -107,16 +113,18 @@ class CapturedWorkService implements MemberCaptures {
             if (!version.available()
                     || !version.sourceKey().equals(sourceKey)
                     || !version.contentSha256().equals(digest)
+                    || !version.extent().equals(extent.name())
                     || !Objects.equals(version.title(), reading.title()))
                 throw new TeamSubmissionRefusedException(REQUEST_KEY_REUSED);
             return existing(version);
         }
 
         var newest = captures.findNewest(workspaceId, accountId, workId);
-        // The same document as the newest version is that version; an older one again is a new version.
+        // The same document and extent as the newest version is that version; an older one again is a new version.
         if (newest.isPresent()
                 && newest.get().available()
-                && newest.get().contentSha256().equals(digest)) return existing(newest.get());
+                && newest.get().contentSha256().equals(digest)
+                && newest.get().extent().equals(extent.name())) return existing(newest.get());
         int sequence = newest.map(StoredCapture::sequence).orElse(0) + 1;
         // Reviews and their observations name the work through this record (ADR 0167).
         itemIndex.upsert(new ItemRegistration(workspaceId, KIND, workId, null, null));
@@ -134,6 +142,7 @@ class CapturedWorkService implements MemberCaptures {
                         digest,
                         reading.normalizerId(),
                         reading.normalizerVersion(),
+                        extent.name(),
                         TeamSubmissionService.RETENTION_DAYS))
                 // A capture of another source took the request key beside this one.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(REQUEST_KEY_REUSED));

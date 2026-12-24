@@ -52,8 +52,8 @@ public final class PrivateReviewRows {
                 captured);
         owner.update(
                 "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
-                        + " title, content, content_sha256, normalizer_id, normalizer_version, captured_at, expires_at)"
-                        + " VALUES (?, ?, ?, ?, 1, gen_random_uuid(), ?, ?, ?, 'figma-selection', 1, ?, ?)",
+                        + " title, content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                        + " VALUES (?, ?, ?, ?, 1, gen_random_uuid(), ?, ?, ?, 'figma-selection', 1, 'WHOLE_PAGE', ?, ?)",
                 version,
                 workspace,
                 requester,
@@ -134,6 +134,12 @@ public final class PrivateReviewRows {
                 + " UPDATE captured_version SET captured_at = captured_at - interval '400 days',"
                 + " expires_at = expires_at - interval '400 days' WHERE id = '" + version + "';"
                 + " ALTER TABLE captured_version ENABLE TRIGGER trg_captured_version_unchanged");
+    }
+
+    /** How much of the page the stored version holds, as its row says it. */
+    public String extent(UUID version) {
+        return Objects.requireNonNull(
+                owner.queryForObject("SELECT extent FROM captured_version WHERE id = ?", String.class, version));
     }
 
     public long works(long workspace) {

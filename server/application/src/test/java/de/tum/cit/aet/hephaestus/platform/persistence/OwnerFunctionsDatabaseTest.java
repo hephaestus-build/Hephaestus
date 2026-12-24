@@ -1076,9 +1076,9 @@ class OwnerFunctionsDatabaseTest {
                 account);
         owner.update(
                 "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
-                        + " content, content_sha256, normalizer_id, normalizer_version, captured_at, expires_at)"
+                        + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
                         + " SELECT gen_random_uuid(), ?, ?, ?, 1, gen_random_uuid(), '\\x01', repeat('0', 64),"
-                        + " 'figma-selection', 1, at, at + interval '365 days'"
+                        + " 'figma-selection', 1, 'WHOLE_PAGE', at, at + interval '365 days'"
                         + " FROM (SELECT now() - make_interval(days => ?) AS at) captured",
                 workspace,
                 account,

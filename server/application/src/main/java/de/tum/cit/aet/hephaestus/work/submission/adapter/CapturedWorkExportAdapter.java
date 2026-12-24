@@ -19,7 +19,7 @@ class CapturedWorkExportAdapter implements AccountCapturedWorkExport {
     public List<Version> versions(long accountId) {
         return jdbc.query(
                 """
-                SELECT s.slug, v.id, w.kind, v.title, v.captured_at, v.expires_at, v.content
+                SELECT s.slug, v.id, w.kind, v.title, v.extent, v.captured_at, v.expires_at, v.content
                 FROM captured_version v
                 JOIN captured_work w ON w.id = v.work_id AND w.workspace_id = v.workspace_id
                 JOIN workspace s ON s.id = v.workspace_id
@@ -31,6 +31,7 @@ class CapturedWorkExportAdapter implements AccountCapturedWorkExport {
                         row.getObject("id", UUID.class),
                         row.getString("kind"),
                         row.getString("title"),
+                        row.getString("extent"),
                         row.getTimestamp("captured_at").toInstant(),
                         row.getTimestamp("expires_at").toInstant(),
                         row.getBytes("content")),

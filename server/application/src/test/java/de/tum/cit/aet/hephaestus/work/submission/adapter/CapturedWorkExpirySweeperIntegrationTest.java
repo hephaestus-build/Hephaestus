@@ -66,10 +66,10 @@ class CapturedWorkExpirySweeperIntegrationTest extends BaseIntegrationTest {
         PostgreSQLTestContainer.ownerJdbc()
                 .update(
                         "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number,"
-                                + " request_key, title, content, content_sha256, normalizer_id, normalizer_version,"
+                                + " request_key, title, content, content_sha256, normalizer_id, normalizer_version, extent,"
                                 + " captured_at, expires_at) SELECT ?, workspace_id, account_id, work_id, ?,"
                                 + " gen_random_uuid(), title, content, content_sha256, normalizer_id,"
-                                + " normalizer_version, captured_at, expires_at FROM captured_version WHERE id = ?",
+                                + " normalizer_version, extent, captured_at, expires_at FROM captured_version WHERE id = ?",
                         copy,
                         sequence,
                         version);

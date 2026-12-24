@@ -254,6 +254,7 @@ The rules for team work do not change.
    A captured version is immutable. A change is a new version. The first kind is `design.board`.
 2. **What the server knows about the source.** The editor does not give a file or a version of the source tool.
    The record holds the captured bytes, their digest, the time of the capture and a random source key.
+   It also holds whether the editor sent the whole page or a part of it. The same bytes with the other value are a new version.
    Text about it says when the member captured it. It never names a version of the source tool.
 3. **The review.** Its audience is `PERSONAL` and its version kind is `SUBMITTED_VERSION`. The pair marks a private review.
    The member chooses the practices, from the practices of the workspace for this kind that are ready to run. No review setup applies.

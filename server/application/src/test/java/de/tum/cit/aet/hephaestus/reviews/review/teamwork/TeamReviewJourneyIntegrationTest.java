@@ -12,6 +12,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.AgentRuntimeTestSupport;
 import de.tum.cit.aet.hephaestus.reviews.review.FixedGatewayPort;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipService;
@@ -36,6 +37,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
@@ -185,8 +187,9 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     }
 
     /** The same board without a team project: one member captures it, asks for its review and alone reads it. */
-    @Test
-    void shouldReviewAMembersOwnCaptureAndShowItToNobodyElse() {
+    @ParameterizedTest
+    @EnumSource(CapturedExtent.class)
+    void shouldReviewAMembersOwnCaptureAndShowItToNobodyElse(CapturedExtent extent) {
         var space = data.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
         runtime.bindCloudReviewModel(space.workspace());
         long workspace = Objects.requireNonNull(space.workspace().getId());
@@ -214,6 +217,8 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                                 "Cup return",
                                 "sourceKey",
                                 UUID.randomUUID(),
+                                "extent",
+                                extent.name(),
                                 "requestKey",
                                 UUID.randomUUID()))
                 .path("versionId")
@@ -231,6 +236,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         runtime.settleCiting(
                 review, capture.cited().stream().map(Captures.Cited::quote).toList());
 
+        assertThat(runtime.extentOf(review)).isEqualTo(extent.name());
         var read = host.get(editor, root + "/host/reviews/" + review)
                 .expectStatus()
                 .isOk()

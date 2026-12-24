@@ -243,6 +243,11 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         settle(reviewId);
     }
 
+    /** What the sandbox of the review read about how much of the work was sent; null when its folder says nothing. */
+    public @Nullable String extentOf(UUID reviewId) {
+        return sandbox.extentOf(reviewId);
+    }
+
     /**
      * The dispatch starts the review's sandbox, the sandbox measures and ends its run, and the server's completion
      * settles each practice of the review: each pass here does what a scheduler does outside the test profile.

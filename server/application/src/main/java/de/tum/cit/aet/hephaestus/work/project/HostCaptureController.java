@@ -104,8 +104,8 @@ public class HostCaptureController {
             summary = "Submit a board captured for a private review",
             description = "Stores the draft as a version that only this member reads. It asks for no review. The same"
                     + " requestKey with the same draft answers the version it stored, with created false, and so does"
-                    + " the document that the newest version already holds. The same requestKey with another draft is"
-                    + " refused (request-key-reused).")
+                    + " the document that the newest version already holds, with the same extent. The same"
+                    + " requestKey with another draft or extent is refused (request-key-reused).")
     @ApiResponse(
             responseCode = "200",
             description = "The existing version that holds this submission",
@@ -142,7 +142,11 @@ public class HostCaptureController {
             @AuthenticationPrincipal HostSessionPrincipal session,
             @Valid @RequestBody HostCaptureRequestDTO request) {
         var version = captures.submit(
-                PersonAct.fromPrincipal(), workspace.id(), draft(session, request.draft()), request.requestKey());
+                PersonAct.fromPrincipal(),
+                workspace.id(),
+                draft(session, request.draft()),
+                request.extent(),
+                request.requestKey());
         return ResponseEntity.status(version.created() ? HttpStatus.CREATED : HttpStatus.OK)
                 .body(HostCapturedVersionDTO.from(version));
     }

@@ -1,7 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.submission.adapter;
 
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureFacts;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
@@ -24,6 +26,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.ObjectMapper;
@@ -168,6 +171,21 @@ final class SnapshotStaging {
             identities.put(source, version);
             observedAt.put(source, clock.instant());
             contentStates.put(source, withElements.isEmpty() ? SourceContentState.EMPTY : SourceContentState.NON_EMPTY);
+        }
+
+        /** States how much of the work the sender put into {@code source}, which {@link #add} has staged. */
+        void extent(SourceKind source, CapturedExtent extent) {
+            // An unavailable source holds nothing that an extent could describe.
+            if (states.containsKey(source)) return;
+            var observed = Objects.requireNonNull(observedAt.get(source), "The source is not staged");
+            states.put(
+                    source,
+                    new SourceCaptureState.Available(
+                            Objects.requireNonNull(contentStates.get(source)),
+                            Objects.requireNonNull(completeness.get(source)),
+                            new SourceCaptureFacts(observed, null, observed, version),
+                            limitations.getOrDefault(source, List.of()),
+                            extent));
         }
 
         /** A file derived for practice scripts: it is staged, and no citable text names it. */

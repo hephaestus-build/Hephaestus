@@ -92,6 +92,9 @@ final class ReviewSandboxStub implements SandboxClaims {
     /** The review that each sandbox measured, by its claim's name. */
     private final Map<String, String> served = new ConcurrentHashMap<>();
 
+    /** How much of the work the captured version's folder index says that it holds, by review. */
+    private final Map<String, String> extents = new ConcurrentHashMap<>();
+
     private volatile Runnable beforeStart = () -> {};
     /** Where the next measurement loses its server. */
     private enum Loss {
@@ -114,6 +117,12 @@ final class ReviewSandboxStub implements SandboxClaims {
 
     ReviewSandboxStub(ObjectMapper mapper) {
         this.mapper = mapper;
+    }
+
+    /** What the folder index of the review's capture says about its extent; null when it says nothing. */
+    @Nullable
+    String extentOf(UUID reviewId) {
+        return extents.get(reviewId.toString());
     }
 
     void prepare(Runnable betweenCaptureAndStart) {
@@ -281,6 +290,10 @@ final class ReviewSandboxStub implements SandboxClaims {
         JsonNode task = mapper.readTree(workspace.get(SandboxLayout.TASK_ENVELOPE_FILENAME));
         served.put(name, task.path("reviewId").asString());
         JsonNode manifest = mapper.readTree(workspace.get(SandboxLayout.MANIFEST_PATH));
+        for (var source : manifest.path("sources")) {
+            var extent = source.path("state").path("extent");
+            if (extent.isString()) extents.put(task.path("reviewId").asString(), extent.asString());
+        }
         var scan = files;
         List<JsonNode> assigned = new ArrayList<>();
         workspace.forEach((path, bytes) -> {

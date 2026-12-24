@@ -137,6 +137,8 @@ The constraints with direct authoring consequences are:
 - The captured work source (`design.work.elements`) reads the version that one member captured for a private review (ADR 0165).
   It reads the version only for a review that this member asked for, and only while the version is available. Otherwise it answers `ITEM_REMOVED`.
   It has the same text and line numbers as the main snapshot of a team item. It has no supporting material, because a capture holds one board and no note.
+  Its state also names the `extent` that the sender gave: `WHOLE_PAGE` or `PART_OF_PAGE`. The document cannot tell the two apart.
+  The extent is not a limitation. A part that was read whole is `COMPLETE`, and the brief states the extent beside the board.
 - The team work sources (`team.work.elements` and `team.work.supporting`) read the version that a team submitted, as this server stores it (ADR 0165).
   They read no provider and never fetch the version's live link.
   A review pins the version by its id. The source refuses every version that is not available, and every version of another item, kind or workspace, with `ITEM_REMOVED`.
@@ -219,6 +221,7 @@ Only `AVAILABLE` has:
 
 - logical content: `EMPTY` or `NON_EMPTY`.
 - completeness: `COMPLETE`, `PARTIAL`, or `UNKNOWN`.
+- `extent`, only for a source whose sender says how much of the work they sent: `WHOLE_PAGE` or `PART_OF_PAGE`.
 - capture facts: `capturedAt` — the only required one — plus an optional `observedAt`, an optional
   `sourceEffectiveAt` watermark, and an optional pinned identity.
 - captured files.

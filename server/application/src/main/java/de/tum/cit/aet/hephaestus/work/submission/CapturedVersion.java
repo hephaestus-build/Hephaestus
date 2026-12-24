@@ -1,8 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonOwned;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
@@ -68,6 +71,11 @@ public class CapturedVersion {
 
     @Column(name = "normalizer_version", nullable = false)
     private int normalizerVersion;
+
+    /** How much of the work the member sent. The document cannot tell, so the same document can come with either. */
+    @Enumerated(EnumType.STRING)
+    @Column(name = "extent", nullable = false, length = 16)
+    private CapturedExtent extent;
 
     @Column(name = "captured_at", nullable = false)
     private Instant capturedAt;

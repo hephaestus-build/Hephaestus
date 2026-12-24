@@ -118,6 +118,7 @@ public class CapturedWorkSource implements ItemSource, ItemSourceAccess {
                         .toList());
         var capture = new SnapshotStaging.Capture(version.versionId().toString(), clock);
         capture.add(ELEMENTS, TeamItemSource.SNAPSHOT_PREFIX, List.of(main));
+        capture.extent(ELEMENTS, content.extent());
         content.board()
                 .map(board -> SnapshotStaging.boardJson(mapper, board, main))
                 .ifPresent(board -> capture.addDerived(TeamItemSource.BOARD_PATH, mapper.writeValueAsBytes(board)));

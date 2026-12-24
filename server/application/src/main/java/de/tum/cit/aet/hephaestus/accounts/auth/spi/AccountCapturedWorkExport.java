@@ -12,6 +12,7 @@ public interface AccountCapturedWorkExport {
     /**
      * One captured version, oldest first.
      *
+     * @param extent WHOLE_PAGE when the owner sent the whole page, PART_OF_PAGE when they sent less
      * @param content exactly the bytes that the owner sent
      */
     @SuppressWarnings("ArrayRecordComponent") // Written to the export once, never compared.
@@ -20,6 +21,7 @@ public interface AccountCapturedWorkExport {
             UUID versionId,
             String kind,
             @Nullable String title,
+            String extent,
             Instant capturedAt,
             Instant expiresAt,
             byte[] content) {}

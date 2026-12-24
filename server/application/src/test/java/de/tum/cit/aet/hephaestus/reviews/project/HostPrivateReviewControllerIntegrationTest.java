@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCapturedVersionDTO;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
@@ -199,6 +200,42 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
         assertThat(rows.works(workspace()))
                 .as("the same node is one piece of work")
                 .isEqualTo(1);
+    }
+
+    @Test
+    void shouldKeepAPartAndTheWholePageOfOneDocumentApart() {
+        UUID source = UUID.randomUUID();
+        UUID key = UUID.randomUUID();
+        var part = draft(source, "Return the cup", CapturedExtent.PART_OF_PAGE.name());
+        var whole = draft(source, "Return the cup", CapturedExtent.WHOLE_PAGE.name());
+        var first = submitted(asker, part, key, HttpStatus.CREATED);
+
+        assertThat(problem(submit(asker, whole, key), HttpStatus.CONFLICT))
+                .containsEntry("type", ProblemType.REQUEST_KEY_REUSED.uri().toString());
+        var second = submitted(asker, whole, UUID.randomUUID(), HttpStatus.CREATED);
+        assertThat(submitted(asker, whole, UUID.randomUUID(), HttpStatus.OK).versionId())
+                .isEqualTo(second.versionId());
+
+        assertThat(rows.extent(first.versionId())).isEqualTo("PART_OF_PAGE");
+        assertThat(rows.extent(second.versionId())).isEqualTo("WHOLE_PAGE");
+        assertThat(rows.versions(workspace())).isEqualTo(2);
+    }
+
+    @Test
+    void shouldRefuseACaptureThatDoesNotSayHowMuchItHolds() {
+        var missing = new HashMap<>(draft(UUID.randomUUID(), "Return the cup"));
+        missing.remove("extent");
+        // A number is no value: 0 would otherwise read as the first one.
+        for (var body : List.of(
+                missing,
+                draft(UUID.randomUUID(), "Return the cup", "SOME"),
+                draft(UUID.randomUUID(), "Return the cup", ""),
+                draft(UUID.randomUUID(), "Return the cup", 0))) {
+            var refused = problem(post(asker, PREVIEWS, body), HttpStatus.BAD_REQUEST);
+            assertThat(problem(submit(asker, body, UUID.randomUUID()), HttpStatus.BAD_REQUEST))
+                    .containsEntry("type", refused.get("type"));
+        }
+        assertThat(rows.versions(workspace())).isZero();
     }
 
     @Test
@@ -523,7 +560,13 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     }
 
     private static Map<String, Object> draft(UUID source, String text) {
+        return draft(source, text, CapturedExtent.WHOLE_PAGE.name());
+    }
+
+    private static Map<String, Object> draft(UUID source, String text, Object extent) {
         return Map.of(
+                "extent",
+                extent,
                 "kind",
                 "design.board",
                 "normalizer",

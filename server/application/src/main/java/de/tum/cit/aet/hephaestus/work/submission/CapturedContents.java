@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.work.submission;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotBoard;
 import de.tum.cit.aet.hephaestus.work.spi.SnapshotIndex;
@@ -27,10 +28,14 @@ public class CapturedContents {
     private final SubmittedDraftReader reader;
     private final OwnerScope owners;
 
-    /** @param board empty when the document's normalizer gives none */
+    /**
+     * @param extent how much of the work the member sent
+     * @param board empty when the document's normalizer gives none
+     */
     public record Content(
             List<NumberedElement> elements,
             List<SnapshotIndex.Limitation> limitations,
+            CapturedExtent extent,
             Optional<SnapshotBoard> board) {}
 
     /** Empty when the version is not available any more. */
@@ -42,7 +47,10 @@ public class CapturedContents {
                     var draft = draft(new ItemKind(version.kind()), stored);
                     var reading = reader.read(draft);
                     return new Content(
-                            NumberedElement.of(reading.elements()), reading.limitations(), reader.board(draft));
+                            NumberedElement.of(reading.elements()),
+                            reading.limitations(),
+                            CapturedExtent.valueOf(stored.getExtent()),
+                            reader.board(draft));
                 });
     }
 

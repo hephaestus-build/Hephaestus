@@ -1004,6 +1004,7 @@ async function runReview(): Promise<void> {
 		completeSourceKinds,
 		partialSourceKinds,
 		unreadOnlySourceKinds,
+		sourceExtents,
 		sourceFileSources,
 		derivedFileSources,
 		citationCapabilities,
@@ -3427,6 +3428,7 @@ ${callBudgetText(PER_PRACTICE_WORK)}`;
 						callsNeeded(diff.lines) > PER_PRACTICE_WORK.modelCalls,
 					fileKinds: sourceFileSources,
 					available: availableSourceKinds,
+					extents: sourceExtents,
 					...(asksQuestions ? { briefOnly: { partialKinds: partialSourceKinds } } : {}),
 				},
 			);

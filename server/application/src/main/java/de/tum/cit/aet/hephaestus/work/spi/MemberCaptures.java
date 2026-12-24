@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.spi;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
+import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Draft;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Preview;
 import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
@@ -26,11 +27,12 @@ public interface MemberCaptures {
     /**
      * Stores the work as a new immutable version of the work that the draft's source key names. It returns an existing
      * version where the request key already made one from the same draft, or where the newest version still holds the
-     * same document.
+     * same document with the same extent.
      *
      * @param draft a draft with a source key, and without an item, a note or a live link
+     * @param extent how much of the work the draft holds, which only its sender knows
      */
-    Submitted submit(PersonAct act, long workspaceId, Draft draft, UUID requestKey);
+    Submitted submit(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent, UUID requestKey);
 
     /**
      * The member's work with this source key while it has an available version. An unknown key and the key of another

@@ -195,6 +195,7 @@ class AccountContentExportIntegrationTest extends BaseIntegrationTest {
         assertThat(bundle.capturedWork()).singleElement().satisfies(board -> {
             assertThat(board.versionId()).isEqualTo(own.versionId());
             assertThat(board.title()).isEqualTo("Who returns the cups?");
+            assertThat(board.extent()).isEqualTo("WHOLE_PAGE");
             assertThat(new String(board.content(), StandardCharsets.UTF_8))
                     .isEqualTo(PrivateReviewRows.document("Who returns the cups?"));
         });
