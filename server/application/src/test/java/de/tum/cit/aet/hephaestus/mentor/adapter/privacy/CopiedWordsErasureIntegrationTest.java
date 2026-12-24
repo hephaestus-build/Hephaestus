@@ -18,6 +18,7 @@ import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceFolderPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultAdmissionPolicy;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultSourceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewRepository;
@@ -76,6 +77,9 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private ResultAdmissionPolicy admission;
+
+    @Autowired
+    private ResultSourceAuthorization authorization;
 
     @Autowired
     private ReviewRepository reviews;
@@ -346,6 +350,12 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(count("SELECT count(*) FROM review_item_copied_identity WHERE subject=?", SUBJECT))
                 .as("the record names the erased person no more")
                 .isZero();
+        var custody = authorization.custody(result.facts());
+        assertThat(custody.complete())
+                .as("a reader still accepts the copy record")
+                .isTrue();
+        assertThat(custody.refused()).isFalse();
+        assertThat(custody.copiedIdentities()).isEmpty();
         assertThat(count("SELECT count(*) FROM feedback_copied_identity WHERE subject=?", SUBJECT))
                 .isZero();
     }
