@@ -340,6 +340,8 @@ class FeedbackCompositionContextServiceTest {
 
     @Test
     void shouldDecideByTheCheckedVersionAfterThePracticeChanged() {
+        authorizeHistory(current);
+        authorizeHistory(historical);
         var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
         when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
 
