@@ -719,20 +719,43 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
         account(9, Account.Status.ACTIVE, AiChoice.CLOUD);
         var marked = receipt(List.of(maker.named().withMadeChange(true), commenter.withMadeChange(false)));
+        var unmarked = receipt(List.of(maker, commenter));
 
-        retained(marked, receipt(List.of(maker, commenter)));
-        var custody = authorization.custody(result.facts());
-        assertThat(custody).isEqualTo(receipt(List.of(maker.withMadeChange(true), commenter)));
-        assertThat(custody.tellsWhoMadeTheChange()).isFalse();
-        assertThat(authorization.authorized(result.facts(), custody, purpose)).isTrue();
+        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
+            retained(records);
+            var custody = authorization.custody(result.facts());
+            assertThat(custody).isEqualTo(receipt(List.of(maker.withMadeChange(true), commenter)));
+            assertThat(custody.tellsWhoMadeTheChange()).isFalse();
+            assertThat(authorization.authorized(result.facts(), custody, purpose))
+                    .isTrue();
+        }
 
-        retained(marked, receipt(List.of(maker)));
+        retained(List.of(marked, receipt(List.of(maker))));
         assertThat(authorization.custody(result.facts()).refused()).isTrue();
     }
 
-    private void retained(HistoryCustody... records) {
+    /** The marks of one record are enough for a read, so it does not ask for an erased author of the change. */
+    @Test
+    void shouldKnowWhoMadeTheChangeWhenOnlyOneOfTwoRecordsMarksItsOnePerson() {
+        var maker = quotedPerson(7);
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
+        var marked = receipt(List.of(maker.withMadeChange(true)));
+        var unmarked = receipt(List.of(maker));
+
+        for (var records : List.of(List.of(marked, unmarked), List.of(unmarked, marked))) {
+            retained(records);
+            var custody = authorization.custody(result.facts());
+            assertThat(custody).isEqualTo(marked);
+            assertThat(custody.tellsWhoMadeTheChange()).isTrue();
+            assertThat(authorization.authorized(result.facts(), custody, purpose))
+                    .isTrue();
+        }
+    }
+
+    private void retained(List<HistoryCustody> records) {
         when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(1, result.getId()))
-                .thenReturn(Arrays.stream(records)
+                .thenReturn(records.stream()
                         .map(each -> ReviewItem.builder()
                                 .reviewId(UUID.randomUUID())
                                 .detail(json.createObjectNode().set("custody", json.valueToTree(each)))

@@ -1296,11 +1296,18 @@ A result whose sources or practice version are not recorded counts as one that c
   It is false for each other person whom the capture copied.
 
 `made_change` is empty in a record from before this column. No upgrade fills it.
-A result has no complete record of its makers when it has no such row, or when one of its rows is empty.
+A result that a later review used again has a copy record for each of these reviews.
+
+A read takes the copy records of a result together.
+For the same person, true comes before empty, and empty comes before false.
+The makers of a result are not fully known when it has no such row.
+They are also not fully known when the value of one person is still empty after that.
 If such a result could read the change, an erased commit also refuses it.
 That is a stored commit of its pull request whose text an erasure removed (`authored_text_erased`).
 
-An erasure takes such a result if it could read the change (`UnattributedResults`).
+An erasure looks at each copy record alone (`UnattributedResults`).
+It takes a result that has no such row, or that has an empty row in one of its records.
+The result must be one that could read the change.
 The erased person must be an author or a co-author of a stored commit of the pull request.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
