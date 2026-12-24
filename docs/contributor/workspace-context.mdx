@@ -223,6 +223,28 @@ public void delete(WorkspaceContext ctx, @PathVariable Long id) { ... }
 public void updateSettings(WorkspaceContext ctx, @RequestBody SettingsDTO dto) { ... }
 ```
 
+## May work go on
+
+`Members` answers if work for a person may go on in a workspace.
+The caller names the work: the workspace, the people, the use and the time of the request.
+It does not compare a membership, an account status, an AI choice or a workspace status itself.
+`ServingRequest` owns the rule, and `serving-cases.tsv` lists its cases.
+
+| Question | Use it for |
+| --- | --- |
+| `mayServe` | A read or a check that repeats. It takes no lock. |
+| `mayServeHeld` | A commit that the answer must still fit. It locks the rows until the transaction ends, and it never waits for a lock. |
+
+The answer is one of these:
+
+- `Go`: the work may go on, on the named kinds of model.
+- `Wait`: the work may not go on now. The workspace is paused or closing, or another transaction changes a row.
+- `End`: the work may never go on. A new request can get another answer.
+
+`PrivateEnd` is an end because of an AI choice. Show its reason only to the people that it names, and do not log it.
+
+The send of feedback and the recheck of a run use this rule.
+
 ## Where membership rows come from
 
 Workspace administration or a complete provider access grant creates account membership.
@@ -238,6 +260,8 @@ A source mirror upsert does not itself grant a workspace role.
 
 Membership joins workspace and account, with role, hidden preference and review selection.
 Logical removal sets leftAt rather than deleting the row.
+A trigger then also sets `last_left_at`, which stays when the person joins again.
+Work that the person asked for before that time does not go on.
 A former member loses authorization while historical identity remains recorded.
 
 An admin can hide a contributor who never was a member.

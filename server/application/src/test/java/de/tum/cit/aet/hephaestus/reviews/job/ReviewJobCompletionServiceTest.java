@@ -45,6 +45,7 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -383,13 +384,19 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                                 && completion.reason() == ReviewStopReason.PROVIDER_UNAVAILABLE));
     }
 
-    @Test
-    void shouldCancelAReviewWhoseAccessNarrowedBeforeItAdmittedAndCarryEachPractice() {
+    @ParameterizedTest
+    @CsvSource({
+        "AUTHORITY_CHANGED, NOT_RUN",
+        "PRACTICES_DISABLED, NOT_RUN",
+        "TEAM_AI_NOT_PERMITTED, TEAM_AI_NOT_PERMITTED"
+    })
+    void shouldCancelARefusedReviewBeforeItAdmittedAndSayWhatItsPracticesWaitFor(
+            ReviewStopReason refused, ReviewStopReason practice) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setStartedAt(Instant.now());
         job.setExecutionStartedAt(Instant.now());
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
+        job.setOutput(new JsonMapper().createObjectNode().put("outcome", refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -398,23 +405,24 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                         1,
                         RuntimeReviewTestData.assignment(null, null).id(),
                         job.getId(),
-                        ReviewStopReason.NOT_RUN,
-                        "The execution ended without an admitted result (AUTHORITY_CHANGED).");
+                        practice,
+                        "The execution ended without an admitted result (" + refused + ").");
         verify(reviews)
                 .complete(
                         anyLong(),
                         any(),
-                        argThat(completion -> completion.status() == ReviewStatus.CANCELLED
-                                && completion.reason() == ReviewStopReason.AUTHORITY_CHANGED));
+                        argThat(completion ->
+                                completion.status() == ReviewStatus.CANCELLED && completion.reason() == refused));
     }
 
-    @Test
-    void shouldCloseAnAdmittedReviewWhoseAccessNarrowedBeforeItComposedWithThatReason() {
+    @ParameterizedTest
+    @EnumSource(names = {"AUTHORITY_CHANGED", "PRACTICES_DISABLED"})
+    void shouldCloseARefusedReviewAfterItAdmittedWithThatReason(ReviewStopReason refused) {
         var job = RuntimeReviewTestData.job();
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("proof");
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", "AUTHORITY_CHANGED"));
+        job.setOutput(new JsonMapper().createObjectNode().put("outcome", refused.name()));
 
         service(job, ReviewKind.ITEM).tick();
 
@@ -422,8 +430,8 @@ class ReviewJobCompletionServiceTest extends BaseUnitTest {
                 .complete(
                         anyLong(),
                         any(),
-                        argThat(completion -> completion.status() == ReviewStatus.PARTIAL
-                                && completion.reason() == ReviewStopReason.AUTHORITY_CHANGED));
+                        argThat(completion ->
+                                completion.status() == ReviewStatus.PARTIAL && completion.reason() == refused));
     }
 
     @ParameterizedTest

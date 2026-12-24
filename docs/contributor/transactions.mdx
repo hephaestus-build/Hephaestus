@@ -235,6 +235,9 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The workspace row, by the review intake pass.** The pass, for a person or a project team, tries each event's workspace row shared, and a team's attempts hold theirs.
   The purge holds that row first, so neither opens a request between the purge's lock passes.
   A writer that holds a mentor event or effect never waits on a source or a request.
+- **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
+  It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
+  The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
 - **The account and workspace rows, by a live conversation frame.** The frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
   The recheck reads a held row again only after a few short pauses.
   If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.

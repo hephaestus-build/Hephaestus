@@ -80,6 +80,12 @@ public interface ResultRepository extends JpaRepository<Result, UUID>, ResultQue
         """, nativeQuery = true)
     List<UUID> expiredUnreferencedIds(long workspaceId, Instant cutoff, int limit);
 
+    /** The results about these items, without those of migrated history. */
+    @Query(
+            "SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.itemId IN :itemIds AND r.evidenceVersion <> "
+                    + EvidenceVersion.MIGRATED)
+    List<UUID> findIdsOfItems(@Param("workspaceId") long workspaceId, @Param("itemIds") Collection<Long> itemIds);
+
     /** The ones among {@code ids} that are still stored. */
     @Query("SELECT r.id FROM Result r WHERE r.workspaceId = :workspaceId AND r.id IN :ids")
     List<UUID> findStoredIds(@Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);

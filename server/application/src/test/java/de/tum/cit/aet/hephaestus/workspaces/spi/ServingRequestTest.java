@@ -38,7 +38,7 @@ class ServingRequestTest extends BaseUnitTest {
     private static final Belonging LEFT_SINCE = new Belonging(true, REQUESTED.plusSeconds(60));
     private static final List<Belonging> BELONGINGS =
             List.of(MEMBER, OUTSIDE, LEFT_BEFORE, LEFT_AT_REQUEST, LEFT_SINCE);
-    private static final Person PLAIN = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.CLOUD, false);
+    private static final Person PLAIN = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.CLOUD);
 
     @ParameterizedTest(name = "{0} {1}: {6}")
     @CsvFileSource(resources = "/workspaces/serving-cases.tsv", delimiter = '\t', numLinesToSkip = 1, nullValues = "-")
@@ -65,6 +65,9 @@ class ServingRequestTest extends BaseUnitTest {
             assertThat(new ServingRequest(space, audience(audience, use, people), use, REQUESTED).answer())
                     .as(part)
                     .isEqualTo(expected(answer, reason, models, people));
+            // The rule asks for No AI before it asks the scope. Others ask the scope alone.
+            if ("NO_AI".equals(reason))
+                assertThat(use.scope(kind).models(AiChoice.NO_AI)).as(part).isEmpty();
         }
     }
 
@@ -97,8 +100,7 @@ class ServingRequestTest extends BaseUnitTest {
                     default -> throw new IllegalArgumentException(cell);
                 },
                 facts.contains("hidden"),
-                facts.get(2).equals("no_choice") ? null : AiChoice.valueOf(facts.get(2)),
-                facts.contains("held"));
+                facts.get(2).equals("no_choice") ? null : AiChoice.valueOf(facts.get(2)));
     }
 
     private static ServingAnswer expected(
@@ -136,7 +138,6 @@ class ServingRequestTest extends BaseUnitTest {
                         assertThat(people)
                                 .as(shown)
                                 .noneMatch(person -> person.aiChoice() == AiChoice.NO_AI
-                                        || person.heldNow()
                                         || person.account() == Account.Status.BLOCKED
                                         || person.account() == Account.Status.DELETING
                                         || person.account() == Account.Status.DELETED);
@@ -152,6 +153,23 @@ class ServingRequestTest extends BaseUnitTest {
                 }
             }
         }
+    }
+
+    @Test
+    void shouldAnswerAStartedReviewAsItsStartWithoutAskingWhetherThePersonIsHidden() {
+        for (var space : spaces()) {
+            for (var audience : audiences(space, ServingUse.STARTED_REVIEW)) {
+                var shown = audience instanceof People(var people)
+                        ? new People(List.of(shown(people.getFirst())))
+                        : audience;
+                assertThat(new ServingRequest(space, audience, ServingUse.STARTED_REVIEW, REQUESTED).answer())
+                        .isEqualTo(new ServingRequest(space, shown, ServingUse.REVIEW, REQUESTED).answer());
+            }
+        }
+    }
+
+    private static Person shown(Person person) {
+        return new Person(person.accountId(), person.account(), person.workspace(), false, person.aiChoice());
     }
 
     /** The added people differ from a plain member in one fact each, which is enough because the rule reads each alone. */
@@ -203,7 +221,7 @@ class ServingRequestTest extends BaseUnitTest {
 
     @Test
     void shouldKeepNoAiOutOfEveryLineThatPrintsTheRequestOrTheAnswer() {
-        var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI, false);
+        var person = new Person(1, Account.Status.ACTIVE, MEMBER, false, AiChoice.NO_AI);
         var space = new Space(WorkspaceKind.TEAM, SpaceState.ACTIVE, true, true);
         var request = new ServingRequest(space, new People(List.of(person)), ServingUse.REVIEW, REQUESTED);
 
@@ -233,7 +251,7 @@ class ServingRequestTest extends BaseUnitTest {
         var audiences = persons()
                 .<Audience>map(person -> new People(List.of(person)))
                 .collect(Collectors.toCollection(ArrayList::new));
-        if (use == ServingUse.REVIEW) {
+        if (use.isReview()) {
             audiences.add(new Nobody());
             if (space.kind() == WorkspaceKind.TEAM) audiences.add(new Team(null));
         }
@@ -258,9 +276,7 @@ class ServingRequestTest extends BaseUnitTest {
         for (var account : Account.Status.values())
             for (var belonging : BELONGINGS)
                 for (var hidden : List.of(true, false))
-                    for (var choice : choices)
-                        for (var held : List.of(true, false))
-                            persons.add(new Person(id, account, belonging, hidden, choice, held));
+                    for (var choice : choices) persons.add(new Person(id, account, belonging, hidden, choice));
         return persons.stream();
     }
 
@@ -269,14 +285,12 @@ class ServingRequestTest extends BaseUnitTest {
                         person.account() != PLAIN.account(),
                         !person.workspace().equals(PLAIN.workspace()),
                         person.hidden(),
-                        person.aiChoice() != PLAIN.aiChoice(),
-                        person.heldNow())
+                        person.aiChoice() != PLAIN.aiChoice())
                 .filter(unlike -> unlike)
                 .count();
     }
 
     private static List<@Nullable Object> facts(Person person) {
-        return Arrays.asList(
-                person.account(), person.workspace(), person.hidden(), person.aiChoice(), person.heldNow());
+        return Arrays.asList(person.account(), person.workspace(), person.hidden(), person.aiChoice());
     }
 }

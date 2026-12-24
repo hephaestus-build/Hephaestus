@@ -4,6 +4,7 @@ import { currentDefinition } from "@/areas/practices/admin/practices/practice-de
 
 import type { Practice, PracticeDefinition } from "@/api/types.gen";
 import { FEEDBACK_MODE_LABELS } from "@/lib/practice-feedback-mode";
+import { expectPendingKeepsFocus, standInRequest } from "@/stories/confirm-by-keyboard";
 import { expectNoPageOverflow } from "@/stories/reflow";
 import { StatefulPatch } from "@/stories/stateful";
 import { nextFrame } from "@/test/async";
@@ -161,6 +162,7 @@ const meta = preview.meta({
 		onUpdateGroup: fn(async () => true),
 		onSetGroupShownToDevelopers: fn(),
 		onDeleteGroup: fn(),
+		removedFocusId: "practice-setup-heading",
 		onResetGroup: fn(),
 		onReorderGroups: fn(),
 		onSetGroupVisual: fn(),
@@ -508,6 +510,53 @@ export const RowActions = meta.story({
 		);
 		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
 		await expect(args.onMovePractice).toHaveBeenCalledWith(mockPracticeLongText.slug, null, 1);
+	},
+});
+
+/**
+ * The confirmation was dismissed while the delete ran, so focus is back on the group's actions. The
+ * button keeps it, and opens no menu, until the group leaves. Then the page's heading takes it.
+ */
+export const GroupLeavesWithItsFocusedActions = meta.story({
+	parameters: { chromatic: { disableSnapshot: true } },
+	render: (args) => (
+		<StatefulPatch initial={{ groups: args.groups, pending: args.pending }}>
+			{(view, patch) => (
+				<>
+					<h1 id={args.removedFocusId} tabIndex={-1}>
+						Practice setup
+					</h1>
+					<WorkspacePracticeCatalog
+						{...args}
+						{...view}
+						onDeleteGroup={(slug) => {
+							patch({ pending: { ...args.pending, groupSlugs: new Set([slug]) } });
+							void standInRequest().then(() =>
+								patch({
+									groups: args.groups.filter((group) => group.slug !== slug),
+									pending: args.pending,
+								}),
+							);
+						}}
+					/>
+				</>
+			)}
+		</StatefulPatch>
+	),
+	play: async ({ canvas, canvasElement, userEvent }) => {
+		const name = `More actions for ${issueAuthoringGroup.name}`;
+		const actions = canvas.getByRole("button", { name });
+		await userEvent.click(actions);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
+		await waitFor(async () => expect(actions).toHaveFocus());
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(actions).toHaveAttribute("aria-expanded", "false");
+		await expectPendingKeepsFocus(canvasElement, name);
+
+		await waitFor(async () =>
+			expect(canvas.getByRole("heading", { name: "Practice setup" })).toHaveFocus(),
+		);
+		await expect(canvas.queryByRole("button", { name })).not.toBeInTheDocument();
 	},
 });
 
