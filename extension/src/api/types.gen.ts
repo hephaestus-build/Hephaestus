@@ -6800,8 +6800,12 @@ export type PublicActivityPersonWeek = {
 	start: string;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	etag: string;
 };
 
 export type PublicActivityRepository = {
@@ -10599,6 +10603,10 @@ export type UpdateProductFeedbackDestinations = {
 export type UpdateProductFeedbackSharing = {
 	allowPublic: boolean;
 	mention: boolean;
+};
+
+export type UpdatePublicActivityPolicy = {
+	allowed: boolean;
 };
 
 export type UpdatePublicUsagePolicy = {
@@ -15147,13 +15155,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15169,7 +15191,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };
