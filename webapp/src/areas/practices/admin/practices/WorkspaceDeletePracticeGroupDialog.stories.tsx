@@ -72,7 +72,9 @@ function DeleteThatEnds({ onConfirm }: { onConfirm: (group: PracticeGroup) => vo
 					<li key={group.slug}>
 						<Button
 							variant="outline"
-							onClick={() => setState((current) => ({ ...current, deleting: group }))}
+							onClick={() =>
+								setState((current) => ({ ...current, deleting: group, deleted: false }))
+							}
 						>
 							Delete {group.name}…
 						</Button>

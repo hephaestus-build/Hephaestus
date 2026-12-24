@@ -187,13 +187,12 @@ async function axeViolations(page: Page, { overlay = false } = {}): Promise<stri
 	);
 }
 
+const LIVE_REGION =
+	'[role="status"], [role="alert"], [role="log"], [aria-live="polite"], [aria-live="assertive"]';
+
 /** The live regions on the page now. Call it before the action whose message they must announce. */
 async function liveRegions(page: Page) {
-	return page.evaluateHandle(() => [
-		...document.querySelectorAll(
-			'[role="status"], [role="alert"], [role="log"], [aria-live="polite"], [aria-live="assertive"]',
-		),
-	]);
+	return page.evaluateHandle((selector) => [...document.querySelectorAll(selector)], LIVE_REGION);
 }
 
 /**
@@ -205,9 +204,12 @@ async function expectAnnounced(regions: JSHandle<Element[]>, message: string) {
 		.poll(
 			async () =>
 				regions.evaluate(
-					(elements, text) =>
-						elements.some((region) => region.isConnected && region.textContent.includes(text)),
-					message,
+					(elements, { selector, text }) =>
+						elements.some(
+							(region) =>
+								region.isConnected && region.matches(selector) && region.textContent.includes(text),
+						),
+					{ selector: LIVE_REGION, text: message },
 				),
 			{ message: `a live region from before the action announces "${message}"` },
 		)
@@ -215,8 +217,8 @@ async function expectAnnounced(regions: JSHandle<Element[]>, message: string) {
 }
 
 /**
- * The browser moves focus to the body when the focused control leaves the page or turns `disabled`,
- * and a keyboard reader then starts again at the top (SC 2.4.3).
+ * The browser moves focus to the body when the focused control leaves the page or turns `disabled`.
+ * Then no control has focus, and the person cannot see where they are (SC 2.4.3, 2.4.7).
  */
 async function expectFocusKept(page: Page) {
 	await settled(page);
@@ -512,7 +514,9 @@ base.describe("complete processes, keyboard only", () => {
 		// The confirmation's title names the group too, and it stays through its exit transition.
 		await expect(confirm).toBeHidden();
 		await expect(page.getByRole("heading", { level: 2, name })).toBeHidden();
-		await expectFocusKept(page);
+		const pageHeading = page.getByRole("heading", { level: 1, name: "Practice setup" });
+		await expect(pageHeading).toBeFocused();
+		await expect(pageHeading).toBeInViewport();
 	});
 
 	signedInTest("feedback is saved and reachable from the header", async ({ page }) => {

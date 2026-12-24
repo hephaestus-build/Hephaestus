@@ -117,8 +117,14 @@ import { useQueryReadRefusal } from "@/runtime/tanstack-query/use-query-read-ref
 
 import { LazyPracticeRepositorySetting } from "./-lazy-practice-repository-setting";
 
-/** Focus goes to the page's heading once a confirmed delete removes the control that opened it. */
 const HEADING_ID = "practice-setup-heading";
+
+/** The page's heading, in view: a deleted group can be far below it, and UI SDK focuses without a scroll. */
+function headingInView() {
+	const heading = document.getElementById(HEADING_ID);
+	heading?.scrollIntoView({ block: "nearest" });
+	return heading;
+}
 
 const PracticeProposals = lazy(async () => import("./-PracticeProposals"));
 
@@ -535,6 +541,7 @@ function PracticeCatalogRoute() {
 					onSetGroupShownToDevelopers={(groupSlug, shownToPeople) => {
 						void updateGroup(groupSlug, { shownToPeople }).catch(() => undefined);
 					}}
+					removedFocusId={HEADING_ID}
 					onDeleteGroup={(groupSlug) => {
 						groupDeleted.current = false;
 						setDeletingGroup(groups.find((group) => group.slug === groupSlug) ?? null);
@@ -943,7 +950,7 @@ function PracticeCatalogRoute() {
 
 			<WorkspaceDeletePracticeGroupDialog
 				group={deletingGroup}
-				finalFocus={() => (groupDeleted.current ? document.getElementById(HEADING_ID) : null)}
+				finalFocus={() => (groupDeleted.current ? headingInView() : null)}
 				pending={catalog.deleteGroup.isPending}
 				onOpenChange={(open) => {
 					if (!open) {
