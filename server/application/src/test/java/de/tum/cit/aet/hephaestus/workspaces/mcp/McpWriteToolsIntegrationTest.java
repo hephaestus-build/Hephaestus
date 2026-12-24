@@ -691,7 +691,7 @@ class McpWriteToolsIntegrationTest extends RealAuthIntegrationTest {
                 .isEqualTo("UPDATED");
 
         JsonNode kept = call(writeToken, "remove_practice", Map.of("slug", "mcp-listed"));
-        assertThat(text(kept)).contains("update_practice", "set_practice_feedback_mode");
+        assertThat(text(kept)).contains("set_practice_state");
         assertProblem(kept, 409, ProblemType.PRACTICE_HAS_REVIEW_HISTORY.uri());
         assertThat(practiceState(workspace, "mcp-listed")).isEqualTo("ACTIVE");
     }
