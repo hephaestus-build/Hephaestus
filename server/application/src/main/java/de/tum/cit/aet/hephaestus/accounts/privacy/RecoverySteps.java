@@ -52,6 +52,9 @@ class RecoverySteps {
             disconnects.disconnectAgain(RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_PURGED))
             purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
+        // The purge itself, not a new request: a request would wait for restored work that nothing ends any more.
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED))
+            purges.purgeAgain(RecoveryOrder.id(fact, "workspaceId"));
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.COLLECTION_ERASED))
             collections.eraseAgain(
                     RecoveryOrder.id(fact, "workspaceId"), RecoveryOrder.id(fact, "connectionId"), (String)

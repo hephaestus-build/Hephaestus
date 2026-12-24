@@ -143,7 +143,7 @@ class SlackChannelRemovalLockOrderIntegrationTest extends AbstractWorkspaceInteg
             holding.get(30, TimeUnit.SECONDS);
 
             assertThat(removal.get(30, TimeUnit.SECONDS).consentState()).isEqualTo(ConsentState.REVOKED);
-            assertThat(purge.get(30, TimeUnit.SECONDS).getStatus()).isEqualTo(Workspace.WorkspaceStatus.PURGED);
+            assertThat(purge.get(30, TimeUnit.SECONDS)).isTrue();
         }
 
         assertNoPurgeRepeated(output);

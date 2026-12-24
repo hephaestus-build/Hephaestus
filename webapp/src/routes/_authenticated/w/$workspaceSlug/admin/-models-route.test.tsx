@@ -73,6 +73,8 @@ const USAGE = {
 	month: "2026-07",
 	instanceTotalCostUsd: 0,
 	ownProviderTotalCostUsd: 0,
+	instanceBudgetChoice: "NO_LIMIT",
+	ownProviderBudgetChoice: "NO_LIMIT",
 	instanceBudgetVerdict: "WITHIN",
 	ownProviderBudgetVerdict: "WITHIN",
 	instancePaused: false,

@@ -13,6 +13,7 @@ import java.time.Instant;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Supplier;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -67,16 +68,17 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
             if (patterns != null) monitor.setGeneratedPaths(patterns);
         }
     }
-    // Both caps share one row. Its lock prevents Hibernate's all-column UPDATE from reverting the other cap.
+    // The lock makes the previous choice in the audit entry the one that this choice replaces.
     @Override
-    public BudgetChange updateInstanceLlmBudget(String workspaceSlug, @Nullable BigDecimal monthlyBudgetUsd) {
+    public BudgetChange updateInstanceLlmBudget(String workspaceSlug, Supplier<@Nullable BigDecimal> chosenAmountUsd) {
         var workspace = workspaces
                 .findByWorkspaceSlugForUpdate(workspaceSlug)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", workspaceSlug));
-        var before = workspace.getMonthlyLlmBudgetUsd();
-        workspace.setMonthlyLlmBudgetUsd(monthlyBudgetUsd);
+        var change = new BudgetChange(
+                workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyLlmBudgetUnlimitedOrigin());
+        workspace.chooseInstanceLlmBudget(chosenAmountUsd.get());
         workspaces.save(workspace);
-        return new BudgetChange(workspace.getId(), before);
+        return change;
     }
 
     @Override
@@ -84,9 +86,12 @@ public class WorkspaceCommandsAdapter implements WorkspaceCommands {
         var workspace = workspaces
                 .findByIdForUpdate(workspaceId)
                 .orElseThrow(() -> new EntityNotFoundException("Workspace", Long.toString(workspaceId)));
-        var before = workspace.getMonthlyByoLlmBudgetUsd();
-        workspace.setMonthlyByoLlmBudgetUsd(monthlyBudgetUsd);
+        var change = new BudgetChange(
+                workspace.getId(),
+                workspace.getMonthlyByoLlmBudgetUsd(),
+                workspace.getMonthlyByoLlmBudgetUnlimitedOrigin());
+        workspace.chooseOwnProviderLlmBudget(monthlyBudgetUsd);
         workspaces.save(workspace);
-        return new BudgetChange(workspace.getId(), before);
+        return change;
     }
 }

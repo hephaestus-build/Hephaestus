@@ -6289,7 +6289,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A closed workspace has waited more than two days past its erasure date
+              summary: A closed or deleted workspace has waited more than two days for its erasure
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 45m
         alertname: HephaestusClosedWorkspaceErasureOverdue

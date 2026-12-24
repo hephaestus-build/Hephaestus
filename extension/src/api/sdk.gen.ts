@@ -37,6 +37,9 @@ import type {
 	AdminCheckReleaseData,
 	AdminCheckReleaseErrors,
 	AdminCheckReleaseResponses,
+	AdminClearNewWorkspaceLlmBudgetData,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	AdminClearNewWorkspaceLlmBudgetResponses,
 	AdminCompleteLlmModelPriceData,
 	AdminCompleteLlmModelPriceErrors,
 	AdminCompleteLlmModelPriceResponses,
@@ -94,6 +97,9 @@ import type {
 	AdminGetLlmUsageReportData,
 	AdminGetLlmUsageReportErrors,
 	AdminGetLlmUsageReportResponses,
+	AdminGetNewWorkspaceLlmBudgetData,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	AdminGetNewWorkspaceLlmBudgetResponses,
 	AdminGetOperatorStatementData,
 	AdminGetOperatorStatementErrors,
 	AdminGetOperatorStatementResponses,
@@ -196,6 +202,9 @@ import type {
 	AdminUpdateLoginProviderData,
 	AdminUpdateLoginProviderErrors,
 	AdminUpdateLoginProviderResponses,
+	AdminUpdateNewWorkspaceLlmBudgetData,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
 	AdminUpdateOperatorStatementData,
 	AdminUpdateOperatorStatementErrors,
 	AdminUpdateOperatorStatementResponses,
@@ -2278,6 +2287,92 @@ export const adminUpdateLlmModelSharing = <ThrowOnError extends boolean = false>
 	});
 
 /**
+ * Clear the shared-model budget that a new workspace starts with
+ *
+ * A workspace created afterwards has no choice for that budget until an instance admin makes one. Existing workspaces keep their own budget.
+ */
+export const adminClearNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminClearNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminClearNewWorkspaceLlmBudgetResponses,
+	AdminClearNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).delete<
+		AdminClearNewWorkspaceLlmBudgetResponses,
+		AdminClearNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Get the shared-model budget that a new workspace starts with
+ */
+export const adminGetNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options?: Options<AdminGetNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminGetNewWorkspaceLlmBudgetResponses,
+	AdminGetNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options?.client ?? client).get<
+		AdminGetNewWorkspaceLlmBudgetResponses,
+		AdminGetNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+	});
+
+/**
+ * Choose the shared-model budget that a new workspace starts with: an amount, or no limit
+ *
+ * Applies only to workspaces created afterwards. The body is the one of a workspace's budget.
+ */
+export const adminUpdateNewWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
+	options: Options<AdminUpdateNewWorkspaceLlmBudgetData, ThrowOnError>,
+): RequestResult<
+	AdminUpdateNewWorkspaceLlmBudgetResponses,
+	AdminUpdateNewWorkspaceLlmBudgetErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).put<
+		AdminUpdateNewWorkspaceLlmBudgetResponses,
+		AdminUpdateNewWorkspaceLlmBudgetErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/llm/new-workspace-budget",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
  * Get the models and budgets of personal conversations
  */
 export const adminGetPersonalAiSettings = <ThrowOnError extends boolean = false>(
@@ -4103,7 +4198,7 @@ export const adminListWorkspaces = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Set or clear a workspace's monthly cap on host-funded LLM spend
+ * Choose a workspace's monthly budget on host-funded LLM spend: an amount, or no limit
  */
 export const adminUpdateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<AdminUpdateWorkspaceLlmBudgetData, ThrowOnError>,
@@ -7863,7 +7958,7 @@ export const workspaceListAvailableLlmModels = <ThrowOnError extends boolean = f
 	});
 
 /**
- * Set or clear this workspace's monthly cap on its own-provider LLM spend
+ * Choose this workspace's monthly budget on its own-provider LLM spend: an amount, or no limit
  */
 export const updateWorkspaceLlmBudget = <ThrowOnError extends boolean = false>(
 	options: Options<UpdateWorkspaceLlmBudgetData, ThrowOnError>,

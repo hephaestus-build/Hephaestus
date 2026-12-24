@@ -39,6 +39,7 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionHealth;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelResolver;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.ResolvedLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.config.RunModelRouteReader;
+import de.tum.cit.aet.hephaestus.aimodels.usage.LlmBudgetHold;
 import de.tum.cit.aet.hephaestus.aimodels.usage.LlmUsageRecorder;
 import de.tum.cit.aet.hephaestus.aimodels.usage.UsageSourceType;
 import de.tum.cit.aet.hephaestus.mentor.adapter.MentorCallFixtures;
@@ -735,10 +736,10 @@ class LlmProxyServiceTest extends BaseUnitTest {
         }
 
         /**
-         * One call to {@code client} on virtual time: the proxy's idle bound, its deadline timer and its deadline checks
-         * all read the parallel scheduler's clock, which the virtual one replaces.
-         * Virtual time moves only when the test advances it, after the proxy reached the point the test waits for, so
-         * no chunk is ever late and no bound or deadline passes early, however slowly the test runs.
+         * One call to {@code client} on virtual time. The virtual scheduler replaces the parallel scheduler's clock.
+         * The proxy's idle bound, deadline timer and deadline checks all use that clock.
+         * The test advances time only after the proxy reaches the expected step.
+         * Even in a slow test, no chunk arrives late and no bound or deadline passes early.
          */
         private final class VirtualCall implements AutoCloseable {
             final VirtualTimeScheduler time = VirtualTimeScheduler.getOrSet();
@@ -834,7 +835,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     .build();
         }
 
-        /** What a call of {@code routing} relayed when its provider sent {@code sent}, then nothing for the idle bound. */
+        /** What {@code routing} relayed after the provider sent {@code sent} and then stayed silent. */
         private MockHttpServletResponse stalledAfter(ProxyRouting routing, String sent) throws Exception {
             try (VirtualCall call =
                     new VirtualCall(streaming(Flux.just(sse(sent)).concatWith(Flux.never())), IDLE_ONLY)) {
@@ -1319,7 +1320,28 @@ class LlmProxyServiceTest extends BaseUnitTest {
             verify(callLedger, never()).complete(any(), any(), any(), any());
         }
 
-        /** The hold judges the purse of the call's row, so the answer and the counter name that purse, not the route's. */
+        @ParameterizedTest
+        @CsvSource({"INSTANCE, An instance admin, instance", "WORKSPACE, A workspace admin, byo"})
+        void shouldNameWhoChoosesWhenThePayingBudgetHasNoChoice(UsageFundingSource funding, String chooser, String cap)
+                throws Exception {
+            var permit = mock(LlmCallPermits.Permit.class);
+            when(permit.revoked()).thenReturn(Mono.never());
+            when(callLedger.open(any(), any(), any(), any()))
+                    .thenThrow(new ProxyCallLedger.BudgetHeld(ProxyRefusal.BUDGET, funding, LlmBudgetHold.NOT_CHOSEN));
+
+            var answer = proxyPooledStream(upstream.url("/v1").toString(), permit);
+
+            assertThat(answer.status()).isEqualTo(429);
+            assertThat(answer.refusal()).isEqualTo("BUDGET");
+            assertThat(answer.body()).contains("Nobody has chosen", chooser).doesNotContain("budget reached");
+            assertThat(streamingMeterRegistry
+                            .counter(AgentMetrics.LLM_BUDGET_BLOCKED, "surface", "model_call", "cap", cap)
+                            .count())
+                    .isEqualTo(1.0);
+            assertThat(upstream.getRequestCount()).isZero();
+        }
+
+        /** The answer and the counter name the purse of the row, which can differ from the route's. */
         @Test
         void shouldNameThePurseThatHeldTheCallNotTheRoutes() throws Exception {
             var permit = mock(LlmCallPermits.Permit.class);

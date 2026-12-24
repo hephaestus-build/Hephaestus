@@ -240,11 +240,43 @@ A blocked test keeps the previous result. A blocked draft leaves the report to f
 
 Each workspace has two monthly budgets for each UTC calendar month. They are never added together:
 
-- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Set budget** or **Change budget** on the workspace's row.
+- **Shared-model budget**: caps the workspace's spend on the models that you share, which your provider account pays for. Set it in **Instance administration → AI usage** with **Choose budget** or **Change budget** on the workspace's row.
 - **Provider cap**: caps the workspace's spend on its own provider. A workspace admin sets it, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.
 
-Both are uncapped by default, and **Remove cap** clears one.
+Each budget is a choice: a monthly amount, or **No limit**.
+To choose, open the budget's dialog and save an amount, or select **No limit**.
 To stop shared-model spend in the middle of a month, set the budget to $0.
+
+Until someone chooses a budget, the model calls that it pays for wait.
+A practice review waits, and it is cancelled after 7 days.
+A repository review does not start, and a recurring check pauses until the choice.
+
+A conversation answer says who chooses the budget.
+Only a model with **No metered API cost** still runs, and **Test tool choice** still tests a model.
+You choose the shared-model budget. A workspace admin chooses the provider cap.
+
+You can set the shared-model budget that each new workspace starts with.
+Go to **Instance administration → AI models**, then use **Set default** or **Change default** in **Budget for new workspaces**.
+Save an amount, or select **No limit**.
+The default applies only to workspaces that are created after you save it.
+Existing workspaces keep their budgets.
+
+To remove the default, select **Clear default**.
+Without a default, a new workspace has no shared-model budget, and its row shows **Not chosen**.
+The provider cap of a new workspace has no default.
+It shows **Not chosen** until a workspace admin chooses it.
+
+The upgrade keeps every amount, including $0, and every explicit choice of **No limit**.
+It does not apply the instance default to existing workspaces.
+Each empty shared-model budget and provider cap keeps **No limit (not chosen by a person)**.
+Save an amount, or select **No limit** to confirm it.
+
+During a rolling upgrade, the previous release can create a workspace or remove a cap after the migration.
+Paid calls for a budget that still shows **Not chosen** wait until an admin chooses it.
+
+The API changes in the same way.
+Send `{"monthlyBudgetUsd": 50}` for a limit, or `{"unlimited": true}` for no limit.
+A request with a null or missing amount and without `"unlimited": true` gets 422 `budget-choice-required`, and nothing changes.
 To stop all AI work of a workspace, turn off its practice reviews and conversation models, not its budget.
 
 When a budget is reached, its work pauses, as [Set a cap on your own provider](/user/ai-models#set-a-cap-on-your-own-provider) describes.

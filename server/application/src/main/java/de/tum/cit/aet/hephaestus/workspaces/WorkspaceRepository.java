@@ -107,8 +107,8 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.WorkspaceListData(
-            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter, w.accountLogin,
-            w.createdAt,
+            w.id, w.workspaceSlug, w.displayName, w.status, w.closingAt, w.eraseAfter,
+            w.deletionRequestedAt, w.accountLogin, w.createdAt,
             w.features.practicesEnabled, w.publicActivityEnabled)
         FROM Workspace w
         WHERE w.id IN :ids
@@ -356,6 +356,22 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     List<WorkspaceOwner> findOwnersOfOpenTeamWorkspaces();
 
+    /** The workspaces whose owner deleted them before {@code time} and that still exist, by the time of the deletion. */
+    @Query("""
+        SELECT w.id FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+          AND w.deletionRequestedAt < :time
+        ORDER BY w.deletionRequestedAt, w.id
+        """)
+    List<Long> findStoppedDeletions(@Param("time") Instant time);
+
+    /** When the owner's deletion started that has waited longest. */
+    @Query("""
+        SELECT MIN(w.deletionRequestedAt) FROM Workspace w
+        WHERE w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
+        """)
+    Optional<Instant> findEarliestDeletionRequest();
+
     /** The earliest erasure date of a closed workspace, passed or not. */
     @Query("""
         SELECT MIN(w.eraseAfter) FROM Workspace w
@@ -364,7 +380,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         """)
     Optional<Instant> findEarliestErasureDate();
 
-    /** The closed workspaces without an erasure date. */
+    /** The closed workspaces without an erasure date that no owner deleted. */
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces$Undecided(
             w.id, w.closingAt,
@@ -373,6 +389,7 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
         WHERE w.status = de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.SUSPENDED
           AND w.closingAt IS NOT NULL
           AND w.eraseAfter IS NULL
+          AND w.deletionRequestedAt IS NULL
         ORDER BY w.id
         """)
     List<ClosedWorkspaces.Undecided> findClosedUndecided();

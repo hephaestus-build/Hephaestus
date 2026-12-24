@@ -11,11 +11,13 @@ import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModel;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.WorkspaceLlmModelRepository;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRate;
 import de.tum.cit.aet.hephaestus.aimodels.usage.fx.FxRateRepository;
+import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import de.tum.cit.aet.hephaestus.workspaces.spi.LlmBudgetOrigin;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -27,7 +29,10 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.reactive.server.WebTestClient;
 
@@ -110,7 +115,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void adminSeesPerWorkspaceSpendIncludingZeroSpendWorkspaces() {
         Workspace spender = setupWorkspace("adm-spender");
-        spender.setMonthlyLlmBudgetUsd(new BigDecimal("2.00"));
+        spender.chooseInstanceLlmBudget(new BigDecimal("2.00"));
         workspaceRepository.save(spender);
         Workspace idle = setupWorkspace("adm-idle");
         seedEvent(spender, "3.00");
@@ -132,8 +137,8 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void adminSeesTheWorkspacesOwnCapAndVerdictWithoutItAffectingTheInstanceVerdict() {
         Workspace workspace = setupWorkspace("adm-byo");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00")); // host cap: nowhere near reached
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("5.00")); // workspace's own cap: reached
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00")); // host cap: nowhere near reached
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("5.00")); // workspace's own cap: reached
         workspaceRepository.save(workspace);
         seedEvent(workspace, "1.00");
         seedEvent(workspace, "5.00", UsageFundingSource.WORKSPACE, UsagePricingState.PRICED);
@@ -150,12 +155,25 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
         assertThat(row.ownProviderPaused()).isTrue();
     }
 
+    @Test
+    void adminSeesTheChoiceOfEachBudgetApart() {
+        Workspace workspace = setupWorkspace("adm-choice");
+        workspace.chooseInstanceLlmBudget(null);
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("5.00"));
+        workspaceRepository.save(workspace);
+
+        var row = rollupFor(workspace);
+
+        assertThat(row.instanceBudgetChoice()).isEqualTo(LlmBudgetChoice.NO_LIMIT);
+        assertThat(row.ownProviderBudgetChoice()).isEqualTo(LlmBudgetChoice.LIMIT);
+    }
+
     /** Each verdict is only ever UNVERIFIABLE from a blind spot its own owner can clear. */
     @Test
     void anUnpricedOwnProviderEventLeavesTheInstanceVerdictUntouched() {
         Workspace workspace = setupWorkspace("adm-byo-unpriced");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("100.00"));
-        workspace.setMonthlyByoLlmBudgetUsd(new BigDecimal("100.00"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("100.00"));
+        workspace.chooseOwnProviderLlmBudget(new BigDecimal("100.00"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "1.00");
         seedEvent(workspace, null, UsageFundingSource.WORKSPACE, UsagePricingState.UNPRICED);
@@ -171,7 +189,7 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
     @Test
     void theRollupShowsTheUpperBoundOfUnmeasuredCallsApartAndTheCapCountsIt() {
         Workspace workspace = setupWorkspace("adm-unmeasured");
-        workspace.setMonthlyLlmBudgetUsd(new BigDecimal("1.50"));
+        workspace.chooseInstanceLlmBudget(new BigDecimal("1.50"));
         workspaceRepository.save(workspace);
         seedEvent(workspace, "1.00");
         LlmUsageEvent unmeasured = new LlmUsageEvent();
@@ -250,27 +268,57 @@ class LlmUsageAdminControllerIntegrationTest extends AbstractWorkspaceIntegratio
                 .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
                 .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of())
+                .bodyValue(Map.of("unlimited", true))
                 .exchange()
                 .expectStatus()
                 .isNoContent()
                 .expectBody(Void.class);
-        assertThat(workspaceRepository.findById(workspace.getId()).orElseThrow().getMonthlyLlmBudgetUsd())
-                .isNull();
+        Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(stored.getMonthlyLlmBudgetUsd()).isNull();
+        assertThat(stored.getMonthlyLlmBudgetUnlimitedOrigin()).isEqualTo(LlmBudgetOrigin.ADMIN);
     }
 
-    /**
-     * A typo'd slug that returned 204 would tell an operator their cap is in place when no workspace
-     * is capped at all.
-     */
-    @Test
-    void settingTheCapOnAnUnknownWorkspaceSlugIs404() {
+    /** An older client that sends a null amount to remove a budget changes nothing, and learns why. */
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(
+            strings = {
+                "{}",
+                "{\"monthlyBudgetUsd\": null}",
+                "{\"unlimited\": false}",
+                "{\"monthlyBudgetUsd\": \"5.00\", \"unlimited\": true}"
+            })
+    void aBodyWithoutOneChoiceIsRefusedWith422AndChangesNothing(String body) {
+        Workspace workspace = setupWorkspace("adm-choice-" + body.length());
+        workspace.chooseInstanceLlmBudget(new BigDecimal("9.00"));
+        workspaceRepository.save(workspace);
+
+        webTestClient
+                .put()
+                .uri("/admin/workspaces/{slug}/llm/budget", workspace.getWorkspaceSlug())
+                .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
+                .contentType(MediaType.APPLICATION_JSON)
+                .bodyValue(body)
+                .exchange()
+                .expectStatus()
+                .isEqualTo(HttpStatus.UNPROCESSABLE_CONTENT)
+                .expectBody()
+                .jsonPath("$.type")
+                .isEqualTo(ProblemType.BUDGET_CHOICE_REQUIRED.uri().toString());
+        Workspace stored = workspaceRepository.findById(workspace.getId()).orElseThrow();
+        assertThat(stored.getMonthlyLlmBudgetUsd()).isEqualByComparingTo("9.00");
+        assertThat(stored.getMonthlyLlmBudgetUnlimitedOrigin()).isNull();
+    }
+
+    /** A missing workspace takes precedence over a missing choice. */
+    @ParameterizedTest
+    @ValueSource(strings = {"{}", "{\"monthlyBudgetUsd\": \"25.00\"}"})
+    void shouldReturn404BeforeCheckingTheChoiceWhenTheWorkspaceIsMissing(String body) {
         webTestClient
                 .put()
                 .uri("/admin/workspaces/{slug}/llm/budget", "adm-no-such-workspace")
                 .headers(h -> h.setBearerAuth(ADMIN_TOKEN))
                 .contentType(MediaType.APPLICATION_JSON)
-                .bodyValue(Map.of("monthlyBudgetUsd", "25.00"))
+                .bodyValue(body)
                 .exchange()
                 .expectStatus()
                 .isNotFound()
