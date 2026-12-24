@@ -116,8 +116,8 @@ public class ScmCaptureConsent {
     }
 
     /**
-     * Records that these people made the change that the capture holds. {@link #requireContributors} has admitted each of
-     * them, and it recorded whether the capture only names them.
+     * Records that these people made the change that the capture may read. {@link #requireContributors} has admitted each
+     * of them, and it recorded whether the capture only names them.
      */
     void recordChangeMakers(Collection<Contributor> makers) {
         makers.forEach(maker -> copies.recordChangeMaker(maker.copy()));

@@ -136,7 +136,7 @@ public class ScmCaptureContributors {
         required.addAll(onlyCommitted);
         consent.requireContributors(required);
         consent.requireNamed(named.stream().map(contributor).toList());
-        // Nobody refused, so the capture holds the change of these people. The author of the pull request, and a
+        // Nobody refused, so the capture may read the change of these people. The author of the pull request, and a
         // reviewer, can have made none of it.
         consent.recordChangeMakers(Stream.concat(writers.stream().map(contributor), onlyCommitted.stream())
                 .toList());

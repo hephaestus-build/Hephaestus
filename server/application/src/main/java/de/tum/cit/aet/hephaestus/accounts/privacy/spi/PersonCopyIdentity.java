@@ -15,9 +15,10 @@ import org.jspecify.annotations.Nullable;
  *
  * @param onlyNamed whether the copy names the person without their words or changes, as it names a merger. An identity
  *     that was stored without this fact counts as one with words.
- * @param madeChange whether the copy holds a change that the person made: they are the author, a committer or a co-author
- *     of a commit in it, or of a commit that was stored for the same work at that time. Null in an identity that was
- *     stored without this fact, which is not known then.
+ * @param madeChange whether the person made the change that the copy was allowed to read: they are the author, a
+ *     committer or a co-author of a commit in it, or of a commit that was stored for the same work at that time. It can
+ *     be true although the change could not be fetched. Null in an identity that was stored without this fact, which is
+ *     not known then.
  */
 public record PersonCopyIdentity(
         String providerType,
@@ -69,7 +70,7 @@ public record PersonCopyIdentity(
         return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, false, madeChange);
     }
 
-    /** The same person, with this answer to whether the copy holds their change. */
+    /** The same person, with this answer to whether they made the change that the copy was allowed to read. */
     public PersonCopyIdentity withMadeChange(@Nullable Boolean made) {
         return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed, made);
     }

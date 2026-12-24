@@ -13,9 +13,9 @@ public interface PersonDataCopyRecorder {
     void recordIdentity(PersonCopyIdentity identity);
 
     /**
-     * Records a person who made the change that is copied: the author, a committer or a co-author of a commit in it, or
-     * of a commit that is stored for the same work. Call it only after the person's consent allows the copy, and never
-     * for a person of copied history.
+     * Records a person who made the change that the copy is allowed to read: the author, a committer or a co-author of a
+     * commit in it, or of a commit that is stored for the same work. Call it only after the person's consent allows the
+     * copy, and never for a person of copied history.
      */
     void recordChangeMaker(PersonCopyIdentity identity);
 

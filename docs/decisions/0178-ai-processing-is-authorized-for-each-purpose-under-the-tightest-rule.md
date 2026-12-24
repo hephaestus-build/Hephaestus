@@ -389,10 +389,11 @@ If Hephaestus does not know one of these people, nobody can say what that person
 A stored result follows the later choice, block or erasure of the people who made the change that it read.
 Two sources name them: the copy record of the result, and the commits that are stored at the time of the read.
 
-- **The mark.** The record tells for each copied person if they made the change that the capture holds.
+- **The mark.** The record tells for each copied person if they made the change of the pull request.
   They made it as an author, a committer or a co-author of a commit in the captured range.
   A commit that was stored for the pull request at the time of the capture counts too, also one that a force push replaced.
-  If the capture does not hold the change, nobody has the mark.
+  If the capture was not allowed to read the change, it is false for all of them.
+  If the change could not be fetched, it can still be true.
   Capture writes it only after the consent check of the change passed.
   A person of copied history or of a later read never gets the mark for this change.
 - **One question.** The stored commits and the record answer the same question, and one rule applies to each read that asks the source check.

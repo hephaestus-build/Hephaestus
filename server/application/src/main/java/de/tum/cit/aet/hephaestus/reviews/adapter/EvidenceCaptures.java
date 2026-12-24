@@ -230,7 +230,7 @@ public class EvidenceCaptures {
                 .toList();
     }
 
-    /** A person of copied history: they made no change that this capture holds. */
+    /** A person of copied history: their mark tells of the change of that copy, not of this one. */
     private static JsonNode ofHistory(JsonNode identity) {
         return identity instanceof ObjectNode person ? person.deepCopy().put("madeChange", false) : identity;
     }
