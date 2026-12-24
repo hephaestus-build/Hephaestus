@@ -134,6 +134,11 @@ class RepositoryObservationStoreDatabaseTest {
                 INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
                 VALUES (979623, 979603, '[]', 'other/provider', 979619);
                 """);
+        // An admin of another workspace added the new repository, so its monitor is at the path before its first sync.
+        jdbc.execute("""
+                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
+                VALUES (979624, 979602, '[]', 'test/old', 979620);
+                """);
         jdbc.queryForObject("""
                 SELECT public.store_repository_observation(
                     979601, 979601, 0, 0, id, 979620, NULL, -1, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
@@ -146,9 +151,29 @@ class RepositoryObservationStoreDatabaseTest {
         assertThat(jdbc.queryForList("SELECT native_id FROM repository WHERE name_with_owner = 'test/old'", Long.class))
                 .containsExactly(holder);
         assertThat(jdbc.queryForList(
-                        "SELECT name_with_owner FROM repository_to_monitor WHERE native_id = 979619 ORDER BY id",
+                        "SELECT name_with_owner FROM repository_to_monitor WHERE id BETWEEN 979621 AND 979624 ORDER BY id",
                         String.class))
-                .containsExactly(oldPath, "other/provider");
+                .containsExactly(oldPath, "other/provider", "test/old");
+    }
+
+    /** An event of a repository without a copy stores none, so the path would stay without a repository. */
+    @Test
+    void anEventOfAnUnknownRepositoryLeavesThePathToTheOlderCopy() {
+        resetState("UNMONITORED");
+
+        var stored = jdbc.queryForObject("""
+                SELECT public.store_repository_observation(
+                    0, NULL, NULL, NULL, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'METADATA', NULL,
+                    '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}')
+                FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
+                """, Long.class);
+
+        assertThat(stored).isEqualTo(-1L);
+        assertThat(jdbc.queryForList("SELECT native_id FROM repository WHERE name_with_owner = 'test/old'", Long.class))
+                .containsExactly(979619L);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name_with_owner FROM repository_to_monitor WHERE id = 979621", String.class))
+                .isEqualTo("test/old");
     }
 
     @Test
