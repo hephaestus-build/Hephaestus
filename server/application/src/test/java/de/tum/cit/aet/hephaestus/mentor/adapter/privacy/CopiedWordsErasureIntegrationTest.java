@@ -334,7 +334,7 @@ class CopiedWordsErasureIntegrationTest extends BaseIntegrationTest {
     /** A merger or an assignee wrote nothing there, so the developer keeps the result and its feedback (#7709). */
     @Test
     void shouldKeepAResultAndFeedbackThatOnlyNameThePerson() {
-        recorded("{\"complete\":true,\"sourceJobIds\":[\"" + job + "\"]}");
+        recorded("{\"complete\":true,\"repositoryIds\":[],\"sourceJobIds\":[\"" + job + "\"]}");
         named(result);
         receiptThatOnlyNamesThePerson();
         UUID feedback = feedback();
