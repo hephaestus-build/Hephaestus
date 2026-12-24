@@ -5,7 +5,6 @@ import de.tum.cit.aet.hephaestus.workspaces.settings.PracticeReviewPolicy;
 import de.tum.cit.aet.hephaestus.workspaces.settings.WorkspaceReviewScope;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import org.jspecify.annotations.Nullable;
 
 /**
@@ -24,15 +23,6 @@ public record PracticeReviewSnapshot(
         boolean workCopyEnabled,
         Map<String, List<String>> generatedPaths)
         implements ConfigAuditSnapshot {
-    public boolean sameRolloutPolicyAs(PracticeReviewSnapshot other) {
-        return (Objects.equals(deliverToMerged, other.deliverToMerged)
-                && Objects.equals(reviewScope, other.reviewScope)
-                && Objects.equals(deliveryStatus, other.deliveryStatus)
-                && Objects.equals(defaultFeedbackMode, other.defaultFeedbackMode)
-                && workCopyEnabled == other.workCopyEnabled
-                && Objects.equals(generatedPaths, other.generatedPaths));
-    }
-
     public static PracticeReviewSnapshot of(
             PracticeReviewPolicy s, WorkspaceReviewScope scope, Map<String, List<String>> generatedPaths) {
         return new PracticeReviewSnapshot(

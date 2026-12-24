@@ -1173,10 +1173,8 @@ export const zFeedbackCardCopyState = z.enum([
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export const zFeedbackCheckFacts = z.object({
-	admittedRolloutRevision: z.string(),
 	approvalCurrent: z.boolean(),
 	currentVersion: z.boolean(),
-	evaluatedRolloutRevision: z.string(),
 	evidenceAllowed: z.boolean(),
 	inScope: z.boolean(),
 	incorrectBasis: z.boolean(),
@@ -8859,7 +8857,6 @@ export const zPracticeReviewSettings = z.object({
 	etag: z.string(),
 	generatedPaths: z.record(z.string(), z.array(z.string())),
 	reviewScope: zWorkspaceReviewScope,
-	revision: z.string(),
 	scopeSummary: zPracticeReviewScopeSummary,
 	workCopyEnabled: z.boolean(),
 });
