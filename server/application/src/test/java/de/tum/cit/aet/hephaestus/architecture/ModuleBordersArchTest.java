@@ -63,7 +63,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     @Test
     void shouldFindTheModuleOfTheNearestLine() {
         assertThat(Stream.of("practices.A", "practices.old.B", "practices.old.Told", "platform.C", "unknown.D")
-                        .map(name -> MODULES.moduleOf(BASE_PACKAGE + "." + name).orElse("none")))
+                        .map(fixture -> MODULES.moduleOf(name(fixture)).orElse("none")))
                 .containsExactly("Practices", "Reviews", "Mentor", "none", "none");
     }
 
@@ -132,8 +132,7 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     }
 
     private static Map<String, Map<String, Set<Use>>> refusedUses(Use... uses) {
-        return Borders.refused(
-                List.of(uses), MODULES, Set.of(BASE_PACKAGE + ".practices.Audited", BASE_PACKAGE + ".mentor.Audited"));
+        return Borders.refused(List.of(uses), MODULES, Set.of(name("practices.Audited"), name("mentor.Audited")));
     }
 
     private static Map<String, Map<String, Integer>> refused(Use... uses) {
@@ -147,7 +146,11 @@ class ModuleBordersArchTest extends HephaestusArchitectureTest {
     }
 
     private static Use use(String user, String used) {
-        return new Use(BASE_PACKAGE + "." + user, BASE_PACKAGE + "." + used);
+        return new Use(name(user), name(used));
+    }
+
+    private static String name(String fixture) {
+        return BASE_PACKAGE + "." + fixture;
     }
 
     private static Set<Use> uses(Stream<JavaClass> types) {
