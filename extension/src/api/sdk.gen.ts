@@ -7559,7 +7559,7 @@ export const read = <ThrowOnError extends boolean = false>(
 /**
  * Delete the developer's whole conversation in this workspace
  *
- * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
+ * Erases every message of the conversation and its threads, every summary that read them, and every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not answered. The developer's messages stay in Slack. An answer that Hephaestus posted there less than 24 hours ago is deleted. A team discussion is not part of the conversation. Deleting an empty conversation changes nothing.
  */
 export const deleteConversation = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationData, ThrowOnError>,
@@ -7623,7 +7623,7 @@ export const listConversationEntries = <ThrowOnError extends boolean = false>(
 /**
  * Delete a message the developer wrote
  *
- * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered.
+ * Erases its text, every summary that read it, and every later entry that Hephaestus derived from it. A question Hephaestus has not answered yet is not answered. A question asked in Slack stays there. Its answer is deleted from Slack when Hephaestus posted it less than 24 hours ago.
  */
 export const deleteConversationEntry = <ThrowOnError extends boolean = false>(
 	options: Options<DeleteConversationEntryData, ThrowOnError>,

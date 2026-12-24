@@ -6,8 +6,8 @@ import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
 
 /**
- * Deletes one of Hephaestus's own Slack messages, named by the locator that {@link PersonConversationReplies} gives, for
- * an erasure that also removes the reply. Absent on an instance that does not run the Slack integration in this role.
+ * Deletes one of Hephaestus's own Slack messages, named by its locator, for an erasure that also removes the reply or
+ * for a deleted question. Absent on an instance that does not run the Slack integration in this role.
  */
 @FunctionalInterface
 public interface SlackReplyDeletion {
@@ -33,6 +33,11 @@ public interface SlackReplyDeletion {
      * {@code slack:<team>/<channel>?after=<ts of the first question>&answers=<count>}.
      */
     Pattern UNCONFIRMED = Pattern.compile("(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=[0-9]+\\.[0-9]+&answers=[0-9]+");
+
+    /** The locator of a reply whose send recorded its DM. */
+    static String locator(String team, String channel, String ts, String question) {
+        return "slack:" + team + "/" + channel + "/" + ts + "?question=" + question;
+    }
 
     /** Whether {@code locator} names one message that a delete can reach. */
     static boolean namesMessage(String locator) {
