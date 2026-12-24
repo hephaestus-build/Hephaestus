@@ -81,6 +81,12 @@ Sync, provider and webhook failures log the class with the operation, the status
 The subject, which names an owner and a repository, stays out of the record.
 Workspaces are identified by `workspace.id`. The workspace slug is not a log field.
 
+The records of a workspace request carry `workspace.id` from the point where the server has found the workspace, also when it then refuses the caller.
+Earlier records have none, such as a failed check of the sign-in (`auth.jwt: revocation lookup failed`).
+The answer to a signed-in caller who is neither a member nor an instance admin does not say that the workspace exists.
+When the database fails before the server has admitted the caller, the web server's own error record has none either.
+The application's records of a live update stream carry `workspace.id` too.
+
 Provider-event failures identify `integration.operation` and `integration.event.id`.
 When a database failure supplies a valid five-character SQLSTATE, the records of a failed attempt and of a failed event include it as `db.response.status_code`.
 
@@ -299,6 +305,7 @@ These are fields, not metric labels.
 | `agent.run.requeued` | The reaper takes back an expired lease, and the run has retries left | `run.id`, `run.epoch`, `subject.key`, `workspace.id`, `run.kind` |
 | `agent.run.ended` | The reaper ends a run: its lease expired at its retry limit, or it passed its deadline | The same, and `run.stop_reason` |
 | `agent.run.reaper.failed` | The reaper cannot take back one run. It tries the run again on the next pass | The same, and `error.type` |
+| `event.publication.unreadable` | This release cannot read a stored event, because an upgrade or a rollback removed or changed its type. The attempt is spent, and the work is not done. [Replay exhausted durable work](./production-operations-runbook#replay-exhausted-durable-work) has the steps | `event.publication.id`, `event.publication.type`, `event.publication.listener`, `error.type` |
 | `action.attempt.failed` | An outbox attempt threw | `action.id`, `action.kind`, `action.attempt`, `error.type`, and `workspace.id` when the action has a workspace |
 | `action.result.late` | An attempt ended after another claim took its action, or after an erasure deleted it. Its result changes nothing | `action.id`, `action.kind`, `action.attempt`, and `workspace.id` when the action has a workspace |
 | `action.ended.uncertain` | An action ended `UNCERTAIN`: its write may have reached the provider, and nothing confirms it | `action.id`, `action.kind`, `action.reason`, and `workspace.id` when the action has a workspace |

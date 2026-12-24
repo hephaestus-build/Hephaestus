@@ -182,8 +182,10 @@ class BackgroundWorkArchTest extends HephaestusArchitectureTest {
         List<String> found = new ArrayList<>();
         for (JavaClass type : types) {
             for (JavaCodeUnit unit : type.getCodeUnits()) {
-                if (!isStartup(unit) || REQUEST_WORK.containsKey(key(unit)) || gated(unit, types)) continue;
+                if (!isStartup(unit) || REQUEST_WORK.containsKey(key(unit))) continue;
+                // The condition last: it reads every bean method, and few startup paths start a thread.
                 reach(unit)
+                        .filter(path -> !gated(unit, types))
                         .ifPresent(path -> found.add(unit.getFullName()
                                 + " starts background work; add @ConditionalOnBackgroundWork:\n    "
                                 + String.join("\n    -> ", path)));

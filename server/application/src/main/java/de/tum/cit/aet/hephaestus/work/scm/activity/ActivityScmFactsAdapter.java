@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.scm.activity;
 
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
@@ -18,6 +19,7 @@ import org.springframework.stereotype.Component;
 class ActivityScmFactsAdapter implements ActivityScmFacts {
     private final UserRepository users;
     private final ScmMemberRepository members;
+    private final OrganizationRepository organizations;
     private final TeamRepository teams;
     private final PullRequestReviewThreadRepository threads;
 
@@ -42,8 +44,12 @@ class ActivityScmFactsAdapter implements ActivityScmFacts {
     }
 
     @Override
-    public List<Team> organizationTeams(String organization, long providerId) {
-        return teams.findAllByOrganizationIgnoreCaseAndProviderId(organization, providerId);
+    public List<Team> organizationTeams(long organizationId) {
+        return organizations
+                .findById(organizationId)
+                .map(organization ->
+                        teams.findAllByOrganizationIdAndProviderId(organizationId, organization.getProviderId()))
+                .orElse(List.of());
     }
 
     @Override

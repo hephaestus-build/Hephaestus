@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.provider.github.installation;
 
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.doThrow;
@@ -635,7 +634,6 @@ class GitHubInstallationAdoptionIntegrationTest extends AbstractWorkspaceIntegra
 
     private void givenGitHubConfirms(String targetType) {
         doReturn(confirmed(targetType)).when(appTokens).installation(installationId);
-        doReturn(false).when(appTokens).isInstallationMarkedSuspended(anyLong());
     }
 
     private AppInstallation confirmed(String targetType) {

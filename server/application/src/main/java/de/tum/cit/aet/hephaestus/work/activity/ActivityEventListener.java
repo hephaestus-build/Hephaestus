@@ -1063,7 +1063,7 @@ public class ActivityEventListener {
      * work is attributed to the resolved contributor. Scoped per-repository to keep the UPDATE bounded.
      *
      * <p>Uses {@link EventListener} (not {@code @TransactionalEventListener}) because
-     * the publishers ({@code CommitAuthorEnrichmentService}, {@code GitLabCommitMergeRequestLinker})
+     * the publishers ({@code CommitAuthorEnrichmentService}, {@code GitLabCommitAuthors})
      * run bulk UPDATEs that auto-commit per statement outside a surrounding transaction.
      * {@code AFTER_COMMIT} would silently drop the event when no transaction is active.
      * The underlying {@code backfillCommitActors} UPDATE is idempotent (guarded by

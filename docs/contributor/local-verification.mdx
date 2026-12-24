@@ -69,7 +69,7 @@ The build and generators use the rebased worktree's code and dependencies.
 
 The command fetches `main` and records its commit.
 It rebases onto that commit and restores the original branch if a handwritten file conflicts.
-It resolves conflicts only in `server/openapi.yaml`, the three generated API client directories, and the configuration reference.
+It resolves conflicts only in `server/openapi.yaml`, `server/agent-gateway.yaml`, the three generated API client directories, and the configuration reference.
 
 It also moves this branch's migrations after the newest migration on `main` and in the merge queue, as `vp run db:reorder` does.
 The rename is staged beside the regenerated files.
@@ -178,6 +178,8 @@ The hook compares the same paths as `check:affected`, and runs these checks:
 
 `scripts/check-push.test.ts` fails when CI does not run a check of that list.
 The commit-msg hook checks each commit message before that.
+The pre-push hook reads the messages of the commits that `main` does not have again, for the tool markers that `Validate PR` refuses (`scripts/lib/model-attribution.ts`).
+It cannot do this for a branch that shares no commit with `main`.
 
 Before any check, the hook compares `node_modules` with `pnpm-lock.yaml`.
 If pnpm installed `node_modules` from a different lockfile, the hook stops with one line: run `pnpm install --frozen-lockfile`.
@@ -190,7 +192,7 @@ If the hook cannot read the queue, it says so and checks against `origin/main` o
 A change under `db/changelog/` or to `db/master.xml` also runs the [changelog immutability guard](./database-migration#ci-validation) against the merge base.
 It refuses a changed released change set and a new raw SQL or custom change set without a rollback.
 
-These two checks and the release-note check run first. If one of them refuses the push, the hook stops there.
+These two checks, the release-note check and the message check run first. If one of them refuses the push, the hook stops there.
 Otherwise the hook runs every selected check and prints the output of those that failed.
 
 To see what a push would select before you push, run `vp run check:push --plan`.
@@ -309,6 +311,7 @@ commands `format:java:check` and `lint:java` use the same native tasks. Test exe
 
 `gate:server` runs Gradle with `--continue`.
 Thus, one run reports each failure that another failure does not block.
+In GitHub Actions, it uses four Gradle workers. Locally, `server/gradle.properties` allows two.
 PMD needs the compiled main and test code, so the run compiles it.
 
 Gradle reports individual deprecations through `org.gradle.warning.mode=all`. The pinned
@@ -371,7 +374,7 @@ A genuine false positive gets a line-level suppression with its reason, never a 
 
 ## Retired paths
 
-`vp run gate:no-legacy` checks source deprecations, configuration aliases, path redirects, docs redirect stubs and the retired short name of Hephaestus.
+`vp run gate:no-legacy` checks source deprecations, configuration aliases, path redirects, docs redirect stubs, file names that Windows refuses and the retired short name of Hephaestus.
 `vp run check`, `vp run check:affected` and the pre-push hook run it.
 It has no baseline: remove the old path, together with its callers, tests and docs.
 Provider schemas and provider payload mixins follow their upstream contracts.

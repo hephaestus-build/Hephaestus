@@ -8,11 +8,12 @@ import { asRecord, asString, asStringArray, parseJson } from "./json.ts";
  * shards by (docs/contributor/ci-cd.mdx § Integration shards). `shards` is the number of numbered
  * shards. The file is committed, so a run's partition changes only through a pull request.
  *
- * `contexts` names the test context of each class that reported one. Classes of one context share it
- * in one JVM, and the context boots once there. The seconds of such a class leave out its boot, and
- * `boots` holds the mean seconds of one boot of each context. A class without a context, such as a
- * class that only an older report measured, keeps its seconds with any boot. `dirties` lists the
- * classes that close their context, so that the next class boots it again.
+ * `contexts` names the recorded test context of a class. The partition assumes that the classes of
+ * one recorded context share it in one JVM, where it boots once. The seconds of such a class leave
+ * out its boot, and `boots` holds the seconds of one boot of each recorded context. A class without
+ * a recorded context keeps its seconds with any boot. `dirties` lists the classes recorded as
+ * closing their context, so that the next class boots it again. No run reports these three, so a
+ * refresh keeps them for the classes that still run, and an entry can be older than the class.
  */
 export interface Durations {
 	shards: number;
@@ -75,109 +76,52 @@ export interface ClassMeasure {
 	seconds: number;
 	/** The seconds of each test context boot that the class paid. */
 	boots: readonly number[];
-	/**
-	 * The seconds of the boot that the first class of a JVM paid. It includes the warm-up of the JVM,
-	 * which every shard pays once, so it counts in the measured seconds but not in a context's boot.
-	 */
-	warmup?: number;
-	/** The test context of the class; an older report names none. */
-	context?: string;
-	/** Whether the class closes its context. */
-	dirties: boolean;
 }
 
 /** The seconds a class took, with its boots. */
 export const measuredSeconds = (measure: ClassMeasure): number =>
-	measure.seconds + sum(measure.boots) + (measure.warmup ?? 0);
+	measure.seconds + sum(measure.boots);
 
-/**
- * The context of each class, and the classes that close theirs. A class takes its context from the
- * first measurement that names one, else from `previous`.
- */
-function contextsOf(
-	measurements: Iterable<[string, ClassMeasure]>,
-	previous: Durations | undefined,
-): { contexts: Map<string, string>; dirties: Set<string> } {
-	const contexts = new Map<string, string>();
-	const dirties = new Set<string>();
-	const fallback: string[] = [];
-	for (const [name, measure] of measurements) {
-		if (contexts.has(name)) {
-			continue;
-		}
-		if (measure.context === undefined) {
-			fallback.push(name);
-			continue;
-		}
-		contexts.set(name, measure.context);
-		if (measure.dirties) {
-			dirties.add(name);
-		}
-	}
-	for (const name of fallback) {
-		const context = previous?.contexts[name];
-		if (!contexts.has(name) && context !== undefined) {
-			contexts.set(name, context);
-			if (previous?.dirties.includes(name) === true) {
-				dirties.add(name);
-			}
-		}
-	}
-	return { contexts, dirties };
+/** The committed contexts, their boots and the classes that close theirs, for the classes that ran. */
+function keptContexts(ran: ReadonlySet<string>, committed: Durations) {
+	const contexts = Object.fromEntries(
+		Object.entries(committed.contexts).filter(([name]) => ran.has(name)),
+	);
+	const used = new Set(Object.values(contexts));
+	return {
+		contexts,
+		boots: Object.fromEntries(
+			Object.entries(committed.boots).filter(([context]) => used.has(context)),
+		),
+		dirties: committed.dirties.filter((name) => ran.has(name)),
+	};
 }
 
-/** The mean seconds of one boot of each context, over every boot that its classes paid. */
-function bootsOf(
-	measurements: Iterable<[string, ClassMeasure]>,
-	contexts: ReadonlyMap<string, string>,
-): Map<string, number> {
-	const samples = new Map<string, number[]>();
-	for (const [name, measure] of measurements) {
-		const context = contexts.get(name);
-		if (context !== undefined && measure.boots.length > 0) {
-			samples.set(context, [...(samples.get(context) ?? []), ...measure.boots]);
-		}
-	}
-	return new Map([...samples].map(([context, boots]) => [context, mean(boots)]));
-}
+/** The seconds that the file records for a class: without its boots when it has a context. */
+const recordedSeconds = (name: string, measure: ClassMeasure, committed: Durations): number =>
+	committed.contexts[name] === undefined ? measuredSeconds(measure) : measure.seconds;
 
 /**
- * New durations from one run's measurements. A class that ran keeps the mean of its previous and
+ * New durations from one run's measurements. A class that ran keeps the mean of its committed and
  * its measured seconds, so one slow run moves the partition only half way. A class that did not run
- * is gone. The boot of each context moves half way too. Seconds with a boot and seconds without one
- * do not mix: when a class gains its context, it takes the measured seconds.
+ * is gone.
  */
 export function record(
 	measured: ReadonlyMap<string, ClassMeasure>,
-	previous: Durations | undefined,
-	shards: number,
+	committed: Durations,
 	now: Date,
 ): Durations {
-	const { contexts, dirties } = contextsOf(measured, previous);
-	const classes = byName(
-		[...measured].map(([name, measure]): [string, number] => {
-			const value = contexts.has(name) ? measure.seconds : measuredSeconds(measure);
-			const before = previous?.seconds[name];
-			const comparable = (previous?.contexts[name] !== undefined) === contexts.has(name);
-			return [name, round(before === undefined || !comparable ? value : (before + value) / 2)];
-		}),
-	);
-	const boots = new Map(
-		Object.entries(previous?.boots ?? {}).filter(([context]) =>
-			[...contexts.values()].includes(context),
-		),
-	);
-	for (const [context, boot] of bootsOf(measured, contexts)) {
-		const before = boots.get(context);
-		boots.set(context, before === undefined ? boot : (before + boot) / 2);
-	}
 	return {
-		shards,
+		shards: committed.shards,
 		recordedAt: now.toISOString(),
-		seconds: classes,
-		contexts: byName(contexts),
-		boots: byName([...boots].map(([context, boot]): [string, number] => [context, round(boot)])),
-		dirties: [...dirties].toSorted((a, b) => a.localeCompare(b)),
+		seconds: byName(
+			[...measured].map(([name, measure]): [string, number] => {
+				const value = recordedSeconds(name, measure, committed);
+				const before = committed.seconds[name];
+				return [name, round(before === undefined ? value : (before + value) / 2)];
+			}),
+		),
+		...keptContexts(new Set(measured.keys()), committed),
 	};
 }
 
@@ -200,40 +144,19 @@ export const MIN_COVERAGE = 0.95;
  */
 export const MAX_SHARD_EXCESS = 0.1;
 
-/**
- * Durations rebuilt from several runs, newest first: each class keeps its mean over the runs that ran
- * it, and each context the mean of its boots. A class takes its context from the newest run that
- * names one, else from `previous`, so that older reports without contexts still count.
- */
-export function rebuild(
-	runs: readonly RunSeconds[],
-	shards: number,
-	now: Date,
-	previous?: Durations,
-): Durations {
-	const measurements = runs.flatMap((run) => [...run.classes]);
-	const { contexts, dirties } = contextsOf(measurements, previous);
+/** Durations rebuilt from several runs: each class keeps its mean over the runs that ran it. */
+export function rebuild(runs: readonly RunSeconds[], committed: Durations, now: Date): Durations {
 	const measured = new Map<string, number[]>();
-	for (const [name, measure] of measurements) {
-		const value = contexts.has(name) ? measure.seconds : measuredSeconds(measure);
-		measured.set(name, [...(measured.get(name) ?? []), value]);
-	}
-	const boots = bootsOf(measurements, contexts);
-	for (const context of new Set(contexts.values())) {
-		const before = previous?.boots[context];
-		if (!boots.has(context) && before !== undefined) {
-			boots.set(context, before);
-		}
+	for (const [name, measure] of runs.flatMap((run) => [...run.classes])) {
+		measured.set(name, [...(measured.get(name) ?? []), recordedSeconds(name, measure, committed)]);
 	}
 	return {
-		shards,
+		shards: committed.shards,
 		recordedAt: now.toISOString(),
 		seconds: byName(
 			[...measured].map(([name, values]): [string, number] => [name, round(mean(values))]),
 		),
-		contexts: byName(contexts),
-		boots: byName([...boots].map(([context, boot]): [string, number] => [context, round(boot)])),
-		dirties: [...dirties].toSorted((a, b) => a.localeCompare(b)),
+		...keptContexts(new Set(measured.keys()), committed),
 	};
 }
 

@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.accounts.auth.ratelimit;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.metrics.AuthMetrics;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.platform.web.RequestRoutes;
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
 import io.github.bucket4j.distributed.jdbc.PrimaryKeyMapper;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
@@ -70,8 +71,9 @@ public class AuthRateLimitConfig {
     AuthRateLimitFilter authRateLimitFilter(
             AuthRateLimitProperties properties,
             BucketResolver bucketResolver,
+            RequestRoutes routes,
             ObjectMapper objectMapper,
             AuthMetrics metrics) {
-        return new AuthRateLimitFilter(properties, bucketResolver, objectMapper, metrics);
+        return new AuthRateLimitFilter(properties, bucketResolver, routes, objectMapper, metrics);
     }
 }

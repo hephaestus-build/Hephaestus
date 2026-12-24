@@ -1,7 +1,11 @@
 package de.tum.cit.aet.hephaestus.work.outline.sync;
 
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventHeaders;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.outline.OutlineProperties;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -26,12 +30,13 @@ import org.springframework.stereotype.Service;
  * <p>Removal is a different concern from ingestion and carries different risk. An upsert that goes wrong
  * is corrected by the next pass; a body or an author field dropped here is gone — the mirror is the only
  * copy Hephaestus holds, and Outline offers no way to ask for it back once the upstream document is
- * really deleted. Keeping the three erasure paths together makes that risk one readable surface instead
- * of three clauses buried in a thousand-line reconcile:
+ * really deleted. Keeping the erasure paths together makes that risk one readable surface instead
+ * of clauses buried in a thousand-line reconcile:
  *
  * <ul>
  *   <li>{@link #tombstone} — an upstream deletion: drop the body, its hash and every person-bearing
  *       field, keeping only the structural marker;</li>
+ *   <li>{@link #applyDeletion} — the same, for a deletion that a webhook delivery reports with its time;</li>
  *   <li>{@link #tombstoneVanished} — deletion <em>inferred</em> from absence in an enumeration;</li>
  *   <li>{@link #enforceSizeCap} — capacity eviction, which drops bodies but keeps the rows and their
  *       hashes so the next reconcile can tell "evicted" from "changed".</li>
@@ -118,7 +123,8 @@ public class OutlineMirrorRetentionService {
             @Nullable Map<String, OutlineDocumentSnapshot> existing,
             @Nullable Instant sourceUpdatedAt,
             EventAttempt attempt) {
-        // Deletions can tie the provider version. Only a strictly older deletion must lose.
+        // A caller that passes a version read Outline first, and it is the version of our own copy. So an equal version
+        // clears here, and only a copy that changed since that read stays.
         var written =
                 mirrorWriter.updateDocument(grant, documentId, null, doc -> clear(doc, now, sourceUpdatedAt), attempt);
         if (written == null) return false;
@@ -126,7 +132,26 @@ public class OutlineMirrorRetentionService {
         return written.isDeleted();
     }
 
-    private static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {
+    /**
+     * Applies a deletion that Outline reported. It asks Outline nothing, so it also runs while the workspace is suspended
+     * or Outline refuses the key. It clears only a copy that is older than the deletion.
+     */
+    public void applyDeletion(WorkspaceConnectionRef source, OutlineDeletion deletion, EventAttempt attempt) {
+        if (deletion.type() == OutlineEventType.DOCUMENT) {
+            mirrorWriter.endEvents(source, OutlineEventHeaders.DOCUMENT, deletion.id(), attempt);
+            mirrorWriter.clearDocument(source, deletion.id(), deletion.at(), null, attempt);
+            return;
+        }
+        mirrorWriter.endEvents(source, OutlineEventHeaders.COLLECTION, deletion.id(), attempt);
+        for (OutlineDocumentSnapshot doc : documentRepository.findSnapshotsByCollectionId(
+                source.workspaceId(), source.connectionId(), deletion.id())) {
+            if (!doc.isDeleted())
+                mirrorWriter.clearDocument(source, doc.documentId(), deletion.at(), deletion.id(), attempt);
+        }
+        mirrorWriter.recordCollectionDeleted(source, deletion.id(), attempt);
+    }
+
+    static void clear(OutlineDocument doc, Instant now, @Nullable Instant sourceUpdatedAt) {
         if (sourceUpdatedAt != null && ProviderStateVersion.isOlder(sourceUpdatedAt, doc.getOutlineUpdatedAt())) return;
         if (sourceUpdatedAt != null) doc.setOutlineUpdatedAt(sourceUpdatedAt);
         doc.setDeletedAt(now);

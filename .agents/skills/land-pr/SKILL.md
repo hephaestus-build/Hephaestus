@@ -65,7 +65,7 @@ Generated artifacts are never hand-edited, and regeneration is destructive — i
 directory first, so stash local edits.
 
 ```bash
-vp run generate:api          # controllers or DTOs changed: rewrites openapi.yaml AND webapp/src/api
+vp run generate:api          # controllers or DTOs changed: rewrites openapi.yaml, agent-gateway.yaml AND the generated clients
 vp run db:draft-changelog    # entities changed (needs Docker); writes and wires the changelog, then prune it
 vp run db:generate-erd-docs  # after pruning a changelog
 ```
@@ -211,6 +211,18 @@ gh pr edit --attach './tmp/before.png#Settings before the change' --attach './tm
 
 An upload can add earlier files before a later file fails. Inspect the PR before retrying, then
 attach only the missing files.
+
+Request the [visual review](../../../docs/contributor/ci-cd.mdx#visual-review) when the diff changes one of these:
+
+- the theme or a design token: `webapp/src/styles.css` or `webapp/src/styles/`
+- a component that many pages share, such as one in `webapp/src/components/ui/`
+
+```bash
+gh pr edit --add-label visual-review
+```
+
+Add the label once, on the head that you want reviewed. For a later head, remove the label and add it again.
+Do not add it to other PRs unless a reviewer asks for it: the review builds two Storybooks, and no gate waits for it.
 
 ## 11. Verify
 

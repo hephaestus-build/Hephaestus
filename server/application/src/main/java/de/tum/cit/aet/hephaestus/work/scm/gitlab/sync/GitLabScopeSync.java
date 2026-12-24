@@ -154,8 +154,7 @@ public class GitLabScopeSync {
             syncIssueTypes(session, handle);
 
             // Phase 2.6: Sync group milestones (fan-out to every repo in the group).
-            // Must run before the per-repo sync so the issue-sync phase can resolve
-            // milestone references on issues by iid.
+            // It runs before the per-repo sync, so the items link to complete milestones.
             repositorySync.syncGroupMilestones(session, handle);
 
             // Phase 3: Per-repository sync (labels, milestones, issues, MRs, collaborators) —

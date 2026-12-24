@@ -22,7 +22,6 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackTarget;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadChange;
 import de.tum.cit.aet.hephaestus.delivery.spi.ThreadResolutionWriter;
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkFeedbackThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.mentor.adapter.FeedbackThreadStateRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.Feedback;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasis;
@@ -67,6 +66,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Clock;
@@ -922,7 +922,7 @@ class FeedbackThreadResolutionIntegrationTest extends AbstractResultAdmissionInt
     }
 
     private void changed(String thread, boolean resolved, @Nullable String actor) {
-        transactions.executeWithoutResult(status -> events.publishEvent(new WorkFeedbackThreadChangedEvent(
+        transactions.executeWithoutResult(status -> events.publishEvent(new ReviewThreadChangedEvent(
                 scenario.workspace().getId(), scenario.item().getId(), thread, resolved, actor)));
     }
 

@@ -467,7 +467,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "LlmModelCapabilityProbe", // Catalog controllers remain available without the agent runtime;
                     // no provider call occurs when its proxy gateway is absent.
                     "MembershipService", // Reads exist on every role; PeopleRegistryService is server-only.
-                    "ElevationRefusingRoutes", // The workspace filter is built before the handler mapping.
+                    "RequestRoutes", // Servlet filters are built before the handler mapping.
                     "ProviderSyncLocks", // A provider sync's callers exist on every role; PeopleRegistryService is
                     // server-only.
                     "OtherLinks", // Exists on every role; PeopleRegistryService is
@@ -603,8 +603,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
 
         /*
          * Spring's JDBC templates and clients run SQL that neither the tenancy statement inspector nor the
-         * repository query rules can see. Configuration hands them to libraries. platform.persistence, the
-         * released migrations and the two named classes hold the schema infrastructure that has to run outside a
+         * repository query rules can see. Configuration hands them to libraries. platform.persistence
+         * and the two named classes hold the schema infrastructure that has to run outside a
          * repository's transaction, and the person-data boundary has its own guard.
          */
         @Test
@@ -613,10 +613,7 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     .that()
                     .resideInAPackage(BASE_PACKAGE + "..")
                     .and()
-                    .resideOutsideOfPackages(
-                            BASE_PACKAGE + ".platform.persistence..",
-                            BASE_PACKAGE + ".core.database..",
-                            BASE_PACKAGE + ".core.privacy..")
+                    .resideOutsideOfPackage(BASE_PACKAGE + ".platform.persistence..")
                     .and()
                     .doNotBelongToAnyOf(EventPublicationStore.class, TeamRedactionLockStatement.class)
                     .and()

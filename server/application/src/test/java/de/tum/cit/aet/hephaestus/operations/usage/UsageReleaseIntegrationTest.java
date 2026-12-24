@@ -435,7 +435,7 @@ class UsageReleaseIntegrationTest extends BaseIntegrationTest {
                     switchPublicUsage(false);
                     return null;
                 });
-                writes.get(8, TimeUnit.SECONDS);
+                writes.get(3, TimeUnit.SECONDS);
                 // The same run still waits on its insert: the writes did not wait for its lock timeout to end it.
                 assertThat(waitingOn("INSERT INTO usage_release"))
                         .as("the release still waits on its second insert")

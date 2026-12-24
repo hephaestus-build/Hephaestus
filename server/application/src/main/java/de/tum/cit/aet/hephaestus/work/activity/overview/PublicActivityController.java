@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.activity.overview;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
@@ -32,6 +34,7 @@ import org.springframework.web.bind.annotation.RestController;
 public class PublicActivityController {
     private final PublicActivityService activity;
 
+    @RateLimited(RateLimit.PUBLIC_ACTIVITY)
     @GetMapping("/public/workspaces/{slug}/activity")
     @SecurityRequirements
     @Operation(operationId = "getPublicActivity", summary = "Read human contributions to public repositories")
@@ -44,6 +47,7 @@ public class PublicActivityController {
         return response(page, page.allowSearchEngines());
     }
 
+    @RateLimited(RateLimit.PUBLIC_ACTIVITY)
     @GetMapping("/public/workspaces/{slug}/activity/people/{login}")
     @SecurityRequirements
     @Operation(operationId = "getPublicActivityPerson", summary = "Read a person's published repository contributions")
@@ -57,6 +61,7 @@ public class PublicActivityController {
         return response(page.body(), page.allowSearchEngines());
     }
 
+    @RateLimited(RateLimit.PUBLIC_ACTIVITY)
     @GetMapping("/public/workspaces/{slug}/activity/people/{login}/work")
     @SecurityRequirements
     @Operation(operationId = "getPublicActivityPersonWork", summary = "Read a person's published work timeline")

@@ -210,8 +210,7 @@ public class OutlineDocumentSyncScheduler {
     }
 
     /** Webhook collection-event catalog refresh; workspace-scoped, no bypass — see {@link #syncWorkspaceNow}. */
-    public void refreshCollectionCatalogNow(
-            Grant grant, String eventName, @Nullable String collectionId, EventAttempt attempt) {
-        syncService.refreshCollectionCatalog(grant, eventName, collectionId, attempt);
+    public void refreshCollectionCatalogNow(Grant grant, EventAttempt attempt) {
+        syncService.refreshCollectionCatalog(grant, attempt);
     }
 }

@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitor;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryWithdrawnFromWorkspaceEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorCommands;
@@ -404,11 +405,7 @@ public class WorkspaceRepositoryMonitorService {
     @Transactional(propagation = Propagation.NEVER)
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
-        // Suspended workspaces must not restart syncs when provider inbox replays creation events.
-        if (installationRepositories.isSuspended(installationId)) {
-            log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
-            return false;
-        }
+        // Empty for a paused workspace, and GitHub's suspension of the installation pauses it.
         var captured =
                 readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
         if (captured == null || captured.isEmpty()) return false;
@@ -438,7 +435,7 @@ public class WorkspaceRepositoryMonitorService {
                     .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))
                     .isPresent();
-            if (!unchanged || installationRepositories.isSuspended(installationId)) {
+            if (!unchanged) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }
@@ -615,8 +612,8 @@ public class WorkspaceRepositoryMonitorService {
                     LoggingUtils.sanitizeForLog(nameWithOwner));
             monitorCommands.rename(workspaceId, monitor.getId(), nameWithOwner);
         }
-        eventPublisher.publishEvent(
-                new RepositoryMonitoringChangedEvent(workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
+        eventPublisher.publishEvent(new MonitoredRepositoriesConfirmedEvent(
+                workspaceId, monitorSources.sourceRepositoryIds(monitor.getId())));
     }
 
     /** Whether the mirrored repository with this id now has the snapshot's path. */

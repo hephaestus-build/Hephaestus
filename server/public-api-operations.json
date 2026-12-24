@@ -335,6 +335,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "GET /admin/login-providers/{registrationId}/dependent-accounts",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /admin/person-data/providers",
 		"access": "internal"
 	},
@@ -384,6 +388,13 @@
 		"callers": [
 			"webapp",
 			"operator"
+		]
+	},
+	{
+		"operation": "GET /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
 		]
 	},
 	{
@@ -929,6 +940,20 @@
 	{
 		"operation": "GET /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card",
 		"access": "internal"
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
+	},
+	{
+		"operation": "POST /admin/research-disclosures/reserved-days/narrowing",
+		"access": "public",
+		"callers": [
+			"webapp"
+		]
 	},
 	{
 		"operation": "POST /workspaces/{workspaceSlug}/practices/feedback/{feedbackId}/card/commands",
@@ -2086,6 +2111,10 @@
 	},
 	{
 		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/dismissal",
+		"access": "internal"
+	},
+	{
+		"operation": "PUT /workspaces/{workspaceSlug}/onboarding/me/get-started",
 		"access": "internal"
 	},
 	{

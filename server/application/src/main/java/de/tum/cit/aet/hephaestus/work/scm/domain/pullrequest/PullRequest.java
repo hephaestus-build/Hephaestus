@@ -134,12 +134,12 @@ public class PullRequest extends Issue {
     /**
      * The name of the source branch (e.g., "feature/my-feature").
      */
-    private String headRefName;
+    private @Nullable String headRefName;
 
     /**
      * The name of the target branch (e.g., "main").
      */
-    private String baseRefName;
+    private @Nullable String baseRefName;
 
     /**
      * The SHA of the head commit (40 characters).
@@ -151,7 +151,7 @@ public class PullRequest extends Issue {
      * The SHA of the base commit (40 characters).
      */
     @Column(length = 40)
-    private String baseRefOid;
+    private @Nullable String baseRefOid;
 
     /**
      * The SHA of the merge commit produced when this pull request was merged.

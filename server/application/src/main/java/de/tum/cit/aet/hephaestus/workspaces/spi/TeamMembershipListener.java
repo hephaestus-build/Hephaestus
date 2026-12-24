@@ -27,11 +27,11 @@ public interface TeamMembershipListener {
      * Event data for team sync completion.
      *
      * @param scopeId           the workspace/scope ID under which teams were synced
+     * @param organizationId    the organization whose teams were synced
      * @param rootGroupFullPath the root group full path whose descendants were synced
-     *                          (stored as {@code Team.organization} for every team
-     *                          created under this root)
      * @param providerId        the instance the teams were synced from; another instance can have the same path
      * @param complete          whether every team's members were listed completely in this sync
      */
-    record TeamsSyncedEvent(Long scopeId, String rootGroupFullPath, Long providerId, boolean complete) {}
+    record TeamsSyncedEvent(
+            Long scopeId, Long organizationId, String rootGroupFullPath, Long providerId, boolean complete) {}
 }

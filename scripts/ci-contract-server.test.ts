@@ -89,26 +89,12 @@ void describe("ci-contract: server", () => {
 			integrationShards(),
 		);
 		assert.equal(
-			runScript(workflow, ["jobs", "server-verification"], "Verify test tier and shard discovery"),
-			"vp run test:server:selection",
-		);
-	});
-
-	// Without the names, the shards would keep the committed contexts and no job would fail.
-	void test("the integration tier, and no other, names its test contexts for the shards", async () => {
-		const reporter = await readFile(
-			"server/application/src/test/java/de/tum/cit/aet/hephaestus/testconfig/TestContextKeyReporter.java",
-			"utf8",
-		);
-		const property = /String ENABLED = "(?<name>[^"]+)";/u.exec(reporter)?.groups?.name;
-		assert.ok(property !== undefined);
-		const build = await readFile("server/application/build.gradle.kts", "utf8");
-		const setting = `systemProperty("${property}", "true")`;
-		assert.equal(build.split(setting).length, 2, `one task sets ${property}`);
-		const before = build.slice(0, build.indexOf(setting));
-		assert.equal(
-			before.slice(before.lastIndexOf("if (tag == ")).split("\n")[0],
-			'if (tag == "integration") {',
+			runScript(
+				workflow,
+				["jobs", "server-verification"],
+				"Verify test tier and shard discovery, and run the architecture tests",
+			),
+			"vp run test:server:selection :application:architectureTest --max-workers=4",
 		);
 	});
 
@@ -597,6 +583,35 @@ void describe("ci-contract: server", () => {
 		}
 	});
 
+	// The server build downloads in the background, so after a failed setup the download can still run.
+	void test("the schema check waits for the whole server build, and runs after a failed check before it", async () => {
+		const workflow = parseDocument(await readFile(".github/workflows/ci-build.yml", "utf8"));
+		const steps = workflow.getIn(["jobs", "server-api", "steps"]);
+		assert.ok(isSeq(steps));
+		const entries = steps.items.map((item) => (isMap(item) ? item : undefined));
+		const waits = (action: string) =>
+			entries.findIndex(
+				(item) =>
+					item?.get("uses") === `./.github/actions/${action}` &&
+					item.getIn(["with", "phase"]) === "wait",
+			);
+		const last = waits("postgres-image");
+		assert.ok(waits("restore-server-build") >= 0 && waits("restore-server-build") < last);
+		assert.equal(entries[last]?.get("id"), "postgres");
+		const condition = String(
+			namedStep(workflow, ["jobs", "server-api"], "Migration chain, schema drift and ERD").get(
+				"if",
+			),
+		);
+		const runs = (outcome: string) =>
+			expandExpressions(condition.replace("!cancelled()", "true"), {
+				steps: { postgres: { outcome }, openapi: { outcome: "failure" } },
+			});
+		assert.equal(runs("success"), "true");
+		assert.equal(runs("skipped"), "false");
+		assert.equal(runs("failure"), "false");
+	});
+
 	void test("one main-branch workflow is the only Gradle cache producer", async () => {
 		const action = parseDocument(await readFile(".github/actions/setup-caches/action.yml", "utf8"));
 		assert.equal(action.getIn(["inputs", "cache-write", "default"]), "false");
@@ -958,7 +973,9 @@ void describe("ci-contract: server", () => {
 		assert.ok(isSeq(drillSteps));
 		const restored = drillSteps.items.find(
 			(candidate) =>
-				isMap(candidate) && candidate.get("uses") === "./.github/actions/restore-server-build",
+				isMap(candidate) &&
+				candidate.get("uses") === "./.github/actions/restore-server-build" &&
+				candidate.getIn(["with", "phase"]) === "wait",
 		);
 		assert.ok(isMap(restored));
 		assert.equal(restored.get("id"), "server");
@@ -1092,7 +1109,7 @@ void describe("ci-contract: server", () => {
 		for (const [name, command] of [
 			[
 				"server-verification",
-				/TASK: test:server:\$\{\{ env\.TEST_TIER \}\}\n\s+run: vp run "\$TASK"/u,
+				/if: env\.TEST_TIER == 'architecture'\n\s+run: vp run test:server:selection :application:architectureTest --max-workers=4\n[\s\S]*if: env\.TEST_TIER == 'unit'\n\s+run: vp run test:server:unit --max-workers=4\n/u,
 			],
 			["server-integration", /vp run test:server:integration/u],
 		] as const) {

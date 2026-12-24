@@ -64,6 +64,7 @@ function mockWorkspace({
 } = {}) {
 	const conversation = new ConversationFake("acme");
 	server.use(
+		http.get("*/workspaces/:workspaceSlug/team-projects/mine", () => HttpResponse.json([])),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([
 				workspaceListItem("acme", { displayName: "Acme", practicesEnabled, providerType }),

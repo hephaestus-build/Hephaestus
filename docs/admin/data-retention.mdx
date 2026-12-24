@@ -82,6 +82,8 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Slack messages and threads | 30 days for each connection, at most 180 days. A message deleted in Slack goes earlier, as [Messages deleted or edited in Slack](#messages-deleted-or-edited-in-slack) says. A disconnect by an admin erases all of them at once. If someone removes the app in Slack or its token is revoked, all of them go 7 days after the notice. A reconnect of the same Slack workspace before then keeps them. | None | A server job at 03:30 every day. A server job every ten minutes erases the data of a removed app on its erasure date |
 | Outline documents | No age limit. Document bodies above 200 MB for each workspace are evicted. | `hephaestus.integration.outline.cache.max-size-mb` | Outline sync |
 | GitHub and GitLab mirror tables | No age limit while a workspace monitors the repository | None | Repository monitoring |
+| The marks of an erasure on a commit: that it removed the message, the author or the committer. They name no person. | As long as the stored commit | None | The deletion of the commit, for example when its repository is removed |
+| Teams of GitHub and GitLab for which the upgrade found no organization, and their members | 30 days after the upgrade, if no team sync finds the team before. Longer while a workspace with settings for the team has not finished a team sync since the upgrade | None | Daily server job |
 | Sync job history | The newest 50 runs of each connection until workspace removal | None | Each new sync run |
 | Connection audit records | The admin who acted and any reason they gave: 365 days. The event and its time stay until workspace purge. | None | A server job at 00:25 every day. Workspace purge deletes the records |
 | Authentication events, including sign-ins, earlier user views, IP address, and user agent | 12 months, in monthly partitions | None | Partition maintenance at 00:10 every day |
@@ -90,7 +92,7 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Client sessions | At most 7 days. A revoked session goes 1 day after revocation. An editor session, such as the Figma plugin, lasts 30 days after its last refresh and at most 90 days after pairing. The setting in this row does not change these two limits. | `hephaestus.auth.session-max-lifetime` | A server job every hour |
 | OAuth state values | 7 days or until workspace removal, whichever comes first | `hephaestus.connections.oauth-state.nonce-retention` | A server job at 04:00 every day |
 | Activity facts waiting for recording | Deleted when recorded. Person erasure deletes matching queued facts. Delivery ends a fact without a write if its workspace, repository or actor is missing. It also ends a fact if monitoring stops or the provider connection is inactive. | None | Activity delivery and the existing retry job |
-| Outbox actions, such as notification email | A waiting email expires if it is not sent in time. Security and alert mail expires after 24 hours. Product feedback mail, role-change mail and mail about a closed workspace expire after 7 days. The payload goes when the action ends. The ended action goes 30 days later. | None | The outbox executor on every server replica |
+| Outbox actions, such as notification email | A waiting email expires if it is not sent in time. Security and alert mail expires after 24 hours. Product feedback mail, role-change mail and mail about a closed workspace expire after 7 days. The payload goes when the action ends. The ended action goes 30 days later, with two exceptions. A Slack reply stays with its conversation. A write of feedback on the work that ended uncertain stays until it is resolved. | None | The outbox executor on every server replica |
 | Self-service account exports | The download goes 48 hours after it is ready. It goes at once when one of its owner's conversation messages or received feedback is erased or edited. The same applies when one of their team discussion messages is erased or deleted. It also goes when that feedback is withdrawn or one of its posted copies is retracted. Conversation retention, a Slack edit or another person's erasure can cause it. It also goes when its owner saves, edits or forgets their goal. | None | A server job every hour. The erasure, edit, delete, withdrawal, retraction or goal change itself, in its own transaction |
 | Team projects of a workspace: each team's name, when it was created and removed, and its members | Until workspace purge. A removed team keeps its row, its name and its member rows. A member cannot leave a removed team, and an admin cannot remove them from it, as the removed team gives no access. Leaving the workspace, leaving the team, an admin's removal from the team, account deletion and person erasure delete a member's rows | None | Workspace purge, the departure, the leave, the removal or the erasure itself |
 | Team project join links: the token of each team's link, when it was made and when it expires | Until staff revoke the link or replace an expired one, the team is removed or the workspace is purged. A link stops working 30 days after it was made. A recovery start deletes every link. While team mentoring is off, no link works. Turning it on again makes the remaining links work again | None | The revoke, the removal or the purge itself, and the recovery start |
@@ -103,11 +105,25 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Product feedback cleanup locators | Until external cleanup completes. After 30 days, incomplete work needs manual action. The locator remains until completion or admin confirmation. | None | Cleanup or confirmed manual completion ([Product feedback](./product-feedback.mdx#handle-erasure)) |
 | Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
+## Documents deleted in Outline
+
+Outline sends an event when a person deletes a document or a collection.
+Hephaestus then erases the stored text and authors of each document that is gone. It keeps an entry with the title, but without text and authors. A sync deletes the entry after 30 days (`hephaestus.integration.outline.removed-document-retention`).
+
+Hephaestus applies the deletion also while the workspace is suspended or Outline refuses the API key.
+The exception is the deletion of a document whose event does not contain the time of its last change. Hephaestus then asks Outline first, so it does not take this event in a suspended workspace.
+
+If the event of a deleted document does not arrive, the next complete Outline sync of its collection finds the deletion.
+If the event of a deleted collection does not arrive, no sync erases its documents. The collection then shows an error. To erase the documents, select **Remove and erase…** in the actions menu of the collection ([Connect Outline](/user/integrations#connect-outline)).
+
 ## Messages deleted or edited in Slack
 
 Slack sends an event when a person deletes or edits a message in a monitored channel.
 For a deletion, Hephaestus erases the stored text and keeps only an empty marker.
-For an edit, it stores the new text.
+A handled [event](#provider-events) keeps the words until its own retention ends.
+Observations, feedback and answers can still quote the message until their retention ends.
+
+For an edit, Hephaestus stores the new text.
 Hephaestus applies a deletion also while the workspace is suspended or Slack refuses its token.
 Deletions and edits that arrived before the Slack app was removed still apply.
 They change the data that Hephaestus keeps until the erasure date.

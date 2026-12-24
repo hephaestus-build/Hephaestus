@@ -35,4 +35,10 @@ public record PracticeAgentRequest(
             throw new IllegalArgumentException("jobToken is required — every sandbox talks to the LLM proxy");
         }
     }
+
+    @Override
+    public String toString() {
+        return "PracticeAgentRequest[apiProtocol=" + apiProtocol + ", upstreamModelId=" + upstreamModelId
+                + ", jobToken=***, timeoutSeconds=" + timeoutSeconds + ", sessionLimit=" + sessionLimit + "]";
+    }
 }

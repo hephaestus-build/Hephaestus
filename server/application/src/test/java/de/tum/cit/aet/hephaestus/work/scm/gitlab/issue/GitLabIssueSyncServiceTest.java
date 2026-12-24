@@ -27,6 +27,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHan
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabItemWrite;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabNoteSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.sync.backfill.BackfillBatchResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -44,6 +45,9 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.slf4j.LoggerFactory;
 import org.springframework.graphql.client.ClientGraphQlResponse;
@@ -244,6 +248,59 @@ class GitLabIssueSyncServiceTest extends BaseUnitTest {
 
         assertThat(resumed).isEqualTo(new RecentSyncResult(SyncResult.completed(1), null));
         verify(requestSpec).variable("after", capped.resumeCursor());
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"GetProjectIssues", "GetProjectIssuesHistorical"})
+    void shouldHandOnTheMilestoneAsTheIssueNamesIt(String document) {
+        Repository repository = repository();
+        List<Map<String, Object>> nodes = List.of(Map.of(
+                "id",
+                "gid://gitlab/Issue/3003",
+                "iid",
+                "3",
+                "title",
+                "Issue #3",
+                "state",
+                "opened",
+                "milestone",
+                Map.of(
+                        "id", "gid://gitlab/Milestone/801",
+                        "iid", "4",
+                        "title", "Sprint",
+                        "state", "closed",
+                        "webPath", "/groups/course/-/milestones/4",
+                        "groupMilestone", true)));
+        assertVendorCouldReturn(GITLAB, document, "project.issues.nodes", nodes);
+        scriptedResponses.add(GraphQlResponses.of(
+                Map.of("project", Map.of("issues", Map.of("nodes", nodes, "pageInfo", Map.of("hasNextPage", false)))),
+                List.of()));
+        when(issueProcessor.processFromSync(any(), any())).thenReturn(new GitLabItemWrite.Stored<>(new Issue()));
+
+        if (document.endsWith("Historical")) {
+            service.backfillIssues(SCOPE_ID, repository, null, 10);
+        } else {
+            service.syncIssues(SCOPE_ID, repository, null);
+        }
+
+        ArgumentCaptor<GitLabIssueProcessor.SyncIssueData> synced =
+                ArgumentCaptor.forClass(GitLabIssueProcessor.SyncIssueData.class);
+        verify(issueProcessor).processFromSync(synced.capture(), any());
+        assertThat(synced.getValue().milestone())
+                .isEqualTo(new GitLabMilestoneDTO(
+                        801L,
+                        4,
+                        "Sprint",
+                        null,
+                        "closed",
+                        null,
+                        "/groups/course/-/milestones/4",
+                        null,
+                        true,
+                        null,
+                        null,
+                        null,
+                        null));
     }
 
     private void assertConcurrentWriteStayedLocal() {

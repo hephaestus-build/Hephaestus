@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.workspaces.ResourceReaderRepository;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.event.MonitoredRepositoriesConfirmedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.event.RepositoryMonitoringChangedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeRepositoryRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
@@ -31,6 +33,7 @@ import java.util.Optional;
 import java.util.concurrent.atomic.AtomicReference;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -105,6 +108,13 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         ReflectionTestUtils.setField(provider, "entityManager", entityManager);
     }
 
+    /** The one event that the provider published. */
+    private Object published() {
+        var event = ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher).publishEvent(event.capture());
+        return event.getValue();
+    }
+
     private RepositoryToMonitor monitor(Long nativeId, String nameWithOwner) {
         RepositoryToMonitor rtm = new RepositoryToMonitor();
         rtm.setNativeId(nativeId);
@@ -122,6 +132,20 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         assertThat(rtm.getNameWithOwner()).isEqualTo(NEW_NAME);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+        assertThat(published()).isInstanceOf(MonitoredRepositoriesConfirmedEvent.class);
+    }
+
+    /** Every sync comes here for every repository, and a changed event ends the workspace's running answers. */
+    @Test
+    void shouldNotAnnounceAChangeWhenTheRepositoryIsAsItWas() {
+        when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID))
+                .thenReturn(Optional.of(monitor(NATIVE_ID, OLD_NAME)));
+        when(repositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(SYNC_TARGET_ID))
+                .thenReturn(List.of(9L));
+
+        provider.reconcileMonitorIdentity(SYNC_TARGET_ID, NATIVE_ID, OLD_NAME);
+
+        assertThat(published()).isEqualTo(new MonitoredRepositoriesConfirmedEvent(WORKSPACE_ID, List.of(9L)));
     }
 
     @Test
@@ -136,6 +160,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
 
         assertThat(rtm.getNativeId()).isEqualTo(NATIVE_ID);
         verify(repositoryToMonitorRepository).saveAndFlush(rtm);
+        assertThat(published()).isInstanceOf(RepositoryMonitoringChangedEvent.class);
     }
 
     @Test

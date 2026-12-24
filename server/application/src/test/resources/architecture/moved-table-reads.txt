@@ -22,9 +22,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository reads agen
 reviews de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceCaptures reads agent_sandbox of agentruns x1
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads agent_sandbox of agentruns x2
 
-# Connections owns connection and has no read port for this use yet.
-integration de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange reads connection of connections x2
-
 # Mentor owns conversation and has no read port for this use yet.
 agentruns de.tum.cit.aet.hephaestus.agentruns.adapter.AgentPersonDataCatalog reads conversation of mentor x2
 
@@ -71,7 +68,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatal
 mentor de.tum.cit.aet.hephaestus.mentor.slack.domain.SlackMessageRepository reads identity of accounts x1
 
 # Accounts owns identity_provider and has no read port for this use yet.
-integration de.tum.cit.aet.hephaestus.integration.core.connection.OutlineOriginBackfillChange reads identity_provider of accounts x2
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads identity_provider of accounts x1
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads identity_provider of accounts x7
 mentor de.tum.cit.aet.hephaestus.mentor.slack.adapter.IntegrationSlackPersonDataCatalog reads identity_provider of accounts x1
@@ -86,7 +82,7 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads i
 # Work owns item and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.adapter.ConversationToolResultCopyPersonDataStore reads item of work x1
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackBasisRepository reads item of work x1
-mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads item of work x16
+mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads item of work x13
 
 # AI Models owns llm_call_pool and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository reads llm_call_pool of aimodels x1
@@ -128,9 +124,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads p
 # Work owns pull_request_review_comment and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads pull_request_review_comment of work x1
 
-# Work owns pull_request_review_thread and has no read port for this use yet.
-delivery de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository reads pull_request_review_thread of work x2
-
 # Work owns repository and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackQueryRepository reads repository of work x4
 
@@ -142,7 +135,6 @@ mentor de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository reads result
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandRepository reads result of reviews x1
 mentor de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseRepository reads result of reviews x1
 mentor de.tum.cit.aet.hephaestus.mentor.review.DeliveredWorkFeedbackRepository reads result of reviews x2
-practices de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange reads result of reviews x2
 
 # Reviews owns result_mark and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog reads result_mark of reviews x2
@@ -187,9 +179,6 @@ reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository rea
 
 # Mentor owns team_advice_revision and has no read port for this use yet.
 reviews de.tum.cit.aet.hephaestus.reviews.adapter.PracticesPrivacyRepository reads team_advice_revision of mentor x1
-
-# Work owns user and has no read port for this use yet.
-delivery de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository reads user of work x2
 
 # Workspaces owns workspace and has no read port for this use yet.
 mentor de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository reads workspace of workspaces x1

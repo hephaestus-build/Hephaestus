@@ -608,7 +608,7 @@ vp run --filter webapp storybook:dev           # Local playground on http://loca
 vp run --filter webapp build-storybook         # Static Storybook build
 ```
 
-- Every new UI component ships with at least one story covering empty, loading, and error states.
+- A component ships one story for each empty, loading, or error state in its props.
 - Reference [ui.shadcn.com](https://ui.shadcn.com/) for composition patterns. A new widget builds on the primitives under `src/components/ui/**`.
 
 ### Review a UI change
@@ -617,10 +617,11 @@ Chromatic hosts the Storybook preview, and the Chromatic project is not public.
 Before you open a preview link, sign in to Chromatic with an account that can see the Hephaestus project.
 If you are not signed in, your browser goes to the Chromatic sign-in page.
 
-1. Open the **Storybook preview** comment on the pull request.
-2. Select **Open visual review**.
-3. Check each changed story in the variants shown on the review page.
-4. Open the story in Storybook and check how it works.
+1. Add the `visual-review` label to the pull request.
+2. When the **Visual review** job ends, open the **Storybook preview** comment on the pull request.
+3. Select **Open visual review**.
+4. Check each changed story in the variants shown on the review page.
+5. Open the story in Storybook and check how it works.
 
 See [Visual review](./ci-cd.mdx#visual-review) for coverage and status details.
 
@@ -644,15 +645,14 @@ Check that the component fits at 320 px, with text at 200%, and in forced colors
 the server. After an API change, from the repository root:
 
 ```bash
-vp run generate:api   # regenerates server/openapi.yaml from the packaged JAR, then the client
+vp run generate:api   # regenerates server/openapi.yaml and server/agent-gateway.yaml from the packaged JAR, then the clients
 ```
 
 `vp run generate:api:client` regenerates the clients alone from the committed
 spec: this one, the Chrome extension's `extension/src/api/**`, and the Figma plugin's `figma-plugin/src/api/**`.
 It empties the three `src/api/` directories first, so nothing hand-written survives there.
 Commit the spec and the three clients with the change.
-CI fails a change that breaks a client of the previous release.
-See [API compatibility](./ci-cd.mdx#api-compatibility).
+[API compatibility](./ci-cd.mdx#api-compatibility) says which changes to the API fail in CI.
 
 The three clients use the generator in `scripts/api-generator/`.
 That workspace supplies the TypeScript 6 compiler API required by the stable generator.

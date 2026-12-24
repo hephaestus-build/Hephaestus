@@ -1,5 +1,8 @@
 package de.tum.cit.aet.hephaestus.reviews.review.schedule;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -53,6 +56,7 @@ public class ReviewBatchController {
         return OffsetPageDTO.from(batches.list(ws, origin, PageRequest.of(page, size)));
     }
 
+    @RateLimited(RateLimit.START_WORK)
     @PostMapping
     @Operation(
             operationId = "createReviewBatch",
@@ -82,6 +86,8 @@ public class ReviewBatchController {
         return ResponseEntity.status(201).body(batches.create(ws, key, input));
     }
 
+    @RateLimitExempt(
+            reason = "a stop must always work, and a batch that starts or resumes keeps the items of its creation")
     @PatchMapping("/{batchId}/status")
     @Operation(operationId = "updateReviewBatchStatus", summary = "Pause, resume or cancel a review batch")
     @Audited(ledger = AuditLedger.CONFIG_AUDIT, type = "REVIEW_BATCH")

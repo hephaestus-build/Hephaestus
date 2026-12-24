@@ -98,7 +98,8 @@ public interface ProductItemRepository extends Repository<Review, UUID> {
     Page<Long> directory(long ws, @Nullable String kind, Pageable page);
 
     @Query(
-            value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)",
+            value = "SELECT account_id FROM membership WHERE workspace_id=:ws AND account_id IN (:ids)"
+                    + " AND NOT never_joined",
             nativeQuery = true)
     List<Long> memberAccountIds(long ws, Collection<Long> ids);
 

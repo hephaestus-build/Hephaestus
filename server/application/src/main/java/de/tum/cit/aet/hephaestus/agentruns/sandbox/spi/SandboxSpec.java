@@ -64,4 +64,10 @@ public record SandboxSpec(
         return Stream.concat(inputFiles.keySet().stream(), inputFilesOnDisk.keySet().stream())
                 .anyMatch(SandboxLayout::isPracticeProgram);
     }
+
+    @Override
+    public String toString() {
+        return "SandboxSpec[jobId=" + jobId + ", attempt=" + attempt + ", image=" + image
+                + ", gatewayToken=***, resourceLimits=" + resourceLimits + ", workDeadline=" + workDeadline + "]";
+    }
 }

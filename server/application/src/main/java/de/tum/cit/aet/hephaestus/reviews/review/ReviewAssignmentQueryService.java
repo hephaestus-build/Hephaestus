@@ -72,6 +72,11 @@ public class ReviewAssignmentQueryService implements ReviewAssignmentQuery {
     }
 
     @Override
+    public List<Long> people(long workspaceId, UUID reviewId) {
+        return items.people(workspaceId, reviewId);
+    }
+
+    @Override
     public Optional<ReviewAssignmentSnapshot> find(long workspaceId, ReviewAssignmentId id) {
         return Optional.ofNullable(findForItem(workspaceId, id.reviewId(), id.itemId(), List.of(id.practiceId()))
                 .get(id.practiceId()));

@@ -5,6 +5,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 
 import {
 	getFeedbackCardQueryKey,
+	getMemberOnboardingQueryKey,
 	getOwnPracticeStandingsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -18,19 +19,15 @@ import type {
 	ProfileReviewDetail,
 	ResultDetail,
 	ReviewedPractice,
+	UpdateGetStartedData,
 	WorkspaceMembership,
 	WorkspaceOnboarding,
 } from "@/api/types.gen";
 import { reviewRangeStart } from "@/areas/reviews/practice-profile/practice-profile-search";
-import {
-	getStartedRecordKey,
-	writeGetStartedRecord,
-} from "@/areas/workspaces/onboarding/get-started-record";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
 import { formatDayTime } from "@/lib/dates";
 import { isRecord } from "@/lib/is-record";
 import { pageBridge } from "@/lib/page-tools/bridge";
-import { currentUser } from "@/mocks/fixtures/auth";
 import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
@@ -194,10 +191,10 @@ function reviewReads(open: ProfileReviewDetail = openProfileReviewDetail) {
 
 beforeEach(() => {
 	vi.stubGlobal("IntersectionObserver", ObserverStub);
-	// A returning reader, who finished Get started here: the cases about the page meet no card over
-	// it. The cases about Get started start from no record.
-	writeGetStartedRecord(String(currentUser.id), "acme", "hidden");
 	server.use(
+		// A returning reader, who hid Get started here: the cases about the page meet no card over it.
+		// The cases about Get started answer that it shows.
+		onboardingAnswers({ getStartedHidden: true }),
 		// The surface exists only where practices review the work, and the shared fixture has them
 		// off, so every case below has to say that this workspace reviews.
 		http.get("*/workspaces", () =>
@@ -2292,9 +2289,6 @@ const GITLAB_LINK = {
 	required: true,
 };
 
-/** The reader's Get started record in this browser, for the acme workspace. */
-const GET_STARTED_RECORD = getStartedRecordKey(String(currentUser.id), "acme");
-
 /** The Get started popover, once it is open. */
 const getStartedCard = async () =>
 	screen.findByRole("dialog", { name: "Get started" }, ROUTE_RENDER_WAIT);
@@ -2309,9 +2303,27 @@ async function openGetStarted(count: string) {
 	return getStartedCard();
 }
 
+/** The member onboarding of one reader, whose choice the server keeps for each of their devices. */
+function keepGetStartedChoice(hidden: boolean) {
+	const kept = { hidden };
+	server.use(
+		http.get("*/workspaces/acme/onboarding/me", () =>
+			HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: kept.hidden }),
+		),
+		http.put<never, UpdateGetStartedData["body"]>(
+			"*/workspaces/acme/onboarding/me/get-started",
+			async ({ request }) => {
+				const { hidden: asked } = await request.json();
+				kept.hidden = asked;
+				return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: kept.hidden });
+			},
+		),
+	);
+	return kept;
+}
+
 describe("Get started", () => {
-	// Every case starts with no record in this browser; a case that needs one writes it.
-	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
+	beforeEach(() => server.use(onboardingAnswers({})));
 
 	it("waits in the sidebar while a step is open, opens nothing by itself, and Continue leads to the step", async () => {
 		server.use(
@@ -2338,25 +2350,112 @@ describe("Get started", () => {
 		within(card).getByText("Cannot start yet");
 	});
 
-	it("hides when the reader says so, comes back with Undo, and the Get started page shows it again", async () => {
+	it("hides when the reader says so, on their next device too, and comes back with Undo", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		const { router } = renderRouteAtWithRouter(PAGE);
+		const kept = keepGetStartedChoice(false);
+		await renderProfile();
 		const card = await openGetStarted("0 of 1");
 		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+		const undo = await screen.findByRole("button", { name: "Undo" });
 		await waitFor(() => expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull());
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBe("hidden");
-		fireEvent.click(await screen.findByRole("button", { name: "Undo" }));
+		expect(kept.hidden).toBe(true);
+		fireEvent.click(undo);
 		await getStartedPill("0 of 1");
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
+		expect(kept.hidden).toBe(false);
+	});
 
-		localStorage.setItem(GET_STARTED_RECORD, "hidden");
-		await router.navigate({
-			to: "/w/$workspaceSlug/onboarding",
-			params: { workspaceSlug: "acme" },
-		});
+	it("stays hidden when a read from before the save answers after it", async () => {
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		keepGetStartedChoice(false);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const card = await openGetStarted("0 of 1");
+		const asked = deferred();
+		const answer = deferred();
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", async () => {
+				asked.resolve();
+				await answer.promise;
+				return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: false });
+			}),
+		);
+		const queryKey = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
+		const lateRead = queryClient.refetchQueries({ queryKey });
+		await asked.promise;
+		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+		await screen.findByRole("button", { name: "Undo" });
+		answer.resolve();
+		await lateRead;
+		expect(queryClient.getQueryData(queryKey)).toMatchObject({ getStartedHidden: true });
+		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
+	});
+
+	it("sends the next answer only after the server answered the one before", async () => {
+		const media = window.matchMedia.bind(window);
+		using _narrow = vi
+			.spyOn(window, "matchMedia")
+			.mockImplementation((query) =>
+				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
+			);
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const answer = deferred();
+		const asked: boolean[] = [];
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", () =>
+				HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: false }),
+			),
+			http.put<never, UpdateGetStartedData["body"]>(
+				"*/workspaces/acme/onboarding/me/get-started",
+				async ({ request }) => {
+					const { hidden } = await request.json();
+					asked.push(hidden);
+					await answer.promise;
+					return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: hidden });
+				},
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const hide = await screen.findByRole("button", { name: "Hide Get started" }, ROUTE_RENDER_WAIT);
+		fireEvent.click(hide);
+		fireEvent.click(hide);
+		await waitFor(() => expect(asked).toHaveLength(1));
+		expect(queryClient.isMutating()).toBe(2);
+		await nextFrame();
+		expect(asked).toStrictEqual([true]);
+		answer.resolve();
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		expect(asked).toStrictEqual([true, true]);
+	});
+
+	it("shows again from the Get started page on a device where the reader never hid it", async () => {
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const kept = keepGetStartedChoice(true);
+		const { router } = renderRouteAtWithRouter("/w/acme/onboarding");
 		const section = await screen.findByRole("region", { name: "Get started" }, ROUTE_RENDER_WAIT);
 		fireEvent.click(within(section).getByRole("button", { name: "Show it again" }));
-		expect(localStorage.getItem(GET_STARTED_RECORD)).toBeNull();
+		await waitFor(() =>
+			expect(within(section).queryByRole("button", { name: "Show it again" })).toBeNull(),
+		);
+		expect(kept.hidden).toBe(false);
+		await router.navigate({
+			to: "/w/$workspaceSlug/practice-profile",
+			params: { workspaceSlug: "acme" },
+		});
+		await getStartedPill("0 of 1");
+	});
+
+	it("stays when the server did not save that it is hidden", async () => {
+		server.use(
+			dayOneOverview(READY_REVIEW_READINESS),
+			http.put("*/workspaces/acme/onboarding/me/get-started", () =>
+				HttpResponse.json({ status: 503 }, { status: 503 }),
+			),
+		);
+		await renderProfile();
+		const card = await openGetStarted("0 of 1");
+		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+		await screen.findByText("We could not hide Get started");
+		await getStartedPill("0 of 1");
+		expect(screen.queryByRole("button", { name: "Undo" })).toBeNull();
 	});
 
 	it("opens the page from an old guided-tour link, and the link's tour opens nothing", async () => {
@@ -2480,15 +2579,10 @@ describe("Get started", () => {
 			}
 			await waitFor(() => expect(router.state.location.pathname).toBe("/w/acme/activity"));
 			expect(router.state.location.search).toMatchObject({ range: "all" });
-			// The real waiting state is unchanged: the first review is still the step to take, and the
-			// example is marked apart from it.
+			// The real waiting state is unchanged: the first review is still the step to take.
 			const again = await openGetStarted("0 of 1");
 			const review = within(again).getByText("Your first practice review").closest("li");
 			expect(review?.textContent).toMatch(/To do/u);
-			const followed = within(again)
-				.getByRole("link", { name: "Follow an example of feedback" })
-				.closest("li");
-			expect(followed?.textContent).toMatch(/Done/u);
 		} finally {
 			server.events.removeListener("request:start", record);
 		}
@@ -2595,7 +2689,7 @@ async function reviewStep(count: string) {
 }
 
 describe("Get started's first review", () => {
-	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
+	beforeEach(() => server.use(onboardingAnswers({})));
 
 	it("keeps the blocker in the profile and Get started after a stopped review", async () => {
 		server.use(
@@ -2716,7 +2810,7 @@ const acmeWithProvider = (providerType: "GITHUB" | undefined) =>
 	);
 
 describe("Get started by role", () => {
-	beforeEach(() => localStorage.removeItem(GET_STARTED_RECORD));
+	beforeEach(() => server.use(onboardingAnswers({})));
 
 	it("gives the admin of a new workspace the setup step, from their own membership, and Continue leads to the setup summary", async () => {
 		server.use(

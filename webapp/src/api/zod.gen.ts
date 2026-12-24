@@ -307,6 +307,7 @@ export const zAuthEventEventType = z.enum([
 	"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
 	"RESEARCH_DATASET_RELEASED",
 	"RESEARCH_REMOVAL_RECORDED",
+	"RESEARCH_RESERVED_DAYS_CHANGED",
 	"MCP_CLIENT_APPROVED",
 	"MCP_CLIENT_REFUSED",
 	"MCP_CLIENT_REVOKED",
@@ -1569,6 +1570,10 @@ export const zGeneratedPathReview = z.object({
 	withheld: z.boolean(),
 });
 
+export const zGetStartedRequest = z.object({
+	hidden: z.boolean(),
+});
+
 export const zGitHubAccountType = z.enum(["USER", "ORGANIZATION"]);
 
 export const zGitHubInstallationClaimOutcome = z.enum([
@@ -2687,6 +2692,17 @@ export const zLlmUsageByJobType = z.object({
 	ownProviderTotalCostUsd: z.number(),
 	totalCalls: z.int(),
 	unpricedEventCount: z.int(),
+});
+
+/**
+ * The accounts that depend on a login provider.
+ */
+export const zLoginProviderDependentAccounts = z.object({
+	count: z
+		.int()
+		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
+		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
+		.optional(),
 });
 
 export const zLoginProviderProviderType = z.enum([
@@ -4040,8 +4056,12 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	etag: z.string(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -4597,6 +4617,23 @@ export const zResearchConsent = z.object({
 	researchOrganization: z.string().optional(),
 });
 
+/**
+ * UTC days, the last one included.
+ */
+export const zResearchDays = z.object({
+	firstDay: z.iso.date().pipe(z.coerce.date()).optional(),
+	lastDay: z.iso.date().pipe(z.coerce.date()),
+});
+
+export const zNarrowResearchReservedDays = z.object({
+	keep: z.array(zResearchDays).min(0).max(100),
+	reserved: zResearchDays,
+	workspaceId: z
+		.string()
+		.min(1)
+		.regex(/[1-9][0-9]{0,18}/),
+});
+
 export const zResearchDisclosureClosure = z.enum(["DESTROYED", "ANONYMIZED"]);
 
 export const zCloseResearchDisclosure = z.object({
@@ -4628,6 +4665,20 @@ export const zResearchRemovalReceipt = z.object({
 		.int()
 		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
+});
+
+export const zResearchReservedDays = z.object({
+	datasetId: z.string().optional(),
+	days: zResearchDays,
+	workspaceId: z.string(),
+});
+
+export const zReserveResearchDays = z.object({
+	days: zResearchDays,
+	workspaceId: z
+		.string()
+		.min(1)
+		.regex(/[1-9][0-9]{0,18}/),
 });
 
 /**
@@ -5012,6 +5063,11 @@ export const zReviewFeedbackSort = z.enum(["NEWEST", "OLDEST"]);
 export const zReviewHealthCode = z.enum([
 	"QUEUE_STALLED",
 	"QUEUE_HELD_FOR_BUDGET",
+	"REVIEWS_OFF",
+	"AUTOMATIC_REVIEWS_OFF",
+	"NO_MODEL",
+	"UNOFFERED_CAPABILITIES",
+	"UNCAPTURABLE_READS",
 	"DELIVERY_PAUSED",
 	"FEEDBACK_OFF",
 	"NOTHING_IN_SCOPE",
@@ -6079,28 +6135,6 @@ export const zScopeEvidence = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zReviewHealthEvidence = z.union([
-	zQueueStallEvidence,
-	zQueueBudgetEvidence,
-	zDeliveryEvidence,
-	zFeedbackModeEvidence,
-	zScopeEvidence,
-]);
-
-export const zReviewHealthProblem = z.object({
-	code: zReviewHealthCode,
-	drillDown: z.string(),
-	evidence: zReviewHealthEvidence,
-	severity: zReviewHealthSeverity,
-});
-
-/**
- * Current problems with review operation or workspace configuration
- */
-export const zReviewHealth = z.object({
-	problems: z.array(zReviewHealthProblem),
-});
-
 export const zScriptKind = z.enum(["BUILTIN", "CUSTOM"]);
 
 export const zScriptNoResultCause = z.enum(["EVIDENCE_NOT_READ", "SESSION_ENDED"]);
@@ -6445,6 +6479,34 @@ export const zStateBasis = zClaimBasis.and(
 
 export const zStopRestoreChecksRequest = z.object({
 	heldSince: z.string(),
+});
+
+export const zStoppedPracticesEvidence = z.object({
+	practicesStopped: z.int(),
+	slugs: z.array(z.string()),
+});
+
+export const zReviewHealthEvidence = z.union([
+	zQueueStallEvidence,
+	zQueueBudgetEvidence,
+	zStoppedPracticesEvidence,
+	zDeliveryEvidence,
+	zFeedbackModeEvidence,
+	zScopeEvidence,
+]);
+
+export const zReviewHealthProblem = z.object({
+	code: zReviewHealthCode,
+	drillDown: z.string(),
+	evidence: zReviewHealthEvidence,
+	severity: zReviewHealthSeverity,
+});
+
+/**
+ * Current problems with review operation or workspace configuration
+ */
+export const zReviewHealth = z.object({
+	problems: z.array(zReviewHealthProblem),
 });
 
 /**
@@ -6942,7 +7004,7 @@ export const zTeamProjectDisclosure = z.enum([
 ]);
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export const zTeamProjectJoinLink = z.object({
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
@@ -8015,6 +8077,10 @@ export const zUpdateProductFeedbackSharing = z.object({
 	mention: z.boolean(),
 });
 
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean(),
+});
+
 export const zUpdatePublicUsagePolicy = z.object({
 	allowed: z.boolean(),
 });
@@ -8780,6 +8846,7 @@ export const zWorkspaceOnboarding = z.object({
 	aiOptions: z.array(zWorkspaceAiOption),
 	conversationRefusal: zAiRefusalReason.optional(),
 	enabled: z.boolean(),
+	getStartedHidden: z.boolean(),
 	links: z.array(zWorkspaceOnboardingLink),
 	needsSetup: z.boolean(),
 	workspaceName: z.string(),

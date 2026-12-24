@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.operations.settings;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.util.Optional;
 import org.junit.jupiter.api.Test;
@@ -12,11 +13,14 @@ class PublicActivityPolicyServiceTest extends BaseUnitTest {
     @Mock
     private InstanceSettingsRepository settings;
 
+    @Mock
+    private AccountIssuanceHolds accounts;
+
     @Test
     void shouldUseTheConfiguredDefaultUntilAnAdministratorSetsAChoice() {
-        var service = new PublicActivityPolicyService(settings, Optional.empty(), false);
+        var service = new PublicActivityPolicyService(settings, accounts, Optional.empty(), false);
         assertThat(service.allowed()).isFalse();
-        var configured = new PublicActivityPolicyService(settings, Optional.empty(), true);
+        var configured = new PublicActivityPolicyService(settings, accounts, Optional.empty(), true);
         assertThat(configured.allowed()).isTrue();
         var row = new InstanceSettings();
         row.setId(InstanceSettings.SINGLETON_ID);
@@ -26,16 +30,5 @@ class PublicActivityPolicyServiceTest extends BaseUnitTest {
         assertThat(configured.allowed()).isFalse();
         row.setPublicActivityAllowed(true);
         assertThat(service.allowed()).isTrue();
-    }
-
-    @Test
-    void shouldAllowEitherChoiceWithoutARequiredServerRoleBean() {
-        var row = new InstanceSettings();
-        when(settings.findById(InstanceSettings.SINGLETON_ID)).thenReturn(Optional.of(row));
-        var service = new PublicActivityPolicyService(settings, Optional.empty(), false);
-        assertThat(service.update(true)).isTrue();
-        assertThat(row.getPublicActivityAllowed()).isTrue();
-        assertThat(service.update(false)).isFalse();
-        assertThat(row.getPublicActivityAllowed()).isFalse();
     }
 }

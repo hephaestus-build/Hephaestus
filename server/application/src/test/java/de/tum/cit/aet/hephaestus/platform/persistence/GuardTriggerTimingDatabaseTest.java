@@ -33,6 +33,9 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "repository_to_monitor.repository_proof_keeps_attention",
                     "sets the failed proof on NEW when a late answer would replace the connection problem"),
+            Map.entry(
+                    "membership.membership_join_ends_never_joined",
+                    "clears the mark of a contributor who joins by setting NEW.never_joined"),
             Map.entry("problem.problem_parent_touch", "locks the parent result before the problem row, parent first"),
             Map.entry(
                     "llm_model.llm_model_own_call_pool",
@@ -73,6 +76,15 @@ class GuardTriggerTimingDatabaseTest {
             Map.entry(
                     "item_event.trg_item_event_actor_skips_erased_user",
                     "clears an erased actor by setting NEW.actor_user_id; no writer names an unchanged key column"),
+            Map.entry(
+                    "git_commit.trg_git_commit_author_marks_erased",
+                    "marks an erased author by setting NEW.author_erased; no writer names an unchanged key column"),
+            Map.entry(
+                    "git_commit.trg_git_commit_committer_marks_erased",
+                    "marks an erased committer by setting NEW.committer_erased; no writer names an unchanged key column"),
+            Map.entry(
+                    "git_commit.trg_git_commit_keeps_erased",
+                    "rewrites NEW: keeps the marks and clears what they stand for; no writer names an unchanged key column"),
             Map.entry(
                     "issue.trg_issue_keeps_authored_text_erased",
                     "rewrites NEW: keeps the mark and redacts a marked row or an erased author's text"),

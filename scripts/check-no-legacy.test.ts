@@ -8,7 +8,7 @@ import { describe, it } from "node:test";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
 import { RETIRED_NAME } from "./lib/retired-name.ts";
 
-import { check, findings } from "./check-no-legacy.ts";
+import { check, findings, refusedOnWindows } from "./check-no-legacy.ts";
 
 const server = "server/application/src/main/java/example/Settings.java";
 const route = "webapp/src/routes/previous.tsx";
@@ -368,5 +368,30 @@ await describe("the former name of a failed event", async () => {
 		const page = "docs/contributor/practice-feedback-language.mdx";
 		assert.deepEqual(findings(page, `| **Failed event** | An event. | ${former(" ")} |`), []);
 		assert.equal(findings(page, `| **Webhook** | A ${former(" ")}. |  |`).length, 1);
+	});
+});
+
+void describe("file names", () => {
+	void it("refuses a path that a checkout on Windows cannot hold", () => {
+		for (const file of [
+			"a:b.txt",
+			"webapp/src/con.ts",
+			"docs/NUL",
+			"docs/end.",
+			"docs/end /a.md",
+		]) {
+			assert.deepEqual(refusedOnWindows(["README.md", file]), [file], file);
+		}
+		for (const [first, second] of [
+			["a/Name.ts", "a/name.ts"],
+			["docs/Foo", "docs/foo/bar.md"],
+			["docs/Foo/a.md", "docs/foo/b.md"],
+		] as const) {
+			assert.deepEqual(refusedOnWindows([first, second]), [second], second);
+		}
+		assert.deepEqual(
+			refusedOnWindows(["docs/connection.md", "docs/com.md", ".github/a.yml", "docs/a.b/c"]),
+			[],
+		);
 	});
 });

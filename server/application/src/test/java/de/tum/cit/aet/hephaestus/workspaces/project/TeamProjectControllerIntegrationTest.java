@@ -170,7 +170,7 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
     }
 
     @Test
-    void shouldAnswerEveryRouteWithNotFoundWhileTeamMentoringIsOffAndKeepTheRows() {
+    void shouldGiveNoAccessButStillTakeItAwayWhileTeamMentoringIsOff() {
         var created = createdTeam(course, "Cups", UUID.randomUUID());
         long member = member(course, "Mo Member", WorkspaceRole.MEMBER);
         long joiner = member(course, "Jo Joiner", WorkspaceRole.MEMBER);
@@ -179,27 +179,26 @@ class TeamProjectControllerIntegrationTest extends AbstractWorkspaceIntegrationT
                 .isNoContent()
                 .expectBody(Void.class);
         rows.teamMentoring(id(course), false);
-        for (var method : List.of(HttpMethod.PUT, HttpMethod.DELETE)) {
-            long target = method.equals(HttpMethod.PUT) ? joiner : member;
-            member(course, token(admin), method, created.id(), target)
-                    .expectStatus()
-                    .isNotFound()
-                    .expectBody(Void.class);
-        }
-        assertThat(rows.members(created.id())).containsExactly(member);
 
-        list(course, token(admin)).expectStatus().isNotFound().expectBody(Void.class);
+        member(course, token(admin), HttpMethod.PUT, created.id(), joiner)
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
         create(course, token(admin), "Mugs", UUID.randomUUID())
                 .expectStatus()
                 .isNotFound()
                 .expectBody(Void.class);
-        remove(course, token(admin), created.id()).expectStatus().isNotFound().expectBody(Void.class);
-
+        assertThat(rows.members(created.id())).containsExactly(member);
         assertThat(rows.teams(id(course))).isOne();
-        assertThat(rows.removed(created.id())).isFalse();
 
-        rows.teamMentoring(id(course), true);
         assertThat(listed(course, token(admin))).extracting(TeamProjectDTO::id).containsExactly(created.id());
+        member(course, token(admin), HttpMethod.DELETE, created.id(), member)
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+        assertThat(rows.members(created.id())).isEmpty();
+        remove(course, token(admin), created.id()).expectStatus().isNoContent().expectBody(Void.class);
+        assertThat(rows.removed(created.id())).isTrue();
     }
 
     @Test

@@ -24,6 +24,8 @@ export interface ConfirmDialogProps<T> {
 	 */
 	details?: (subject: T) => ReactNode;
 	confirmLabel: string | ((subject: T) => string);
+	/** Refuses the confirm, and keeps it focusable, while `details` still loads what the person confirms. */
+	detailsPending?: boolean;
 	/** Destructive by default. A confirm that only lowers access, and loses nothing, is `default`. */
 	confirmVariant?: ConfirmVariant | ((subject: T) => ConfirmVariant);
 	cancelLabel?: string;
@@ -64,6 +66,7 @@ export function ConfirmDialog<T>({
 	title,
 	description,
 	details,
+	detailsPending = false,
 	confirmLabel,
 	confirmVariant = "destructive",
 	cancelLabel = "Cancel",
@@ -87,7 +90,7 @@ export function ConfirmDialog<T>({
 				{shown != null && (
 					<>
 						<AlertDialogHeader>
-							<AlertDialogTitle>{title(shown)}</AlertDialogTitle>
+							<AlertDialogTitle className="wrap-anywhere">{title(shown)}</AlertDialogTitle>
 							<AlertDialogDescription>
 								{typeof description === "function" ? description(shown) : description}
 							</AlertDialogDescription>
@@ -99,6 +102,7 @@ export function ConfirmDialog<T>({
 								variant={
 									typeof confirmVariant === "function" ? confirmVariant(shown) : confirmVariant
 								}
+								pending={detailsPending}
 								onClick={() => {
 									// `subject`, not `shown`: `shown` outlives a row the caller has already let go of.
 									if (subject == null) {

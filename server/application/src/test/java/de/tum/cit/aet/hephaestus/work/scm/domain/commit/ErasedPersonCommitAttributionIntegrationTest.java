@@ -161,7 +161,8 @@ class ErasedPersonCommitAttributionIntegrationTest extends BaseIntegrationTest {
                         sha))
                 .containsEntry("author_id", null)
                 .containsEntry("committer_id", liveUser)
-                .containsEntry("message", "Stored");
+                .as("a push that names the erased author also takes the message that they wrote")
+                .containsEntry("message", "");
     }
 
     @Test

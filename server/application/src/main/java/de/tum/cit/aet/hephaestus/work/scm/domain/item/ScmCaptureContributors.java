@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.capture.GeneralReviewCommentCon
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.IssueContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewRepositoryPreparer.PreparedReview;
 import de.tum.cit.aet.hephaestus.work.scm.domain.capture.ReviewThreadContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.Issue;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
@@ -40,16 +41,24 @@ public class ScmCaptureContributors {
     private final UserRepository users;
     private final ScmCaptureConsent consent;
     private final ScmContributorQueryRepository queries;
+    private final ScmRangeAuthors rangeAuthors;
 
     Function<User, ScmCaptureConsent.Contributor> contributorsFor(Collection<User> people) {
         return consent.contributorsFor(people);
     }
 
+    ScmRangeAuthors.People commitPeople(PreparedReview range) {
+        return rangeAuthors.of(range);
+    }
+
     /** Commit records are the messages of the diff's change authors, so one refusal keeps all of them out. */
     boolean permitsCommitRecords(
-            Issue work, @Nullable PullRequestReview review, Collection<ScmCaptureConsent.Contributor> retained) {
+            Issue work,
+            @Nullable PullRequestReview review,
+            Collection<Long> commitPeople,
+            Collection<ScmCaptureConsent.Contributor> retained) {
         try {
-            require(work, review, Set.of(PullRequestContentSource.DIFF), retained);
+            require(work, review, Set.of(PullRequestContentSource.DIFF), commitPeople, retained);
             return true;
         } catch (ItemCaptureException failure) {
             if (failure.code() != ItemCaptureCode.CONSENT_WITHHELD) throw failure;
@@ -60,6 +69,7 @@ public class ScmCaptureContributors {
     /**
      * Refuses the capture when a subject refuses.
      *
+     * @param commitPeople the users that the commits of the captured range name
      * @param retained the subjects an event review's occasion retained, also when they no longer appear on the work or
      *     in the mirror
      * @return the mirror ids of the people whose own words the capture leaves out
@@ -68,6 +78,7 @@ public class ScmCaptureContributors {
             Issue work,
             @Nullable PullRequestReview review,
             Set<SourceKind> selected,
+            Collection<Long> commitPeople,
             Collection<ScmCaptureConsent.Contributor> retained) {
         if (work.isAuthoredTextErased() || (review != null && review.isAuthoredTextErased()))
             throw ScmCaptureConsent.withheld();
@@ -80,10 +91,9 @@ public class ScmCaptureContributors {
                         || selected.contains(RepositoryTreeContentSource.KIND))) {
             // On a submitted review the pull request's author is a subject of the change only.
             if (review != null && work.getAuthor() != null) subjects.add(work.getAuthor());
-            users.findAllById(queries.diffContributors(work.getId()).stream()
-                            .distinct()
-                            .toList())
-                    .forEach(subjects::add);
+            var changed = new LinkedHashSet<Long>(queries.diffContributors(work.getId()));
+            changed.addAll(commitPeople);
+            users.findAllById(List.copyOf(changed)).forEach(subjects::add);
         }
         var named = new ArrayList<User>(work.getAssignees());
         if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());

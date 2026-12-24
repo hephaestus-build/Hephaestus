@@ -95,6 +95,10 @@ export {
 	adminCountConfigAuditEventsOptions,
 	adminCountConfigAuditEventsQueryKey,
 } from "./react-query/adminCountConfigAuditEvents.gen.js";
+export {
+	adminCountLoginProviderDependentAccountsOptions,
+	adminCountLoginProviderDependentAccountsQueryKey,
+} from "./react-query/adminCountLoginProviderDependentAccounts.gen.js";
 export { adminCreateLlmConnectionMutation } from "./react-query/adminCreateLlmConnection.gen.js";
 export { adminCreateLlmModelMutation } from "./react-query/adminCreateLlmModel.gen.js";
 export { adminCreateLoginProviderMutation } from "./react-query/adminCreateLoginProvider.gen.js";
@@ -903,6 +907,10 @@ export {
 	listReceivedSupportSharesQueryKey,
 } from "./react-query/listReceivedSupportShares.gen.js";
 export {
+	listResearchReservedDaysOptions,
+	listResearchReservedDaysQueryKey,
+} from "./react-query/listResearchReservedDays.gen.js";
+export {
 	listResultMarksOptions,
 	listResultMarksQueryKey,
 } from "./react-query/listResultMarks.gen.js";
@@ -1021,6 +1029,7 @@ export { makeMyProductFeedbackPrivateMutation } from "./react-query/makeMyProduc
 export { markConversationReadMutation } from "./react-query/markConversationRead.gen.js";
 export { moveCatalogPracticeMutation } from "./react-query/moveCatalogPractice.gen.js";
 export { movePracticeMutation } from "./react-query/movePractice.gen.js";
+export { narrowResearchReservedDaysMutation } from "./react-query/narrowResearchReservedDays.gen.js";
 export { offerTeamReviewSetupMutation } from "./react-query/offerTeamReviewSetup.gen.js";
 export {
 	previewGroupAdoptionOptions,
@@ -1077,6 +1086,7 @@ export { requestDataExportMutation } from "./react-query/requestDataExport.gen.j
 export { requestHostReviewMutation } from "./react-query/requestHostReview.gen.js";
 export { requestReviewMutation } from "./react-query/requestReview.gen.js";
 export { requestTeamReviewMutation } from "./react-query/requestTeamReview.gen.js";
+export { reserveResearchDaysMutation } from "./react-query/reserveResearchDays.gen.js";
 export { resetCatalogGroupMutation } from "./react-query/resetCatalogGroup.gen.js";
 export { resetCatalogOrderMutation } from "./react-query/resetCatalogOrder.gen.js";
 export { resetCatalogPracticeMutation } from "./react-query/resetCatalogPractice.gen.js";
@@ -1132,6 +1142,7 @@ export { updateCheckInMutation } from "./react-query/updateCheckIn.gen.js";
 export { updateConnectionSyncJobMutation } from "./react-query/updateConnectionSyncJob.gen.js";
 export { updateConversationTurnStatusMutation } from "./react-query/updateConversationTurnStatus.gen.js";
 export { updateFeaturesMutation } from "./react-query/updateFeatures.gen.js";
+export { updateGetStartedMutation } from "./react-query/updateGetStarted.gen.js";
 export { updateGitLabRepositorySelectionMutation } from "./react-query/updateGitLabRepositorySelection.gen.js";
 export { updateMemberOnboardingSettingsMutation } from "./react-query/updateMemberOnboardingSettings.gen.js";
 export { updateNotificationPreferencesMutation } from "./react-query/updateNotificationPreferences.gen.js";

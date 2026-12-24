@@ -175,14 +175,18 @@ class TeamProjectJoinIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     @Test
-    void shouldAnswerNotFoundToStaffAndToLeavingWhileTeamMentoringIsOff() {
+    void shouldRevokeTheLinkAndLetAMemberLeaveWhileTeamMentoringIsOff() {
         madeLink();
+        UUID mugs = rows.team(workspace, "Mugs", student);
         rows.teamMentoring(workspace, false);
 
-        for (var method : List.of(HttpMethod.GET, HttpMethod.POST, HttpMethod.DELETE)) {
-            link(method, admin, team).expectStatus().isNotFound().expectBody(Void.class);
-        }
-        leave(student, team).expectStatus().isNotFound().expectBody(Void.class);
+        link(HttpMethod.POST, admin, team).expectStatus().isNotFound().expectBody(Void.class);
+        link(HttpMethod.GET, admin, team).expectStatus().isOk().expectBody(Void.class);
+        link(HttpMethod.DELETE, admin, team).expectStatus().isNoContent().expectBody(Void.class);
+        leave(student, mugs).expectStatus().isNoContent().expectBody(Void.class);
+
+        assertThat(links(team)).isZero();
+        assertThat(rows.members(mugs)).isEmpty();
     }
 
     /** P1. */

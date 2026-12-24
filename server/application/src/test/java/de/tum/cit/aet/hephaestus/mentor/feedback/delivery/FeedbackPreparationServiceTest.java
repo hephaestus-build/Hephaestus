@@ -25,14 +25,14 @@ import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStore;
 import de.tum.cit.aet.hephaestus.mentor.spi.PracticePageDecision;
-import de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository;
+import de.tum.cit.aet.hephaestus.practices.PracticeContractFixtures;
+import de.tum.cit.aet.hephaestus.practices.contract.PracticeVersions;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
-import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.work.registry.ItemDescriptorRegistry;
 import de.tum.cit.aet.hephaestus.work.spi.CopyCapability;
 import de.tum.cit.aet.hephaestus.work.spi.ItemDescriptor;
@@ -45,7 +45,6 @@ import java.time.ZoneOffset;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -67,7 +66,7 @@ class FeedbackPreparationServiceTest {
     final PracticePageSupportReader support = mock(PracticePageSupportReader.class);
     final UUID reviewId = UUID.randomUUID(), resultId = UUID.randomUUID();
     final Instant now = Instant.parse("2026-10-14T00:00:00Z");
-    final PracticeVersionRepository versions = mock(PracticeVersionRepository.class);
+    final PracticeVersions practices = mock(PracticeVersions.class);
     final RepeatedSummaryCheck repeated = mock(RepeatedSummaryCheck.class);
     final FeedbackPreparationService service = new FeedbackPreparationService(
             reviews,
@@ -75,7 +74,7 @@ class FeedbackPreparationServiceTest {
             basis,
             catalog,
             Clock.fixed(now, ZoneOffset.UTC),
-            versions,
+            practices,
             repeated,
             mock(FeedbackSupersession.class),
             support,
@@ -142,9 +141,12 @@ class FeedbackPreparationServiceTest {
         var descriptor = mock(ItemDescriptor.class);
         when(descriptor.copyCapabilities()).thenReturn(Set.of(CopyCapability.SUMMARY, CopyCapability.LINE_NOTE));
         when(catalog.descriptorFor(any())).thenReturn(Optional.of(descriptor));
-        var version = TestEntities.practiceVersion();
-        long versionId = Objects.requireNonNull(version.getId());
-        when(versions.findByIdAndWorkspaceId(versionId, 1L)).thenReturn(Optional.of(version));
+        long versionId = 8;
+        // The practice is about the reviewer by now. The version that the result was checked with decides.
+        var later = PracticeContractFixtures.version(9, 2, "Later title", "REVIEWER");
+        when(practices.practices(1, Set.of(5L))).thenReturn(Map.of(5L, PracticeContractFixtures.practice(later)));
+        when(practices.versions(1, Set.of(versionId)))
+                .thenReturn(Map.of(versionId, PracticeContractFixtures.version(versionId, 1, "Tests", "AUTHOR")));
         when(results.findByWorkspaceIdAndIdIn(1, List.of(resultId)))
                 .thenReturn(List.of(resultBuilder(result(resultId, 3))
                         .practiceVersionId(versionId)
@@ -193,11 +195,10 @@ class FeedbackPreparationServiceTest {
     @Test
     void shouldKeepAnsweredHistoryInTheBasisAndOmitItFromTheCardsEvidence() {
         UUID answered = UUID.randomUUID(), visible = UUID.randomUUID();
-        var cutoff = now.minusSeconds(1);
         when(support.select(1, 7, 5, reviewId, now, null))
                 .thenReturn(new PracticePageSupportReader.Selection(
                         Optional.empty(), List.of(result(resultId, 3), result(answered, 4), result(visible, 5))));
-        var window = new FeedbackStore.PageAnswerWindow(cutoff, Set.of(resultId, visible));
+        var window = new FeedbackStore.PageAnswerWindow(Set.of(resultId, visible));
 
         var prepared = service.prepare(draft(List.of(resultId)), Optional.empty(), false, window);
         assertThat(prepared.draft().state()).isEqualTo(FeedbackState.READY);

@@ -17,7 +17,7 @@ import { reviewDetail, reviewDetailRunning } from "@/areas/reviews/admin/practic
 import { reviewHandlers } from "@/routes/_authenticated/w/$workspaceSlug/admin/practices/reviews/-reviews-server";
 
 import { expect, test } from "./fixtures.ts";
-import { asReturningReader } from "./screenshots/first-visit.ts";
+import { tabTo } from "./keyboard.ts";
 import { useFixtureApi } from "./screenshots/fixture-api.ts";
 import { settled } from "./screenshots/settled.ts";
 import { handlers as workspaceHandlers, NOW, WORKSPACE } from "./screenshots/workspace.ts";
@@ -76,7 +76,6 @@ function reviewServer() {
 
 /** The built app over the fixture API, as an admin of the synthetic workspace. */
 async function serve(context: BrowserContext, unanswered: Set<string>) {
-	await asReturningReader(context);
 	await context.route(
 		(url) => url.origin !== APP,
 		async (route) => route.abort(),
@@ -108,20 +107,6 @@ async function serve(context: BrowserContext, unanswered: Set<string>) {
 			body: Buffer.from(await response.arrayBuffer()),
 		});
 	});
-}
-
-/**
- * Presses Tab, or Shift+Tab for a control above the focus, until the control has focus, as a person
- * without a pointer reaches it. A control left out of the tab order fails here.
- */
-async function tabTo(page: Page, target: Locator, key: "Tab" | "Shift+Tab" = "Tab") {
-	for (let step = 0; step < 60; step += 1) {
-		if (await target.evaluate((element) => element === document.activeElement)) {
-			return;
-		}
-		await page.keyboard.press(key);
-	}
-	throw new Error("Tab never reached the control");
 }
 
 /**

@@ -263,7 +263,7 @@ The JPA diff does not write these checks, so write each one as a [draft](#native
 - **New enum column.** Add its check in the changelog that adds the column.
 - **New value.** Write a new changelog that drops the check and adds it again with the new list.
   Add the check `NOT VALID` in one change set, and validate it in a second change set.
-  Give each table its own pair, as `20261121133358-db-enum-check-constraints.xml` does.
+  Give each table its own pair, as `20261221085735-feat-restore-checks-stopped-audit.xml` does.
   The previous release writes only values from the old list, so it can run beside the new check.
 - **Removed value.** [Before 1.0.0](#before-100), one release can do all the steps below.
   From 1.0.0 on, take two releases, as [Expand and contract](#expand-and-contract) describes.
@@ -287,7 +287,7 @@ Include these safeguards:
 
 - A comment that states which rows are wrong and why.
 - A `HALT` precondition on the columns it reads.
-- A `<rollback><stop>` that names the backup to restore.
+- A `<rollback>` ([Rollback of raw SQL](#rollback-of-raw-sql)).
 
 A data correction needs maintainer approval in the pull request.
 Review checks the comment and the precondition.
@@ -322,10 +322,8 @@ if history never changes underneath an instance that already ran part of it.
    Fresh installs silently get a different schema. Fix mistakes **forward** with a new changelog file. Liquibase [excludes preconditions, contexts and labels from checksums](https://www.liquibase.com/blog/what-affects-changeset-checksums).
    It ignores deleted changesets.
    Thus, those edits make installed instances inconsistent without an error.
-   There is one exception: `20261215034024-fix-feedback-copied-identities.xml`.
-   Its released statement filled the disk on a large installation. A later file cannot prevent this.
-   The corrected statement adds the same rows. Its `validCheckSum` accepts a database that ran the released one.
-   `CORRECTED_MIGRATION` in `scripts/check-changelog-immutability.ts` names the two exact contents of the file.
+   There is one exception: the [1.0 baseline](#the-10-baseline) replaced every change set up to 1.0.0-rc.31 once.
+   `REPLACED_HISTORY` in `scripts/check-changelog-immutability.ts` names the exact content that it could replace.
 2. **Keep `master.xml` fixed.**
    It holds the [1.0 baseline](#the-10-baseline) and one `includeAll`, which reads XML files directly from `db/changelog/next` in filename order.
    Name new files `YYYYMMDDHHMMSS-<slug>.xml` in UTC.
@@ -430,8 +428,8 @@ Its migration removes the store's key from the selections, counts and receipts o
 
 The changelog compatibility guard checks each changelog that the latest release tag does not have.
 That tag is the latest published release merged into the head, a release candidate such as `v1.0.0-rc.1` included, but not a tag on the head itself.
-The guard does not count the baseline files under `1.0.0/` as new against `v1.0.0-rc.1` or later.
-A database on such a release records the baseline without running its DDL.
+The guard does not count the baseline files under `1.0.0/` as new, because each release from 1.0.0-rc.31 on has files with those names.
+A database on 1.0.0-rc.31 or later counts the baseline as run.
 From 1.0.0 on, it rejects these change sets and files:
 
 - A `dropTable` or `dropColumn`, unless the latest release lists the object in its pending contractions.
@@ -504,7 +502,7 @@ The 1.0 cutover dropped every earlier pending contraction.
    A merge group's base is the commit where it leaves `main`.
    Thus, a group behind another also judges the migrations of the groups ahead.
    A second run against the group ahead keeps this group's migrations after that group's.
-   No file under `db/changelog/` can change after it reaches the base branch, except the one that [rule 1](#changelog-immutability-policy) names.
+   No file under `db/changelog/` can change after it reaches the base branch, except in the one replacement that [rule 1](#changelog-immutability-policy) names.
    New migration files must have a valid UTC timestamp and sort after that branch’s existing migrations.
    The `<include>` of the baseline and the final `includeAll` cannot change.
    New explicit includes also fail the check.
@@ -670,10 +668,11 @@ If the upgrade starts from a release [before 1.0.0](#before-100), or the candida
 
 ## The 1.0 baseline
 
-Hephaestus 1.0 starts from one baseline.
-`db/changelog/1.0.0/baseline.xml` holds the schema of 1.0.0-rc.1.
-It replaced the 0.x chain once.
-A database never replays or revalidates anything because of the replacement.
+Hephaestus 1.0 starts from one baseline ([ADR 0195](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md)).
+`db/changelog/1.0.0/baseline.xml` builds the schema and the first rows of 1.0.0-rc.31.
+It replaced every change set up to that release once.
+Its first change set carries the author, id and file name of the newest change set of 1.0.0-rc.31.
+Thus, a database on that release or later has already run it, and never runs it again.
 
 | Database | What the migrate run does |
 | --- | --- |
@@ -684,9 +683,9 @@ A database never replays or revalidates anything because of the replacement.
 `UpgradeFloor` holds the floor release and the file and id of its newest change set ([Upgrade path](../admin/compatibility-policy#upgrade-path)).
 It runs under the migration lock in the migrate run only.
 A local database that migrates at start skips it.
-There, the guard in `master.xml` refuses a history from before 1.0.0-rc.1.
-The baseline's precondition stops a database on 1.0.0-rc.1. Reset it with `vp run dev:reset`.
-The changelog compatibility guard fails when the latest release tag does not have the floor's file.
+There, the guard in `master.xml` refuses a history from before 1.0.0-rc.31. Reset such a database with `vp run dev:reset`.
+The changelog compatibility guard fails when the latest release tag does not have the floor's change set.
+That tag can have it as a file, or as the identity of its baseline.
 
 `db/schema-fingerprint.sql` gives one sorted line for each object that the changelog decides.
 It leaves out what no changelog decides: runtime partitions, sequence positions, everything that an extension owns, and the names of not-null constraints.

@@ -38,8 +38,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.client.GitHubCallsF
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
-import de.tum.cit.aet.hephaestus.core.database.CommitIdentityResolutionSeedChange;
-import de.tum.cit.aet.hephaestus.core.database.GitLabCommitIdentityResolutionSeedChange;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGitHub;
@@ -93,9 +91,6 @@ import java.util.function.Consumer;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 import java.util.stream.Stream;
-import javax.sql.DataSource;
-import liquibase.database.core.PostgresDatabase;
-import liquibase.database.jvm.JdbcConnection;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
@@ -152,9 +147,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JdbcTemplate jdbc;
-
-    @Autowired
-    private DataSource dataSource;
 
     @Autowired
     private CommitIdentityResolutionRepository resolutions;
@@ -395,6 +387,7 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         var users = mock(GitHubUserProcessor.class);
         var reader = new CommitAuthorEnrichmentService(
                 commits,
+                mock(CommitContributorRepository.class),
                 resolutions,
                 mock(CommitAuthorResolver.class),
                 clients,
@@ -619,32 +612,6 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
                 .isZero();
         assertThat(authorOf(commit)).isNull();
         assertThat(committerOf(commit)).isNull();
-    }
-
-    @Test
-    void shouldSeedGitLabOnlyAndPreferAnAuthoredCommitOverANewerCommitter() throws Exception {
-        IdentityProvider gitlab = provider(IdentityProviderType.GITLAB, "https://gitlab.example.test");
-        Repository repository = repository(gitlab);
-        long authored = commit(repository, null, null, EMAIL);
-        long newer = commit(repository, null, null, "other@example.com");
-        jdbc.update("UPDATE git_commit SET committer_email = ? WHERE id = ?", EMAIL, newer);
-        commit(repository(), null, null, "github@example.com");
-        var change = new GitLabCommitIdentityResolutionSeedChange();
-        try (var connection = dataSource.getConnection()) {
-            var database = new PostgresDatabase();
-            database.setConnection(new JdbcConnection(connection));
-            change.execute(database);
-            connection.commit();
-        }
-
-        assertThat(jdbc.queryForList("SELECT repository_id FROM commit_identity_resolution", Long.class))
-                .containsOnly(Objects.requireNonNull(repository.getId()));
-        assertThat(jdbc.queryForList(
-                        "SELECT commit_id FROM commit_identity_resolution WHERE commit_id = ?", Long.class, authored))
-                .containsExactly(authored);
-        assertThat(jdbc.queryForList(
-                        "SELECT source FROM commit_identity_resolution WHERE commit_id = ?", String.class, authored))
-                .containsExactly("AUTHOR");
     }
 
     @Test
@@ -1610,15 +1577,28 @@ class CommitIdentityResolutionIntegrationTest extends BaseIntegrationTest {
         }
     }
 
-    private void seed() throws Exception {
-        var change = new CommitIdentityResolutionSeedChange();
-        try (var connection = dataSource.getConnection()) {
-            var database = new PostgresDatabase();
-            database.setConnection(new JdbcConnection(connection));
-            change.execute(database);
-            // Liquibase turns autocommit off, and it commits a change set itself.
-            connection.commit();
-        }
+    /** Queues one row for each email of each GitHub repository, with its newest commit as the representative. */
+    private void seed() {
+        jdbc.update("""
+                INSERT INTO commit_identity_resolution (repository_id, commit_id, contributor_id, source, state, attempts)
+                SELECT DISTINCT ON (e.repository_id, e.email)
+                       e.repository_id, e.commit_id, e.contributor_id, e.source, 'PENDING', 0
+                FROM (
+                  SELECT gc.repository_id, gc.author_email AS email, gc.id AS commit_id,
+                         CAST(NULL AS bigint) AS contributor_id, 'AUTHOR' AS source
+                  FROM git_commit gc
+                  UNION ALL
+                  SELECT gc.repository_id, gc.committer_email, gc.id, NULL, 'COMMITTER'
+                  FROM git_commit gc
+                  UNION ALL
+                  SELECT gc.repository_id, cc.email, gc.id, cc.id, 'CONTRIBUTOR'
+                  FROM commit_contributor cc JOIN git_commit gc ON gc.id = cc.commit_id
+                ) e
+                JOIN repository r ON r.id = e.repository_id
+                JOIN identity_provider p ON p.id = r.provider_id
+                WHERE p.type = 'GITHUB' AND e.email <> ''
+                ORDER BY e.repository_id, e.email, e.commit_id DESC
+                """);
     }
 
     private List<@Nullable String> states() {

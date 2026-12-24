@@ -24,7 +24,7 @@ public final class ScmVersion {
      * of them changes the fence.
      */
     public static String pullRequestFence(
-            String head, String target, String title, @Nullable String body, @Nullable ItemVersion context) {
+            String head, @Nullable String target, String title, @Nullable String body, @Nullable ItemVersion context) {
         requireObjectId(head);
         return "scm.pull_request:fence:v1:"
                 + digest(head, target, title, body, context == null ? null : context.value());

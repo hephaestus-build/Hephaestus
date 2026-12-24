@@ -110,6 +110,8 @@ const docsLintInputs = [
 ];
 
 const gradlew = "node scripts/run-gradlew.ts";
+// server/gradle.properties allows two workers, for a contributor's machine. A GitHub runner has four cores.
+const serverGateWorkers = process.env.GITHUB_ACTIONS === "true" ? " --max-workers=4" : "";
 // CI splits the two longest native suites, `test:tooling` and `test:agents`, across jobs with Node's
 // own file sharding (ci-cd.mdx § Parallelism and concurrency). Unset, each suite runs whole.
 const nodeTestShard = process.env.HEPHAESTUS_NODE_TEST_SHARD ?? "";
@@ -315,7 +317,7 @@ export default defineConfig({
 				"node scripts/check-java-nullness.ts && node --test scripts/check-java-nullness.test.ts",
 			),
 			"gate:server": run(
-				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue`,
+				`${gradlew} :spotlessCheck :application:spotlessCheck :application:pmdMain :application:pmdTest --quiet --continue${serverGateWorkers}`,
 			),
 			// After `gate:server`: one Gradle build per checkout. `pmdTest` compiled the tests there, so
 			// this reports what that compile found.
@@ -341,7 +343,7 @@ export default defineConfig({
 				"node --test scripts/check-api-operation-classification.test.ts && node scripts/check-api-operation-classification.ts",
 			),
 			"gate:architecture-debt": run(
-				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
+				"node --test scripts/check-architecture-debt.test.ts && node scripts/check-architecture-debt.ts && node --test scripts/check-module-borders.test.ts && node scripts/check-module-borders.ts && node --test scripts/check-moved-literals.test.ts && node scripts/check-moved-literals.ts",
 			),
 			"test:server:selection": run("node scripts/verify-server-test-selection.ts"),
 			"test:server:unit": run(
@@ -514,9 +516,10 @@ export default defineConfig({
 					...docsGates,
 					...loadGates,
 					"gate:load-syntax",
-					"gate:alerts",
 				],
 			}),
+			// The alert rule cases take minutes on every core, so a change runs them only when it reaches them.
+			"ci:tooling-and-alerts": group(["ci:tooling", "gate:alerts"]),
 			"ci:tooling-tests": group(["gate:tooling-tests", "gate:agent-tests"]),
 			"ci:webapp:static": group([
 				...webappGates,

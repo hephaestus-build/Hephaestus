@@ -5,6 +5,7 @@ import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import de.tum.cit.aet.hephaestus.workspaces.settings.ReviewScopeMode;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaceErasure.DueErasure;
 import de.tum.cit.aet.hephaestus.workspaces.spi.ClosedWorkspaces;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RecoveredResearchPeriods;
 import jakarta.persistence.LockModeType;
 import jakarta.persistence.QueryHint;
 import java.time.Instant;
@@ -38,6 +39,26 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
             @Param("workspaceId") long workspaceId,
             @Param("first") @Nullable LocalDate first,
             @Param("until") LocalDate until);
+
+    @Modifying
+    @Query(value = """
+        UPDATE workspace SET recovered_research_periods = CAST(
+            CAST(recovered_research_periods AS datemultirange)
+            - datemultirange(daterange(CAST(:first AS date), CAST(:until AS date), '[)')) AS text)
+        WHERE id = :workspaceId AND CAST(recovered_research_periods AS datemultirange)
+            @> daterange(CAST(:first AS date), CAST(:until AS date), '[)')
+        """, nativeQuery = true)
+    int releaseResearchDays(
+            @Param("workspaceId") long workspaceId,
+            @Param("first") @Nullable LocalDate first,
+            @Param("until") LocalDate until);
+
+    @Query(value = """
+        SELECT w.id, lower(period), upper(period)
+        FROM workspace w, unnest(CAST(w.recovered_research_periods AS datemultirange)) AS period
+        ORDER BY w.id, period
+        """, nativeQuery = true)
+    List<RecoveredResearchPeriods.Period> findRecoveredResearchPeriods();
 
     @Query(value = """
         SELECT EXISTS (SELECT 1 FROM workspace WHERE id = :workspaceId
@@ -109,13 +130,11 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
     /** Serialize the before-snapshot and update so concurrent admin changes cannot revert fields or misstate the audit trail. */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own id")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.id = :id")
     Optional<Workspace> findByIdForUpdate(@Param("id") Long id);
 
     /** Check the stored status in the locking query even when the caller already loaded this workspace. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("""
         SELECT w FROM Workspace w WHERE w.id = :workspaceId
           AND w.status <> de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus.PURGED
@@ -128,7 +147,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
      */
     @WorkspaceAgnostic("Locking read of the tenant root itself, by its own slug")
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query(
             "SELECT w FROM Workspace w WHERE w.workspaceSlug = :slug AND w.kind = de.tum.cit.aet.hephaestus.workspaces.WorkspaceKind.TEAM")
     Optional<Workspace> findByWorkspaceSlugForUpdate(@Param("slug") String slug);
@@ -139,7 +157,6 @@ public interface WorkspaceRepository extends JpaRepository<Workspace, Long> {
 
     /** At most one workspace binds an organization ({@code uc_workspaceorganization_id_col}). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
-    @QueryHints(@QueryHint(name = "jakarta.persistence.lock.timeout", value = "5000"))
     @Query("SELECT w FROM Workspace w WHERE w.organizationId = :organizationId")
     Optional<Workspace> findByOrganizationIdForUpdate(@Param("organizationId") Long organizationId);
 

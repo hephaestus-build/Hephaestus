@@ -64,7 +64,7 @@ An exception message is written for developers, so it reaches the client only fr
 - A domain exception that its own advice maps keeps its message. Write that message for the reader.
 - `InvalidInputException` (`platform/errors`) carries a value that the sender must change. `GlobalControllerAdvice` returns its message in a 400 problem.
 - A `ResponseStatusException` keeps its reason.
-- `IllegalArgumentException`, `IllegalStateException`, `NoSuchElementException` and every other generic type get a fixed `detail`. Any code, a library included, throws them, and their messages can name internal values. The advice logs the exception class, never the message.
+- `IllegalArgumentException`, `IllegalStateException`, `NoSuchElementException` and every other generic type get a fixed `detail`. Any code, a library included, throws them, and their messages can name internal values. No answer carries such a message.
 - The OAuth callback sends a browser a reason code and no text. The web app has the text for each code in `connect-failure.ts`. A caller that accepts only JSON gets a sentence. For a failed finalization, both come from `ConnectFinalization.Failed`, which a connection strategy creates. The callback never shows the provider's `error` or `error_description`.
 
 The Semgrep rule `java-generic-exception-message-to-client` (`security/semgrep/errors.yaml`) refuses the message of a generic type in a problem detail, a `ResponseStatusException`, or an argument of a call in an `@ExceptionHandler` method.
@@ -136,8 +136,8 @@ The advice handles this exception and returns the same `errors` map shape as bod
 
 ## Testing expectations
 
-- Add WebTestClient or MockMvc tests that trigger the exception path and assert the `ProblemDetail` body.
-- Cover the advice indirectly through integration tests so we catch serialization regressions when upgrading Spring Boot.
+Trigger the exception path over HTTP (`MockMvc` or `WebTestClient`), and assert the `ProblemDetail` body.
+Thus, the test also catches a serialization change in a Spring Boot upgrade.
 
 ## Problem types
 
@@ -289,6 +289,22 @@ The model cannot be chosen for personal conversations, and nothing was changed.
 `declaredTier` names the model's data-handling tier when it was chosen for another one.
 Without either property, the model no longer exists.
 
+### practice-has-review-history
+
+The practice has recorded review history, so it cannot be deleted. A finished trial counts as review history. To stop the practice, set **Reviewed by** to **Nobody**.
+
+### practice-not-a-draft
+
+The practice is in use, and the request needs a draft practice.
+
+### practice-slug-conflict
+
+A practice in the workspace already has this slug. A draft practice holds its slug too.
+
+### practice-version-changed
+
+The practice changed after the client read it. `currentVersionId` names its current version. Read the practice again, then repeat the change.
+
 ### public-address-not-confirmed
 
 HTTP status: 409. The database belongs to another public address, or provider changes are held. The server started no change at the provider. Ask an instance admin to confirm the address of this server under **Instance settings**, then try again.
@@ -299,7 +315,7 @@ The research dataset would have fewer participants than the floor. `minPeople` n
 
 ### research-window-overlap
 
-An earlier research export of the same workspace includes at least one requested UTC day.
+An earlier research export of the same workspace includes at least one requested UTC day, or the day is reserved without an export record.
 Choose other days, even if the earlier dataset is closed.
 
 ### retention-shortens

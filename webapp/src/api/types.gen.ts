@@ -471,6 +471,7 @@ export type AuthEventEventType =
 	| "PRODUCT_FEEDBACK_FILED_BY_ADMIN"
 	| "RESEARCH_DATASET_RELEASED"
 	| "RESEARCH_REMOVAL_RECORDED"
+	| "RESEARCH_RESERVED_DAYS_CHANGED"
 	| "MCP_CLIENT_APPROVED"
 	| "MCP_CLIENT_REFUSED"
 	| "MCP_CLIENT_REVOKED";
@@ -3152,6 +3153,10 @@ export type GeneratedPathReview = {
 	withheld: boolean;
 };
 
+export type GetStartedRequest = {
+	hidden: boolean;
+};
+
 export type GitHubAccountType = "USER" | "ORGANIZATION";
 
 /**
@@ -4548,6 +4553,16 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
+/**
+ * The accounts that depend on a login provider.
+ */
+export type LoginProviderDependentAccounts = {
+	/**
+	 * active accounts with no other sign-in; absent for 1 to 4
+	 */
+	count?: number;
+};
+
 export type LoginProviderProviderType =
 	| "GITHUB"
 	| "GITLAB"
@@ -4803,6 +4818,15 @@ export type MyProductFeedback = {
 	 * the model is busy with other work, so the draft waits for it
 	 */
 	waitingForModel: boolean;
+};
+
+export type NarrowResearchReservedDays = {
+	/**
+	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
+	 */
+	keep: Array<ResearchDays>;
+	reserved: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -6800,8 +6824,12 @@ export type PublicActivityPersonWeek = {
 	start: Date;
 };
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export type PublicActivityPolicy = {
 	allowed: boolean;
+	etag: string;
 };
 
 export type PublicActivityRepository = {
@@ -7322,6 +7350,17 @@ export type ResearchConsent = {
 	researchOrganization?: string;
 };
 
+/**
+ * UTC days, the last one included.
+ */
+export type ResearchDays = {
+	/**
+	 * Absent when every day through the last day is meant
+	 */
+	firstDay?: Date;
+	lastDay: Date;
+};
+
 export type ResearchDisclosureClosure = "DESTROYED" | "ANONYMIZED";
 
 /**
@@ -7346,6 +7385,20 @@ export type ResearchRemovalObligation = {
 
 export type ResearchRemovalReceipt = {
 	recorded: number;
+};
+
+export type ResearchReservedDays = {
+	/**
+	 * The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.
+	 */
+	datasetId?: string;
+	days: ResearchDays;
+	workspaceId: string;
+};
+
+export type ReserveResearchDays = {
+	days: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -7975,6 +8028,11 @@ export type ReviewHealth = {
 export type ReviewHealthCode =
 	| "QUEUE_STALLED"
 	| "QUEUE_HELD_FOR_BUDGET"
+	| "REVIEWS_OFF"
+	| "AUTOMATIC_REVIEWS_OFF"
+	| "NO_MODEL"
+	| "UNOFFERED_CAPABILITIES"
+	| "UNCAPTURABLE_READS"
 	| "DELIVERY_PAUSED"
 	| "FEEDBACK_OFF"
 	| "NOTHING_IN_SCOPE";
@@ -7982,6 +8040,7 @@ export type ReviewHealthCode =
 export type ReviewHealthEvidence =
 	| QueueStallEvidence
 	| QueueBudgetEvidence
+	| StoppedPracticesEvidence
 	| DeliveryEvidence
 	| FeedbackModeEvidence
 	| ScopeEvidence;
@@ -9168,6 +9227,17 @@ export type StopRestoreChecksRequest = {
 	heldSince: string;
 };
 
+export type StoppedPracticesEvidence = {
+	/**
+	 * How many practices the problem stops, of those that Hephaestus reviews
+	 */
+	practicesStopped: number;
+	/**
+	 * The slugs of the first 20 of them
+	 */
+	slugs: Array<string>;
+};
+
 /**
  * The immutable version of a team item that the review pinned (ADR 0165), with its number in that item.
  */
@@ -9829,7 +9899,7 @@ export type TeamProjectJoin = {
 };
 
 /**
- * A team project's join link. A signed-in person who has it can join the team
+ * A team project's join link. A signed-in person who has it can join the team while team mentoring is on. While it is off, the link stays, and nobody can join through it
  */
 export type TeamProjectJoinLink = {
 	createdAt: Date;
@@ -10599,6 +10669,10 @@ export type UpdateProductFeedbackDestinations = {
 export type UpdateProductFeedbackSharing = {
 	allowPublic: boolean;
 	mention: boolean;
+};
+
+export type UpdatePublicActivityPolicy = {
+	allowed: boolean;
 };
 
 export type UpdatePublicUsagePolicy = {
@@ -11703,6 +11777,10 @@ export type WorkspaceOnboarding = {
 	 */
 	conversationRefusal?: AiRefusalReason;
 	enabled: boolean;
+	/**
+	 * Whether this member hid Get started in this workspace
+	 */
+	getStartedHidden: boolean;
 	links: Array<WorkspaceOnboardingLink>;
 	needsSetup: boolean;
 	workspaceName: string;
@@ -13471,6 +13549,39 @@ export type AdminUpdateLoginProviderResponses = {
 export type AdminUpdateLoginProviderResponse =
 	AdminUpdateLoginProviderResponses[keyof AdminUpdateLoginProviderResponses];
 
+export type AdminCountLoginProviderDependentAccountsData = {
+	body?: never;
+	path: {
+		registrationId: string;
+	};
+	query?: never;
+	url: "/admin/login-providers/{registrationId}/dependent-accounts";
+};
+
+export type AdminCountLoginProviderDependentAccountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCountLoginProviderDependentAccountsError =
+	AdminCountLoginProviderDependentAccountsErrors[keyof AdminCountLoginProviderDependentAccountsErrors];
+
+export type AdminCountLoginProviderDependentAccountsResponses = {
+	/**
+	 * OK
+	 */
+	200: LoginProviderDependentAccounts;
+};
+
+export type AdminCountLoginProviderDependentAccountsResponse =
+	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
+
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
 	path?: never;
@@ -14780,7 +14891,7 @@ export type ReleaseResearchDatasetData = {
 
 export type ReleaseResearchDatasetErrors = {
 	/**
-	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day, or the day is reserved. Or consent changed or a restore lost a release record. Nothing was exported.
 	 */
 	409: ProblemDetail;
 	/**
@@ -14840,6 +14951,102 @@ export type CheckResearchRemovalsResponses = {
 
 export type CheckResearchRemovalsResponse =
 	CheckResearchRemovalsResponses[keyof CheckResearchRemovalsResponses];
+
+export type ListResearchReservedDaysData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ListResearchReservedDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListResearchReservedDaysError =
+	ListResearchReservedDaysErrors[keyof ListResearchReservedDaysErrors];
+
+export type ListResearchReservedDaysResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ResearchReservedDays>;
+};
+
+export type ListResearchReservedDaysResponse =
+	ListResearchReservedDaysResponses[keyof ListResearchReservedDaysResponses];
+
+export type ReserveResearchDaysData = {
+	body: ReserveResearchDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ReserveResearchDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReserveResearchDaysError = ReserveResearchDaysErrors[keyof ReserveResearchDaysErrors];
+
+export type ReserveResearchDaysResponses = {
+	/**
+	 * Reserved
+	 */
+	204: void;
+};
+
+export type ReserveResearchDaysResponse =
+	ReserveResearchDaysResponses[keyof ReserveResearchDaysResponses];
+
+export type NarrowResearchReservedDaysData = {
+	body: NarrowResearchReservedDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days/narrowing";
+};
+
+export type NarrowResearchReservedDaysErrors = {
+	/**
+	 * The named days are no longer reserved. Nothing changed.
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type NarrowResearchReservedDaysError =
+	NarrowResearchReservedDaysErrors[keyof NarrowResearchReservedDaysErrors];
+
+export type NarrowResearchReservedDaysResponses = {
+	/**
+	 * Changed
+	 */
+	204: void;
+};
+
+export type NarrowResearchReservedDaysResponse =
+	NarrowResearchReservedDaysResponses[keyof NarrowResearchReservedDaysResponses];
 
 export type CloseResearchDisclosureData = {
 	body: CloseResearchDisclosure;
@@ -15155,13 +15362,27 @@ export type GetPublicActivityPolicyResponse =
 	GetPublicActivityPolicyResponses[keyof GetPublicActivityPolicyResponses];
 
 export type UpdatePublicActivityPolicyData = {
-	body: PublicActivityPolicy;
+	body: UpdatePublicActivityPolicy;
+	headers?: {
+		/**
+		 * The ETag of the policy that the change starts from
+		 */
+		"If-Match"?: string;
+	};
 	path?: never;
 	query?: never;
 	url: "/admin/settings/public-activity";
 };
 
 export type UpdatePublicActivityPolicyErrors = {
+	/**
+	 * The instance settings changed after the policy was loaded
+	 */
+	412: ProblemDetail;
+	/**
+	 * If-Match is required
+	 */
+	428: ProblemDetail;
 	/**
 	 * A problem. Its type names the kind.
 	 */
@@ -15177,7 +15398,7 @@ export type UpdatePublicActivityPolicyError =
 
 export type UpdatePublicActivityPolicyResponses = {
 	/**
-	 * OK
+	 * Policy saved
 	 */
 	200: PublicActivityPolicy;
 };
@@ -19939,10 +20160,6 @@ export type ListTeamProjectsData = {
 
 export type ListTeamProjectsErrors = {
 	/**
-	 * Team mentoring is off in the workspace
-	 */
-	404: ProblemDetail;
-	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -20021,7 +20238,7 @@ export type RemoveTeamProjectData = {
 
 export type RemoveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20069,7 +20286,7 @@ export type RevokeTeamProjectJoinLinkData = {
 
 export type RevokeTeamProjectJoinLinkErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -20114,7 +20331,7 @@ export type GetTeamProjectJoinLinkData = {
 
 export type GetTeamProjectJoinLinkErrors = {
 	/**
-	 * The team project has no working join link or does not exist, or team mentoring is off
+	 * The team project has no join link, its link expired, or it does not exist
 	 */
 	404: ProblemDetail;
 	/**
@@ -20205,7 +20422,7 @@ export type RemoveTeamProjectMemberData = {
 
 export type RemoveTeamProjectMemberErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**
@@ -23482,6 +23699,40 @@ export type DismissMemberOnboardingResponses = {
 export type DismissMemberOnboardingResponse =
 	DismissMemberOnboardingResponses[keyof DismissMemberOnboardingResponses];
 
+export type UpdateGetStartedData = {
+	body: GetStartedRequest;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/onboarding/me/get-started";
+};
+
+export type UpdateGetStartedErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type UpdateGetStartedError = UpdateGetStartedErrors[keyof UpdateGetStartedErrors];
+
+export type UpdateGetStartedResponses = {
+	/**
+	 * OK
+	 */
+	200: WorkspaceOnboarding;
+};
+
+export type UpdateGetStartedResponse = UpdateGetStartedResponses[keyof UpdateGetStartedResponses];
+
 export type GetMemberOnboardingSettingsData = {
 	body?: never;
 	path: {
@@ -25067,7 +25318,7 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -26212,7 +26463,7 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -29872,7 +30123,7 @@ export type LeaveTeamProjectData = {
 
 export type LeaveTeamProjectErrors = {
 	/**
-	 * The workspace has no such team project, or team mentoring is off
+	 * The workspace has no such team project
 	 */
 	404: ProblemDetail;
 	/**

@@ -1987,6 +1987,8 @@ void test("a pull-request workflow cancels its superseded runs and nothing else"
 		event: {
 			action: "synchronize",
 			number,
+			// ci-visual-review.yml starts only for this label, and another label's run has a lane of its own.
+			label: { name: "visual-review" },
 			pull_request: { number, head: { sha, ref: "patch-1", repo: { full_name: head } } },
 			repository: { default_branch: "main" },
 		},
@@ -2534,6 +2536,10 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		"drills 1.37 amd64",
 		"calico 1.35 amd64",
 	]);
+	assert.deepEqual(clusterLegs(true, false, false), ["k3d 1.37 amd64", "drills 1.37 amd64"]);
+	// The nightly run names no selection, so it takes the default and runs every leg.
+	assert.equal(nightly.hasIn(["jobs", "Kubernetes", "with", "variants"]), false);
+	assert.equal(kubernetes.getIn(["on", "workflow_call", "inputs", "variants", "default"]), true);
 	for (const caller of [cicd, nightly]) {
 		assert.equal(caller.hasIn(["jobs", "Kubernetes", "strategy"]), false);
 		assert.equal(caller.getIn(["jobs", "Kubernetes", "name"]), "Kubernetes");
@@ -2649,6 +2655,25 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 		asArray(filters.kubernetes, "Kubernetes paths").includes("scripts/kubernetes-memory-drill.ts"),
 		"an eviction-drill change must select its blocking cluster jobs",
 	);
+	// The deletion of a question, and the model request after it. The removal drill proves both on a cluster.
+	const clusterPaths = asArray(filters.kubernetes, "Kubernetes paths").map((entry) =>
+		asString(entry, "path"),
+	);
+	const sources = await posixGlob("server/application/src/main/**/*.{java,ts}");
+	for (const name of [
+		"mentor/conversation/ConversationDeletions.java",
+		"mentor/runtime/MentorEffectErasure.java",
+		"agentruns/run/AgentRuns.java",
+		"agentruns/run/AgentRunRepository.java",
+		"resources/agent/turn.ts",
+	]) {
+		const source = sources.find((file) => file.endsWith(`/${name}`));
+		assert.ok(source !== undefined, name);
+		assert.ok(
+			clusterPaths.some((pattern) => minimatch(source, pattern)),
+			name,
+		);
+	}
 	assert.equal(cicd.getIn(["jobs", "Release-preflight", "permissions", "actions"]), "read");
 	const preflight = cicd.getIn(["jobs", "Release-preflight", "steps"]);
 	assert.ok(isSeq(preflight));
@@ -2659,7 +2684,7 @@ void test("the queue runs roll, while nightly and dispatch add eviction", async 
 	);
 });
 
-void test("replacement-storage recovery runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("replacement-storage recovery runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2698,7 +2723,11 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "kubernetes-recovery": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",
@@ -2726,7 +2755,7 @@ void test("replacement-storage recovery runs nightly and on relevant pull reques
 	);
 });
 
-void test("the release history drill runs nightly and on relevant pull requests, never in the merge queue", async () => {
+void test("the release history drill runs nightly and in each cluster run of a relevant pull request or merge group", async () => {
 	const source = await readFile(".github/workflows/cicd.yml", "utf8");
 	const cicd = parseDocument(source);
 	const nightly = parseDocument(await readFile(".github/workflows/kubernetes-nightly.yml", "utf8"));
@@ -2755,6 +2784,10 @@ void test("the release history drill runs nightly and on relevant pull requests,
 	for (const [file, relevant] of [
 		["deploy/chart/hephaestus/templates/server.yaml", true],
 		["scripts/release-history-drill.ts", true],
+		[
+			"server/application/src/main/java/de/tum/cit/aet/hephaestus/operations/release/kubernetes/KubernetesRolloutReader.java",
+			true,
+		],
 		["deploy/chart/hephaestus/templates/networkpolicy.yaml", false],
 		["webapp/src/routes/index.tsx", false],
 	] as const) {
@@ -2776,7 +2809,11 @@ void test("the release history drill runs nightly and on relevant pull requests,
 			const enabled = expandExpressions(input, {
 				needs: { "detect-changes": { outputs: { "release-history": selected } } },
 			});
-			assert.equal(enabled, String(relevant && event === "pull_request"), `${event}: ${file}`);
+			assert.equal(
+				enabled,
+				String(relevant && ["pull_request", "merge_group"].includes(event)),
+				`${event}: ${file}`,
+			);
 			assert.equal(
 				evaluateLeg(drill.get("if"), event === "merge_group", {
 					minor: "1.37",

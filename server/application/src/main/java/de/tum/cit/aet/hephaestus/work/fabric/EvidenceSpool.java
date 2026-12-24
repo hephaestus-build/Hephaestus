@@ -28,9 +28,6 @@ import org.springframework.util.FileSystemUtils;
  * keep their owner and lease for reconciliation; a dead process leaves an unlocked copy that startup removes.
  */
 public final class EvidenceSpool {
-    /** Names written by the previous process-only spool, removed at the stopped-schema upgrade or restart. */
-    public static final String PREFIX = "git-snapshot-";
-
     private static final String LEASE = ".lease";
     private static final Logger log = LoggerFactory.getLogger(EvidenceSpool.class);
     private static final Map<Path, Copy> COPIES = new ConcurrentHashMap<>();
@@ -164,7 +161,8 @@ public final class EvidenceSpool {
             }
         }
         try {
-            if (directoryExists(root))
+            // A fabric root that is a link or a file counts as a failure, so the server does not start on it.
+            if (directoryExists(fabricRoot) && directoryExists(root))
                 try (var workspaces = Files.list(root)) {
                     for (Path workspace : workspaces.toList()) {
                         if (!Files.isDirectory(workspace, LinkOption.NOFOLLOW_LINKS)) {
@@ -189,20 +187,6 @@ public final class EvidenceSpool {
                     .addKeyValue("event.name", "evidence.spool.cleanup.failed")
                     .addKeyValue("error.type", failure.getClass().getName())
                     .log("Could not list the evidence spool");
-            remaining++;
-        }
-        try {
-            if (directoryExists(fabricRoot))
-                try (var entries = Files.list(fabricRoot)) {
-                    for (Path entry : entries.toList()) {
-                        if (entry.getFileName().toString().startsWith(PREFIX) && !remove(entry)) remaining++;
-                    }
-                }
-        } catch (IOException failure) {
-            log.atWarn()
-                    .addKeyValue("event.name", "evidence.spool.cleanup.failed")
-                    .addKeyValue("error.type", failure.getClass().getName())
-                    .log("Could not list the legacy evidence spool");
             remaining++;
         }
         return remaining;

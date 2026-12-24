@@ -59,6 +59,8 @@ export interface ProgramOutcome {
 	/** What the practice's review sessions did. The runner that opens them adds it. */
 	reviewSessions?: ReviewSessionFacts;
 	coverageReached: Receipts;
+	/** When the program started, on the clock of `performance.now()`, which no clock change moves. */
+	startedAt: number | null;
 	durationMs: number | null;
 }
 
@@ -97,6 +99,7 @@ export function notReached(
 		stopReason,
 		calls: noCalls(),
 		coverageReached: { ...receipts },
+		startedAt: null,
 		durationMs: null,
 	};
 }
@@ -158,7 +161,7 @@ export async function runPracticeProgram(
 	job: ProgramJob,
 	services: ProgramServices & { receipts: Receipts; requiredSources: readonly RequiredSource[] },
 ): Promise<ProgramOutcome> {
-	const started = Date.now();
+	const startedAt = performance.now();
 	/** The coverage each review of this practice returned: the only host coverage its candidate may carry. */
 	const returned = new Set<string>();
 	let scopeRequired = false;
@@ -202,7 +205,8 @@ export async function runPracticeProgram(
 		stopReason,
 		calls: execution.calls,
 		coverageReached: { ...services.receipts },
-		durationMs: Date.now() - started,
+		startedAt,
+		durationMs: Math.round(performance.now() - startedAt),
 	});
 	const { failure } = execution;
 	if (failure !== undefined) {

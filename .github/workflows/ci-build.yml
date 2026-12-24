@@ -66,6 +66,10 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -73,8 +77,9 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
+        id: postgres
         with:
           phase: wait
       - name: OpenAPI specification and client
@@ -85,8 +90,8 @@ jobs:
         run: |
           vp run generate:api
           status=0
-          if ! node scripts/assert-generated-clean.ts server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
-            echo "drift=server/openapi.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
+          if ! node scripts/assert-generated-clean.ts server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api; then
+            echo "drift=server/openapi.yaml server/agent-gateway.yaml webapp/src/api extension/src/api figma-plugin/src/api" >> "$GITHUB_OUTPUT"
             echo "::error::OpenAPI out of sync. Apply the patch from the generated-files artifact (docs/contributor/ci-cd.mdx § Generated file drift), or run: vp run generate:api"
             echo "### OpenAPI Validation" >> $GITHUB_STEP_SUMMARY
             echo "| Check | Status | Fix |" >> $GITHUB_STEP_SUMMARY
@@ -131,7 +136,9 @@ jobs:
       - name: Migration chain, schema drift and ERD
         id: schema
         continue-on-error: true
-        if: always()
+        # It runs after a failed check above, but not after a failed setup: Gradle would then read a server build
+        # whose download still runs, and report a drift that does not exist.
+        if: ${{ !cancelled() && steps.postgres.outcome == 'success' }}
         run: |
           POSTGRES_PASSWORD="$(openssl rand -hex 24)"
           echo "::add-mask::${POSTGRES_PASSWORD}"
@@ -233,13 +240,17 @@ jobs:
           base-sha: ${{ inputs.postgres_base_sha }}
           image-changed: ${{ inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
       - uses: ./.github/actions/setup-caches
       - uses: ./.github/actions/restore-server-build
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait
@@ -301,6 +312,10 @@ jobs:
           # action's build runs before a merge group needs it.
           image-changed: ${{ inputs.drill_inputs_changed == 'true' && 'true' || inputs.postgres_image_changed }}
           tag: hephaestus-postgres:ci
+      - uses: ./.github/actions/restore-server-build
+        with:
+          phase: start
+          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
       - uses: ./.github/actions/setup-toolchain
         with:
           install: "frozen"
@@ -308,7 +323,7 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         id: server
         with:
-          artifact: ${{ env.SERVER_BUILD_ARTIFACT }}
+          phase: wait
       - uses: ./.github/actions/postgres-image
         with:
           phase: wait

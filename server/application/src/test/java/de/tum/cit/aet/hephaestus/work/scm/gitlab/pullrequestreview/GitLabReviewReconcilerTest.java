@@ -148,7 +148,11 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
         when(reviewRepository.findByNativeIdAndProviderId(nativeId, 7L)).thenReturn(Optional.of(legacy));
 
         PullRequestReview review = reconciler.findOrCreateCommentedReview(
-                pr, approver, "gid://gitlab/Discussion/a1", APPROVED_AT, PROVIDER_ID, null);
+                pr,
+                approver,
+                new GitLabReviewReconciler.Discussion("gid://gitlab/Discussion/a1", APPROVED_AT, null),
+                PROVIDER_ID,
+                null);
 
         assertThat(review).isNull();
         assertThat(legacy.getSubmittedAt()).isEqualTo(MERGED_AT);
@@ -175,7 +179,11 @@ class GitLabReviewReconcilerTest extends BaseUnitTest {
         when(suppression.isSuppressed(7L, "99", null)).thenReturn(true);
 
         assertThat(reconciler.findOrCreateCommentedReview(
-                        pr, approver, "gid://gitlab/Discussion/b2", APPROVED_AT, PROVIDER_ID, null))
+                        pr,
+                        approver,
+                        new GitLabReviewReconciler.Discussion("gid://gitlab/Discussion/b2", APPROVED_AT, null),
+                        PROVIDER_ID,
+                        null))
                 .isNull();
 
         verify(reviewRepository, never()).findByNativeIdAndProviderId(any(), any());

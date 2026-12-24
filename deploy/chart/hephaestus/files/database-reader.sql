@@ -283,7 +283,7 @@ DECLARE
             "feedback_producer", "feedback_producer_reason", "submitted_at", "admitted_at", "started_at",
             "execution_started_at", "completed_at", "scan_call_until"],
         "review_job_script_run": ["job_id", "attempt", "practice_id", "workspace_id", "practice_version_id", "status",
-            "script_kind", "stop_reason", "finished_at", "duration_ms"],
+            "script_kind", "stop_reason", "started_at", "finished_at", "duration_ms"],
         "review": ["id", "workspace_id", "item_id", "kind", "version_kind", "item_version", "base_version", "origin",
             "event_id", "batch_id", "setup_id", "lineage_setup_id", "requested_by_id", "request_key", "audience",
             "audience_team_id", "status", "stop_reason", "cancel_requested", "feedback_producer", "rollout_revision",

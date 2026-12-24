@@ -34,7 +34,8 @@ class ReviewCommandListenerLoggingTest {
                 requests,
                 mock(ReviewCommandReplies.class),
                 mock(ReviewRepository.class),
-                mock(ReviewItemRepository.class));
+                mock(ReviewItemRepository.class),
+                mock(ReviewFeedbackCounts.class));
 
         Logger logger = (Logger) LoggerFactory.getLogger(ReviewCommandListener.class);
         ListAppender<ILoggingEvent> appender = new ListAppender<>();

@@ -30,8 +30,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 
 /**
  * A workspace admin's default project end, which ends the time the workspace's project teams' submitted work is kept
- * (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace, as the team project
- * routes do.
+ * (ADR 0165, policy P4). Every route answers 404 while team mentoring is off in the workspace.
  */
 @WorkspaceScopedController
 @TeamOnly

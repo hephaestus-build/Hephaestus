@@ -25,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.dto.GitLabWebhookLabel;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.dto.GitLabIssueEventDTO;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.GitLabMilestoneProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.milestone.dto.GitLabMilestoneDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.sync.ProviderStateVersion;
 import java.time.Instant;
@@ -60,6 +62,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
     private final IssueRepository issueRepository;
     private final IssueWriter issueWriter;
     private final MilestoneRepository milestoneRepository;
+    private final GitLabMilestoneProcessor milestones;
     private final IssueTypeRepository issueTypeRepository;
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabItemIdentity identity;
@@ -69,6 +72,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             IssueRepository issueRepository,
             IssueWriter issueWriter,
             MilestoneRepository milestoneRepository,
+            GitLabMilestoneProcessor milestones,
             IssueTypeRepository issueTypeRepository,
             UserRepository userRepository,
             LabelRepository labelRepository,
@@ -78,6 +82,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         this.issueRepository = issueRepository;
         this.issueWriter = issueWriter;
         this.milestoneRepository = milestoneRepository;
+        this.milestones = milestones;
         this.issueTypeRepository = issueTypeRepository;
         this.eventPublisher = eventPublisher;
         this.identity = identity;
@@ -302,7 +307,7 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
             @Nullable Integer commentsCount,
             @Nullable List<SyncLabelData> syncLabels,
             @Nullable List<SyncAssigneeData> syncAssignees,
-            @Nullable Integer milestoneIid,
+            @Nullable GitLabMilestoneDTO milestone,
             @Nullable String typeName,
             @Nullable String closedAsDuplicateOfGid) {}
 
@@ -401,14 +406,8 @@ public class GitLabIssueProcessor extends BaseGitLabProcessor {
         // State mapping
         Issue.State issueState = convertState(data.state());
 
-        // Resolve milestone by iid + repository (milestones are synced before issues)
-        Long milestoneId = null;
-        if (data.milestoneIid() != null) {
-            milestoneId = milestoneRepository
-                    .findByNumberAndRepositoryId(data.milestoneIid(), repository.getId())
-                    .map(Milestone::getId)
-                    .orElse(null);
-        }
+        Milestone milestone = milestones.findOrCreate(data.milestone(), repository);
+        Long milestoneId = milestone == null ? null : milestone.getId();
 
         String duplicateOfGid = data.closedAsDuplicateOfGid();
         String stateReason = resolveStateReason(issueState, duplicateOfGid != null && !duplicateOfGid.isBlank());

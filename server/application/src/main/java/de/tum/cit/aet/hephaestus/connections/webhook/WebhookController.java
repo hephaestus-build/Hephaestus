@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.webhook;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimitExempt;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSignatureVerifier;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import jakarta.servlet.http.HttpServletRequest;
@@ -26,6 +27,9 @@ public class WebhookController {
     }
 
     /** The pattern also matches {@code /webhooks/{kind}} itself, with an empty {@code path}. */
+    @RateLimitExempt(
+            reason = "a signature or route credential is checked before any work, and a refused provider event can be"
+                    + " lost")
     @PostMapping("/webhooks/{kind}/{*path}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> ingest(@PathVariable String kind, @PathVariable String path, HttpServletRequest req) {

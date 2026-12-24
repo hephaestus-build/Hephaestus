@@ -196,16 +196,6 @@ public interface SyncTargetProvider
             @Nullable RecentWindow issueRecentWindow,
             @Nullable RecentWindow pullRequestRecentWindow,
             Long nativeId) {
-        /** @return true if full sync has never run or is older than {@code staleThreshold} */
-        public boolean needsFullSync(Instant staleThreshold) {
-            return lastFullSyncAt == null || lastFullSyncAt.isBefore(staleThreshold);
-        }
-
-        /** @return true if labels have never been synced or are older than {@code staleThreshold} */
-        public boolean needsLabelSync(Instant staleThreshold) {
-            return lastLabelsSyncedAt == null || lastLabelsSyncedAt.isBefore(staleThreshold);
-        }
-
         /** @return true if issue backfill has been initialized (high water mark captured) */
         public boolean isIssueBackfillInitialized() {
             return issueBackfillHighWaterMark != null;
