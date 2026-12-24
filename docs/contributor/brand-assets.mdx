@@ -11,9 +11,9 @@ The figure is code. No picture of it is drawn by hand, and the repository has al
 
 | Source | What it makes | Command |
 | --- | --- | --- |
-| `BODY` in `webapp/src/components/brand/flame/form.ts` and `webapp/brand/flame-light.py` | `light.webp`, the color and the light on the body | `blender --background --factory-startup --python webapp/brand/flame-light.py` |
+| `BODY` in `webapp/src/components/brand/flame/form.ts` and `webapp/brand/flame-light.py` | `light.webp`, the color and the light on the body | `blender --background --factory-startup --python-exit-code 1 --python webapp/brand/flame-light.py` |
 | `webapp/src/components/brand/flame/` with `light.webp` | The living figure, and the two pictures `hephaestus.png` and `hephaestus-small.png` in `webapp/brand/` | `vp run --filter webapp export:assets --only figure` |
-| The two pictures in `webapp/brand/` | Every other image of the figure | `vp run --filter webapp export:assets` |
+| The two pictures in `webapp/brand/` | Every other brand image | `vp run --filter webapp export:assets` |
 
 `hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
 
@@ -53,10 +53,10 @@ This needs [Blender](https://www.blender.org/download/) 5.3. The repository does
 To compare the new picture with the present one, write it to another path:
 
 ```bash
-blender --background --factory-startup --python webapp/brand/flame-light.py -- /tmp/light.webp
+blender --background --factory-startup --python-exit-code 1 --python webapp/brand/flame-light.py -- /tmp/light.webp
 ```
 
-Two renders of the same script differ a little, because the light is sampled.
+The present picture is older than the script, so a render differs from it a little.
 Thus, commit a new `light.webp` only when you change the figure.
 
 Then render the source pictures again and look at them:
