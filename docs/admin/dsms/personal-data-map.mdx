@@ -469,6 +469,7 @@ context folder result showed. Erasing an entry also erases the `search_conversat
 Other tool results copy no one's data.
 
 The server stores a context folder result as a note of what was read and when, never its output (ADR 0154).
+A summary that a turn wrote after its question can quote such an output, so the server does not store it.
 A result that an earlier release stored keeps its output until a later release converts it.
 A server of this release replays the note in its place, so no model reads that output again.
 During a rolling upgrade, a server of the earlier release still replays it.
