@@ -148,6 +148,23 @@ The committer of a commit that a coding tool wrote counts as its author.
 The upgrade that adds this mark does not change earlier records.
 Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
 
+An erasure can also remove an older result of another developer about a pull request.
+The person must be an author or a co-author of a stored commit of that pull request.
+A linked committer counts as the author when the author has the same email but no linked profile.
+
+An older result comes from a release that did not yet record who made the change.
+A later result counts as an older one when its review used a stored copy from such a release again.
+This rule does not remove an older result that could not read the change.
+
+For an older result, the erasure looks at the copy record.
+It also looks at the stored commits that are linked to the pull request and to a profile of the person.
+If the record does not name the person and there is no such commit, the erasure can miss the result.
+
+An erasure that ran in an earlier release did not use the stored commits to find such results.
+It also did not mark the commits whose text it removed.
+So Hephaestus can still show and use an older result about these commits.
+This ends if a later sync marks one of them as erased.
+
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
 The feedback on a result that stays goes when the feedback's own record names the person without this mark.

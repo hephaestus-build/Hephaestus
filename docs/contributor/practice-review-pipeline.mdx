@@ -1297,6 +1297,7 @@ It refuses each read while the developer's account is blocked, is being deleted 
 
 **No AI** of another person whose words the capture copied does not refuse the result.
 A blocked account of that person does not refuse it.
+Both refuse it when that person made the change, as the rules for an SCM item below say.
 
 An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
 The result can be read again after the erasure if the capture only names that person and its own text does not.
@@ -1310,6 +1311,38 @@ It refuses AI processing when one of them chose **No AI** or has a blocked accou
 The people of a pull request's commits refuse only a result that could read the change.
 Such a result cites a commit record, or its practice declares the diff or the tree.
 A result whose sources or practice version are not recorded counts as one that could.
+
+`ResultWorkRefusals` asks two sources who these people are:
+
+- The commits that are stored now.
+- The copy record of the result.
+  In `review_item_copied_identity`, `made_change` tells who made the change of the pull request.
+  It is true for each author, committer and co-author of a commit of that change.
+  The commits in the captured range belong to that change.
+  The commits that were stored for the pull request at the time of the capture belong to it too.
+  It is false for each other person whom the capture copied.
+  If the capture was not allowed to read the change, it is false for all of them.
+  If the change could not be fetched, it can still be true.
+
+`made_change` is empty in a record from before this column, and in a later record that was copied from one. No upgrade fills it.
+A result that a later review used again has a copy record for each of these reviews.
+
+A read takes the copy records of a result together.
+For the same person, true comes before empty, and empty comes before false.
+The makers of a result are not fully known when it has no such row.
+They are also not fully known when the value of one person is still empty after that.
+If such a result could read the change, an erased commit also refuses it.
+That is a stored commit of its pull request that has the mark `authored_text_erased`.
+
+An erasure sets this mark when it removes the text of a commit.
+A commit whose text an erasure removed before the mark existed does not have it.
+A later sync can still set it.
+
+An erasure looks at each copy record alone (`UnattributedResults`).
+It takes a result that has no such row, or that has an empty row in one of its records.
+The result must be one that could read the change.
+The erased person must be an author or a co-author of a stored commit of the pull request.
+A linked committer counts as the author when the author has the same email but no link.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
 For a Slack thread, it refuses AI processing when every author chose **No AI**.

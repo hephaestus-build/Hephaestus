@@ -86,6 +86,20 @@ class CredentialReader {
      */
     @Nullable
     String tokenDigest(IntegrationKind kind, StoredToken stored) {
+        return readableTokenDigest(kind, stored, stored.getTokenDigest());
+    }
+
+    /**
+     * Names the token that is stored now, or null if this server cannot read it. The digest beside it can be older than the
+     * token, so it is no proof that two tokens differ.
+     */
+    @Nullable
+    String readTokenDigest(IntegrationKind kind, StoredToken stored) {
+        return readableTokenDigest(kind, stored, null);
+    }
+
+    private @Nullable String readableTokenDigest(
+            IntegrationKind kind, StoredToken stored, @Nullable String ifUnreadable) {
         try {
             return Connection.credentialOf(stored, kind, converter) instanceof BearerToken token
                     ? TokenDigest.of(token.token())
@@ -95,7 +109,7 @@ class CredentialReader {
                     "Could not read a stored token to compare it: workspaceId={}, error={}",
                     stored.getWorkspaceId(),
                     unreadable.getClass().getSimpleName());
-            return stored.getTokenDigest();
+            return ifUnreadable;
         }
     }
 

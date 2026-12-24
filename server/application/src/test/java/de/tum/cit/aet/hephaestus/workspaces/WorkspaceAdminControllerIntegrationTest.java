@@ -74,7 +74,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
 
         assertThat(body).isNotNull();
         AdminWorkspaceViewDTO acme = body.stream()
-                .filter(w -> "acme-space".equals(w.workspaceSlug()))
+                .filter(w -> ws.getWorkspaceSlug().equals(w.workspaceSlug()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
         assertThat(acme.displayName()).isEqualTo("Acme");
@@ -92,7 +92,7 @@ class WorkspaceAdminControllerIntegrationTest extends AbstractWorkspaceIntegrati
         jdbcTemplate.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", ws.getId());
 
         AdminWorkspaceViewDTO quiet = list().stream()
-                .filter(w -> "quiet-space".equals(w.workspaceSlug()))
+                .filter(w -> ws.getWorkspaceSlug().equals(w.workspaceSlug()))
                 .findFirst()
                 .orElseThrow(() -> new AssertionError("seeded workspace not in the admin overview"));
 

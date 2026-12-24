@@ -259,6 +259,21 @@ class AccountServiceTest extends BaseUnitTest {
         verify(accountRepository, never()).save(any());
     }
 
+    /** A restore recovery can block such an account. An unblock makes it unclaimed again, which allows no role. */
+    @Test
+    void anAccountThatNobodySignedInToCannotBecomeAnAdmin() {
+        accountWithRole(2L, Account.AppRole.USER);
+        when(accountRepository.neverClaimed(2L)).thenReturn(true);
+
+        assertThatThrownBy(() -> service.adminSetRole(2L, "APP_ADMIN", 1L))
+                .isInstanceOfSatisfying(
+                        ResponseStatusException.class,
+                        e -> assertThat(e.getStatusCode()).isEqualTo(HttpStatus.CONFLICT));
+
+        verify(accountRepository, never()).save(any());
+        verifyNoInteractions(auditWriter);
+    }
+
     @Test
     void unknownRoleIsRejectedWithoutSavingOrAuditing() {
         accountWithRole(2L, Account.AppRole.USER);
