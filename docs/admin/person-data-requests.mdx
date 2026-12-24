@@ -290,6 +290,7 @@ These limits apply:
   A link that only the record of a contributor holds stays, for example the link of a co-author.
 - The record of a contributor can name the person while the commit names another person in the same role.
   The erasure deletes the record and keeps the other person on the commit, so it does not mark that role.
+  If the commit holds the email of the erased person beside the other person, this email stays.
   A later sync can store the name and email of the erased person as a contributor again.
 
 One more limit applies until provider syncs take the erasure locks in one order ([issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190)).
