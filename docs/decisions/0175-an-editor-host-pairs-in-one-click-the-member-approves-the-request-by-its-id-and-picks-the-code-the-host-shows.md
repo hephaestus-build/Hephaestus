@@ -245,7 +245,6 @@ Its cost was a second sign-in route for clients without a redirect. The pairing 
   `WorkspaceHostTeamControllerTest.shouldAnswerAnUnknownTeamWhenTheTeamWentAwayAfterTheCheck` proves that a team that goes during a call answers like an unknown team.
 - `WorkspaceContextFilterHostTest` proves that a renamed, suspended or left workspace answers the unknown-team `404` and never a redirect.
 - `HostClientSessionIntegrationTest.shouldRefuseAnApprovedPairingRequestWhenTheMemberSignsOneEditorOutInTheSettings` covers rule 8 for the Settings revoke.
-- `HostGrantRemovalMigrationTest` proves that the migration drops `host_grant` and removes its store from an `ERASING` or `FAILED` erasure without changing its state.
 - `HostSessionStoreIntegrationTest` covers the schema after the change, the export and the erasure.
 - `HostPairingRateLimitIntegrationTest` covers the limits over HTTP.
 
@@ -262,3 +261,8 @@ Team selection, previews, submissions and review requests require the submission
 The team lists the status of the latest review so the person can choose work.
 Only the review read returns observations. It requires the feedback scope.
 HEAD follows GET. Pairing, redemption, refresh and logout require no host access token.
+
+## Update — 2026-12-23: a migration test goes with the upgrade floor
+
+`HostGrantRemovalMigrationTest` was removed with the upgrade floor of 1.0.0-rc.31.
+It covered only the one-time removal of `host_grant`. No other decision or confirmation changes.

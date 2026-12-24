@@ -24,7 +24,8 @@ class RepositoryObservationStoreDatabaseTest {
         jdbc.execute("""
                 INSERT INTO workspace(id, slug, display_name, account_login, account_type, status)
                 VALUES (979601, 'observation-a', 'Observation A', 'test', 'ORG', 'ACTIVE'),
-                       (979602, 'observation-b', 'Observation B', 'test', 'ORG', 'ACTIVE');
+                       (979602, 'observation-b', 'Observation B', 'test', 'ORG', 'ACTIVE'),
+                       (979603, 'observation-c', 'Observation C', 'test', 'ORG', 'ACTIVE');
                 INSERT INTO connection(id, workspace_id, kind, credentials_associated_data, state, server_url, origin, gitlab_group_id, config)
                 VALUES (979601, 979601, 'GITLAB', '979601', 'ACTIVE',
                         'https://gitlab.com', 'https://gitlab.com', 979601, '{"mode":"GITLAB"}'),
@@ -123,6 +124,58 @@ class RepositoryObservationStoreDatabaseTest {
                 .isEqualTo("test/renamed");
     }
 
+    /** The provider shows one repository at a path. An answer that is older than the copy there proves nothing. */
+    @ParameterizedTest
+    @CsvSource({"2021-01-01, 979620, test/old~979619", "2019-01-01, 979619, test/old"})
+    void aRepositoryTakesThePathFromTheOlderCopyOfAnotherOne(String readAt, long holder, String oldPath) {
+        resetState("UNMONITORED");
+        // This workspace has no connection, so nothing says which provider its monitor of the same ID read.
+        jdbc.execute("""
+                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
+                VALUES (979623, 979603, '[]', 'other/provider', 979619);
+                """);
+        // An admin of another workspace added the new repository, so its monitor is at the path before its first sync.
+        jdbc.execute("""
+                INSERT INTO repository_to_monitor(id, workspace_id, generated_paths, name_with_owner, native_id)
+                VALUES (979624, 979602, '[]', 'test/old', 979620);
+                """);
+        jdbc.queryForObject("""
+                SELECT public.store_repository_observation(
+                    979601, 979601, 0, 0, id, 979620, NULL, -1, CAST(? AS timestamptz), 'PRIVATE', 'PRIVATE',
+                    '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}')
+                FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
+                """, Long.class, readAt);
+
+        assertThat(jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = 979611", String.class))
+                .isEqualTo(oldPath);
+        assertThat(jdbc.queryForList("SELECT native_id FROM repository WHERE name_with_owner = 'test/old'", Long.class))
+                .containsExactly(holder);
+        assertThat(jdbc.queryForList(
+                        "SELECT name_with_owner FROM repository_to_monitor WHERE id BETWEEN 979621 AND 979624 ORDER BY id",
+                        String.class))
+                .containsExactly(oldPath, "other/provider", "test/old");
+    }
+
+    /** An event of a repository without a copy stores none, so the path would stay without a repository. */
+    @Test
+    void anEventOfAnUnknownRepositoryLeavesThePathToTheOlderCopy() {
+        resetState("UNMONITORED");
+
+        var stored = jdbc.queryForObject("""
+                SELECT public.store_repository_observation(
+                    0, NULL, NULL, NULL, id, 979620, NULL, -1, '2021-01-01'::timestamptz, 'METADATA', NULL,
+                    '{"name_with_owner":"test/old","name":"old","html_url":"https://gitlab.com/test/old"}')
+                FROM identity_provider WHERE type = 'GITLAB' AND server_url = 'https://gitlab.com'
+                """, Long.class);
+
+        assertThat(stored).isEqualTo(-1L);
+        assertThat(jdbc.queryForList("SELECT native_id FROM repository WHERE name_with_owner = 'test/old'", Long.class))
+                .containsExactly(979619L);
+        assertThat(jdbc.queryForObject(
+                        "SELECT name_with_owner FROM repository_to_monitor WHERE id = 979621", String.class))
+                .isEqualTo("test/old");
+    }
+
     @Test
     void rejectsTheReadOfAReplacedCredential() {
         resetState("PUBLIC");
@@ -186,8 +239,8 @@ class RepositoryObservationStoreDatabaseTest {
 
     private static void resetState(String beforeB) {
         jdbc.execute("""
-                DELETE FROM repository_to_monitor WHERE workspace_id IN (979601, 979602);
-                DELETE FROM repository WHERE id = 979611;
+                DELETE FROM repository_to_monitor WHERE workspace_id IN (979601, 979602, 979603);
+                DELETE FROM repository WHERE native_id IN (979619, 979620);
                 INSERT INTO repository(id, provider_id, native_id, name, name_with_owner, html_url,
                     is_private, is_archived, is_disabled, visibility, metadata_observed_at, default_branch)
                 SELECT 979611, id, 979619, 'old', 'test/old', 'https://gitlab.com/test/old',

@@ -148,7 +148,7 @@ The table maps personal settings to the personal scope only. It never applies No
 - Use R1–R4 for member choice in ADRs 0046 and 0131. Keep personal funding separate under R6 (ADR 0126 decision 5). Use the change question and receipt for provider disclosure (ADR 0129 decision 12).
 - Declare each Slack and browser grant's processing reach (ADRs 0161 and 0170). Ordinary Slack DMs use the workspace rules and omit personal context until the ADR 0161 grant exists.
 - Host grants authenticate the team. Keep checks for every subject at review and proxy (ADRs 0166 and 0175).
-- MCP scopes declare whether they process a person's content. Aggregate reads process none. `reviews:explain` checks each subject under R4 (ADRs 0169 and 0172).
+- MCP scopes declare whether they process a person's content. Aggregate reads process none. `reviews:explain` checks each subject under R4 (ADRs 0172 and 0196).
 - Product-feedback drafting uses only the reporter's own report and follows their ceiling. Processing assessment sources follows R1–R5 (ADR 0176 and the open question in Part B).
 
 ## Confirmation
@@ -267,7 +267,7 @@ Felix has not accepted the text himself.
 
 1. **Institutional reviews use the workspace's model.** In a team workspace, a practice review uses the workspace's review binding. Neither a person's ceiling (In-house only, Cloud) nor a missing AI choice filters that model. Erasure stops a review about that person. An explicit No AI choice also stops that review and all feedback about the person. This rule applies until a review can leave out the person's own words. Then the team review runs without those words and makes no claim about the person. This follows the intent of the amendment of 2026-12-07.
 2. **No latch.** The "choice required" setting is deleted, as R2 decides. Joining a workspace and getting its reviews need no AI choice.
-3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model.
+3. **Personal scope.** Ask in a workspace and reviews in a personal workspace are the person's own mentoring. Mentor work for one person also belongs to this scope. The person's AI choice limits the models for all three. Without a choice, none of these requests can use a model. *The [ADR 0160 amendment of 2026-12-23](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) replaces this for mentor work on the review of a team workspace: it follows item 1.*
 4. **Retention terms are a setup field, never a runtime refusal.** The operator records a route's retention terms when they set up the provider. Setup refuses to save a route without them. The system never refuses a saved route at runtime because of its terms. This replaces the runtime refusal for unknown retention in item 6 and the corresponding confirmation check.
 5. **A sponsor sees its totals.** For each purpose and period, the sponsor sees how much it spent and how many calls it funded. This report has no figure for an individual. The proposed amendment of 2026-12-06 included dominance and open-row rules in R6. The coordinator did not adopt those rules.
 6. **The Slack DM grant is one toggle** ([ADR 0161](0161-a-verified-slack-dm-can-use-personal-context-with-a-grant.md), amendment of 2026-12-09).

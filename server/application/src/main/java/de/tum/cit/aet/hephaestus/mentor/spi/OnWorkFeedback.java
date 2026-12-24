@@ -41,6 +41,12 @@ public interface OnWorkFeedback {
      */
     PreparedPackage submit(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts);
 
+    /**
+     * Reports that the mentor decided about the review's work, or never will, so that a comment that requested the
+     * review gets its answer when nothing is posted. Call it after what the decision submits.
+     */
+    void decided(long workspaceId, UUID reviewId);
+
     /** Why a package was refused; the caller's transaction is already marked to roll back. */
     final class Refused extends RuntimeException {
         private static final long serialVersionUID = 1L;

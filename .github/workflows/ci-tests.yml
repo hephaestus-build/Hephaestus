@@ -85,14 +85,14 @@ jobs:
       - uses: ./.github/actions/restore-server-build
         with:
           phase: wait
-      - name: Verify test tier and shard discovery
+      # server/gradle.properties allows two workers, for a contributor's machine. This runner has four cores.
+      - name: Verify test tier and shard discovery, and run the architecture tests
         if: env.TEST_TIER == 'architecture'
-        run: vp run test:server:selection
-      # The unit tier also checks the coverage floors.
-      - name: Run the tier's tests
-        env:
-          TASK: test:server:${{ env.TEST_TIER }}
-        run: vp run "$TASK"
+        run: vp run test:server:selection :application:architectureTest --max-workers=4
+      # This also checks the coverage floors.
+      - name: Run the unit tests
+        if: env.TEST_TIER == 'unit'
+        run: vp run test:server:unit --max-workers=4
       - name: Record server architecture counts
         if: env.TEST_TIER == 'architecture' && success()
         run: node scripts/check-architecture-debt.ts --snapshot > server/application/build/spring-modulith-docs/architecture.json

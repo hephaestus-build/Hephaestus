@@ -134,6 +134,8 @@ import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DataSourceTransactionManager;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
@@ -423,6 +425,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             @Override
             public boolean vouches(SealedReviewRef review) {
                 return pages.vouches(review);
+            }
+
+            @Override
+            public boolean maySend(SealedReviewRef review, long accountId) {
+                return pages.maySend(review, accountId);
             }
         };
     }
@@ -1024,6 +1031,69 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The mentor starts three hours after the seal, as after a pause. The comment on the work is given up with its own
+     * reason, and the author still reads the feedback on the practice page.
+     */
+    @Test
+    void shouldWriteTheAuthorsPracticePageCardAfterTheCopyDeadlinePassed() {
+        try (var earlier = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            // The earlier piece of work makes the pattern that the page admits.
+            stage(earlier, request(earlier, notMetCandidate(SUMMARY)));
+            seal(earlier);
+            close(earlier);
+            try (var review = anotherPullRequest(earlier)) {
+                sealedWithAFinding(review);
+                assertThat(handoffs(review)).isOne();
+                sealedThreeHoursAgo(review);
+                assertThat(intake.admit(review.developerId(), 20)).isOne();
+
+                model = this::raise;
+                pageModel = prompt -> pageAnswer(prompt, "NEW");
+                assertThat(runner.run(review.developerId())).isOne();
+
+                assertThat(asked)
+                        .singleElement()
+                        .extracting(ReviewModelCalls.Call::prompt)
+                        .isInstanceOf(PracticePageCompositions.Prompt.class);
+                assertThat(owner.queryForList(
+                                "SELECT 'work=' || work_outcome || ' page=' || advice_outcome FROM mentor_request"
+                                        + " WHERE review_id = ?",
+                                String.class,
+                                review.reviewId()))
+                        .containsExactly("work=HANDOFF_EXPIRED page=SUBMITTED");
+                var card = feedback(review).getFirst();
+                assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("PRACTICE_PAGE");
+                assertThat(ownPracticePage(review)).anyMatch(read -> read.id().equals(card.id()));
+                drain();
+                assertThat(posts(review)).isEmpty();
+            }
+        }
+    }
+
+    /**
+     * Moves the seal, its event and its work-place handoff three hours back. No role of the server may change a sealed
+     * review, so the administrator writes without triggers.
+     */
+    private void sealedThreeHoursAgo(ClaimedReview review) {
+        var administrator = PostgreSQLTestContainer.administrator();
+        var session = new JdbcTemplate(new DriverManagerDataSource(
+                administrator.jdbcUrl(), administrator.username(), administrator.password()));
+        String schema = jdbc.queryForObject("SELECT current_schema()", String.class);
+        new TransactionTemplate(new DataSourceTransactionManager(Objects.requireNonNull(session.getDataSource())))
+                .executeWithoutResult(status -> {
+                    session.execute("SET LOCAL session_replication_role = replica");
+                    session.execute("SET LOCAL search_path TO " + schema);
+                    for (String back : List.of(
+                            "UPDATE review SET sealed_at = sealed_at - interval '3 hours' WHERE id = ?",
+                            "UPDATE mentor_event SET occurred_at = occurred_at - interval '3 hours'"
+                                    + " WHERE review_id = ?",
+                            "UPDATE work_place_handoff SET expires_at = expires_at - interval '3 hours'"
+                                    + " WHERE review_id = ?"))
+                        assertThat(session.update(back, review.reviewId())).isPositive();
+                });
+    }
+
+    /**
      * Case 3b: an attempt stages a NOT_MET result and is lost before its seal. The next attempt finds every practice
      * ended, so it seals what the lost attempt staged without a new capture, as {@code ReviewAttemptPreparation}
      * completes it without execution. The staged finding still reaches its author: the seal writes the work place,
@@ -1379,7 +1449,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private enum Reader {
         NONE,
         LEGACY_COMPOSITION,
-        MENTOR_WORK_CALL
+        MENTOR_WORK_CALL,
+        MENTOR_PRACTICE_PAGE_CALL
     }
 
     /** Who starts the erasure: an administrator for the person, or the person, who deletes their own account. */
@@ -1398,9 +1469,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         "NONE, BY_AN_ADMINISTRATOR",
         "LEGACY_COMPOSITION, BY_AN_ADMINISTRATOR",
         "MENTOR_WORK_CALL, BY_AN_ADMINISTRATOR",
+        "MENTOR_PRACTICE_PAGE_CALL, BY_AN_ADMINISTRATOR",
         "NONE, BY_THE_PERSON",
         "LEGACY_COMPOSITION, BY_THE_PERSON",
-        "MENTOR_WORK_CALL, BY_THE_PERSON"
+        "MENTOR_WORK_CALL, BY_THE_PERSON",
+        "MENTOR_PRACTICE_PAGE_CALL, BY_THE_PERSON"
     })
     void shouldKeepTheLaterResultsWhenAPersonWhomOnlyTheFirstReviewCopiedIsErased(Reader reader, Erasure erasure) {
         var commenter = commenter();
@@ -1418,6 +1491,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
                                 .as("the later read puts the person on each job's receipt")
                                 .containsOnly(true);
+                    if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL)
+                        assertThat(asked)
+                                .extracting(ReviewModelCalls.Call::prompt)
+                                .hasSize(3)
+                                .hasOnlyElementsOfType(PracticePageCompositions.Prompt.class);
 
                     erase(commenter, erasure);
 
@@ -1580,11 +1658,16 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reviewedBy(Reader reader, ClaimedReview review) {
+        if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL) {
+            // Without the copy on the work, the mentor decides only the practice page. Each claimed review turns it on.
+            jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+            pageModel = this::withholdThePage;
+        }
         stage(review, request(review, notMetCandidate(SUMMARY)));
         if (reader == Reader.LEGACY_COMPOSITION) seal(review);
         else sealForTheMentor(review);
         close(review);
-        if (reader != Reader.MENTOR_WORK_CALL) return;
+        if (reader == Reader.NONE || reader == Reader.LEGACY_COMPOSITION) return;
         assertThat(intake.admit(review.developerId(), 20)).isOne();
         assertThat(runner.run(review.developerId())).isOne();
     }

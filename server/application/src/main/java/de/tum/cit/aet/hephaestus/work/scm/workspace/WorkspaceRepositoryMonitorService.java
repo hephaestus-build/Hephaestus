@@ -404,11 +404,7 @@ public class WorkspaceRepositoryMonitorService {
     @Transactional(propagation = Propagation.NEVER)
     public boolean ensureAllInstallationRepositoriesCovered(
             long installationId, @Nullable Collection<String> protectedRepositories, boolean deferSync) {
-        // Suspended workspaces must not restart syncs when provider inbox replays creation events.
-        if (installationRepositories.isSuspended(installationId)) {
-            log.info("Skipped repository enumeration: reason=installationSuspended, installationId={}", installationId);
-            return false;
-        }
+        // Empty for a paused workspace, and GitHub's suspension of the installation pauses it.
         var captured =
                 readTransactionTemplate.execute(status -> installations.findActiveInstallationSnapshot(installationId));
         if (captured == null || captured.isEmpty()) return false;
@@ -438,7 +434,7 @@ public class WorkspaceRepositoryMonitorService {
                     .flatMap(held -> sources.findActive(authority.workspaceId(), IntegrationKind.GITHUB))
                     .filter(source -> Objects.equals(source.installationId(), installationId))
                     .isPresent();
-            if (!unchanged || installationRepositories.isSuspended(installationId)) {
+            if (!unchanged) {
                 discardedEnumeration(installationId, authority, "connectionChanged");
                 return false;
             }

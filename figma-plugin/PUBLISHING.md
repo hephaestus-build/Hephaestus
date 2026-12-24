@@ -48,6 +48,7 @@ To export the console, right-click in it and choose **Save as…**.
 
 ## Release checklist
 
+- [ ] Before the first publication, add the operations of the plugin to the API check, as [First release of another client](../docs/contributor/release-management.mdx#first-release-of-another-client) describes.
 - [ ] Choose the audience first. Use [an internal plugin](https://help.figma.com/hc/en-us/articles/4404228629655) for one organization.
       Choose [Community](https://help.figma.com/hc/en-us/articles/360042293394) only for an approved public release.
 - [ ] Check the publisher and the plugin ID. The manifest has the ID that Figma assigned to this plugin, `1715679490644501769`.

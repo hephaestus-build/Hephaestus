@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceService;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -61,6 +62,9 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceSummaryQuery workspaces;
+
+    @Autowired
+    private WorkspaceProviderAccounts accounts;
 
     @Autowired
     private InstallationConnector connector;
@@ -106,6 +110,7 @@ class GitHubInstallationAppIdIntegrationTest extends BaseIntegrationTest {
                 copies,
                 gitHubInstallations,
                 workspaces,
+                accounts,
                 connector,
                 scopeFilter,
                 storedConnections,

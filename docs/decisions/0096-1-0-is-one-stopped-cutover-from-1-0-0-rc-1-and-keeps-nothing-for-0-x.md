@@ -218,3 +218,10 @@ Each candidate thus needed code or a second release for an old server beside a n
 - **At 1.0.0, the rolling rules and all three checks come back.** They apply to each upgrade from 1.0.0 or later.
 
 [Before 1.0.0](../contributor/database-migration.mdx#before-100) owns the rule.
+
+## Update — 2026-12-23: the upgrade floor is 1.0.0-rc.31
+
+Production runs 1.0.0-rc.31, so no installation that we know of starts below it.
+
+- **Until 1.0.0, the upgrade floor is 1.0.0-rc.31.** The migrate run refuses an older database, as before. The operator upgrades it to 1.0.0-rc.31 first.
+- **No supported upgrade runs a change set of 1.0.0-rc.31 on stored rows.** The tests that proved only such a conversion are gone. Their checks of current triggers, checks and foreign keys now run on the migrated schema.

@@ -43,11 +43,9 @@ class GitHubInstallationRecheck implements ActivationCheck {
         try {
             if (!appTokens.isInstallationSuspended(installationId)) return;
             log.info("Suspended installation after its connection: installationId={}", installationId);
-            appTokens.markInstallationSuspended(installationId);
             binding.reportSuspension(installationId, true);
             // The event that ended the suspension can have run between the read and the pause.
             if (appTokens.isInstallationSuspended(installationId)) return;
-            appTokens.markInstallationActive(installationId);
             binding.reportSuspension(installationId, false);
         } catch (InstallationNotFoundException removed) {
             binding.end(installationId);

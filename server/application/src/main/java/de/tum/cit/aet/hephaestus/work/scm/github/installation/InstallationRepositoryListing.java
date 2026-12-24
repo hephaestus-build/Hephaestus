@@ -48,11 +48,6 @@ public class InstallationRepositoryListing {
     // Pattern to extract URLs from Link header: <url>; rel="next"
     private static final Pattern LINK_NEXT_PATTERN = Pattern.compile("<([^>]+)>;\\s*rel=\"next\"");
 
-    /** Whether GitHub paused the installation, as this server knows it. A paused installation reaches nothing. */
-    public boolean isSuspended(long installationId) {
-        return app.isInstallationMarkedSuspended(installationId);
-    }
-
     /**
      * Return the repository snapshot only after the listing reaches its last page and the distinct
      * repository count agrees with the total on every page. An incomplete listing returns an empty list, so a caller

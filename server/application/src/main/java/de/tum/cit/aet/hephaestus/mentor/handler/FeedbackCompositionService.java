@@ -217,18 +217,33 @@ public class FeedbackCompositionService {
 
     /** What private composition is given: its routing, its page support, and the earlier feedback on its open routes. */
     public Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted) {
-        return read(job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, Set.of(), null);
+        return read(
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                admitted,
+                PRIVATE_DESTINATIONS,
+                PRIVATE_DESTINATIONS,
+                Set.of(),
+                null);
     }
 
     Read read(ReviewJob job, List<AdmittedResultSnapshot> admitted, Set<UUID> answeredResultIds, Instant answerAsOf) {
         return read(
-                job.getWorkspaceId(), job.getReviewId(), admitted, PRIVATE_DESTINATIONS, answeredResultIds, answerAsOf);
+                job.getWorkspaceId(),
+                job.getReviewId(),
+                admitted,
+                PRIVATE_DESTINATIONS,
+                PRIVATE_DESTINATIONS,
+                answeredResultIds,
+                answerAsOf);
     }
 
     /**
-     * What the mentor's practice-page call is given: its page support and the earlier feedback on the practice page,
+     * What the mentor's practice-page call is built from: its page support and the earlier feedback on the practice page,
      * without the points that the person answered before {@code answerAsOf}. A note in the person's private conversation
-     * is no input to it (ADR 0160, amendment of 2026-12-14, item 6).
+     * is no input to the call (ADR 0160, amendment of 2026-12-14, item 6), so its copies are not read here. The history
+     * still holds it: it counts in the window of the newest pieces and in the size of the block, and the caller leaves it
+     * out. So the call is given no card that a composition of both destinations would leave out.
      */
     public Read readForPracticePage(
             long workspaceId,
@@ -240,6 +255,7 @@ public class FeedbackCompositionService {
                 workspaceId,
                 reviewId,
                 admitted,
+                PRIVATE_DESTINATIONS,
                 Set.of(FeedbackDestination.PRACTICE_PAGE),
                 answeredResultIds,
                 answerAsOf);
@@ -247,7 +263,7 @@ public class FeedbackCompositionService {
 
     /** Preparation rechecks routing and page support only; earlier private feedback is no input to it. */
     public Read readForPreparation(ReviewJob job, List<AdmittedResultSnapshot> admitted, @Nullable Instant answerAsOf) {
-        return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), answerAsOf);
+        return read(job.getWorkspaceId(), job.getReviewId(), admitted, Set.of(), Set.of(), Set.of(), answerAsOf);
     }
 
     /** The read that checks a practice-page answer: what its session read, with the same answered results and cutoff. */
@@ -257,7 +273,7 @@ public class FeedbackCompositionService {
             List<AdmittedResultSnapshot> admitted,
             Set<UUID> answeredResultIds,
             Instant answerAsOf) {
-        return read(workspaceId, reviewId, admitted, Set.of(), answeredResultIds, answerAsOf);
+        return read(workspaceId, reviewId, admitted, Set.of(), Set.of(), answeredResultIds, answerAsOf);
     }
 
     /** The private feedback this review already prepared on these admitted results, for the one person they name. */
@@ -274,12 +290,16 @@ public class FeedbackCompositionService {
                 admitted.stream().map(AdmittedResultSnapshot::id).toList());
     }
 
-    /** @param earlier the private destinations whose earlier feedback is read; none reads no feedback */
+    /**
+     * @param earlier the private destinations whose newest earlier feedback is read; none reads no feedback
+     * @param given the destinations whose feedback of that read the composition is given; only their copies are read
+     */
     private Read read(
             long workspaceId,
             UUID reviewId,
             List<AdmittedResultSnapshot> admitted,
             Set<FeedbackDestination> earlier,
+            Set<FeedbackDestination> given,
             Set<UUID> answeredResultIds,
             @Nullable Instant answerAsOf) {
         var people = admitted.stream()
@@ -346,6 +366,7 @@ public class FeedbackCompositionService {
         var readCopies = new ArrayList<HistoryCopy>();
         if (said != null)
             said.entries().stream()
+                    .filter(entry -> given.contains(entry.feedback().destination()))
                     .map(entry -> copies.of(entry.feedback().custody()))
                     .forEach(readCopies::add);
         retained.stream()

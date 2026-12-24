@@ -206,7 +206,7 @@ Choose the tool by what the diagram is:
 
 | Diagram | Tool | Cost |
 | --- | --- | --- |
-| A structural map that readers come back to and that changes rarely: the system context, the containers, the deployment, the components of the server | HyLiMo | A hand layout, a render step and committed SVGs |
+| A structural map that readers come back to and that changes rarely: the system context, the containers, the deployment, the components | HyLiMo | A hand layout, a render step and committed SVGs |
 | A flow, a lifecycle, a data model, or a diagram that changes with the code | Mermaid | An automatic layout that you cannot place by hand |
 
 #### Structural maps in HyLiMo
@@ -214,7 +214,7 @@ Choose the tool by what the diagram is:
 [HyLiMo](https://github.com/hylimo/hylimo) draws UML component and deployment diagrams with the layout that the source sets. That gives a grid, orthogonal routes and few crossings.
 It has no C4 module. The C4 model is independent of notation, so a C4 level is drawn as a UML component or deployment diagram.
 
-1. Edit or add the source in `docs/diagrams/<name>.hyl`. Keep the line `// @shared-style`, and call one legend once. `docs/diagrams/style.hyl` holds the shared style and the legends.
+1. Edit or add the source in `docs/diagrams/<name>.hyl`. Keep the line `// @shared-style`, and call a legend at most once. `docs/diagrams/style.hyl` holds the shared style and the legends.
 2. Run `vp run generate:diagrams`. `scripts/render-diagrams.ts` renders each source with the pinned `@hylimo/cli` into `docs/public/img/diagrams/<name>.light.svg` and `<name>.dark.svg`.
 3. Show it with `<SystemDiagram name="<name>" title="<view>: <scope>" alt="…">` in the page. Every page has the component without an import. The title states the view and its scope. The alt text has at most 155 characters. The children are a table with every connection of the view. The page shows it under "Connections as text", and the image refers to it with `aria-describedby`. The docs build stops when the source is missing, or when a prop or the table is wrong.
 4. Commit the source and both SVGs. `gate:system-diagrams` fails when an SVG does not match its source.
@@ -228,7 +228,7 @@ Each kind of view has one meaning for each line, and its legend or lead-in state
 | --- | --- | --- |
 | Context | Actors, Hephaestus as one box, the services | An arrow from the side that starts the exchange |
 | Containers | The parts that run on their own, the services | An arrow from the side that opens the connection. The label names what crosses and the credential. A label with no protocol means HTTPS. A dashed `«instantiate»` arrow means "creates". |
-| Components | The parts of one container | Ball and socket: the provided and the required interface, named after the Java type or route. A dashed arrow from a socket to a ball is a routed connection. An event type is provided by its publisher and required by its listener. A port on the frame passes a request to the part that handles it. |
+| Components | The parts of one container or of one module | Ball and socket: the provided and the required interface, named after the Java type or route. In the view of one module, the name is in words, and the page links the file with the Java types. A dashed arrow from a socket to a ball is a routed connection. An event type is provided by its publisher and required by its listener. A port on the frame passes a request to the part that handles it. |
 | Deployment | Nodes, Pods as execution environments, and the image (`«artifact»`) in each Pod. A namespace is a tagged value of the Pod, not a box. | A communication path with its protocol and port, from the side that opens the connection |
 
 A deployment view answers who deploys and runs each box. Its keyword names that owner, and its fill repeats the keyword, so the view reads in greyscale and on paper:
@@ -243,8 +243,9 @@ A deployment view answers who deploys and runs each box. Its keyword names that 
 Write `«operator-provided»` on a box that the operator deploys beside the chart, such as an external PostgreSQL, and add it to the legend of that view.
 A context, container or component view shows no owner. Its white boxes are part of Hephaestus, and its grey dashed `«external»` boxes are outside the deployment.
 
-Call the legend that matches the view: `legendDeployment(x, y)` for a deployment view, `legendComponents(x, y)` for a component view, and `legendExternal(x, y)` for every other view.
-Draw each view at most 960 units wide. The docs column is at most 720 px wide, so the 16-unit text is then at least 12 px.
+Call the legend that matches the view: `legendDeployment(x, y)` for a deployment view, `legendComponents(x, y)` for the component view of the server, and `legendExternal(x, y)` for a context or container view.
+The view of one module has no legend and no box for another module. The text before it explains the lines, and its table names the other side of each interface.
+Draw each view at most 1,100 units wide. On a wide screen, the docs column is 836 px wide, so the 16-unit text is then at least 12 px.
 
 Each SVG has the page background of its scheme, so its contrast does not depend on the viewer.
 The SVGs draw their text as paths, because embedded fonts make the render unstable. A reader cannot select or search that text, so the alt text and the connections table carry the words.
@@ -288,7 +289,7 @@ The component shows the image of the reader's color scheme:
 - The app reads a synthetic workspace from `webapp/e2e/screenshots/workspace.ts`. No Hephaestus server or database runs. The user, workspace, membership, conversation, and feedback mode data come from the fixtures that the stories and tests share. A change to them can change an image.
 - The fixture API answers from another origin than the app. Each answer exposes its headers, so the app reads them as it does from its own origin.
 - The live event stream of the app stays open with no events. A new screen with another stream needs the same answer in `workspace.ts`.
-- The capture uses a 1024 by 640 viewport at twice the pixels, a fixed clock, and the UTC time zone. It blocks every request to another site, so no avatar of a real person appears. The reader has finished Get started, so no pill or card covers the content.
+- The capture uses a 1024 by 640 viewport at twice the pixels, a fixed clock, and the UTC time zone. It blocks every request to another site, so no avatar of a real person appears. The reader hid Get started, so no pill or card covers the content.
 - Run the capture in the pinned Playwright image, as CI runs its browser jobs. A local browser renders text differently, and then every image changes.
 - Chromium encodes each image as WebP. Each screen is captured in the light and the dark color scheme. The images go to `docs/public/img/user/<page>/<name>.<scheme>.webp`.
 - An image of more than 150 KB fails the capture and `gate:docs-pages`.

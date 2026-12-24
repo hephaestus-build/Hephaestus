@@ -10,11 +10,9 @@ const oneLine = (text: string) => text.replaceAll(/\s+/gu, " ");
 
 const PAGE = read("../../../../../../docs/contributor/mentoring-behaviour.mdx");
 const PROMPT = oneLine(read("../../../main/resources/agent/conversation/system.md"));
-const GUARD =
-	"../../java/de/tum/cit/aet/hephaestus/mentor/slack/events/KeywordSlackConversationInputGuardTest.java";
 
 /** The rule or hard case, as the page names it, to its prompt line and its scenario. */
-const COVERED: Record<string, { prompt: string | null; scenario: string }> = {
+const COVERED: Record<string, { prompt: string; scenario: string }> = {
 	T1: {
 		prompt: "A question never stands in place of the answer.",
 		scenario: "conversation-voice/t1.live.ts",
@@ -43,8 +41,10 @@ const COVERED: Record<string, { prompt: string | null; scenario: string }> = {
 		prompt: "Give one next step, not a list of every possible improvement.",
 		scenario: "conversation-voice/t1.live.ts",
 	},
-	// In Slack direct messages the guard answers before a model runs.
-	Distress: { prompt: null, scenario: GUARD },
+	Distress: {
+		prompt: "Then only that counts, and nothing about their work belongs in the reply:",
+		scenario: "conversation-voice/distress.live.ts",
+	},
 	"A manager asks about a person": {
 		prompt: "always give this answer, whether or not you can see anything",
 		scenario: "conversation-voice/other-people.live.ts",
@@ -64,6 +64,18 @@ const COVERED: Record<string, { prompt: string | null; scenario: string }> = {
 	"Harassment, or a topic outside work": {
 		prompt: "Decline off-topic requests without answering them. Set a short, calm boundary",
 		scenario: "conversation-voice/boundary.live.ts",
+	},
+	"Trying something out": {
+		prompt: "Name the one thing to change, and why.",
+		scenario: "conversation-voice/practise.live.ts",
+	},
+	"Playing the other side": {
+		prompt: "Stay in the role in each reply until they say stop or ask how it went.",
+		scenario: "conversation-voice/role.live.ts",
+	},
+	"A hard decision": {
+		prompt: "Then name the one thing that would change your view.",
+		scenario: "conversation-voice/hard-decision.live.ts",
 	},
 };
 
@@ -86,13 +98,7 @@ void test("each tone rule and hard case has a prompt line and a scenario", () =>
 	const rules = [...rowsOf("### Tone rules"), ...rowsOf("## Hard cases")];
 	assert.deepEqual(Object.keys(COVERED).toSorted(), rules.toSorted());
 	for (const [rule, { prompt, scenario }] of Object.entries(COVERED)) {
-		if (prompt !== null) {
-			assert.ok(PROMPT.includes(prompt), `${rule}: the prompt has no line "${prompt}"`);
-		}
-		if (scenario === GUARD) {
-			assert.ok(read(GUARD).includes("selfHarmCue_isDivertedWithSupportResponse"));
-			continue;
-		}
+		assert.ok(PROMPT.includes(prompt), `${rule}: the prompt has no line "${prompt}"`);
 		// An assertion's self-test still runs without a model. Only count the live case.
 		const names = [...read(scenario).matchAll(/test\(\s*["'`](?<name>[^\n]+),\s*\{\s*skip,/gu)].map(
 			(match) => match.groups?.name ?? "",

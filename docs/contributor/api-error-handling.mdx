@@ -136,8 +136,8 @@ The advice handles this exception and returns the same `errors` map shape as bod
 
 ## Testing expectations
 
-- Add WebTestClient or MockMvc tests that trigger the exception path and assert the `ProblemDetail` body.
-- Cover the advice indirectly through integration tests so we catch serialization regressions when upgrading Spring Boot.
+Trigger the exception path over HTTP (`MockMvc` or `WebTestClient`), and assert the `ProblemDetail` body.
+Thus, the test also catches a serialization change in a Spring Boot upgrade.
 
 ## Problem types
 

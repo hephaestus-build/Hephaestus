@@ -48,6 +48,22 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
         assertThat(query.isReady(1L)).isEqualTo(expected);
     }
 
+    /** The workspace has a model that answers somebody. Whether it answers this person depends on their own AI choice. */
+    @Test
+    void shouldAnswerAPersonOnlyWhileTheirOwnChoiceReachesAModel() {
+        var route = new ModelRoute(1L, 10L, UsageFundingSource.INSTANCE, DataHandlingTier.CLOUD, ModelTarget.NONE);
+        when(routes.route(1L, RunModelUse.CONVERSATION, null)).thenReturn(Optional.of(route));
+        when(routes.route(1L, RunModelUse.CONVERSATION, 7L))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(route));
+
+        assertThat(query.isReady(1L)).isTrue();
+        assertThat(query.answers(1L, 7L))
+                .as("no choice, or one that reaches no model")
+                .isFalse();
+        assertThat(query.answers(1L, 7L)).isTrue();
+    }
+
     @Test
     void shouldNotReportReadyWithoutARoute() {
         when(routes.route(1L, RunModelUse.CONVERSATION, null)).thenReturn(Optional.empty());

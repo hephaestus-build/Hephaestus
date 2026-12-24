@@ -5,10 +5,13 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { after, test } from "node:test";
 
+import { parse as parseYaml } from "yaml";
+
 import {
 	breakLines,
 	ACCEPTED_BREAKS,
 	compareSpecs,
+	comparisonFor,
 	headsForMajorRelease,
 	installOasdiff,
 	latestStableTag,
@@ -16,8 +19,11 @@ import {
 	enumChanges,
 	nullTypes,
 	removedFromContract,
+	specOf,
 } from "./check-api-compatibility.ts";
+import { importedOperationIds } from "./lib/api-operation-classification.ts";
 import { environmentForGitFixture } from "./lib/git-environment.ts";
+import { asRecord } from "./lib/json.ts";
 import { CAPTURE_LIMIT_BYTES } from "./lib/process.ts";
 
 const oasdiff = await installOasdiff();
@@ -86,9 +92,10 @@ let fixtures = 0;
 async function compare(
 	revision: object,
 	acceptedBreaks = "",
-	baseTag = "v0.9.0",
+	baseTag = "v1.2.0",
 	majorRelease = false,
 	base: object = spec(),
+	extensionOnly = false,
 ) {
 	fixtures += 1;
 	const name = (role: string) => path.join(directory, `${role}-${fixtures}`);
@@ -103,6 +110,7 @@ async function compare(
 		base: name("base"),
 		baseTag,
 		majorRelease,
+		extensionOnly,
 		revision: name("revision"),
 		acceptedBreaks: name("accepted"),
 		publicOperations: new Set(["GET /items"]),
@@ -152,8 +160,8 @@ void test("independent accepted-break additions merge and their union accepts bo
 	const options = {
 		oasdiff,
 		base: "base.json",
-		baseTag: "v0.9.0",
-		majorRelease: false,
+		baseTag: "v1.2.0",
+		majorRelease: true,
 		revision: "revision.json",
 		acceptedBreaks: ACCEPTED_BREAKS,
 		publicOperations: new Set<string>(),
@@ -201,19 +209,17 @@ void test("an added optional field in a request and a response is compatible", a
 const withStatus = (values: string[]) =>
 	spec({ responseOnly: { status: { type: "string", enum: values } } });
 
-for (const baseTag of ["v0.9.0", "v1.2.0"]) {
-	void test(`a new value in a response enum is compatible against ${baseTag}`, async () => {
-		const { compatible, problems } = await compare(
-			withStatus(["OPEN", "CLOSED", "PAUSED"]),
-			"",
-			baseTag,
-			false,
-			withStatus(["OPEN", "CLOSED"]),
-		);
-		assert.equal(compatible, true);
-		assert.deepEqual(problems, []);
-	});
-}
+void test("a new value in a response enum is compatible", async () => {
+	const { compatible, problems } = await compare(
+		withStatus(["OPEN", "CLOSED", "PAUSED"]),
+		"",
+		"v1.2.0",
+		false,
+		withStatus(["OPEN", "CLOSED"]),
+	);
+	assert.equal(compatible, true);
+	assert.deepEqual(problems, []);
+});
 
 const requestWithStatus = (values: string[]) =>
 	spec({ optional: { status: { type: "string", enum: values } } });
@@ -222,7 +228,7 @@ void test("a value removed from a request enum still breaks a client", async () 
 	const { compatible } = await compare(
 		requestWithStatus(["OPEN"]),
 		"",
-		"v0.9.0",
+		"v1.2.0",
 		false,
 		requestWithStatus(["OPEN", "CLOSED"]),
 	);
@@ -231,12 +237,7 @@ void test("a value removed from a request enum still breaks a client", async () 
 
 const withNote = spec({ responseOnly: { note: { type: "string" } } });
 
-void test("an optional response property can go before 1.0", async () => {
-	const { compatible } = await compare(spec(), "", "v0.9.0", false, withNote);
-	assert.equal(compatible, true);
-});
-
-void test("from a 1.0 base, a removed optional response property breaks a client", async () => {
+void test("a removed optional response property breaks a client", async () => {
 	const { compatible, report } = await compare(spec(), "", "v1.2.0", false, withNote);
 	assert.equal(compatible, false);
 	assert.match(report, /response-optional-property-removed/u);
@@ -244,19 +245,7 @@ void test("from a 1.0 base, a removed optional response property breaks a client
 
 const deprecatedDelete = spec({ deleteDeprecated: true });
 
-void test("a deprecated operation can go before 1.0", async () => {
-	const { compatible, problems } = await compare(
-		spec({ withDelete: false }),
-		"",
-		"v0.9.0",
-		false,
-		deprecatedDelete,
-	);
-	assert.equal(compatible, true);
-	assert.deepEqual(problems, []);
-});
-
-void test("from a 1.0 base, a deprecated operation stays until a major release", async () => {
+void test("a deprecated operation stays until a major release", async () => {
 	const minor = await compare(spec({ withDelete: false }), "", "v1.2.0", false, deprecatedDelete);
 	assert.equal(minor.compatible, true, "oasdiff accepts the removal of a deprecated operation");
 	assert.match(minor.problems.join("\n"), /in API DELETE \/items\/\{\}/u);
@@ -297,6 +286,8 @@ void test("an accepted break passes, and an entry that accepts nothing is obsole
 	const { compatible, obsolete, problems } = await compare(
 		spec({ withDelete: false }),
 		`# Why the endpoint goes.\n${removedDelete}\n${stale}\n`,
+		"v1.2.0",
+		true,
 	);
 	assert.equal(compatible, true);
 	assert.deepEqual(obsolete, [stale]);
@@ -318,7 +309,7 @@ async function checkout(version: string, bump?: "major" | "minor") {
 	return root;
 }
 
-async function compareWith1x(root: string, acceptedBreaks = `${removedDelete}\n`) {
+async function compareAfterChangeset(root: string, acceptedBreaks = `${removedDelete}\n`) {
 	return compare(
 		spec({ withDelete: false }),
 		acceptedBreaks,
@@ -327,20 +318,20 @@ async function compareWith1x(root: string, acceptedBreaks = `${removedDelete}\n`
 	);
 }
 
-void test("from a 1.0 base, an accepted break fails the gate outside a major release", async () => {
-	const { compatible, problems } = await compareWith1x(await checkout("1.2.0", "minor"));
+void test("an accepted break fails the gate outside a major release", async () => {
+	const { compatible, problems } = await compareAfterChangeset(await checkout("1.2.0", "minor"));
 	assert.equal(compatible, true, "oasdiff accepts the listed break");
-	assert.match(problems.join("\n"), /From 1\.0 a break needs a major release/u);
+	assert.match(problems.join("\n"), /A break needs a major release/u);
 });
 
-void test("from a 1.0 base, a pending major changeset lets an accepted break pass", async () => {
-	const { compatible, problems } = await compareWith1x(await checkout("1.2.0", "major"));
+void test("a pending major changeset lets an accepted break pass", async () => {
+	const { compatible, problems } = await compareAfterChangeset(await checkout("1.2.0", "major"));
 	assert.equal(compatible, true);
 	assert.deepEqual(problems, []);
 });
 
-void test("from a 1.0 base, a higher package.json major lets an accepted break pass", async () => {
-	const { compatible, problems } = await compareWith1x(await checkout("2.0.0"));
+void test("a higher package.json major lets an accepted break pass", async () => {
+	const { compatible, problems } = await compareAfterChangeset(await checkout("2.0.0"));
 	assert.equal(compatible, true);
 	assert.deepEqual(problems, []);
 });
@@ -355,9 +346,9 @@ void test("a major changeset that pre mode consumed heads for no release after t
 	assert.equal(await headsForMajorRelease(root, "v1.0.0"), false);
 });
 
-void test("from a 1.0 base, an obsolete entry does not fail the gate", async () => {
+void test("an obsolete entry does not fail the gate", async () => {
 	const stale = "in API GET /items/{id} api path removed without deprecation";
-	const { compatible, obsolete, problems } = await compare(spec(), `${stale}\n`, "v1.2.0");
+	const { compatible, obsolete, problems } = await compare(spec(), `${stale}\n`);
 	assert.equal(compatible, true);
 	assert.deepEqual(obsolete, [stale]);
 	assert.deepEqual(problems, []);
@@ -384,6 +375,90 @@ void test("the base is the newest stable release tag", () => {
 	assert.throws(() => latestStableTag("a\trefs/tags/v1.0.0-rc.1\n"), /no stable/u);
 });
 
+void test("before 1.0.0, the gate compares the operations of the extension with the newest candidate", () => {
+	const zero = ["a\trefs/tags/v0.95.1", "b\trefs/tags/v1.0.0-rc.9", "c\trefs/tags/v1.0.0-rc.31"];
+	assert.deepEqual(comparisonFor(zero.join("\n")), { base: "v1.0.0-rc.31", extensionOnly: true });
+	const released = [...zero, "d\trefs/tags/v1.0.0", "e\trefs/tags/v1.1.0-rc.1"];
+	assert.deepEqual(comparisonFor(released.join("\n")), { base: "v1.0.0", extensionOnly: false });
+});
+
+void test("before 1.0.0, only a break of an operation that the extension calls fails", async () => {
+	const called = new Set(["listItems"]);
+	const optional = { note: { type: "string" } };
+	const base = asRecord(parseYaml(specOf(JSON.stringify(spec({ optional })), called)), "base");
+	const gate = async (revision: object) => {
+		const { compatible, problems } = await compare(revision, "", "v1.0.0-rc.31", true, base, true);
+		return { compatible, problems };
+	};
+	const passed = { compatible: true, problems: [] };
+	// The delete is gone, and so are the optional property and the create's response property.
+	assert.deepEqual(await gate(spec({ withDelete: false })), passed);
+	const withoutList = spec({ optional });
+	assert.deepEqual(
+		await gate({ ...withoutList, paths: { "/items": { post: withoutList.paths["/items"].post } } }),
+		{ compatible: false, problems: [] },
+	);
+
+	// A removal needs an entry, also of a parameter and after a deprecation.
+	const filtered = spec();
+	const note = { name: "note", in: "query", schema: { type: "string" } };
+	Object.assign(filtered.paths["/items"].get, { parameters: [note] });
+	const filterDeprecated = spec();
+	Object.assign(filterDeprecated.paths["/items"].get, {
+		parameters: [{ ...note, deprecated: true }],
+	});
+	const deprecated = spec();
+	Object.assign(deprecated.paths["/items"].get, { deprecated: true });
+	const { get: _list, ...others } = spec().paths["/items"];
+	const { "/items": _items, ...otherPaths } = spec().paths;
+	const noted = spec();
+	Object.assign(noted.paths["/items"].post, {
+		requestBody: { required: true, ...json(draft(optional)) },
+	});
+	for (const [released, revision, entry, operation = "listItems"] of [
+		[filtered, spec(), "in API GET /items deleted the `query` request parameter `note`"],
+		[
+			filterDeprecated,
+			spec(),
+			"in API GET /items deleted the `query` request parameter `note` with deprecation",
+		],
+		[noted, spec(), "in API POST /items removed the request property `note`", "createItem"],
+		[
+			deprecated,
+			{ ...spec(), paths: otherPaths },
+			"in API GET /items api path removed with deprecation",
+		],
+		[
+			deprecated,
+			{ ...spec(), paths: { "/items": others } },
+			"in API GET /items api removed with deprecation",
+		],
+	] as const) {
+		const old = asRecord(parseYaml(specOf(JSON.stringify(released), new Set([operation]))), "base");
+		const without = await compare(revision, "", "v1.0.0-rc.31", true, old, true);
+		assert.equal(without.compatible, false, entry);
+		const accepted = await compare(revision, entry, "v1.0.0-rc.31", true, old, true);
+		assert.deepEqual([accepted.compatible, accepted.obsolete], [true, []], accepted.report);
+	}
+	assert.throws(() => specOf(JSON.stringify(spec()), new Set()), /lacks operations/u);
+	assert.throws(() => specOf(JSON.stringify(spec()), new Set(["gone"])), /lacks .*: gone/u);
+});
+
+void test("the calls of the extension come from its imports, and a hidden import is refused", () => {
+	const named =
+		'import {\n\tlistItems,\n\tcreateItem as create,\n\ttype Item,\n} from "~/api/sdk.gen";\n';
+	assert.deepEqual(importedOperationIds("api.ts", named), ["listItems", "createItem"]);
+	for (const hidden of [
+		'import * as sdk from "~/api/sdk.gen";',
+		'const sdk = await import("~/api/sdk.gen");',
+		'export { listItems } from "~/api/sdk.gen";',
+		'import { listItems } from "../api/sdk.gen";',
+		'import { listItems } from "~/api/./sdk.gen";',
+	]) {
+		assert.throws(() => importedOperationIds("api.ts", named + hidden), /by name/u, hidden);
+	}
+});
+
 void test("oasdiff output that changed shape is refused", () => {
 	const change = { text: "t", level: 3, operation: "GET", path: "/a" };
 	assert.deepEqual(breakLines(JSON.stringify([change, { ...change, level: 2 }])), [
@@ -399,14 +474,11 @@ void test("oasdiff output that changed shape is refused", () => {
 	assert.throws(() => breakLines("{}"), TypeError);
 });
 
-void test("a public response that admits null fails the gate, inline or through a schema", async () => {
-	const nullable = { title: { type: ["string", "null"] } };
-	const result = await compare(spec({ responseOnly: nullable }));
-	assert.ok(
-		result.problems.some(
-			(problem) => problem.includes("GET /items 200") && problem.includes("title"),
-		),
-		result.problems.join("\n"),
+void test("null in a public response is found, inline or through a schema", () => {
+	const nullable = spec({ responseOnly: { title: { type: ["string", "null"] } } });
+	assert.match(
+		nullTypes(nullable, new Set(["GET /items"])).join("\n"),
+		/^GET \/items 200.*title$/u,
 	);
 	const referenced = {
 		...spec(),
@@ -476,7 +548,7 @@ void test("a closed public enum gains no value, and an open one neither closes n
 	);
 });
 
-void test("from a 1.0 base, a closed public enum that gains a value fails the gate", async () => {
+void test("a closed public enum that gains a value fails the gate", async () => {
 	const result = await compare(
 		withPublicStatus({ type: "string", enum: ["MET", "NEW"] }),
 		"",

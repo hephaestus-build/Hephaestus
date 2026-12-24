@@ -11,6 +11,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
@@ -56,7 +57,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(calls.ofWorkspace(1L)).thenReturn(access);
+        when(calls.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -77,7 +78,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                                 note("DiscussionNote", "45", thread, "viewer"),
                                 note("Note", "46", thread, "person"),
                                 note("Note", "47", "other", "viewer"))));
-        assertThat(sink().read(1L, ADDRESS, "44", "marker"))
+        assertThat(sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
                 .isEqualTo(new Target("gid://gitlab/MergeRequest/7", thread, true, "gid://gitlab/DiscussionNote/45"));
         verifyNoInteractions(egressGuard);
     }
@@ -90,7 +91,7 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
         var response = mock(ClientGraphQlResponse.class);
         var viewer = mock(ClientResponseField.class);
         var notes = mock(ClientResponseField.class);
-        when(calls.ofWorkspace(1L)).thenReturn(access);
+        when(calls.ofWorkspace(1L, ConnectionPurpose.STARTED_WRITE)).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(client.document(anyString())).thenReturn(spec);
         when(spec.variables(any())).thenReturn(spec);
@@ -107,7 +108,8 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
                         "nodes",
                         List.of(note("Note", "45", "gid://gitlab/Discussion/abc123", "earlier-account"))));
 
-        assertThatThrownBy(() -> sink().read(1L, ADDRESS, "44", "marker")).isInstanceOf(ForeignAnswerException.class);
+        assertThatThrownBy(() -> sink().read(1L, ConnectionPurpose.STARTED_WRITE, ADDRESS, "44", "marker"))
+                .isInstanceOf(ForeignAnswerException.class);
     }
 
     private static Map<String, Object> note(String type, String id, String thread, String author) {
@@ -168,7 +170,8 @@ class GitLabCommentReplySinkTest extends BaseUnitTest {
 
     @Test
     void shouldPostNothingForAnAddressItCannotRead() {
-        assertThatThrownBy(() -> sink().read(1L, "gid://github/Thread/1", "44", "marker"))
+        assertThatThrownBy(
+                        () -> sink().read(1L, ConnectionPurpose.STARTED_WRITE, "gid://github/Thread/1", "44", "marker"))
                 .isInstanceOf(IllegalArgumentException.class);
 
         verifyNoInteractions(calls, egressGuard);

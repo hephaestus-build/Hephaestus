@@ -90,10 +90,13 @@ public class ScmFeedbackFormatter {
      */
     public static final String REQUEST_ANSWER_MARKER = WorkspaceScmProjection.HEPHAESTUS_MARKER + "-request-answer -->";
 
-    /** The body of an answer to a request comment: plain text, a link to the work's feedback, and its marker. */
+    /**
+     * The body of an answer to a request comment: plain text, a link to the work's page, and its marker. Everyone who can
+     * read the work reads the answer, so the link does not say that feedback exists.
+     */
     public String requestAnswer(long workspaceId, long itemId, String text) {
         return PostedText.of(text)
-                + "\n\n[Open the feedback in Hephaestus]("
+                + "\n\n[Open this work in Hephaestus]("
                 + feedbackAddress(workspaceId, itemId)
                 + ")\n"
                 + REQUEST_ANSWER_MARKER;

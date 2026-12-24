@@ -48,7 +48,7 @@ These guidelines keep every service aligned. Keep changes focused. Mention any d
 
 - Install dependencies with `vp install` at the repo root so optional binaries resolve.
 - Run `vp run check:webapp` and `vp run build:webapp` before opening a pull request.
-- Execute Vitest suites with `vp run test:webapp`. Add unit tests beside the feature you touched.
+- Execute Vitest suites with `vp run test:webapp`. Extend the tests of the feature you touched.
 - Keep Storybook stories in sync with design. Launch `vp run --filter webapp storybook:dev` when pairing with design reviews.
 - Keep route-only libraries out of the entry chunk. `webapp/AGENTS.md` § Routing explains the rule, and `build:webapp` enforces it.
 
@@ -111,11 +111,9 @@ Endpoints under `/internal/` are not in this rule, because the gateway of the sa
 ### Safe workflows
 
 - Configuration overrides stay in `application-*.yml`. Do not commit `application-local.yml`.
-- Share long-lived infrastructure in tests. Lean on Testcontainers and GitHub fixtures where possible.
 - After updating Liquibase migrations, run `vp run db:generate-erd-docs`. Regenerate OpenAPI and
   the REST client only when the HTTP API contract changes.
 - Run the affected [test tiers](./testing.mdx#gradle-recipes), including architecture checks when changing module boundaries.
-- Prefer integration tests that extend `BaseIntegrationTest`, or `AbstractWorkspaceIntegrationTest` for anything workspace-scoped, when you touch persistence logic. See [Testing](./testing.mdx).
 
 ## Webhook receiver (`server/.../connections/webhook/`)
 

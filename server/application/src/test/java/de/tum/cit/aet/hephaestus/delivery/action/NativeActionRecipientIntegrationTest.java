@@ -100,6 +100,11 @@ class NativeActionRecipientIntegrationTest extends AbstractWorkspaceIntegrationT
             }
 
             @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return InactiveWorkspace.ADAPTER_DECIDES;
+            }
+
+            @Override
             public ActionResult execute(ActionAttempt attempt) {
                 assertThat(attempt.nativeRecipient()).isEqualTo(recipient);
                 if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();

@@ -8,7 +8,10 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.modulith.NamedInterface;
 
-/** The values of a review that the Mentor reads when it delivers feedback. Each read is empty for a missing review. */
+/**
+ * The values of a review that the Mentor reads when it delivers feedback, and what it reports of that delivery. Each
+ * read is empty for a missing review.
+ */
 @NamedInterface(name = "review", propagate = false)
 public interface FeedbackReviews {
     Optional<Timing> timing(long workspaceId, UUID reviewId);
@@ -19,6 +22,12 @@ public interface FeedbackReviews {
 
     /** The composition records of these reviews, read in one query. A missing review has no record. */
     List<CompositionTrace> traces(long workspaceId, Collection<UUID> reviewIds);
+
+    /**
+     * Reports that feedback for the work was withheld, or that the mentor decided about the work, so that a comment that
+     * requested the review gets its answer. Call it in the transaction that writes this.
+     */
+    void settledOnWork(long workspaceId, UUID reviewId);
 
     /**
      * The id of a review that the reader may read. A missing review, another person's trial and a review outside the

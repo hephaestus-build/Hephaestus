@@ -1,0 +1,151 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798050600000-1" author="hephaestus">
+        <comment>Each commit row records what an erasure removed from it: the message, the author, the committer. The marks name no person. A constant default adds each column without a table rewrite.</comment>
+        <addColumn tableName="git_commit">
+            <column name="authored_text_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="author_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+            <column name="committer_erased" type="BOOLEAN" defaultValueBoolean="false">
+                <constraints nullable="false"/>
+            </column>
+        </addColumn>
+    </changeSet>
+    <changeSet id="1798050600000-2" author="hephaestus">
+        <comment>What an erasure removed from a commit stays removed for as long as the row exists. A sync, a push and a clone all write the commit again, and Git keeps the message and the emails, so the database holds the rule for every writer. Only the file list needs the server too: it reads the mark before it stores a list. A mark never clears. A write that stores the link of an erased author or committer sets the mark of that role, and no write marks another role, unless the erasure or GitHub names the person in it. A correction moves one role at a time, so a link that it did not reach yet must not cost the other role. PostgreSQL runs the triggers by name, so both role triggers run before the one that clears the values. An erased author implies an erased message. The signer login goes with the author and with the committer, as in their person-data stores, because either can be the signer. These three triggers replace the one that only cleared an erased link on insert. The next trigger removes the contributor row of an actor when the actor is marked, unless the row is linked to a person who is not erased, and the file list when the message is marked. It deletes by commit, because a capture can store new file rows after an erasure selected its rows. The last trigger later refuses an unlinked row for a marked actor, and an unlinked co-author of a commit whose message is erased, because either can be the erased person. trg_commit_contributor_skips_erased_user already refuses a row that is linked to an erased person. The last trigger locks the commit row first, as an erasure does, so neither misses the other's write. CREATE OR REPLACE and IF EXISTS let a retry after a partial commit run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+CREATE OR REPLACE FUNCTION public.git_commit_marks_erased_actor() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_ARGV[0] = 'author' THEN
+        NEW.author_erased := NEW.author_erased
+            OR (NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id));
+    ELSE
+        NEW.committer_erased := NEW.committer_erased
+            OR (NEW.committer_id IS NOT NULL AND public.scm_user_erased(NEW.committer_id));
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.git_commit_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' THEN
+        NEW.authored_text_erased := OLD.authored_text_erased OR NEW.authored_text_erased;
+        NEW.author_erased := OLD.author_erased OR NEW.author_erased;
+        NEW.committer_erased := OLD.committer_erased OR NEW.committer_erased;
+    END IF;
+    NEW.authored_text_erased := NEW.authored_text_erased OR NEW.author_erased;
+    IF NEW.authored_text_erased THEN
+        NEW.message := '';
+        NEW.message_body := NULL;
+    END IF;
+    IF NEW.author_erased THEN
+        NEW.author_id := NULL;
+        NEW.author_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    IF NEW.committer_erased THEN
+        NEW.committer_id := NULL;
+        NEW.committer_email := NULL;
+        NEW.signature_signer_login := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.git_commit_drops_erased_rows() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    DELETE FROM public.commit_contributor
+    WHERE commit_id = NEW.id
+      AND ((NEW.author_erased AND role = 'AUTHOR') OR (NEW.committer_erased AND role = 'COMMITTER'))
+      AND (user_id IS NULL OR public.scm_user_erased(user_id));
+    IF NEW.authored_text_erased AND NOT OLD.authored_text_erased THEN
+        DELETE FROM public.commit_file_change WHERE commit_id = NEW.id;
+    END IF;
+    RETURN NULL;
+END
+$$;
+CREATE OR REPLACE FUNCTION public.commit_contributor_keeps_erased() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+DECLARE
+    parent record;
+BEGIN
+    SELECT author_erased, committer_erased, authored_text_erased INTO parent
+    FROM public.git_commit WHERE id = NEW.commit_id FOR NO KEY UPDATE;
+    IF NEW.user_id IS NULL
+        AND ((NEW.role = 'AUTHOR' AND parent.author_erased)
+            OR (NEW.role = 'COMMITTER' AND parent.committer_erased)
+            OR (NEW.role = 'CO_AUTHOR' AND parent.authored_text_erased)) THEN
+        RETURN NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+DROP TRIGGER IF EXISTS trg_git_commit_actors_skip_erased_user ON public.git_commit;
+DROP FUNCTION IF EXISTS public.git_commit_actors_skip_erased_user();
+CREATE OR REPLACE TRIGGER trg_git_commit_author_marks_erased
+    BEFORE INSERT OR UPDATE OF author_id ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_marks_erased_actor('author');
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_author_marks_erased;
+CREATE OR REPLACE TRIGGER trg_git_commit_committer_marks_erased
+    BEFORE INSERT OR UPDATE OF committer_id ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_marks_erased_actor('committer');
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_committer_marks_erased;
+CREATE OR REPLACE TRIGGER trg_git_commit_keeps_erased
+    BEFORE INSERT OR UPDATE OF message, message_body, author_id, author_email, committer_id, committer_email,
+        signature_signer_login, authored_text_erased, author_erased, committer_erased ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_keeps_erased();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_keeps_erased;
+CREATE OR REPLACE TRIGGER trg_git_commit_drops_erased_rows
+    AFTER UPDATE ON public.git_commit
+    FOR EACH ROW
+    WHEN ((NEW.authored_text_erased AND NOT OLD.authored_text_erased)
+        OR (NEW.author_erased AND NOT OLD.author_erased)
+        OR (NEW.committer_erased AND NOT OLD.committer_erased))
+    EXECUTE FUNCTION public.git_commit_drops_erased_rows();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_drops_erased_rows;
+CREATE OR REPLACE TRIGGER trg_commit_contributor_keeps_erased
+    BEFORE INSERT ON public.commit_contributor
+    FOR EACH ROW EXECUTE FUNCTION public.commit_contributor_keeps_erased();
+ALTER TABLE public.commit_contributor ENABLE ALWAYS TRIGGER trg_commit_contributor_keeps_erased;
+        ]]></sql>
+        <rollback>
+            <sql splitStatements="false"><![CDATA[
+DROP TRIGGER trg_git_commit_author_marks_erased ON public.git_commit;
+DROP TRIGGER trg_git_commit_committer_marks_erased ON public.git_commit;
+DROP TRIGGER trg_git_commit_keeps_erased ON public.git_commit;
+DROP TRIGGER trg_git_commit_drops_erased_rows ON public.git_commit;
+DROP TRIGGER trg_commit_contributor_keeps_erased ON public.commit_contributor;
+DROP FUNCTION public.git_commit_marks_erased_actor();
+DROP FUNCTION public.git_commit_keeps_erased();
+DROP FUNCTION public.git_commit_drops_erased_rows();
+DROP FUNCTION public.commit_contributor_keeps_erased();
+CREATE FUNCTION public.git_commit_actors_skip_erased_user() RETURNS trigger
+    LANGUAGE plpgsql VOLATILE SET search_path = pg_catalog, pg_temp
+AS $$
+BEGIN
+    IF NEW.author_id IS NOT NULL AND public.scm_user_erased(NEW.author_id) THEN
+        NEW.author_id := NULL;
+    END IF;
+    IF NEW.committer_id IS NOT NULL AND public.scm_user_erased(NEW.committer_id) THEN
+        NEW.committer_id := NULL;
+    END IF;
+    RETURN NEW;
+END
+$$;
+CREATE TRIGGER trg_git_commit_actors_skip_erased_user
+    BEFORE INSERT ON public.git_commit
+    FOR EACH ROW EXECUTE FUNCTION public.git_commit_actors_skip_erased_user();
+ALTER TABLE public.git_commit ENABLE ALWAYS TRIGGER trg_git_commit_actors_skip_erased_user;
+            ]]></sql>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

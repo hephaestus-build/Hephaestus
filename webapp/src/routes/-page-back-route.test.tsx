@@ -206,7 +206,9 @@ function openOperatorSettings() {
 			HttpResponse.json({ status: 403 }, { status: 403 }),
 		),
 		http.get("*/workspaces/tutors/*", notFound),
-		http.get("*/admin/settings/public-activity", () => HttpResponse.json({ allowed: true })),
+		http.get("*/admin/settings/public-activity", () =>
+			HttpResponse.json({ allowed: true, etag: '"1"' }),
+		),
 		http.get("*/admin/settings", () => HttpResponse.json({ etag: "1", silentModeEngaged: false })),
 		http.get("*/admin/workspaces", () => HttpResponse.json([tutors])),
 	);

@@ -6,9 +6,8 @@ import { beforeAll, afterEach, beforeEach, describe, expect, it } from "vitest";
 
 import { FIGURES_LOAD_ERROR } from "@/areas/reviews/practices-across-the-workspace/across-workspace-copy";
 import { EARLIER_REVIEWS_COUNTED } from "@/areas/reviews/vocabulary/standing-basis-defs";
-import { writeGetStartedRecord } from "@/areas/workspaces/onboarding/get-started-record";
 import { stackInSearch } from "@/components/layout/detail-drawer/detail-stack";
-import { currentUser } from "@/mocks/fixtures/auth";
+import { workspaceOnboarding } from "@/mocks/fixtures/onboarding";
 import { ownMembership, workspaceListItem } from "@/mocks/fixtures/workspaces";
 import { server } from "@/mocks/server";
 import {
@@ -37,13 +36,15 @@ const TILES = "*/workspaces/:workspaceSlug/practices/tiles";
 let requests: { url: URL }[] = [];
 
 beforeEach(() => {
-	// A reader who finished Get started: the reads below are this page's own, and the corner makes none.
-	writeGetStartedRecord(String(currentUser.id), "acme", "hidden");
 	requests = [];
 	server.events.on("request:start", ({ request }) => {
 		requests.push({ url: new URL(request.url) });
 	});
 	server.use(
+		// A reader who hid Get started: the reads below are this page's own, and the corner makes none.
+		http.get("*/workspaces/:workspaceSlug/onboarding/me", () =>
+			HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: true }),
+		),
 		http.get("*/workspaces", () =>
 			HttpResponse.json([workspaceListItem("acme", { practicesEnabled: true })]),
 		),

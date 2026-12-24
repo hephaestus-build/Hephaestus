@@ -122,6 +122,8 @@ It keeps none for the person whose data it erased.
       Slack did not confirm the post, or an erasure redacted the answer before Hephaestus saved the timestamp.
       Search the DM after the question for the reply's metadata.
     - `slack:conversation/<id>` names a reply from before the recorded DM, in a conversation that a Slack disconnect cleared. One locator can stand for many replies. Record `not found`, and resolve it in the erasure dialog, as step 11 does.
+    - `feedback-copy:<copy id>?on=<address>` stands for a comment that can be on that pull or merge request. Hephaestus tried to check the work, and the provider gave no answer.
+      Search the work for a comment of the Hephaestus app with the marker of step 6.
 11. The channel of a locator is the DM that the reply went to.
     For a reply older than the recorded DM, it is the DM that the conversation uses now.
     If the person linked another Slack account after such a reply, it is in an earlier DM of the bot.
