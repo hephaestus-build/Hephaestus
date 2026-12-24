@@ -31,7 +31,7 @@ final class ComposerTurns {
         var files = new ComposerFiles(inputs);
         files.put(SandboxLayout.FEEDBACK_COMPOSITION_PATH, requestBytes);
         if (state.complete("PRACTICE_PAGE") && state.practicePageSupport() != null)
-            files.put(ComposerFiles.SUPPORT, utf8(JsonText.stringify(state.practicePageSupport(), 2)));
+            files.put(ComposerFiles.SUPPORT, utf8(JsonText.stringify(state.shown(state.practicePageSupport()), 2)));
         return files;
     }
 
