@@ -23,12 +23,16 @@ public interface LineNoteWriter extends CapabilityImplementation {
     CopyWriteResult postPackage(FeedbackTarget target, OnWorkPackage publication, CopyWriteFence fence);
 
     /** One event for the whole package, even when it contains many copies. */
-    default CopyWriteResult notSent(
-            FeedbackTarget target, OnWorkPackage publication, CopyNotSentReason reason, Level level) {
-        LoggerFactory.getLogger(getClass())
+    static CopyWriteResult notSent(
+            LineNoteWriter writer,
+            FeedbackTarget target,
+            OnWorkPackage publication,
+            CopyNotSentReason reason,
+            Level level) {
+        LoggerFactory.getLogger(writer.getClass())
                 .atLevel(level)
                 .addKeyValue("event.name", "feedback.package.not_sent")
-                .addKeyValue("integration.kind", kind().name())
+                .addKeyValue("integration.kind", writer.kind().name())
                 .addKeyValue("workspace.id", target.item().workspaceId())
                 .addKeyValue("item.id", target.item().itemId())
                 .addKeyValue("feedback.reason", reason.name())

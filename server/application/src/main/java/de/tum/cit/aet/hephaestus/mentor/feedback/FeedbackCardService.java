@@ -98,7 +98,7 @@ public class FeedbackCardService {
     private static final CopyWordsDTO NO_WORDS = new CopyWordsDTO(null, List.of());
 
     /** The states of a copy that reached the work: posted, retracted, or written with an unknown result (G3). */
-    private static final Set<FeedbackCopyState> REACHED_WORK =
+    static final Set<FeedbackCopyState> REACHED_WORK =
             EnumSet.of(FeedbackCopyState.POSTED, FeedbackCopyState.RETRACTED, FeedbackCopyState.WRITE_STARTED);
 
     /**
@@ -579,7 +579,7 @@ public class FeedbackCardService {
      */
     private Status status(Feedback row, long developerId, Facts facts) {
         var own = facts.copies(row);
-        var removal = removal(own);
+        var removal = CommentRemoval.state(own);
         if (removal != null) return Status.of(removal);
         boolean posted = !facts.onWork(row).isEmpty();
         // A copy still on the work reads as posted until it is retracted (G2).
@@ -650,25 +650,6 @@ public class FeedbackCardService {
             case AWAITING_APPROVAL, REJECTED, REPLACED, DELIVERED -> Status.of(FeedbackCardCopyState.NONE);
             case UNCONFIRMED -> throw new IllegalStateException("Read above: " + row.getState());
         };
-    }
-
-    /**
-     * What the person's removal left on the work. {@code null} without one, when nothing reached the work, or when
-     * another comment of the same feedback stays there.
-     */
-    private static @Nullable FeedbackCardCopyState removal(List<FeedbackCopy> own) {
-        var asked = own.stream()
-                .filter(copy -> copy.getRemovalAskedAt() != null && REACHED_WORK.contains(copy.getState()))
-                .toList();
-        if (asked.isEmpty()) return null;
-        if (asked.stream()
-                .anyMatch(copy -> copy.getState() != FeedbackCopyState.RETRACTED || copy.restoreUnconfirmed()))
-            return FeedbackCardCopyState.REMOVAL_ASKED;
-        return own.stream()
-                        .anyMatch(
-                                copy -> copy.getRemovalAskedAt() == null && copy.getState() == FeedbackCopyState.POSTED)
-                ? null
-                : FeedbackCardCopyState.REMOVED;
     }
 
     private static Optional<FeedbackDecision> last(List<FeedbackDecision> newestFirst, FeedbackDecisionAction action) {
