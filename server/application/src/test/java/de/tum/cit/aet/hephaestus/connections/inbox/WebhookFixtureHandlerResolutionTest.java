@@ -30,6 +30,7 @@ import java.util.Set;
 import java.util.TreeSet;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
@@ -128,9 +129,17 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     /** Every Outline fixture is a document or collection event with the same handler key. */
     private static final Map<String, String> OUTLINE_ACK_DROP_ALLOWLIST = Map.of();
 
+    /** Two tests read the handlers of GitHub, and each read scans the classes of the application. */
+    private static Set<EventTypeKey> githubKeys;
+
+    @BeforeAll
+    static void readTheGithubHandlers() {
+        githubKeys = registeredKeys(GITHUB_HANDLER_PACKAGE);
+    }
+
     @Test
     void everyClaimedGithubFixtureResolvesAHandler() throws IOException {
-        Set<EventTypeKey> registeredKeys = registeredKeys(GITHUB_HANDLER_PACKAGE);
+        Set<EventTypeKey> registeredKeys = githubKeys;
 
         // Guard-health: if the registry came back empty the reflective scan silently broke and every
         // assertion below would vacuously pass. Anchor on the two team tiers.
@@ -165,7 +174,7 @@ class WebhookFixtureHandlerResolutionTest extends BaseUnitTest {
     /** A value without a handler is a subscription whose deliveries are ACK-dropped. */
     @Test
     void shouldRegisterAHandlerForExactlyTheGithubEventTypes() {
-        Set<String> handledEvents = registeredKeys(GITHUB_HANDLER_PACKAGE).stream()
+        Set<String> handledEvents = githubKeys.stream()
                 .map(key -> lastSegment(key.eventType()))
                 .collect(Collectors.toCollection(TreeSet::new));
         Set<String> eventTypes = Arrays.stream(GitHubEventType.values())

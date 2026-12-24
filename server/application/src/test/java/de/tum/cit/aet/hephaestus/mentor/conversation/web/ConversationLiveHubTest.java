@@ -95,17 +95,28 @@ class ConversationLiveHubTest extends BaseUnitTest {
     private final RecordingEmitter emitter = new RecordingEmitter();
     private final ObjectMapper mapper = new ObjectMapper();
     private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
-    private final ConversationLiveHub hub = new ConversationLiveHub(
-            mock(ConversationLedgerNotifications.class),
-            timeline,
-            scopeFence,
-            authorization,
-            owners,
-            TransactionOperations.withoutTransaction(),
-            TransactionOperations.withoutTransaction(),
-            mapper,
-            meters,
-            2);
+    private ConversationLiveHub hub = hubThatTriesFor(ConversationLiveHub.BUSY_LIMIT);
+
+    private ConversationLiveHub hubThatTriesFor(Duration busyLimit) {
+        return new ConversationLiveHub(
+                mock(ConversationLedgerNotifications.class),
+                timeline,
+                scopeFence,
+                authorization,
+                owners,
+                TransactionOperations.withoutTransaction(),
+                TransactionOperations.withoutTransaction(),
+                mapper,
+                meters,
+                2,
+                busyLimit);
+    }
+
+    /** For a writer that holds the row past the limit: the limit is short, so the test does not wait the real one out. */
+    private void giveUpSoonOnAHeldRow() {
+        hub.shutdown();
+        hub = hubThatTriesFor(Duration.ofMillis(200));
+    }
 
     /** Stubs are set before the hub's reader thread runs: Mockito stubbing is not safe while another thread calls the mock. */
     @BeforeEach
@@ -437,6 +448,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
     /** The last try finds the row free: the frame is sent, and no try failed it, so none counts as busy. */
     @Test
     void shouldSendTheFrameWhenTheWriterReleasesTheRowJustBeforeTheLastTry() {
+        giveUpSoonOnAHeldRow();
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
@@ -452,6 +464,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseTheStreamWithoutTheFrameWhenAWriterHoldsTheRowPastTheLimit() {
+        giveUpSoonOnAHeldRow();
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 
@@ -500,6 +513,7 @@ class ConversationLiveHubTest extends BaseUnitTest {
 
     @Test
     void shouldCloseTheStreamWithoutThePingWhenAWriterHoldsTheRowPastTheLimit() {
+        giveUpSoonOnAHeldRow();
         hub.subscribe(WORKSPACE, ACCOUNT, emitter);
         await().atMost(WAIT).untilAsserted(() -> assertThat(emitter.names()).containsExactly("snapshot"));
 

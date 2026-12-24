@@ -11,6 +11,7 @@ import java.lang.ref.Reference;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.FileTime;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
@@ -186,7 +187,8 @@ class GitMirrorRetentionTest extends BaseUnitTest {
         assertThat(holding.await(30, TimeUnit.SECONDS)).isTrue();
 
         try {
-            assertThat(retention().evictLeastRecentlyUsedMirrors()).isEqualTo(1);
+            assertThat(retentionOf(VOLUME, ROOMY_NODE, Duration.ofMillis(100)).evictLeastRecentlyUsedMirrors())
+                    .isEqualTo(1);
         } finally {
             release.countDown();
             capture.join();
@@ -204,8 +206,19 @@ class GitMirrorRetentionTest extends BaseUnitTest {
     }
 
     private GitMirrorRetention retentionOf(long volume, GitMirrorRetention.NodeDisk node) {
+        return retentionOf(volume, node, GitMirrorRetention.LOCK_WAIT);
+    }
+
+    private GitMirrorRetention retentionOf(long volume, GitMirrorRetention.NodeDisk node, Duration lockWait) {
         return new GitMirrorRetention(
-                manager(), locks, new FabricLayout(fabric.toString()), repositories, properties(volume), meters, node);
+                manager(),
+                locks,
+                new FabricLayout(fabric.toString()),
+                repositories,
+                properties(volume),
+                meters,
+                node,
+                lockWait);
     }
 
     /** The mirrors on the volume, read with meters of their own, so that the asserted meters stay those of the pass. */
@@ -217,7 +230,8 @@ class GitMirrorRetentionTest extends BaseUnitTest {
                 repositories,
                 properties(VOLUME),
                 new SimpleMeterRegistry(),
-                ROOMY_NODE);
+                ROOMY_NODE,
+                GitMirrorRetention.LOCK_WAIT);
     }
 
     private GitRepositoryManager manager() {

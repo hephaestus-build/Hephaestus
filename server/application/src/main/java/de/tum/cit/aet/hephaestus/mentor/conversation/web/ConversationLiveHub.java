@@ -119,6 +119,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
 
     private final ObjectMapper mapper;
     private final int queueCapacity;
+    private final Duration busyLimit;
     private final Counter readFailures;
 
     /** A developer who does not reconnect must leave no permanent retry state. */
@@ -161,7 +162,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 new TransactionTemplate(transactionManager),
                 mapper,
                 meters,
-                QUEUE_CAPACITY);
+                QUEUE_CAPACITY,
+                BUSY_LIMIT);
     }
 
     ConversationLiveHub(
@@ -174,7 +176,8 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             TransactionOperations admissions,
             ObjectMapper mapper,
             MeterRegistry meters,
-            int queueCapacity) {
+            int queueCapacity,
+            Duration busyLimit) {
         this.notifications = notifications;
         this.timeline = timeline;
         this.scopeFence = scopeFence;
@@ -184,6 +187,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         this.admissions = admissions;
         this.mapper = mapper;
         this.queueCapacity = queueCapacity;
+        this.busyLimit = busyLimit;
         this.readFailures = Counter.builder(AgentMetrics.CONVERSATION_LIVE_READ_FAILURES)
                 .description("Failed reads or frame preparation for live Hephaestus conversations")
                 .register(meters);
@@ -591,7 +595,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
      * @return the first answer that is not busy, or the busy answer at the limit or on an interrupt
      */
     private <T> T whileBusy(Function<OnBusy, T> attempt, Predicate<T> busy) {
-        long deadline = System.nanoTime() + BUSY_LIMIT.toNanos();
+        long deadline = System.nanoTime() + busyLimit.toNanos();
         long pause = BUSY_PAUSE_MS;
         while (true) {
             // The last try is the one after which the next pause would end past the limit.

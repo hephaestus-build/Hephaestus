@@ -198,13 +198,15 @@ class ThrownTypeFirstExceptionResolverTest extends BaseUnitTest {
     void shouldAnswerTheSameWhenTheAdvicesAreFoundInAnotherOrder() {
         var failures = new Failures();
         forEachController((controller, exceptions) -> {
-            for (var outer : exceptions)
+            for (var outer : exceptions) {
+                // One wrapper for all causes of the failure: a new one reads the whole stack each time.
+                var unnamed = new Exception("No handler names this wrapper", failures.of(outer));
                 for (var inner : exceptions) {
                     var failure = outer == inner ? failures.alone(outer) : failures.of(outer, inner);
-                    var unnamed = new Exception("No handler names this wrapper", failure);
                     assertThat(reversed.answer(controller, failure)).isEqualTo(discovered.answer(controller, failure));
                     assertThat(reversed.answer(controller, unnamed)).isEqualTo(discovered.answer(controller, unnamed));
                 }
+            }
         });
     }
 

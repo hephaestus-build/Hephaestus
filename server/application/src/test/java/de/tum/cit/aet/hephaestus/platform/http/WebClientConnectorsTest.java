@@ -8,14 +8,21 @@ import java.time.Duration;
 import java.util.Objects;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.springframework.http.client.reactive.ReactorClientHttpConnector;
+import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
+import reactor.netty.http.client.HttpClient;
 import reactor.netty.http.server.HttpServer;
 
 class WebClientConnectorsTest extends BaseUnitTest {
+    /** The client of the connector itself, with a shorter limit, so that the two stalls end soon. */
     @Test
     @Timeout(45)
     void shouldEndRequestsWhenThePeerStopsBeforeOrAfterHeaders() {
+        var http = (HttpClient) Objects.requireNonNull(
+                ReflectionTestUtils.getField(WebClientConnectors.ssrfGuarded(true), "httpClient"));
+        assertThat(http.configuration().responseTimeout()).isEqualTo(Duration.ofSeconds(30));
         var peer = HttpServer.create()
                 .host("127.0.0.1")
                 .port(0)
@@ -25,7 +32,7 @@ class WebClientConnectorsTest extends BaseUnitTest {
                 .bindNow();
         try {
             var client = WebClient.builder()
-                    .clientConnector(WebClientConnectors.ssrfGuarded(true))
+                    .clientConnector(new ReactorClientHttpConnector(http.responseTimeout(Duration.ofMillis(200))))
                     .baseUrl("http://127.0.0.1:" + peer.port())
                     .build();
 
