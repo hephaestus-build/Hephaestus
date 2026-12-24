@@ -51,7 +51,6 @@ delivery.spi.SummaryHandle	Mentor
 delivery.spi.SummaryWriter	Mentor
 delivery.spi.ThreadChange	Mentor
 delivery.spi.WorkCopyGenerations	Mentor
-delivery.spi.WorkFeedbackThreadChangedEvent	Mentor
 mentor	Mentor
 mentor.slack.capture	Work
 mentor.slack.channel	Work
