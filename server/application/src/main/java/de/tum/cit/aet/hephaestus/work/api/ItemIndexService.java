@@ -176,6 +176,17 @@ public class ItemIndexService {
         return removed;
     }
 
+    /** Keeps the source's ID in its tool with the item, for {@link #idsOfNativeSource} once the source row is gone. */
+    public void keepNativeId(long workspaceId, long itemId, long providerId, long nativeId) {
+        repository.keepNativeId(workspaceId, itemId, providerId, nativeId);
+    }
+
+    /** The ids of the workspace's items that kept this native ID, removed or not. */
+    @Transactional(readOnly = true)
+    public List<Long> idsOfNativeSource(long workspaceId, String kind, long providerId, long nativeId) {
+        return repository.findIdsByNativeId(workspaceId, kind, providerId, nativeId);
+    }
+
     public boolean restore(long workspaceId, long itemId) {
         return repository.restore(workspaceId, itemId) == 1;
     }

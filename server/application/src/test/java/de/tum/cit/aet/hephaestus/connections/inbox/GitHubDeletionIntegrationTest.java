@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.inbox;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -279,6 +280,11 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
             throws IOException {
         int reached = stopWithEvidence(mirrorStays);
         assertThat(evidenceWithWords()).isOne();
+        // The stopped repository keeps its ID for good, so no other repository can take its place.
+        assertThatThrownBy(() -> jdbc.update(
+                        "UPDATE item SET source_native_id = 4711 WHERE workspace_id = ? AND kind = 'scm.repository'",
+                        workspaceId))
+                .hasMessageContaining("item identity is immutable");
 
         var renamed = fixture("repository", "renamed");
         ((ObjectNode) renamed.path("repository")).put("id", REPOSITORY_NATIVE_ID);

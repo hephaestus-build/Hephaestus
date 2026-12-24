@@ -46,6 +46,26 @@ public interface ItemRepository extends JpaRepository<Item, Long> {
     Optional<Item> findSource(
             @Param("workspaceId") long workspaceId, @Param("kind") String kind, @Param("sourceId") long sourceId);
 
+    /** Each item of the workspace that kept this native ID, removed or not. A source that came back has a new item. */
+    @Query(
+            value = "SELECT id FROM item WHERE workspace_id = :workspaceId AND kind = :kind"
+                    + " AND source_provider_id = :providerId AND source_native_id = :nativeId",
+            nativeQuery = true)
+    List<Long> findIdsByNativeId(
+            @Param("workspaceId") long workspaceId,
+            @Param("kind") String kind,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId);
+
+    @Modifying
+    @Query("UPDATE Item i SET i.sourceProviderId = :providerId, i.sourceNativeId = :nativeId"
+            + " WHERE i.workspaceId = :workspaceId AND i.id = :itemId AND i.sourceNativeId IS NULL")
+    int keepNativeId(
+            @Param("workspaceId") long workspaceId,
+            @Param("itemId") long itemId,
+            @Param("providerId") long providerId,
+            @Param("nativeId") long nativeId);
+
     /**
      * The workspace's items of {@code kinds} whose source id is among {@code sourceIds}, in one read. A kind and a source
      * id name at most one item of a workspace ({@code uk_item_source}).
