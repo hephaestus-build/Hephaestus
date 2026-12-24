@@ -145,7 +145,10 @@ class ScmRangeAuthorsTest extends BaseUnitTest {
     @CsvSource({
         "noreply@anthropic.com, true",
         "Cursoragent@cursor.com, true",
+        "175728472+Copilot@users.noreply.github.com, true",
         "198982749+Copilot@users.noreply.github.com, true",
+        "223556219+Copilot@users.noreply.github.com, true",
+        "1+Copilot@users.noreply.github.com, false",
         "41898282+github-actions[bot]@users.noreply.github.com, true",
         "renovate[bot]@users.noreply.github.com, true",
         "claude@example.com, false",

@@ -380,7 +380,7 @@ If Hephaestus does not know one of these people, nobody can say what that person
 - **Rejected: a wait only for stored commits.** A review could start before the first sync of the commits.
 - **Rejected: a refusal that does not wait.** The author can link the address later, and the review must then start by itself.
 
-**Confirmation of this update:** `ScmRangeAuthorsIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
+**Confirmation of this update:** `ScmRangeAuthorsTest`, `ScmItemSourceIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
 
 ## Revisit trigger
 

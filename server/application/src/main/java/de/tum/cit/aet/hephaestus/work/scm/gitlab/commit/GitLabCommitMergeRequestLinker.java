@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
@@ -20,7 +21,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
@@ -74,9 +78,6 @@ public class GitLabCommitMergeRequestLinker {
 
     private static final Logger log = LoggerFactory.getLogger(GitLabCommitMergeRequestLinker.class);
 
-    /** As long as an event of the merge request waits by default ({@code hephaestus.item-event-ledger.pending-lapse-after}). */
-    private static final Duration UNLINKED_AUTHORS_ASKED_FOR = Duration.ofDays(7);
-
     private static final String LINK_COMMITS_DOCUMENT = "LinkCommitsToMergeRequests";
     private static final String GET_MR_COMMITS_DOCUMENT = "GetMergeRequestCommits";
     private static final String GET_MR_ALL_COMMITS_DOCUMENT = "GetMergeRequestAllCommits";
@@ -84,6 +85,7 @@ public class GitLabCommitMergeRequestLinker {
     private final CommitRepository commitRepository;
     private final CommitContributorRepository commitContributorRepository;
     private final UserRepository userRepository;
+    private final GitLabUserService userService;
     private final ErasedScmPeople erased;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
@@ -91,6 +93,7 @@ public class GitLabCommitMergeRequestLinker {
     private final ApplicationEventPublisher eventPublisher;
     private final GitLabRouteWrites routeWrites;
     private final TransactionTemplate transactions;
+    private final ItemEventLedgerProperties ledger;
 
     private final Clock clock;
 
@@ -98,6 +101,7 @@ public class GitLabCommitMergeRequestLinker {
             CommitRepository commitRepository,
             CommitContributorRepository commitContributorRepository,
             UserRepository userRepository,
+            GitLabUserService userService,
             ErasedScmPeople erased,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
@@ -105,6 +109,7 @@ public class GitLabCommitMergeRequestLinker {
             ApplicationEventPublisher eventPublisher,
             GitLabRouteWrites routeWrites,
             TransactionTemplate transactions,
+            ItemEventLedgerProperties ledger,
             Clock clock,
             GitLabProjectAdmission admission) {
         this.clock = clock;
@@ -112,6 +117,7 @@ public class GitLabCommitMergeRequestLinker {
         this.commitRepository = commitRepository;
         this.commitContributorRepository = commitContributorRepository;
         this.userRepository = userRepository;
+        this.userService = userService;
         this.erased = erased;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
@@ -119,6 +125,7 @@ public class GitLabCommitMergeRequestLinker {
         this.eventPublisher = eventPublisher;
         this.routeWrites = routeWrites;
         this.transactions = transactions;
+        this.ledger = ledger;
     }
 
     /**
@@ -135,13 +142,13 @@ public class GitLabCommitMergeRequestLinker {
     }
 
     /**
-     * {@code updatedAfter}, or an earlier time that also reads the recent merge requests with an unlinked commit author.
-     * A person can add an address to their GitLab account without any update of the merge request, and a review waits
-     * for that link.
+     * {@code updatedAfter}, or an earlier time that also reads each open merge request with an unlinked commit author, and
+     * the others for as long as an event of them can wait. A person can add an address to their GitLab account without any
+     * update of the merge request, and a review waits for that link.
      */
     public OffsetDateTime reachingUnlinkedAuthors(Repository repository, OffsetDateTime updatedAfter) {
         var first = commitRepository.findFirstUpdateWithUnlinkedAuthor(
-                repository.getId(), clock.instant().minus(UNLINKED_AUTHORS_ASKED_FOR));
+                repository.getId(), clock.instant().minus(ledger.pendingLapseAfter()));
         return first == null || !first.isBefore(updatedAfter.toInstant())
                 ? updatedAfter
                 : first.minus(Duration.ofSeconds(1)).atOffset(ZoneOffset.UTC);
@@ -191,6 +198,7 @@ public class GitLabCommitMergeRequestLinker {
         // server-side author resolution. Any commit whose `author` is non-null teaches
         // us that `authorEmail` belongs to that GitLab user.
         Map<Long, Set<String>> authorEmails = new HashMap<>();
+        Map<Long, GitLabUserLookup> reported = Map.of();
 
         try {
             HttpGraphQlClient client =
@@ -342,7 +350,18 @@ public class GitLabCommitMergeRequestLinker {
                     break;
                 }
             } while (true);
+            if (!errorAborted && !rateLimitAborted) {
+                reported = userService.fetchCanonicalUsers(
+                        scopeId,
+                        authorEmails.keySet().stream()
+                                .filter(author -> !erased.erased(providerId, author)
+                                        && userRepository
+                                                .findByNativeIdAndProviderId(author, providerId)
+                                                .isEmpty())
+                                .toList());
+            }
         } catch (GraphQlClientException
+                | GitLabSyncException
                 | ProviderReply.ThrottleException
                 | CredentialUnreadableException
                 | EncryptionException
@@ -356,9 +375,11 @@ public class GitLabCommitMergeRequestLinker {
         }
 
         // An author of a page that a renewal refused is stored too: this write only fills an author that is missing.
+        var missingAuthors = reported;
         int attributed = whileActive(
                 admission.renewed(read),
-                () -> reconcileCommitContributorUsers(authorEmails, providerId, scopeId, repository, safeProjectPath));
+                () -> reconcileCommitContributorUsers(
+                        authorEmails, missingAuthors, providerId, scopeId, repository, safeProjectPath));
 
         SyncResult result;
         if (!admission.current(read)) return SyncResult.completed(0);
@@ -643,10 +664,12 @@ public class GitLabCommitMergeRequestLinker {
      * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
      * row and backfills {@code commit_contributor.user_id} and the denormalized
      * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
-     * this repository, so that commit-centric queries (activity feeds) see the attributed user.
+     * this repository, so that commit-centric queries (activity feeds) see the attributed user. An author without a row
+     * gets one from {@code reported}, for example a former member of the group.
      */
     private int reconcileCommitContributorUsers(
             Map<Long, Set<String>> authorEmails,
+            Map<Long, GitLabUserLookup> reported,
             long providerId,
             Long scopeId,
             Repository repository,
@@ -665,7 +688,10 @@ public class GitLabCommitMergeRequestLinker {
             // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
             if (erased.erased(providerId, author)) continue;
 
-            Optional<User> user = userRepository.findByNativeIdAndProviderId(author, providerId);
+            Optional<User> user = userRepository
+                    .findByNativeIdAndProviderId(author, providerId)
+                    .or(() -> Optional.ofNullable(reported.get(author))
+                            .map(lookup -> userService.findOrCreateUser(lookup, providerId)));
             Long userId = user.map(User::getId).orElse(null);
             if (userId == null) continue;
 

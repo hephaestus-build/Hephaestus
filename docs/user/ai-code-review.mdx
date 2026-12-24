@@ -206,6 +206,8 @@ One of these email addresses leads to no GitHub or GitLab account that Hephaestu
    Nobody can confirm a placeholder address. Then change the commit to an address of an account.
    On GitLab, a committer or co-author needs an address with which they already wrote a commit here.
 3. Wait for the next sync of the repository. If you asked for the review, ask again.
+   On GitLab, the sync reads open merge requests again.
+   It reads closed or merged ones up to 7 days after their last update.
 
 An automatic review waits and starts by itself when Hephaestus knows everyone.
 It waits up to 7 days, unless your instance operator changed that time.

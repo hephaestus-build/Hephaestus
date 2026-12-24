@@ -59,14 +59,22 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
     List<String> findDistinctUnresolvedAuthorEmailsByRepositoryId(@Param("repositoryId") Long repositoryId);
 
     /**
-     * When the merge request that was updated first since {@code since}, and that holds a commit with no linked author,
-     * was updated; null when none does.
+     * When the merge request that was updated first, of those that are open or were updated since {@code since}, and that
+     * hold a commit with no linked author, was updated; null when none does. A stored head commit without a link to its
+     * merge request counts too: it was stored after the merge request was last read, so nobody asked for its author.
      */
     @Query(value = """
-        SELECT MIN(i.updated_at) FROM git_commit gc
-        JOIN commit_pull_request cp ON cp.commit_id = gc.id
-        JOIN issue i ON i.id = cp.pull_request_id
-        WHERE gc.repository_id = :repositoryId AND gc.author_id IS NULL AND i.updated_at >= :since
+        SELECT MIN(i.updated_at) FROM issue i
+        WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST'
+          AND (i.state = 'OPEN' OR i.updated_at >= :since)
+          AND (EXISTS (
+              SELECT 1 FROM commit_pull_request cp JOIN git_commit gc ON gc.id = cp.commit_id
+              WHERE cp.pull_request_id = i.id AND gc.author_id IS NULL
+            ) OR EXISTS (
+              SELECT 1 FROM git_commit head
+              WHERE head.repository_id = i.repository_id AND head.sha = i.head_ref_oid AND NOT EXISTS (
+                SELECT 1 FROM commit_pull_request cp WHERE cp.commit_id = head.id AND cp.pull_request_id = i.id)
+            ))
         """, nativeQuery = true)
     @Nullable
     Instant findFirstUpdateWithUnlinkedAuthor(@Param("repositoryId") Long repositoryId, @Param("since") Instant since);

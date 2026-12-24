@@ -3056,6 +3056,37 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldReadBackToTheMergeRequestsWhoseCommitsNeedAnAuthor() {
+        var fixture = fixture(IdentityProviderType.GITLAB);
+        long repositoryId = fixture.repository().getId();
+        var pull = pulls.findById(
+                        Objects.requireNonNull(recordedPullRequest(fixture).sourceId()))
+                .orElseThrow();
+        var updated = Objects.requireNonNull(pull.getUpdatedAt());
+        var later = updated.plusSeconds(1);
+        // The head of the merge request is not stored, so there is no author to ask for.
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
+                .isNull();
+
+        var head = commit(fixture, "e", person(fixture, "author"), null);
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
+                .isEqualTo(updated);
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", head.getId(), pull.getId());
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
+                .isNull();
+
+        jdbc.update("UPDATE git_commit SET author_id = NULL WHERE id = ?", head.getId());
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
+                .isEqualTo(updated);
+        jdbc.update("UPDATE issue SET state = 'CLOSED' WHERE id = ?", pull.getId());
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, updated))
+                .isEqualTo(updated);
+        assertThat(commits.findFirstUpdateWithUnlinkedAuthor(repositoryId, later))
+                .isNull();
+    }
+
+    @Test
     void shouldFindEachOwnerOfAnAddressOnItsProviderOnly() {
         String address = UUID.randomUUID() + "@example.com";
         var fixture = fixture(IdentityProviderType.GITHUB);

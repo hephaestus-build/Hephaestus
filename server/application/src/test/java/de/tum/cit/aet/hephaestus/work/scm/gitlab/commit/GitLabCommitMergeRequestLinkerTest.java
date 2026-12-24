@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.inbox.RejectedInboxWrite;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
+import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -31,7 +32,10 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
@@ -85,6 +89,9 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     private UserRepository userRepository;
 
     @Mock
+    private GitLabUserService userService;
+
+    @Mock
     private ErasedScmPeople erased;
 
     @Mock
@@ -113,6 +120,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 commitRepository,
                 commitContributorRepository,
                 userRepository,
+                userService,
                 erased,
                 graphQlClientProvider,
                 responseHandler,
@@ -120,6 +128,15 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 eventPublisher,
                 mock(),
                 new PassThroughTransactionTemplate(),
+                new ItemEventLedgerProperties(
+                        Duration.ofHours(1),
+                        Duration.ofDays(9),
+                        1,
+                        Duration.ofDays(30),
+                        Duration.ZERO,
+                        Duration.ofMinutes(10),
+                        Duration.ZERO,
+                        Duration.ofMinutes(60)),
                 Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
                 projectAdmission);
 
@@ -510,6 +527,34 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
     }
 
     @Test
+    void shouldStoreTheAuthorWhenGitLabNamesSomebodyWithoutARow() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        var reported = new GitLabUserLookup("gid://gitlab/User/1", "former", "Former", null, null, null, false);
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenReturn(Map.of(1L, reported));
+        User stored = new User();
+        stored.setId(901L);
+        when(userService.findOrCreateUser(reported, 2L)).thenReturn(stored);
+
+        linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        verify(commitRepository).bulkUpdateAuthorIdByEmail("former@example.com", REPO_ID, 901L);
+    }
+
+    @Test
+    void shouldReportAnErrorWhenGitLabDoesNotAnswerForAnAuthorWithoutARow() {
+        Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "former@example.com", "former")));
+        HttpGraphQlClient client = mockClient();
+        mockSequentialExecute(client, mockMrsPage(List.of(mr), new GitLabPageInfo(false, null)));
+        when(userService.fetchCanonicalUsers(SCOPE_ID, List.of(1L))).thenThrow(new GitLabSyncException("no answer"));
+
+        SyncResult result = linker.linkCommits(SCOPE_ID, repository, UPDATED_AFTER);
+
+        assertThat(result.status()).isEqualTo(SyncResult.Status.ABORTED_ERROR);
+    }
+
+    @Test
     void shouldStoreTheCommitAuthorsWhenTheTokenIsRenewedDuringTheListing() {
         Map<String, Object> mr = mrNodeWithCommits(42, List.of(commitNode("sha-1", "dev@example.com", "devlogin")));
         HttpGraphQlClient client = mockClient();
@@ -565,7 +610,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 "2026-04-01T06:00:00Z, 2026-04-01T00:00:00Z",
             })
     void shouldReadBackToTheFirstRecentMergeRequestWithAnUnlinkedAuthor(@Nullable Instant first, Instant expected) {
-        when(commitRepository.findFirstUpdateWithUnlinkedAuthor(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(7))))
+        when(commitRepository.findFirstUpdateWithUnlinkedAuthor(REPO_ID, Instant.EPOCH.minus(Duration.ofDays(9))))
                 .thenReturn(first);
 
         assertThat(linker.reachingUnlinkedAuthors(repository, UPDATED_AFTER).toInstant())
