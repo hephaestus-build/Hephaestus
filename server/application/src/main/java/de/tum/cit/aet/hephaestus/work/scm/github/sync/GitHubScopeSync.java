@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.issuedependency.GitHubIssueDepe
 import de.tum.cit.aet.hephaestus.work.scm.github.issuetype.GitHubIssueTypeSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.subissue.GitHubSubIssueSyncService;
 import de.tum.cit.aet.hephaestus.work.scm.github.team.GitHubTeamSyncService;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceRepositoryMonitorService;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
@@ -43,6 +44,7 @@ public class GitHubScopeSync {
 
     private final SyncTargetProvider syncTargetProvider;
     private final SyncContextProvider syncContextProvider;
+    private final WorkspaceRepositoryMonitorService repositoryMonitors;
     private final GitHubDataSyncService dataSyncService;
     private final GitHubDeletionSweepService deletionSweepService;
     private final GitHubSubIssueSyncService subIssueSyncService;
@@ -56,6 +58,7 @@ public class GitHubScopeSync {
     public GitHubScopeSync(
             SyncTargetProvider syncTargetProvider,
             SyncContextProvider syncContextProvider,
+            WorkspaceRepositoryMonitorService repositoryMonitors,
             GitHubDataSyncService dataSyncService,
             GitHubDeletionSweepService deletionSweepService,
             GitHubSubIssueSyncService subIssueSyncService,
@@ -69,6 +72,7 @@ public class GitHubScopeSync {
         this.headCheckRunsReread = headCheckRunsReread;
         this.syncTargetProvider = syncTargetProvider;
         this.syncContextProvider = syncContextProvider;
+        this.repositoryMonitors = repositoryMonitors;
         this.dataSyncService = dataSyncService;
         this.deletionSweepService = deletionSweepService;
         this.subIssueSyncService = subIssueSyncService;
@@ -97,11 +101,13 @@ public class GitHubScopeSync {
      * live {@link SyncExecutionHandle} so this body reports coarse repos-done/repos-total progress and honors a
      * cooperative cancel between repositories — parity with the manual "Sync now" runner.
      */
-    void run(SyncSession session, @Nullable SyncExecutionHandle handle, SyncJobType type) {
+    void run(SyncSession scope, @Nullable SyncExecutionHandle handle, SyncJobType type) {
         try {
-            syncContextProvider.setContext(session.syncContext());
+            syncContextProvider.setContext(scope.syncContext());
 
-            log.info("Starting scope sync: scopeId={}", session.scopeId());
+            log.info("Starting scope sync: scopeId={}", scope.scopeId());
+
+            SyncSession session = followInstallation(scope, handle);
 
             Runnable syncTask = syncContextProvider.wrapWithContext(() -> {
                 // Report every phase boundary, not just the repository loop. A reconcile spends real
@@ -248,19 +254,19 @@ public class GitHubScopeSync {
         } catch (InstallationNotFoundException e) {
             log.warn(
                     "Aborting scope sync: reason=installationDeleted, scopeId={}, installationId={}",
-                    session.scopeId(),
+                    scope.scopeId(),
                     e.getInstallationId());
             if (handle != null) {
                 throw e;
             }
         } catch (ConnectionEndedException e) {
-            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", session.scopeId());
+            log.info("Stopped scope sync: reason=connectionEnded, scopeId={}", scope.scopeId());
             if (handle != null) handle.reportCancelled();
         } catch (Exception e) {
             if (handle != null) {
-                throw new IllegalStateException("Failed to sync GitHub scope " + session.scopeId(), e);
+                throw new IllegalStateException("Failed to sync GitHub scope " + scope.scopeId(), e);
             }
-            log.error("Failed to sync scope: scopeId={}", session.scopeId(), e);
+            log.error("Failed to sync scope: scopeId={}", scope.scopeId(), e);
         } finally {
             syncContextProvider.clearContext();
         }
@@ -359,6 +365,33 @@ public class GitHubScopeSync {
 
     private static boolean stops(@Nullable SyncExecutionHandle handle) {
         return handle != null && handle.stopsHere();
+    }
+
+    /**
+     * The scope after its monitors followed the GitHub App installation, because an event about a repository that the
+     * app gained or lost can be missed. A comparison that fails leaves the monitors as they are.
+     */
+    private SyncSession followInstallation(SyncSession scope, @Nullable SyncExecutionHandle handle) {
+        Long installationId = scope.installationId();
+        if (installationId == null) return scope;
+        if (!comparedWithInstallation(scope.scopeId(), installationId) && handle != null) {
+            handle.reportWarnings(SyncProgress.of(SyncPhase.REPOSITORIES, "Repository discovery did not finish."));
+        }
+        // A scope that ended in the meantime keeps its old targets: the sync of each one stops by itself.
+        return syncTargetProvider
+                .getSyncSession(scope.scopeId(), IntegrationKind.GITHUB)
+                .orElse(scope);
+    }
+
+    private boolean comparedWithInstallation(Long scopeId, long installationId) {
+        try {
+            return repositoryMonitors.ensureAllInstallationRepositoriesCovered(installationId, null, true);
+        } catch (InstallationNotFoundException | ConnectionEndedException e) {
+            throw e;
+        } catch (Exception e) {
+            log.warn("Failed to compare repositories with the installation: scopeId={}", scopeId, e);
+            return false;
+        }
     }
 
     private static void reportWarning(@Nullable SyncExecutionHandle handle) {

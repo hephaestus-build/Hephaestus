@@ -39,10 +39,14 @@ No integration hand-rolls a vendor DTO.
 ### GitHub App repository discovery
 
 The comparison with the installation runs at a server start, for a new connection, and when a suspension ends.
-It can remove a monitor when a complete, nonempty GitHub installation list omits its repository.
+Each scheduled or manual sync also starts with it, so a sync corrects the monitors after a missed event.
+
+The comparison can remove a monitor when a complete, nonempty GitHub installation list omits its repository.
 The list decides by repository ID. The filters `hephaestus.sync.filters.*` stop the synchronization of a repository and remove no monitor.
 Hephaestus reads every page and checks that the count of distinct repository IDs matches the total on each page.
-If the list is incomplete or empty, the sync job warns and keeps the existing monitors and mirrors.
+
+If the list is incomplete or empty, or the comparison fails, the sync job warns and keeps the existing monitors and mirrors.
+A scheduled or manual sync then continues with them.
 
 ### GitHub issue relationships
 
