@@ -131,6 +131,7 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
         respond(onWork, result, "DISAGREE");
         respond(onPage, result, "DISAGREE");
+        noteKeptBackAfterAReaction(onWork);
 
         assertThat(before.path("content").path("feedback").path("onPracticePage"))
                 .singleElement()
@@ -372,6 +373,18 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 .param("ws", scenario.workspace().getId())
                 .param("feedback", feedback)
                 .param("url", URL)
+                .param("at", Timestamp.from(AT))
+                .update();
+    }
+
+    private void noteKeptBackAfterAReaction(UUID feedback) {
+        jdbc.sql("""
+            INSERT INTO feedback_copy(id,workspace_id,feedback_id,kind,position,path,body,state,stop_reason,created_at)
+            VALUES(:id,:ws,:feedback,'FILE_NOTE',1,'src/Main.java','Not sent again','WITHHELD','REACTED_DISAGREE',:at)
+            """)
+                .param("id", UUID.randomUUID())
+                .param("ws", scenario.workspace().getId())
+                .param("feedback", feedback)
                 .param("at", Timestamp.from(AT))
                 .update();
     }

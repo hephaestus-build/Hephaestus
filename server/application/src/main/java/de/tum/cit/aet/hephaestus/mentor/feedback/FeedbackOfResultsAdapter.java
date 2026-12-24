@@ -15,12 +15,13 @@ import java.util.UUID;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-@Transactional(readOnly = true)
+@Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
 class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private final FeedbackRepository feedback;
     private final FeedbackBasisRead basis;
@@ -66,6 +67,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     private static OnWork onWork(Feedback row, List<UUID> resultIds, boolean readable, List<FeedbackCopy> copies) {
         boolean folded = StaffStopReasons.folded(row.getStopReason());
         var shown = copies.stream()
+                .filter(copy -> copy.getKind() != FeedbackCopyKind.CHAT_TURN)
                 .filter(copy ->
                         !StaffStopReasons.hidesCopy(row.getDestination(), row.getStopReason(), copy.getStopReason()))
                 .toList();
@@ -77,10 +79,7 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
                 row.getDeliveredAt(),
                 readable && !folded ? row.getBody() : null,
                 !readable && !folded && words,
-                shown.stream()
-                        .filter(copy -> copy.getKind() != FeedbackCopyKind.CHAT_TURN)
-                        .map(FeedbackOfResultsAdapter::copy)
-                        .toList());
+                shown.stream().map(FeedbackOfResultsAdapter::copy).toList());
     }
 
     private static Copy copy(FeedbackCopy copy) {
