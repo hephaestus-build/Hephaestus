@@ -560,6 +560,14 @@ class ScmRepositoryItemLifecycleIntegrationTest extends BaseIntegrationTest {
 
         assertThat(gitLabMonitors.monitorAll(fixture.workspace(), List.of(fixture.repository())))
                 .isEqualTo(1);
+        assertThat(monitoringChanges(fixture))
+                .as("A new project changes what running answers may read")
+                .isEqualTo(1);
+        assertThat(gitLabMonitors.monitorAll(fixture.workspace(), List.of(fixture.repository())))
+                .isZero();
+        assertThat(monitoringChanges(fixture))
+                .as("The next discovery finds the same project")
+                .isEqualTo(1);
         long itemId = repositoryItemId(fixture);
         assertActive(fixture.workspace(), itemId, true);
         var monitor = monitors.findByWorkspaceIdAndNameWithOwner(

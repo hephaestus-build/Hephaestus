@@ -126,9 +126,17 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         repository(ensureGitHubProvider(), OLD_ID);
         long first = publicMonitor("privatized-first");
         long second = publicMonitor("privatized-second");
-        long foreign = gitLabMonitor("privatized-foreign", ensureGitLabProvider());
+        IdentityProvider gitLab = ensureGitLabProvider();
+        repository(gitLab, OLD_ID);
+        long foreign = gitLabMonitor("privatized-foreign", gitLab);
+        confirm(
+                observations,
+                syncTargets.beginReadersProof(
+                        monitorScope(foreign), foreign, OLD_ID, Objects.requireNonNull(gitLab.getId())),
+                true);
         long foreignGeneration = proofGeneration(foreign);
-        assertThat(List.of(proof(first), proof(second))).containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
+        assertThat(List.of(proof(first), proof(second), proof(foreign)))
+                .containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
 
         deliver(event("privatized", OLD_ID));
 

@@ -68,7 +68,7 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             """, nativeQuery = true)
     List<Long> workspacesConfirmedPublic(@Param("nativeId") long nativeId);
 
-    @Query(value = "SELECT r.native_id FROM public.repository AS r WHERE r.id = :repositoryId", nativeQuery = true)
+    @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
 
     // The mirror trigger invalidates the matching public proofs in the same transaction.
