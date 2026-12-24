@@ -2118,13 +2118,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         UUID otherRun = Objects.requireNonNull(otherWork.job().getRunId());
         transcriptPart(workspaceId, runId, "SERVED", "ANSWER-NAMES-THE-DEVELOPER-CANARY");
         transcriptPart(workspaceId, runId, "REPLY", null);
+        transcriptPart(workspaceId, handedOffRun(work.job().getId(), runId), "REPLY", null);
         transcriptPart(otherWorkspaceId, otherRun, "SERVED", "OTHER-WORKSPACE-ANSWER");
 
         long providerId = Objects.requireNonNull(provider.getId());
         var preview = personData.preview(administratorId, null, List.of(new PersonIdentity(providerId, "42", null)));
         UUID requestId = preview.request().getId();
         Map<String, Long> counts = mapper.readValue(preview.request().getCountsJson(), new TypeReference<>() {});
-        assertThat(counts.get("composer_transcript_part")).isEqualTo(2L);
+        assertThat(counts.get("composer_transcript_part"))
+                .as("the parts of the job's run and of the run that it handed off")
+                .isEqualTo(3L);
         var export = PersonDataBundles.of(
                 personData, Objects.requireNonNull(transactions.getTransactionManager()), requestId);
         assertThat(export.path("stores").path("composer_transcript_part")).isEmpty();
@@ -2145,6 +2148,24 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                         otherWorkspaceId))
                 .as("another workspace's transcript stays")
                 .containsExactly("OTHER-WORKSPACE-ANSWER");
+    }
+
+    /** The ended measuring run that a job keeps after its hand-off to the run {@code runId}. */
+    private UUID handedOffRun(UUID jobId, UUID runId) {
+        UUID measuring = UUID.randomUUID();
+        // The database checks at the commit that the run and the job belong together.
+        transactions.executeWithoutResult(status -> {
+            assertThat(jdbc.update("""
+                            INSERT INTO agent_run(id, workspace_id, kind, band, concurrency_key, state, attempt, lease_epoch,
+                                available_at, stop_reason, created_at, started_at, ended_at)
+                            SELECT ?, workspace_id, 'REVIEW', band, concurrency_key || ':measuring', 'ENDED', 0, 1,
+                                available_at, 'HANDED_OFF', created_at, created_at, clock_timestamp()
+                            FROM agent_run WHERE id = ?
+                            """, measuring, runId)).isOne();
+            assertThat(jdbc.update("UPDATE review_job SET handed_off_run_id = ? WHERE id = ?", measuring, jobId))
+                    .isOne();
+        });
+        return measuring;
     }
 
     private void transcriptPart(long workspaceId, UUID runId, String kind, @Nullable String answer) {
