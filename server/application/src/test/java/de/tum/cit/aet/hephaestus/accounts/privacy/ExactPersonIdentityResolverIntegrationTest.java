@@ -413,6 +413,14 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "committer_id",
                         target.getId()));
         jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", 995206L, 995204L);
+        for (var contributor : Map.of("COMMITTER", target, "AUTHOR", other).entrySet())
+            jdbc.update(
+                    "INSERT INTO commit_contributor(commit_id,user_id,role,name,email,ordinal) VALUES (?,?,?,?,?,0)",
+                    995206L,
+                    contributor.getValue().getId(),
+                    contributor.getKey(),
+                    " " + contributor.getKey() + " In Git ",
+                    contributor.getKey() + "@example.com");
         seed.insert(
                 "pull_request_review_thread",
                 Map.of(
@@ -430,6 +438,9 @@ class ExactPersonIdentityResolverIntegrationTest extends BaseIntegrationTest {
                         "RESOLVED"));
         var scope = resolver.resolve(null, List.of(identity(provider, "42", null)));
         assertThat(scope.userIds()).containsExactly(target.getId());
+        assertThat(scope.names())
+                .as("a review also reads the name that Git records")
+                .containsExactlyInAnyOrder(target.getLogin(), "COMMITTER In Git");
         assertThat(scope.scmArtifactIds())
                 .containsExactly(995202L, 995203L, 995204L, 995208L)
                 .doesNotContain(995205L);

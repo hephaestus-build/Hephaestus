@@ -131,13 +131,16 @@ An example is a comment or a commit of the person on that work.
 The copy record of the review names these people.
 It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
 
-A result whose record only marks the person stays, unless its text holds the person's login or display name.
+A result whose record only marks the person stays, unless its text holds one of the person's names.
 The same rule applies to the person's mark in the record of feedback.
-Hephaestus compares the GitHub or GitLab names that it stores when the request is prepared.
-It does not find an earlier login, a nickname or a first name alone.
+Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
+It uses the names that it stores when the request is prepared.
+It does not find an earlier login or display name, a nickname, or a first name alone.
+It also does not find another name that the person used only on commits without a link.
 
 Git does not tell whether a committer also changed the commit of another author.
-So the record marks each committer who is not an author as a person who wrote nothing there.
+So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
+The committer of a commit that a coding tool wrote counts as its author.
 
 The upgrade that adds this mark does not change earlier records.
 Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.

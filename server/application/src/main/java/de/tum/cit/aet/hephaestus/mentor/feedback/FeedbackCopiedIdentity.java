@@ -16,7 +16,7 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One person whose words the composition of one feedback read, or whom it only names: an exact provider instance and native subject.
+ * A person whose words the composition of one feedback read, or whom it only names: an exact provider instance and native subject.
  * {@link FeedbackCopiedIdentities} writes them.
  */
 @Entity

@@ -6,11 +6,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.Collection;
 import java.util.List;
-import java.util.Objects;
 import java.util.Set;
-import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.support.SqlArrayValue;
 import org.springframework.stereotype.Component;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -18,6 +18,7 @@ import org.springframework.web.server.ResponseStatusException;
 @RequiredArgsConstructor
 public class ScmPersonMirrorLookup implements ProviderPersonLookup {
     private final UserRepository users;
+    private final JdbcTemplate jdbc;
 
     @Override
     public Set<String> providerTypes() {
@@ -45,10 +46,15 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
 
     @Override
     public List<String> names(Collection<Long> mirrorIds) {
-        return users.findAllById(mirrorIds).stream()
-                .flatMap(user -> Stream.of(user.getLogin(), Objects.requireNonNullElse(user.getName(), "")))
-                .map(String::strip)
-                .filter(name -> !name.isEmpty())
-                .toList();
+        if (mirrorIds.isEmpty()) return List.of();
+        // A review reads a committer's name as Git records it, and that can differ from the profile.
+        var ids = new SqlArrayValue("bigint", mirrorIds.toArray());
+        return jdbc.queryForList("""
+                SELECT DISTINCT BTRIM(stored.name) FROM (
+                    SELECT login AS name FROM "user" WHERE id=ANY(?)
+                    UNION ALL SELECT name FROM "user" WHERE id=ANY(?)
+                    UNION ALL SELECT name FROM commit_contributor WHERE user_id=ANY(?)
+                ) stored WHERE BTRIM(stored.name)<>''
+                """, String.class, ids, ids, ids);
     }
 }

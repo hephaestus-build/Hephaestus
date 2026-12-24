@@ -13,6 +13,6 @@ public interface ProviderPersonLookup {
     /** The logins of these mirrored people. An id that this lookup does not own has none. */
     List<ProviderLogin> logins(Collection<Long> mirrorIds);
 
-    /** The logins and display names of these mirrored people, by which a text can name them. */
+    /** The names of these mirrored people by which a text can name them: logins, display names, names on commits. */
     List<String> names(Collection<Long> mirrorIds);
 }
