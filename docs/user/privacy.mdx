@@ -98,12 +98,16 @@ Workspace admins choose the connected sources:
 A practice review can read every workspace area and repository that it is allowed to use.
 This includes Slack threads and the earlier observations and feedback about the same person.
 For private feedback, it reads up to the 30 newest earlier pieces of feedback that match.
-Other reads have their own limits, and no review reads a record after Hephaestus deletes it, as [How long data stays](#how-long-data-stays) describes.
+
+Other reads have their own limits, as [How long data stays](#how-long-data-stays) describes.
+A new review does not read a record that Hephaestus deleted.
+A review that already runs can still use its copy of the record.
+Earlier observations and feedback can still quote the record.
 Some sources, such as monitored repositories, have no age limit while they stay connected.
 
 From these sources, Hephaestus records:
 
-- **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work.
+- **Practice observations and practice feedback**, also observations that never become comments. An observation can store the problems it found and an example from your work. It can also quote what other people wrote in that work.
 - **Activity:** your pull requests, reviews, issues, and comments in workspace repositories, and your open work, such as review requests.
 - **Your account:** sign-in details, connected accounts, memberships, preferences, your conversation, and your reactions to feedback.
 - **Product feedback reports**, with the Hephaestus release and, when available, the page route. [Product feedback](./product-feedback.mdx) explains who receives a report and when it becomes public.
@@ -315,7 +319,9 @@ An erasure can end this earlier:
 
 Other data follows its source:
 
-- **GitHub and GitLab work:** while a workspace monitors the repository.
+- **GitHub and GitLab work:** Hephaestus keeps a copy while a workspace monitors the repository. A change or a deletion on GitHub usually arrives within seconds. GitLab does not report a deletion, so Hephaestus notices it only at a later sync. A change or a deletion can also arrive late or not at all. To have a copy removed, [request wider erasure](#delete-your-account-or-request-wider-erasure).
+  When GitHub reports a deleted comment, Hephaestus deletes the stored comment. For GitLab, a later sync does this, once GitLab confirms that the comment is gone.
+  The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
 - **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
 - **Outline documents:** while their collection and connection stay active.
 - **Memberships:** until account deletion, workspace removal, or erasure.
