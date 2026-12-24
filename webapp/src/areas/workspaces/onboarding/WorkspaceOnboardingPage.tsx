@@ -204,7 +204,7 @@ export function WorkspaceOnboardingPage({ focus, state }: WorkspaceOnboardingPag
 					{state.status === "ready" && (
 						<>
 							<Field invalidTint="error" disabled={saving} className="flex min-w-0 flex-col gap-4">
-								<div>
+								<div className="space-y-2">
 									<p
 										id={`${id}-ai-choice`}
 										className="flex items-center gap-3 text-base leading-snug font-medium text-pretty"

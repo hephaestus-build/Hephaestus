@@ -107,7 +107,7 @@ Ember is rare, and it means one of three things: Hephaestus speaks, this is what
 
 - **The main button is ink:** black, and near-white in dark mode. An ember button beside a status or a figure asks for attention twice.
 - **Focus is ink.** Thus, it stays visible on a marked surface and does not look like an error.
-- **Ember is never a status.** The status tones have another hue and another lightness, also for a person who does not see red and green alike.
+- **Ember is never a status.** The status tones differ from it in hue and in lightness, so a color-blind person can tell them apart.
 - **No gradient and no glow.** Depth is a `border` and one of two shadows. A card takes `shadow-paper`. A menu, a dialog and a toast take `shadow-raised`.
 
 Check: `gate:components` measures the contrast of each pair in both color modes.
@@ -167,7 +167,7 @@ Three rules keep the layers apart:
 - **A color role that a component restates for dark mode is a missing token or variant.**
   Use the theme's `highlight-wash` and `success-wash` roles for tinted surfaces.
   Use a primitive variant for pressed controls.
-  An image or prose that inverts (`dark:invert`, `dark:prose-invert`) restates no role.
+  An image that inverts (`dark:invert`) restates no role.
   Neither does `ModeToggle`, because the theme is its subject.
   Check: a review question. "Does a `dark:` class outside `ui/` restate a color role?"
 

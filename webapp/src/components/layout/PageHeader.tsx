@@ -30,24 +30,27 @@ export function PageHeader({
 	return (
 		<header className={cn("flex flex-wrap items-start justify-between gap-4", className)}>
 			{rendersContent(back) && <div className="w-full">{back}</div>}
-			<div className="flex min-w-0 flex-1 items-start gap-3">
-				{rendersContent(icon) && (
-					<div className="mt-1 shrink-0 text-muted-foreground [&_svg]:size-6" aria-hidden="true">
-						{icon}
-					</div>
-				)}
-				<div className="min-w-0 space-y-1">
+			<div className="min-w-0 flex-1 space-y-1.5">
+				<div className="flex items-start gap-3">
+					{rendersContent(icon) && (
+						<div
+							className="mt-1.5 shrink-0 text-muted-foreground [&_svg]:size-6"
+							aria-hidden="true"
+						>
+							{icon}
+						</div>
+					)}
 					<h1
 						id={headingId}
 						tabIndex={headingId === undefined ? undefined : -1}
-						className="type-display text-3xl break-words"
+						className="min-w-0 type-display text-3xl break-words"
 					>
 						{title}
 					</h1>
-					{rendersContent(description) && (
-						<p className="max-w-2xl text-sm text-muted-foreground">{description}</p>
-					)}
 				</div>
+				{rendersContent(description) && (
+					<p className="max-w-2xl text-sm text-pretty text-muted-foreground">{description}</p>
+				)}
 			</div>
 			{actions !== undefined && (
 				<div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">{actions}</div>

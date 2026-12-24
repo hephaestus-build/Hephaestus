@@ -231,7 +231,7 @@ export function PasskeySection({
 					</div>
 				)}
 				{credentials.length === 0 ? (
-					<p>No passkeys yet. Register a passkey to protect admin access.</p>
+					<p className="text-sm">No passkeys yet. Register a passkey to protect admin access.</p>
 				) : (
 					<ul className="space-y-2">
 						{credentials.map((credential) => (

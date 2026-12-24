@@ -103,10 +103,7 @@ export function AiChoiceCards({ labelledBy, saved, onChoice, workspace }: AiChoi
 									: fact.text;
 							const { icon: ToneIcon, className } = TONES[tone];
 							return (
-								<span
-									key={dimension}
-									className="grid content-start gap-1 border-t border-border px-1 pt-2.5 pb-1"
-								>
+								<span key={dimension} className="grid content-start gap-1 px-1 py-1">
 									<span className="text-xs text-muted-foreground">{dimension}</span>
 									<span
 										className={cn(

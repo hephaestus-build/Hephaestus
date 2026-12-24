@@ -212,7 +212,6 @@ export const New = meta.story({
 		// Three hollow dots wait for the clean work, and only the last says "resolves".
 		await expect(canvas.getAllByText("resolves")).toHaveLength(1);
 		await expect(canvas.queryByText("next")).toBeNull();
-		// The band has a rule below it as well as above, so it does not run into the progress.
 		const band = within(article)
 			.getByRole("heading", { name: "Next step" })
 			.closest<HTMLElement>("[data-next-step]");
@@ -221,18 +220,6 @@ export const New = meta.story({
 		}
 		await expect(band).toHaveAttribute("data-next-step", "open");
 		await expect(getComputedStyle(band).backgroundColor).toBe(themeColor(band, "highlight-wash"));
-		await expect(getComputedStyle(band).borderTopWidth).toBe("1px");
-		await expect(getComputedStyle(band).borderBottomWidth).toBe("1px");
-		// The call to action: a narrow accent strip on the left edge, as tall as the band, rather than a
-		// border, so there is no mitred corner where it meets the rules.
-		await expect(getComputedStyle(band).borderLeftWidth).toBe("0px");
-		const edge = band.querySelector("[data-next-step-edge]");
-		if (!edge) {
-			throw new Error("Expected the next step's accent edge.");
-		}
-		await expect(edge.getBoundingClientRect().width).toBeGreaterThan(0);
-		await expect(edge.getBoundingClientRect().width).toBeLessThan(band.clientWidth / 50);
-		await expect(edge.getBoundingClientRect().height).toBe(band.clientHeight);
 		// The order: what it is about, the next step, then the progress with the answers in it.
 		const inOrder = [
 			within(article).getByRole("heading", { name: headlineOf(args.card) }),
@@ -606,10 +593,9 @@ export const MarkedByYou = meta.story({
 			canvas.getByText("Marked as addressed on 9 September. Your next work confirms it."),
 		).toBeVisible();
 		await expect(canvas.getByText("2 clean in a row · 1 more resolves it")).toBeVisible();
-		// The reader can no longer act on it, so the next step leaves the accent: no accent edge, and
-		// the neutral ground.
+		// The reader can no longer act on it, so the next step leaves the accent for the neutral
+		// ground.
 		const band = canvas.getByRole("heading", { name: "Next step" }).closest("[data-next-step]");
-		await expect(band?.querySelector("[data-next-step-edge]")).toBeNull();
 		const neutral = document.createElement("span");
 		neutral.className = "bg-sidebar";
 		canvasElement.append(neutral);

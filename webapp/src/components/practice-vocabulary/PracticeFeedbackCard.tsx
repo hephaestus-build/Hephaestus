@@ -261,7 +261,7 @@ function CopyDisclosure({
 	}
 	return (
 		// Above the card's link, which would take a press on a command.
-		<div className={cn("relative z-10 border-t px-4 py-2", INNER_RULE)}>
+		<div className="relative z-10 px-4 pb-2">
 			<Collapsible
 				open={open}
 				onOpenChange={(next) => {
@@ -692,10 +692,9 @@ function WordedCard({
 			 * Work reviewed for this practice: on the left, where the practice was seen, along the timeline; on the
 			 * right, one compact block for the status and the action: how close the clean work is to
 			 * resolving it, then the reader's own way to close it, left-aligned inside the block and the
-			 * block set to the right. A narrow card stacks the block under the timeline, full width. A
-			 * rule under the band parts the zone from the band.
+			 * block set to the right. A narrow card stacks the block under the timeline, full width.
 			 */}
-			<div className="@container/progress px-4 py-3">
+			<div className="@container/progress p-4">
 				<div className="grid gap-x-10 gap-y-4 @xl/progress:grid-cols-[minmax(0,1fr)_auto]">
 					<div className="flex min-w-0 flex-col gap-2.5">
 						<div className="flex flex-col gap-1">
@@ -871,10 +870,9 @@ function WordedCard({
 }
 
 /**
- * What to do. On open feedback it is the card's call to action: a calm highlight wash with a 2 px
- * accent on its left edge, drawn as its own strip and not as a border, so it meets the rules above
- * and below square instead of in a mitred corner, and the band stays unpositioned under the card's
- * link. Once the work resolved the feedback, the band wears the success wash and leads with the
+ * What to do. On open feedback it is the card's call to action: one sheet of warm paper inside the
+ * card, so no rule has to part it from the zones around it. The band stays unpositioned under the
+ * card's link. Once the work resolved the feedback, the band wears the success wash and leads with the
  * green tick. Feedback the reader marked, or a practice change closed, keeps the neutral ground
  * (`webapp/DESIGN.md` § Practice surfaces palette).
  */
@@ -892,40 +890,29 @@ function NextStepBand({ tone, nextStep }: { tone: NextStepTone; nextStep: string
 		<div
 			data-next-step={tone}
 			className={cn(
-				"flex border-y",
-				INNER_RULE,
+				"mx-4 grid grid-cols-[auto_minmax(0,1fr)] items-start gap-x-3 rounded-lg px-4 py-3",
 				tone === "open" && "bg-highlight-wash",
 				tone === "resolved" && "bg-success-wash",
 				tone === "closed" && "bg-sidebar",
 			)}
 		>
-			{tone === "open" && (
-				<span aria-hidden data-next-step-edge="" className="w-0.5 shrink-0 bg-brand" />
-			)}
-			<div
-				className={cn(
-					"grid min-w-0 flex-1 grid-cols-[auto_minmax(0,1fr)] items-start gap-x-4 py-3 pr-4",
-					tone === "open" ? "pl-3.5" : "pl-4",
+			<span className="flex h-5 items-center" aria-hidden>
+				{tone === "resolved" ? (
+					<span className="inline-flex size-4 items-center justify-center rounded-full bg-success">
+						<CheckIcon className="size-3 text-success-foreground" strokeWidth={3} />
+					</span>
+				) : (
+					// Footprints: the steps to take next, not the card's state, which its badge says.
+					<FootprintsIcon
+						className={cn("size-4", tone === "open" ? "text-highlight" : "text-muted-foreground")}
+					/>
 				)}
-			>
-				<span className="flex h-5 items-center" aria-hidden>
-					{tone === "resolved" ? (
-						<span className="inline-flex size-4 items-center justify-center rounded-full bg-success">
-							<CheckIcon className="size-3 text-success-foreground" strokeWidth={3} />
-						</span>
-					) : (
-						// Footprints: the steps to take next, not the card's state, which its badge says.
-						<FootprintsIcon
-							className={cn("size-4", tone === "open" ? "text-highlight" : "text-muted-foreground")}
-						/>
-					)}
-				</span>
-				<div className="flex min-w-0 flex-col gap-1">
-					{/* The heading stays in the set's own colour; the wash, the edge and the icon carry the accent. */}
-					<h4 className={ZONE_HEADING}>Next step</h4>
-					<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
-						<UntrustedMarkdown>{nextStep}</UntrustedMarkdown>
-					</div>
+			</span>
+			<div className="flex min-w-0 flex-col gap-1">
+				{/* The heading stays in the set's own colour; the wash and the icon carry the accent. */}
+				<h4 className={ZONE_HEADING}>Next step</h4>
+				<div className={cn(UNTRUSTED_MARKDOWN_PROSE, "max-w-3xl text-sm text-foreground")}>
+					<UntrustedMarkdown>{nextStep}</UntrustedMarkdown>
 				</div>
 			</div>
 		</div>
@@ -952,11 +939,11 @@ export function PracticeFeedbackCardSkeleton() {
 				</div>
 				<Skeleton className="h-5 w-52 self-end" />
 			</div>
-			<div className={cn("flex flex-col gap-1 border-y bg-sidebar px-4 py-3 pl-12", INNER_RULE)}>
+			<div className="mx-4 flex flex-col gap-1 rounded-lg bg-sidebar px-4 py-3 pl-11">
 				<Skeleton className="h-5 w-20" />
 				<Skeleton className="h-5 w-full max-w-xl" />
 			</div>
-			<div className="grid gap-x-10 gap-y-4 px-4 py-3 sm:grid-cols-[minmax(0,1fr)_auto]">
+			<div className="grid gap-x-10 gap-y-4 p-4 sm:grid-cols-[minmax(0,1fr)_auto]">
 				<div className="flex flex-col gap-2.5">
 					<Skeleton className="h-5 w-44" />
 					<Skeleton className="h-4 w-64 max-w-full" />

@@ -79,7 +79,7 @@ export function LegalPage({ back, title, state }: LegalPageProps) {
 							<AlertDescription>{DISCLAIMER_BANNER}</AlertDescription>
 						</Alert>
 					)}
-					<article lang="en" className="prose max-w-none dark:prose-invert">
+					<article lang="en" className="prose max-w-none">
 						{/* Empty `rehypePlugins` drops Streamdown's default rehype-raw, and its bundled
 						    rehype-harden ships `allowedProtocols: ["*"]`, so SAFE_COMPONENTS is the only
 						    thing keeping `javascript:` and unknown schemes out of the DOM. */}

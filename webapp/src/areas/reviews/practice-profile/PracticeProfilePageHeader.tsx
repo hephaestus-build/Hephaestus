@@ -100,7 +100,7 @@ export function PracticeProfilePageHeader({
 	loading = false,
 }: PracticeProfilePageHeaderProps) {
 	return (
-		<header className="flex flex-col gap-3">
+		<header className="flex flex-col gap-5">
 			<div className="flex min-w-0 flex-col gap-2">
 				<div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
 					<h1 className="type-display text-3xl">{PRACTICE_PROFILE_TITLE}</h1>
@@ -117,7 +117,7 @@ export function PracticeProfilePageHeader({
 						)}
 					</div>
 				</div>
-				<p className="max-w-2xl text-sm text-muted-foreground">
+				<p className="max-w-2xl text-sm text-pretty text-muted-foreground">
 					{PRACTICE_PROFILE_INTRO} {AUDIENCE_INFO}
 				</p>
 			</div>
