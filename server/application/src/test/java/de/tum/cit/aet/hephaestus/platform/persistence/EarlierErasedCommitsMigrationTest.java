@@ -39,7 +39,7 @@ class EarlierErasedCommitsMigrationTest {
             'signer=' || signature_signer_login,
             CASE WHEN authored_text_erased THEN 'text' END, CASE WHEN author_erased THEN 'author' END,
             CASE WHEN committer_erased THEN 'committer' END)
-        FROM git_commit WHERE id BETWEEN 984101 AND 984136 ORDER BY id
+        FROM git_commit WHERE id BETWEEN 984101 AND 984140 ORDER BY id
         """;
 
     /** The release upgrade test runs the seed on the first release that can upgrade, and on one that has the marks. */
@@ -116,7 +116,11 @@ class EarlierErasedCommitsMigrationTest {
                 (33, 'Headline', 'Body', 984011, 'gone@x', NULL, 'Gone@x', true),
                 (34, 'Headline', 'Body', 984012, 'gone@x', 984011, 'gone@x', true),
                 (35, 'Headline', 'Body', NULL, 'gone@x', NULL, 'gone@x', true),
-                (36, 'Headline', 'Body', 984014, 'running@x', 984012, 'live@x', true)
+                (36, 'Headline', 'Body', 984014, 'running@x', 984012, 'live@x', true),
+                (37, 'Headline', 'Body', 984012, 'live@x', NULL, 'other@x', true),
+                (38, 'Headline', 'Body', NULL, 'other@x', 984012, 'live@x', true),
+                (39, 'Headline', 'Body', 984012, 'gone@x', NULL, 'gone@x', true),
+                (40, 'Headline', 'Body', NULL, 'gone@x', 984012, 'gone@x', true)
             ) AS kind(n, message, body, author, author_email, committer, committer_email, captured);
             INSERT INTO commit_contributor(commit_id, user_id, role, name, email, ordinal)
             VALUES (984101, NULL, 'AUTHOR', 'Gone', 'gone@x', 0), (984102, NULL, 'COMMITTER', 'Gone', 'gone@x', 0),
@@ -131,13 +135,18 @@ class EarlierErasedCommitsMigrationTest {
                    (984118, 984012, 'COMMITTER', 'Live', 'live@x', 1), (984104, 984012, 'AUTHOR', 'Live', 'live@x', 0),
                    (984119, 984011, 'AUTHOR', 'Gone', 'gone@x', 0), (984120, 984011, 'COMMITTER', 'Gone', 'gone@x', 0),
                    (984132, NULL, 'AUTHOR', 'Gone', 'gone@x', 0), (984133, NULL, 'COMMITTER', 'Gone', 'gone@x', 0),
-                   (984135, 984011, 'COMMITTER', 'Gone', 'gone@x', 0);
+                   (984135, 984011, 'COMMITTER', 'Gone', 'gone@x', 0),
+                   (984137, 984011, 'COMMITTER', 'Gone', 'gone@x', 0), (984138, 984011, 'AUTHOR', 'Gone', 'gone@x', 0),
+                   (984139, 984011, 'COMMITTER', 'Gone', 'gone@x', 0), (984140, 984011, 'AUTHOR', 'Gone', 'gone@x', 0),
+                   (984104, NULL, 'CO_AUTHOR', 'Nobody', 'nobody@x', 1),
+                   (984105, NULL, 'CO_AUTHOR', 'Nobody', 'nobody@x', 1);
             UPDATE git_commit SET signature_signer_login =
-                CASE WHEN id IN (984105, 984119) THEN 'Live' WHEN id = 984106 THEN 'other' ELSE 'erased-before' END
-            WHERE id IN (984105, 984106, 984115, 984119, 984120);
+                CASE WHEN id IN (984105, 984119, 984137, 984138) THEN 'Live'
+                    WHEN id = 984106 THEN 'other' ELSE 'erased-before' END
+            WHERE id IN (984105, 984106, 984115, 984119, 984120, 984137, 984138);
             INSERT INTO commit_file_change(commit_id, filename, change_type, additions, deletions, changes)
             SELECT id, 'file-' || id - 984100, 'MODIFIED', 1, 0, 1 FROM git_commit
-            WHERE id BETWEEN 984101 AND 984136 AND id NOT BETWEEN 984122 AND 984126;
+            WHERE id BETWEEN 984101 AND 984140 AND id NOT BETWEEN 984122 AND 984126;
             INSERT INTO person_data_request(id, state, counts_json, completed_json, created_at, expires_at, version)
             VALUES ('00000000-0000-0000-0000-000000984013', 'FAILED', '{}', '{}', now(), now() + interval '2 days', 0),
                    ('00000000-0000-0000-0000-000000984014', 'ERASING', '{}', '{}', now(), now() + interval '2 days', 0);
@@ -209,25 +218,36 @@ class EarlierErasedCommitsMigrationTest {
                             "34 [Headline] Body live gone@x - committer",
                             "35 [] - - - text author committer",
                             // The request that still runs erases its own author.
-                            "36 [Headline] Body running running@x live live@x");
+                            "36 [Headline] Body running running@x live live@x",
+                            // The commit holds the email of somebody else without a link in the role of the record. The
+                            // living person in the other role signed.
+                            "37 [Headline] Body live live@x other@x signer=Live",
+                            "38 [] - other@x live live@x signer=Live text",
+                            // The record names one role. A living person is linked to the other one and keeps
+                            // the email.
+                            "39 [Headline] Body live gone@x - committer",
+                            "40 [] - - live gone@x text author");
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT commit_id - 984100 || ' ' || role || ' ' || email FROM commit_contributor"
-                                    + " WHERE commit_id BETWEEN 984101 AND 984136 ORDER BY 1"))
+                                    + " WHERE commit_id BETWEEN 984101 AND 984140 ORDER BY 1"))
                     .containsExactly(
                             "14 AUTHOR nobody@x",
                             "15 AUTHOR live@x",
                             "18 COMMITTER live@x",
                             // The person behind this record was never erased, so it stays beside the mark.
                             "4 AUTHOR live@x",
+                            // A mark of the author or the committer does not take a co-author without a link.
+                            "4 CO_AUTHOR nobody@x",
+                            "5 CO_AUTHOR nobody@x",
                             "6 AUTHOR live@x");
-            // Only 4, 6, 9, 15, 16, 19, 21, 30 and 33 name a person whose erasure is complete as author or co-author.
-            // The list stays when a commit only looks emptied (1), has no message (3), or names the person as committer
-            // (5, 17, 18, 20, 31, 34), and while the erasure of its author has not finished (7, 8, 36). It also stays
-            // when only the email of an erased committer shows that they are the author (32, 35).
+            // Only 4, 6, 9, 15, 16, 19, 21, 30, 33, 38 and 40 name a person whose erasure is complete as author or
+            // co-author. The list stays when a commit only looks emptied (1), has no message (3), or names the person
+            // as committer (5, 17, 18, 20, 31, 34, 37, 39), and while the erasure of its author has not finished (7, 8,
+            // 36). It also stays when only the email of an erased committer shows that they are the author (32, 35).
             assertThat(PracticeMigrationFixture.column(owner, """
                             SELECT commit_id - 984100 || ' ' || filename FROM commit_file_change
-                            WHERE commit_id BETWEEN 984101 AND 984136 ORDER BY commit_id
+                            WHERE commit_id BETWEEN 984101 AND 984140 ORDER BY commit_id
                             """))
                     .containsExactly(
                             "1 file-1",
@@ -250,7 +270,9 @@ class EarlierErasedCommitsMigrationTest {
                             "32 file-32",
                             "34 file-34",
                             "35 file-35",
-                            "36 file-36");
+                            "36 file-36",
+                            "37 file-37",
+                            "39 file-39");
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'trg_git_commit_drops_erased_rows'"))
