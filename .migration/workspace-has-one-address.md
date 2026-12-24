@@ -24,11 +24,11 @@ This includes links in earlier email, Slack messages and provider comments.
 Sign-in, OAuth callbacks and webhooks always used `<host>`, so they do not change.
 
 To keep the old links, redirect each old host name in front of Hephaestus, at your proxy or at the Gateway.
-On one host with k3s, do these steps for each workspace:
+On one host with k3s, do these steps:
 
-1. Keep the DNS record of the old host name.
-2. Run the installer with `--extra-host <short name>.<host>`, as [Extra host names](https://docs.hephaestus.build/admin/k3s#extra-host-names) describes.
-3. Attach this route to the new listener. Replace `acme` and `hephaestus.example.com`.
+1. Keep the wildcard DNS record, the wildcard certificate and its DNS-01 issuer.
+2. On each later run of the installer, pass the installed certificates with `--certificates FILE`. [Run the installer](https://docs.hephaestus.build/admin/k3s#2-run-the-installer) shows how to copy them.
+3. Apply one route for each workspace. Replace `acme` and `hephaestus.example.com`.
 
    ```yaml
    apiVersion: gateway.networking.k8s.io/v1
@@ -40,7 +40,7 @@ On one host with k3s, do these steps for each workspace:
      parentRefs:
        - name: traefik-gateway
          namespace: traefik
-         sectionName: acme.hephaestus.example.com
+         sectionName: websecure
      hostnames:
        - acme.hephaestus.example.com
      rules:
