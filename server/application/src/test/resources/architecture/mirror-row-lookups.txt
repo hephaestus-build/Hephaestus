@@ -37,6 +37,7 @@ work.scm.domain.capture.ScmContextLoader#index -> PullRequestRepository#findNumb
 work.scm.domain.capture.ScmRepositoryCheckouts#reviewHead -> PullRequestRepository#findByRepositoryIdAndNumber | HELD the checkout's repository is one that the audience of the workspace may read
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#deleteFileChanges | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#findByShaAndRepositoryId | NO_REQUEST a sync or webhook writes the row that the provider named
+work.scm.domain.commit.CommitDetailsPersister#capture -> CommitRepository#isAuthoredTextErased | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitObservation#store -> CommitRepository#upsertCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.CommitObservation#storePush -> CommitRepository#upsertPushedCommit | NO_REQUEST a sync or webhook writes the row that the provider named
 work.scm.domain.commit.ErasedCommitActors#erased -> CommitRepository#nativeUserErased | NO_REQUEST a sync or webhook writes the row that the provider named
