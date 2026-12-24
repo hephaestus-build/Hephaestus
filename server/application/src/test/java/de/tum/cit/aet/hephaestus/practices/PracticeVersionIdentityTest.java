@@ -84,7 +84,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);
         var tried = service.tryOut(practice, definition, null);
         ReflectionTestUtils.setField(tried, "id", 9L);
-        when(versions.findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(41L, practice.getId()))
+        when(versions.findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(41L, practice.getId()))
                 .thenReturn(List.of(tried));
         assertThat(service.tryOut(practice, definition, null)).isSameAs(tried);
 

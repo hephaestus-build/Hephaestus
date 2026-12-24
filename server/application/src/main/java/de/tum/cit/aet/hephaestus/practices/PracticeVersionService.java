@@ -53,8 +53,8 @@ public class PracticeVersionService {
     }
 
     /**
-     * For each version, the versions of its practice that ask the same question, tried ones and itself included. A
-     * tried version can be stored with another accepted pin than the version that is put in use, and it asked the same.
+     * For each version, the versions of its practice that ask the same question, proposed ones and itself included. A
+     * proposed version can be stored with another accepted pin than the version that is put in use, and it asked the same.
      * A version that the workspace lacks is absent.
      */
     @Transactional(readOnly = true)
@@ -125,8 +125,8 @@ public class PracticeVersionService {
 
     /**
      * A version of the practice with this definition to try, beside its current one (ADR 0118 decision 7): the current
-     * version or a tried one when either has the same definition, whatever accepted pin it was stored with, which
-     * brings a dismissed one back; otherwise a new tried version that never becomes current.
+     * version or a proposed one when either has the same definition, whatever accepted pin it was stored with, which
+     * brings a dismissed one back; otherwise a new proposed version that never becomes current.
      */
     @Transactional
     public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
@@ -139,7 +139,7 @@ public class PracticeVersionService {
         if (locked.getCurrentVersion().getDefinition().equals(tree)) return locked.getCurrentVersion();
         pins.validateKeepingPin(locked.getKind(), definition);
         var known = versions
-                .findByWorkspaceIdAndPracticeIdAndTriedTrueOrderByNumberAsc(
+                .findByWorkspaceIdAndPracticeIdAndProposedTrueOrderByNumberAsc(
                         locked.getWorkspace().getId(), locked.getId())
                 .stream()
                 .filter(version -> pins.same(definitionOf(version), definition))

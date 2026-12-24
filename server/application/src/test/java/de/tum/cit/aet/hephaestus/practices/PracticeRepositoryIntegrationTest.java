@@ -335,10 +335,10 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(versionRows.findByIdAndWorkspaceId(
                         versionId, foreign.getWorkspace().getId()))
                 .isEmpty();
-        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(workspaceId, ownId))
+        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, ownId))
                 .extracting(version -> version.getId())
                 .containsExactly(versionId);
-        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndTriedFalseOrderByNumberAsc(workspaceId, foreignId))
+        assertThat(versionRows.findByWorkspaceIdAndPracticeIdAndProposedFalseOrderByNumberAsc(workspaceId, foreignId))
                 .isEmpty();
     }
 }

@@ -148,7 +148,7 @@ public class PracticeDraftService {
 
     /**
      * Takes a proposal out of {@link #proposals} for every admin. The version and its trials stay, and saving the same
-     * definition again brings it back. Only a tried version is a proposal of a practice in use, so this refuses the
+     * definition again brings it back. Only a proposed version is a proposal of a practice in use, so this refuses the
      * current version, an earlier one and a draft.
      */
     @Transactional
@@ -156,7 +156,7 @@ public class PracticeDraftService {
         var version = versionRows
                 .findByIdAndWorkspaceId(versionId, ctx.id())
                 .orElseThrow(() -> new EntityNotFoundException("Proposal", String.valueOf(versionId)));
-        if (!version.isTried())
+        if (!version.isProposed())
             throw new InvalidInputException("Only a proposal for a practice in use can be dismissed.");
         boolean dismissedBefore = versionRows.dismissProposal(ctx.id(), versionId) == 0;
         audit.record(ConfigAuditEntry.updated(

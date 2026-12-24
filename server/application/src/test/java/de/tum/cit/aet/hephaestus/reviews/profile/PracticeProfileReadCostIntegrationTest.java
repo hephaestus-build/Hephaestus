@@ -430,7 +430,7 @@ class PracticeProfileReadCostIntegrationTest extends BaseIntegrationTest {
                 practice, DefinitionTestFixtures.withCriteria(definition, "A tried criterion."), null);
         var card = UUID.randomUUID();
         assertThat(pageBasis.practiceChangedAt(Map.of(card, List.of(checkedWith(asked)))))
-                .as("neither the same question nor a tried version is a change")
+                .as("neither the same question nor a proposed version is a change")
                 .isEmpty();
 
         var first = practiceVersions.append(
