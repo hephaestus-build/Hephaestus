@@ -33,4 +33,11 @@ public record UpdateLlmConnectionRequestDTO(
     boolean replacesApiKey() {
         return apiKey != null || Boolean.TRUE.equals(clearApiKey);
     }
+
+    @Override
+    public String toString() {
+        return "UpdateLlmConnectionRequestDTO[displayName=" + displayName + ", apiKey=***, clearApiKey=" + clearApiKey
+                + ", enabled=" + enabled + ", connectionPlatform=" + connectionPlatform + ", clearConnectionPlatform="
+                + clearConnectionPlatform + "]";
+    }
 }

@@ -62,7 +62,13 @@ public interface ConnectionStrategy {
     }
 
     sealed interface ConnectInitiation {
-        record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {}
+        /** @param vendorUrl contains the state */
+        record RedirectToVendor(URI vendorUrl, SignedState state) implements ConnectInitiation {
+            @Override
+            public String toString() {
+                return "RedirectToVendor[vendorUrl=***, state=" + state + "]";
+            }
+        }
 
         /** The {@link TokenCheck} of the tool must confirm this before the connection is stored. */
         record CheckToken(TokenCheck.Question question) implements ConnectInitiation {}

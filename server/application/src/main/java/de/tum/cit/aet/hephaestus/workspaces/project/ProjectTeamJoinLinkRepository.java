@@ -18,6 +18,11 @@ public interface ProjectTeamJoinLinkRepository extends JpaRepository<ProjectTeam
         TeamProjectJoinLinkDTO toDTO(boolean onlyMembers) {
             return new TeamProjectJoinLinkDTO(token, createdAt, expiresAt, onlyMembers);
         }
+
+        @Override
+        public String toString() {
+            return "Link[token=***, createdAt=" + createdAt + ", expiresAt=" + expiresAt + "]";
+        }
     }
 
     /** The team's link that still works. */
