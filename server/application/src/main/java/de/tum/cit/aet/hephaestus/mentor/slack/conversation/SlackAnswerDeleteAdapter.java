@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationSlackReplies;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Duration;
@@ -56,6 +57,12 @@ class SlackAnswerDeleteAdapter implements ActionAdapter {
                 .activeSince(Objects.requireNonNull(workspaceId), IntegrationKind.SLACK)
                 .filter(deletedAt::isBefore)
                 .isEmpty();
+    }
+
+    /** A person's delete reaches Slack also while the workspace is not active, as their erasure does. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
     }
 
     @Override
