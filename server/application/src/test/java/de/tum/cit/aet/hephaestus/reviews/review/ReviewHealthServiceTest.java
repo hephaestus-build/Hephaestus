@@ -209,9 +209,7 @@ class ReviewHealthServiceTest extends BaseUnitTest {
     void shouldLeaveAStoppedPracticeOutOfTheHealthProblems() {
         var active = ReviewTestData.practice(WORKSPACE, 1, "off");
         when(practices.inUse(WORKSPACE))
-                .thenReturn(List.of(
-                        active,
-                        ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
+                .thenReturn(List.of(active, ReviewTestData.stopped(ReviewTestData.practice(WORKSPACE, 2, "stopped"))));
         lenient()
                 .when(modes.effectiveModes(WORKSPACE, List.of(1L, 2L)))
                 .thenReturn(Map.of(1L, FeedbackMode.OFF, 2L, FeedbackMode.AUTOMATIC));

@@ -502,8 +502,7 @@ public class PracticeService {
             practices.flush();
         } catch (DataIntegrityViolationException exception) {
             throw ProblemType.PRACTICE_HAS_REVIEW_HISTORY.conflict(
-                    "This practice has recorded review history and cannot be deleted. Use Stop instead.",
-                    exception);
+                    "This practice has recorded review history and cannot be deleted. Use Stop instead.", exception);
         }
     }
 
