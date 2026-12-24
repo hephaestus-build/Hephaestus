@@ -103,8 +103,22 @@ public class MembershipService {
             if (actor == null || !actor.human() || !sync.holds(actor)) continue;
             switch (humanFor(actor)) {
                 case HumanAccount.Ensured ensured -> {
-                    boolean listed = listedUserIds.contains(scmUserId);
-                    if (addProviderMember(workspace, ensured.accountId(), listed, initialImport)) added++;
+                    long accountId = ensured.accountId();
+                    boolean inserted = memberships.insertIfAbsent(
+                                    workspace.getId(), accountId, Membership.WorkspaceRole.MEMBER.name(), false)
+                            == 1;
+                    var member = memberships
+                            .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
+                            .orElseThrow();
+                    if (!inserted) {
+                        // The role of a member stays, and so does the departure of one who left themselves.
+                        if (!listedUserIds.contains(scmUserId) || member.getLeftAt() == null || member.endedByPerson())
+                            continue;
+                        applyProviderRole(member, Membership.WorkspaceRole.MEMBER, true);
+                        member.setLeftAt(null);
+                    }
+                    recordProviderGrant(member, initialImport);
+                    added++;
                 }
                 case HumanAccount.Refused refused -> {
                     // A disabled identity is skipped and keeps whatever grant it has; only an erasure ends one. An
@@ -126,23 +140,6 @@ public class MembershipService {
             }
         }
         return added;
-    }
-
-    /** Whether this added the person. The role of a member stays, and so does the departure of one who left themselves. */
-    private boolean addProviderMember(Workspace workspace, long accountId, boolean listed, boolean initialImport) {
-        boolean inserted =
-                memberships.insertIfAbsent(workspace.getId(), accountId, Membership.WorkspaceRole.MEMBER.name(), false)
-                        == 1;
-        var member = memberships
-                .findByWorkspace_IdAndId_AccountId(workspace.getId(), accountId)
-                .orElseThrow();
-        if (!inserted) {
-            if (!listed || member.getLeftAt() == null || member.endedByPerson()) return false;
-            applyProviderRole(member, Membership.WorkspaceRole.MEMBER, true);
-            member.setLeftAt(null);
-        }
-        recordProviderGrant(member, initialImport);
-        return true;
     }
 
     public void syncWorkspaceMembers(ProviderSync sync, Map<Long, Membership.WorkspaceRole> providerRoles) {
