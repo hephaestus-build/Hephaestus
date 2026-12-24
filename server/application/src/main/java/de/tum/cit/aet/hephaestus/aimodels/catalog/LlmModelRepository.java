@@ -57,6 +57,13 @@ public interface LlmModelRepository extends JpaRepository<LlmModel, Long> {
             + "ORDER BY m.id")
     List<LlmModel> findVisibleEnabledModels(@Param("workspaceId") Long workspaceId);
 
+    /** The model, if the instance shares it with every workspace or with this one. */
+    @Query("SELECT m FROM LlmModel m WHERE m.id = :id "
+            + "AND (m.visibility = de.tum.cit.aet.hephaestus.aimodels.catalog.ModelVisibility.PUBLIC "
+            + "OR EXISTS (SELECT 1 FROM LlmModelWorkspaceGrant g "
+            + "WHERE g.id.modelId = m.id AND g.id.workspaceId = :workspaceId))")
+    Optional<LlmModel> findVisibleById(@Param("id") Long id, @Param("workspaceId") Long workspaceId);
+
     /** Sets only the discovered limits: an admin's columns are not part of the statement. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE LlmModel m SET m.discoveredContextWindow = :contextWindow,"

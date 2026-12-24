@@ -1,6 +1,5 @@
 package de.tum.cit.aet.hephaestus.work.scm.workspace.team;
 
-import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.work.scm.domain.label.Label;
 import de.tum.cit.aet.hephaestus.work.scm.domain.organization.Organization;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -8,6 +7,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.Team;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamInfoDTO;
 import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
+import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
@@ -18,7 +18,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.stream.Collectors;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -28,6 +27,7 @@ public class TeamService {
     private final TeamRepository teamRepository;
     private final WorkspaceOrganizationLookup organizations;
     private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
+    private final WorkspaceMirror mirror;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final ScmMemberRepository workspaceMembershipService;
     private final RepositoryRepository repositoryRepository;
@@ -36,12 +36,14 @@ public class TeamService {
             TeamRepository teamRepository,
             WorkspaceOrganizationLookup organizations,
             WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
+            WorkspaceMirror mirror,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository) {
         this.teamRepository = teamRepository;
         this.organizations = organizations;
         this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
+        this.mirror = mirror;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
         this.repositoryRepository = repositoryRepository;
@@ -81,20 +83,18 @@ public class TeamService {
     @Transactional(readOnly = true)
     public Optional<TeamInfoDTO> teamInfo(Workspace workspace, Long teamId) {
         Long workspaceId = workspace.getId();
-        return teamRepository
-                .findWithRepoPermissionsById(teamId)
-                .filter(team -> belongsToWorkspace(team, workspace))
-                .map(team -> {
-                    // Fills the team's memberships in this transaction, in their own query.
-                    teamRepository.findWithMembershipsById(teamId);
-                    return convertToDTO(
-                            team,
-                            workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
-                            workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId),
-                            repositoryRepository.findMonitoredRepositoryIds(workspaceId),
-                            Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
-                            workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));
-                });
+        return mirror.team(workspaceId, teamId).map(team -> {
+            // Fill the team's permissions and memberships in this transaction, each in its own query.
+            teamRepository.findWithRepoPermissionsById(teamId);
+            teamRepository.findWithMembershipsById(teamId);
+            return convertToDTO(
+                    team,
+                    workspaceTeamSettingsService.getHiddenTeamIds(workspaceId),
+                    workspaceTeamSettingsService.getHiddenRepositoryIds(workspaceId),
+                    repositoryRepository.findMonitoredRepositoryIds(workspaceId),
+                    Map.of(teamId, workspaceTeamSettingsService.getTeamLabelFilters(workspaceId, teamId)),
+                    workspaceMembershipService.findHiddenUserIdsByWorkspaceId(workspaceId));
+        });
     }
 
     @Transactional
@@ -115,25 +115,6 @@ public class TeamService {
                 .updateRepositoryVisibility(
                         workspace, teamId, repositoryId, Boolean.TRUE.equals(hiddenFromContributions))
                 .isPresent();
-    }
-
-    /** Refuses a team that does not belong to the workspace with {@link EntityNotFoundException}. */
-    @Transactional(readOnly = true)
-    public Team getTeam(Workspace workspace, Long teamId) {
-        return teamRepository
-                .findById(teamId)
-                .filter(team -> belongsToWorkspace(team, workspace))
-                .orElseThrow(() -> new EntityNotFoundException("Team", teamId));
-    }
-
-    private boolean belongsToWorkspace(@Nullable Team team, Workspace workspace) {
-        if (team == null) {
-            return false;
-        }
-        return workspaceTeamScopeResolver
-                .resolve(workspace)
-                .map(scope -> scope.contains(team))
-                .orElse(false);
     }
 
     private TeamInfoDTO convertToDTO(

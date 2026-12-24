@@ -40,8 +40,8 @@ de.tum.cit.aet.hephaestus.work.scm.workspace.gitlab.GitLabRepositorySelectionSer
 de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamLabelFilter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
 de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamRepositorySettings -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
 de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettings -> de.tum.cit.aet.hephaestus.workspaces.Workspace x5
-de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x23
-de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x12
+de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x12
+de.tum.cit.aet.hephaestus.work.scm.workspace.team.TeamService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x10
 de.tum.cit.aet.hephaestus.practices.CatalogOriginPresenter -> de.tum.cit.aet.hephaestus.workspaces.Workspace x2
 de.tum.cit.aet.hephaestus.practices.PracticeGroupService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
 de.tum.cit.aet.hephaestus.practices.PracticeVersionService -> de.tum.cit.aet.hephaestus.workspaces.Workspace x1
