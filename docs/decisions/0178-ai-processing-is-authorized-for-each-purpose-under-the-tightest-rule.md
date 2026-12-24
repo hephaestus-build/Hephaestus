@@ -148,7 +148,7 @@ The table maps personal settings to the personal scope only. It never applies No
 - Use R1–R4 for member choice in ADRs 0046 and 0131. Keep personal funding separate under R6 (ADR 0126 decision 5). Use the change question and receipt for provider disclosure (ADR 0129 decision 12).
 - Declare each Slack and browser grant's processing reach (ADRs 0161 and 0170). Ordinary Slack DMs use the workspace rules and omit personal context until the ADR 0161 grant exists.
 - Host grants authenticate the team. Keep checks for every subject at review and proxy (ADRs 0166 and 0175).
-- MCP scopes declare whether they process a person's content. Aggregate reads process none. `reviews:explain` checks each subject under R4 (ADRs 0169 and 0172).
+- MCP scopes declare whether they process a person's content. Aggregate reads process none. `reviews:explain` checks each subject under R4 (ADRs 0172 and 0196).
 - Product-feedback drafting uses only the reporter's own report and follows their ceiling. Processing assessment sources follows R1–R5 (ADR 0176 and the open question in Part B).
 
 ## Confirmation
