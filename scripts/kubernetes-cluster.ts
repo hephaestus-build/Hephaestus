@@ -17,7 +17,8 @@
  *            bench's fake model provider, then a Slack message that gets its answer, with a Slack Web API
  *            fake. --pod-cidr opens both fakes to the release
  *   turn-removal  with the same fakes: deleting a question fences the reply that runs on it, and the
- *            next model request holds none of a removed thread anchor's text
+ *            next model request holds none of a removed thread anchor's text. "No AI" stops the answer that
+ *            its person waits for
  *   team-proof  with the same fakes, the model scripted by --script: the #5411 proof's two workspaces, only
  *            lf-proof permitted for team AI, then --journey runs against the release (learning-fund/TEAM-PROOF.md).
  *            With --live-journey, --live-base-url, --live-key-file and --live-model, --live-passes LIVE passes follow,
@@ -3629,6 +3630,45 @@ export function fencedChecks(atRemoval: RemovedTurn, later: RemovedTurn): RollCh
 	];
 }
 
+/** One held turn after a person chose "No AI": how it ended, and the model requests with its text. */
+export interface HeldTurn {
+	turn: RemovedTurn;
+	atChange: Seen;
+	later: Seen;
+}
+
+/**
+ * The checks that "No AI" stopped the answer that was being written. `kept` is a turn that ran at the same time, of
+ * a person who changed nothing. The choice interrupts it too, because it ends the workspace's conversation sandboxes.
+ * It must still be answered, or the silence of the other proves nothing.
+ */
+export function choiceChecks(chosen: HeldTurn, kept: HeldTurn): RollCheck[] {
+	const { turn, atChange, later } = chosen;
+	return [
+		{
+			claim: 'the running turn of a person who chose "No AI" ended without an answer',
+			failure:
+				turn.answers === 0 && ["FAILED", "STOPPED"].includes(turn.status)
+					? undefined
+					: `it is ${turn.status} with ${turn.answers} answers`,
+		},
+		{
+			claim: 'no model request after the choice of "No AI" holds the question',
+			failure:
+				atChange.containing > 0 && later.containing === atChange.containing
+					? undefined
+					: `${atChange.containing} requests held it before the choice, ${later.containing} after it`,
+		},
+		{
+			claim: "the turn of a person who changed nothing is answered",
+			failure:
+				kept.turn.status === "DONE" && kept.later.containing > kept.atChange.containing
+					? undefined
+					: `it is ${kept.turn.status} after ${kept.later.containing - kept.atChange.containing} more requests`,
+		},
+	];
+}
+
 /** The fake's counts of the removed question's text around each step. */
 export interface AnchorCounts {
 	beforeReply: Seen;
@@ -3713,24 +3753,54 @@ async function removedTurnState(turnId: string): Promise<RemovedTurn> {
 	);
 }
 
-/** Waits for a turn to end, and checks that it ended DONE. */
-async function answered(turnId: string): Promise<void> {
-	const ended = await until(
+/** Waits for a turn to end. */
+async function endedTurn(turnId: string): Promise<RemovedTurn> {
+	return until(
 		`turn ${turnId} did not end`,
 		10,
 		async () => removedTurnState(turnId),
 		(observed) => !["QUEUED", "RUNNING"].includes(observed.status),
 		"turn removal",
 	);
+}
+
+/** Waits for a turn to end, and checks that it ended DONE. */
+async function answered(turnId: string): Promise<void> {
+	const { status } = await endedTurn(turnId);
 	report(
 		[
 			{
 				claim: `turn ${turnId} ended DONE`,
-				failure: ended.status === "DONE" ? undefined : `it ended ${ended.status}`,
+				failure: status === "DONE" ? undefined : `it ended ${status}`,
 			},
 		],
 		"turn removal",
 	);
+}
+
+/** Waits until the turn's bash command runs in its conversation sandbox, and gives the sandbox's claim. */
+async function holdsItsCommand(turnId: string): Promise<string> {
+	const running = await until(
+		"the turn did not start in its conversation sandbox",
+		5,
+		async () => drillTurnState(turnId),
+		(observed) =>
+			observed.status !== "QUEUED" &&
+			(observed.status !== "RUNNING" || observed.sandboxId !== null),
+		"turn removal",
+	);
+	const { claim } = running;
+	if (running.status !== "RUNNING" || claim === null) {
+		throw new Error(`turn removal: the turn ended ${running.status} before it held its sandbox`);
+	}
+	await until(
+		"the conversation sandbox did not start its bash command",
+		5,
+		async () => bashRunning(claim),
+		(observed) => observed,
+		"turn removal",
+	);
+	return claim;
 }
 
 /** The id of the turn's answer, which must quote `marker`. */
@@ -3771,7 +3841,8 @@ async function seenByFake(marker: string): Promise<Seen> {
 /**
  * A developer's removal fences the reply that is running on it and keeps the removed text out of later model
  * requests (#5271, #5279). Two server replicas serve the turns, and the sign-in server takes the drill's
- * deletes, so each removal reaches the turn through another server process.
+ * requests, so each removal reaches the turn through another server process. A person's choice of "No AI" stops the
+ * answer that they wait for.
  */
 export async function turnRemoval(
 	work: string,
@@ -3803,28 +3874,33 @@ export async function turnRemoval(
 			"turn removal",
 		);
 
-		// A removal overtakes a running reply: the fake keeps the turn in its 30 s command until the release.
+		// The fake keeps each turn in its 30 s command until the release. Two people wait for an answer, and one of them
+		// chooses "No AI".
+		const [chooser, keeper] = await Promise.all([
+			syntheticSession(base, "capacity-bench-001", false),
+			syntheticSession(base, "capacity-bench-002", false),
+		]);
+		// The seed again: it makes members of the accounts that signed in since.
+		await psql(
+			await readFile(path.join(ROOT, "scripts", "capacity-bench", "seed-identities.sql"), "utf8"),
+		);
+		const hold = async (person: string) => {
+			const marker = `held-drill-${randomUUID().slice(0, 8)}`;
+			const { id } = await ask(conversation, person, `Run the turn-roll command. ${marker}`);
+			await holdsItsCommand(id);
+			return { id, marker };
+		};
+		const [chosen, kept] = await Promise.all([hold(chooser), hold(keeper)]);
+		await syntheticApi(base, chooser)("PUT", "/user/ai-choice", { choice: "NO_AI" });
+		const [chosenAtChange, keptAtChange] = await Promise.all([
+			seenByFake(chosen.marker),
+			seenByFake(kept.marker),
+		]);
+
+		// A removal overtakes a running reply. Its turn starts after the choice, which ends the sandboxes of the
+		// workspace: only the removal stops this one.
 		const held = await ask(conversation, token, "Run the turn-roll command.");
-		const running = await until(
-			"the turn did not start in its conversation sandbox",
-			5,
-			async () => drillTurnState(held.id),
-			(observed) =>
-				observed.status !== "QUEUED" &&
-				(observed.status !== "RUNNING" || observed.sandboxId !== null),
-			"turn removal",
-		);
-		const { claim } = running;
-		if (running.status !== "RUNNING" || claim === null) {
-			throw new Error(`turn removal: the turn ended ${running.status} before it held its sandbox`);
-		}
-		await until(
-			"the conversation sandbox did not start its bash command",
-			5,
-			async () => bashRunning(claim),
-			(observed) => observed,
-			"turn removal",
-		);
+		const claim = await holdsItsCommand(held.id);
 		await deleteEntry(conversation, token, held.questionId);
 		const atRemoval = await removedTurnState(held.id);
 		await releaseRollProvider();
@@ -3878,6 +3954,18 @@ export async function turnRemoval(
 			"turn removal",
 		);
 		report(fencedChecks(atRemoval, await removedTurnState(held.id)), "turn removal");
+		const [chosenEnded, keptEnded] = await Promise.all([endedTurn(chosen.id), endedTurn(kept.id)]);
+		report(
+			choiceChecks(
+				{
+					turn: chosenEnded,
+					atChange: chosenAtChange,
+					later: await seenByFake(chosen.marker),
+				},
+				{ turn: keptEnded, atChange: keptAtChange, later: await seenByFake(kept.marker) },
+			),
+			"turn removal",
+		);
 	});
 }
 

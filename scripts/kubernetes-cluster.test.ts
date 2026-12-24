@@ -40,6 +40,7 @@ import {
 	turnState,
 	anchorChecks,
 	fencedChecks,
+	choiceChecks,
 	removedTurn,
 	seenResult,
 	useKubectl,
@@ -1331,6 +1332,47 @@ await test("a removal fenced its reply only when the turn stopped at once and st
 		"it stored 1",
 		"it stored 1 more entries",
 	]);
+});
+
+await test('"No AI" passes only when it stopped the answer and the other person got theirs', () => {
+	const stopped = {
+		turn: { status: "FAILED", entries: 1, answers: 0 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 1 },
+	};
+	const kept = {
+		turn: { status: "DONE", entries: 2, answers: 1 },
+		atChange: { requests: 4, containing: 1 },
+		later: { requests: 9, containing: 2 },
+	};
+	const failures = (changed: Partial<typeof stopped>, control: Partial<typeof kept> = {}) =>
+		choiceChecks({ ...stopped, ...changed }, { ...kept, ...control }).flatMap((check) =>
+			check.failure === undefined ? [] : [check.failure],
+		);
+	assert.deepEqual(failures({}), []);
+	// An answer that a failed turn stored, a turn that ended DONE, and a turn that can still answer.
+	for (const [status, answers] of [
+		["FAILED", 1],
+		["DONE", 0],
+		["RUNNING", 0],
+		["QUEUED", 0],
+	] as const) {
+		assert.deepEqual(failures({ turn: { status, entries: 1 + answers, answers } }), [
+			`it is ${status} with ${answers} answers`,
+		]);
+	}
+	assert.deepEqual(failures({ later: { requests: 9, containing: 2 } }), [
+		"1 requests held it before the choice, 2 after it",
+	]);
+	// A question that never reached the model proves nothing.
+	const never = { requests: 4, containing: 0 };
+	assert.deepEqual(failures({ atChange: never, later: never }), [
+		"0 requests held it before the choice, 0 after it",
+	]);
+	assert.deepEqual(failures({}, { turn: { status: "FAILED", entries: 1, answers: 0 } }), [
+		"it is FAILED after 1 more requests",
+	]);
+	assert.deepEqual(failures({}, { later: kept.atChange }), ["it is DONE after 0 more requests"]);
 });
 
 await test("a removed question passes only when each thread reply sent its text and no later request did", () => {
