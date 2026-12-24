@@ -489,6 +489,39 @@ class PartialDiscussionMirrorIntegrationTest extends BaseIntegrationTest {
                 .containsExactly("Inline comment 3", "Inline comment 4");
     }
 
+    /** After GitHub deletes the first comment, it lists the thread under the next one, which the mirror holds already. */
+    @Test
+    void shouldKeepTheRootOfTheStoredThreadWhenGitHubListsItWithoutItsFirstComment() {
+        var pull = openedPullRequest();
+        var target = ScmDiscussionSource.Target.of(pull);
+        var none = pageOf(List.of());
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(none, none, pageOf(List.of(thread(pageOf(List.of(inlineComment(3), inlineComment(4))))))));
+        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+        // An earlier release made the second comment the root when a webhook had stored the first one.
+        assertThat(jdbc.update("""
+                UPDATE pull_request_review_thread t SET root_comment_id = c.id FROM pull_request_review_comment c
+                WHERE c.thread_id = t.id AND t.native_id = ? AND c.native_id = ?
+                """, base + 3, base + 4)).isOne();
+        assertThat(jdbc.update("DELETE FROM pull_request_review_comment WHERE native_id = ?", base + 3))
+                .isOne();
+        var second = inlineComment(4);
+        second.put("replyTo", null);
+        answerDiscussion(
+                "GetPullRequestDiscussion",
+                "pullRequest",
+                discussion(none, none, pageOf(List.of(thread(pageOf(List.of(second)))))));
+
+        assertThat(discussionReader().read(workspaceId, target).outcome()).isEqualTo(Outcome.WHOLE);
+
+        assertThat(jdbc.queryForList("""
+                SELECT t.native_id FROM pull_request_review_thread t
+                JOIN pull_request_review_comment c ON c.id = t.root_comment_id WHERE t.pull_request_id = ?
+                """, Long.class, pull.getId())).containsExactly(base + 3);
+    }
+
     /** What GitHub sends for a comment. It writes a BigInt as text, and null for the author of a deleted account. */
     private static Map<String, @Nullable Object> message(
             long id, String body, @Nullable Map<String, @Nullable Object> author) {
