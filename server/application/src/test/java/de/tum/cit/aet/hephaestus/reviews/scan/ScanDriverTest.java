@@ -42,6 +42,7 @@ import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.NoSuchElementException;
@@ -612,6 +613,30 @@ class ScanDriverTest extends BaseUnitTest {
         running().tick();
 
         verify(queue).enqueue(other.review(), assignment.item().itemId(), List.of(assignment.id()));
+    }
+
+    /** A tick lists the files of one scan. One that can neither list nor close must not take that turn for ever. */
+    @Test
+    void shouldListAnotherWorkspacesFilesWhenAScanCanNeitherBeListedNorClose() {
+        var failing = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        givenActive(failing, other);
+        when(reviews.start(anyLong(), any())).thenReturn(true);
+        when(inventory.prepare(review))
+                .thenThrow(new ScanService.EnumerationFailure(ReviewStopReason.ENUMERATION_FAILED));
+        doThrow(new IllegalStateException("The review cannot close"))
+                .when(reviews)
+                .complete(eq(1L), eq(review.id()), any());
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(other.review())).thenReturn(prepared);
+        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
+        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+                .when(inventory)
+                .record(any(), any());
+
+        running().tick();
+
+        assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
     }
 
     @ParameterizedTest

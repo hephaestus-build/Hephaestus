@@ -50,6 +50,21 @@ public interface AccountRepository extends JpaRepository<Account, Long>, AuditAc
             nativeQuery = true)
     long lockAdministratorBootstrap();
 
+    /**
+     * Whether nobody ever took the account over: a sign-in and a link each mark the identity that they proved, and a
+     * roster marks none. A block hides this from the status.
+     */
+    @Query("""
+        SELECT COUNT(a) > 0 FROM Account a
+        WHERE a.id = :accountId AND (a.status = de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.UNCLAIMED
+          OR (a.status <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Account.Status.ACTIVE
+            AND EXISTS (SELECT 1 FROM Identity i WHERE i.account = a)
+            AND NOT EXISTS (
+              SELECT 1 FROM Identity i WHERE i.account = a AND (i.lastLoginAt IS NOT NULL
+                OR i.linkedVia <> de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity.LinkedVia.ROSTER))))
+        """)
+    boolean neverClaimed(@Param("accountId") long accountId);
+
     default boolean lockBootstrapAndCheckAdministratorHistory() {
         lockAdministratorBootstrap();
         return existsByAppRole(Account.AppRole.APP_ADMIN);

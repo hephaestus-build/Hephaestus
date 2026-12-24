@@ -197,6 +197,11 @@ public class ProviderResourceOperation {
         };
     }
 
+    /** Whether a thread holds the claim of an attempt now, or held it when its server stopped. */
+    boolean isRunning() {
+        return state == ProviderResourceOperationState.CHECKING || state == ProviderResourceOperationState.DISPATCHING;
+    }
+
     public Instant getCreatedAt() {
         return createdAt;
     }

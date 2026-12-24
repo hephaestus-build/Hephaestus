@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTo
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.LocalDate;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Component;
@@ -22,6 +24,7 @@ import org.springframework.web.reactive.function.client.WebClientResponseExcepti
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true")
 @RequiredArgsConstructor
+@Slf4j
 public class GitLabTokenRenewal implements TokenRenewal {
     private final GitLabTokenRotationClient client;
     private final GitLabTokenRotationProperties rotation;
@@ -39,7 +42,8 @@ public class GitLabTokenRenewal implements TokenRenewal {
     @Override
     public Look look(Token token) {
         try {
-            return new Look.Accepted(client.probe(credentials(token)).expiresAt());
+            var credentials = credentials(token);
+            return new Look.Accepted(client.probe(credentials).expiresAt(), issuedToBot(token, credentials));
         } catch (WebClientResponseException failure) {
             return noAnswer(failure);
         }
@@ -54,6 +58,21 @@ public class GitLabTokenRenewal implements TokenRenewal {
             return new Renewal.Limited();
         } catch (WebClientResponseException failure) {
             return noAnswer(failure);
+        }
+    }
+
+    /** The user of a token never changes, so one answer is enough. No answer does not fail the look at the token. */
+    private @Nullable Boolean issuedToBot(Token token, Credentials credentials) {
+        var known = token.config().tokenMetadata();
+        if (known != null && known.issuedToBot() != null) return known.issuedToBot();
+        try {
+            return client.belongsToProjectBot(credentials);
+        } catch (RuntimeException failure) {
+            log.warn(
+                    "GitLab did not say whose access token the workspace uses: workspaceId={}, error={}",
+                    token.workspaceId(),
+                    failure.getClass().getSimpleName());
+            return null;
         }
     }
 

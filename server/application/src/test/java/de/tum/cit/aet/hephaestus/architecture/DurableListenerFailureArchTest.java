@@ -103,6 +103,13 @@ class DurableListenerFailureArchTest extends HephaestusArchitectureTest {
                                     "platform.security.EncryptionException"),
                             "#5196: the stored credential cannot be read when the removal is recorded")),
             Map.entry(
+                    "connections.cleanup.ProviderResourceCleanupDispatcher.on(connections.cleanup.ProviderResourceCleanupRequested)",
+                    new Escape(
+                            Set.of("connections.connection.CredentialUnreadableException"),
+                            "The walk sees only catches in this class. ConnectionResources.retainedCredential turns"
+                                    + " a token that nobody can read into an absent one, and the claim then records"
+                                    + " that a person has to revoke it")),
+            Map.entry(
                     "reviews.review.ReviewCommandListener.on(reviews.events.BotCommandReceivedEvent)",
                     new Escape(
                             Set.of(

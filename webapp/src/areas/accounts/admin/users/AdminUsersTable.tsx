@@ -23,6 +23,7 @@ import {
 	TableHeader,
 	TableRow,
 } from "@/components/ui/table";
+import { firstNonBlank } from "@/lib/text";
 import type { MorePages } from "@/runtime/tanstack-query/infinite-list";
 
 import { accountStatusLabel, APP_ROLE_LABELS, type AppRole } from "./account-labels";
@@ -208,7 +209,7 @@ function UserRows({
 		// You can't revoke your own admin — it would lock you out of /admin with no
 		// in-app recovery (the server rejects it too; this just hides the footgun).
 		const isSelfAdmin = isSelf && user.appRole === "APP_ADMIN";
-		const name = user.displayName ?? "—";
+		const name = firstNonBlank(user.displayName) ?? "—";
 		return (
 			<TableRow key={user.id ?? user.primaryEmail}>
 				<TableCell className="font-mono text-xs text-muted-foreground">{user.id ?? "—"}</TableCell>

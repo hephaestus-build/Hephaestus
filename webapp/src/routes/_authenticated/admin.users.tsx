@@ -37,6 +37,7 @@ import { Label } from "@/components/ui/label";
 import { useConfirmAccess } from "@/hooks/use-confirm-access";
 import { instanceAdminHead } from "@/lib/page-title";
 import { problemDetailOf, type StepUpChallenge, stepUpChallengeOf } from "@/lib/problem-detail";
+import { firstNonBlank } from "@/lib/text";
 import { useAuth } from "@/runtime/auth/AuthContext";
 import { infiniteListState, usePausedNextPage } from "@/runtime/tanstack-query/infinite-list";
 import { offsetPageParams } from "@/runtime/tanstack-query/list-pages";
@@ -206,8 +207,8 @@ function AdminUsersPage() {
 		onSuccess: async (account, variables) => {
 			toast.success(
 				account.status === "BLOCKED"
-					? `${account.displayName ?? "The account"} is blocked and signed out everywhere.`
-					: `${account.displayName ?? "The account"} can sign in again.`,
+					? `${firstNonBlank(account.displayName) ?? "The account"} is blocked and signed out everywhere.`
+					: `${firstNonBlank(account.displayName) ?? "The account"} can sign in again.`,
 			);
 			closeStatusDialogFor(variables.path.id);
 			await invalidateList();

@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.cleanup.RequestingConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.HeldResourcesFixture;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResourceAdapter;
 import de.tum.cit.aet.hephaestus.platform.egress.ProviderChangesQuery;
+import de.tum.cit.aet.hephaestus.platform.egress.SilentModeQuery;
 import de.tum.cit.aet.hephaestus.platform.locks.ClusterLock;
 import de.tum.cit.aet.hephaestus.platform.metrics.StoredGauges;
 import de.tum.cit.aet.hephaestus.platform.web.PublicApiUrls;
@@ -18,6 +19,8 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.MeterRegistry;
 import jakarta.persistence.EntityManager;
 import java.time.Clock;
+import java.util.List;
+import java.util.concurrent.CopyOnWriteArrayList;
 import java.util.function.Function;
 import org.springframework.aop.framework.ProxyFactory;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -29,7 +32,7 @@ import org.springframework.transaction.interceptor.TransactionInterceptor;
 
 /**
  * The services that request and run a provider removal, on the database of the test but with its own adapter and clock.
- * Their events go nowhere, so a removal runs only when the test dispatches it.
+ * Their events only go to {@link #published}, so a removal runs only when the test dispatches it.
  */
 public final class ProviderResourceCleanupServices {
     public final ConnectionResources resources;
@@ -37,6 +40,7 @@ public final class ProviderResourceCleanupServices {
     public final ProviderResourceAdoption adoption;
     public final ProviderResourceRegistrations registrations;
     public final ProviderResourceCleanups cleanups;
+    public final List<Object> published = new CopyOnWriteArrayList<>();
     private final ApplicationContext beans;
     private final EntityManager entities;
     private final Clock clock;
@@ -60,9 +64,9 @@ public final class ProviderResourceCleanupServices {
         var adapters = new StaticListableBeanFactory();
         adapters.addBean("adapter", adapter.apply(resources));
         operations = transactional(withEntities(new ProviderResourceOperations(
-                rows, references, adapters.getBeanProvider(ProviderResourceAdapter.class), event -> {}, clock)));
+                rows, references, adapters.getBeanProvider(ProviderResourceAdapter.class), published::add, clock)));
         cleanups = transactional(
-                withEntities(new ProviderResourceCleanups(rows, references, operations, event -> {}, clock)));
+                withEntities(new ProviderResourceCleanups(rows, references, operations, published::add, clock)));
         adoption = transactional(new ProviderResourceAdoption(
                 connections, resources, operations, beans.getBean(WorkspaceSummaryQuery.class)));
         registrations = transactional(withEntities(new ProviderResourceRegistrations(
@@ -71,17 +75,25 @@ public final class ProviderResourceCleanupServices {
                 resources,
                 adoption,
                 operations,
-                new ConnectionCleanupRequests(connections, resources, operations, cleanups),
+                new ConnectionCleanupRequests(
+                        connections, resources, operations, cleanups, beans.getBean(EndingTokens.class)),
                 providerChanges)));
     }
 
     public ProviderResourceCleanupDispatcher dispatcher(ProviderChangesQuery providerChanges, MeterRegistry metrics) {
+        return dispatcher(providerChanges, beans.getBean(SilentModeQuery.class), metrics);
+    }
+
+    public ProviderResourceCleanupDispatcher dispatcher(
+            ProviderChangesQuery providerChanges, SilentModeQuery silentMode, MeterRegistry metrics) {
         return withEntities(new ProviderResourceCleanupDispatcher(
                 beans.getBean(ProviderResourceOperationRepository.class),
                 beans.getBean(ProviderResourceOperationOwnerRepository.class),
                 operations,
                 cleanups,
                 providerChanges,
+                silentMode,
+                beans.getBean(EndingTokens.class),
                 beans.getBean(PlatformTransactionManager.class),
                 clock,
                 new ProviderResourceCleanupMetrics(

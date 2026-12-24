@@ -471,6 +471,7 @@ class RestoreBarrierEngagementIntegrationTest extends BaseIntegrationTest {
                 RestoreBarrierEngagement.class,
                 PersonDataRecovery.class,
                 RecoveryJournal.class,
+                RecoveryPeople.class,
                 RecoveryResearchSteps.class,
                 RecoverySteps.class,
                 RecoveryWorkspaceSteps.class,
