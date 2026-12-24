@@ -449,7 +449,7 @@ describe("public activity pages", () => {
 		const changes = serve("put", ACTIVITY, () => {
 			reads.answer = ok(activityPolicy(false, '"5"'));
 			return HttpResponse.json(
-				{ status: 412, title: "Changed", detail: "Someone changed these settings." },
+				{ status: 412, title: "Changed", detail: "Reload this page." },
 				{ status: 412 },
 			);
 		});
@@ -458,7 +458,7 @@ describe("public activity pages", () => {
 		await user.click(
 			await screen.findByRole("switch", { name: ACTIVITY_SWITCH }, ROUTE_RENDER_WAIT),
 		);
-		await screen.findByText("Someone changed these settings.");
+		await screen.findByText(/^The instance settings changed\. Check the current state/u);
 		await readsSettled(queryClient);
 		expect(isOn(ACTIVITY_SWITCH)).toBe("false");
 
