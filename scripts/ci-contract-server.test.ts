@@ -94,24 +94,6 @@ void describe("ci-contract: server", () => {
 		);
 	});
 
-	// Without the names, the shards would keep the committed contexts and no job would fail.
-	void test("the integration tier, and no other, names its test contexts for the shards", async () => {
-		const reporter = await readFile(
-			"server/application/src/test/java/de/tum/cit/aet/hephaestus/testconfig/TestContextKeyReporter.java",
-			"utf8",
-		);
-		const property = /String ENABLED = "(?<name>[^"]+)";/u.exec(reporter)?.groups?.name;
-		assert.ok(property !== undefined);
-		const build = await readFile("server/application/build.gradle.kts", "utf8");
-		const setting = `systemProperty("${property}", "true")`;
-		assert.equal(build.split(setting).length, 2, `one task sets ${property}`);
-		const before = build.slice(0, build.indexOf(setting));
-		assert.equal(
-			before.slice(before.lastIndexOf("if (tag == ")).split("\n")[0],
-			'if (tag == "integration") {',
-		);
-	});
-
 	void test("a ready pull request runs its affected integration classes, and the database tests for a changed repository", async () => {
 		const caller = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 		const tests = parseDocument(await readFile(".github/workflows/ci-tests.yml", "utf8"));

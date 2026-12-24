@@ -213,6 +213,18 @@ The `ci:full` label also runs it on the pull request.
 An unreadable label or a missing selection output runs it too.
 A Windows failure first found in the merge group removes the entry from the queue.
 
+### Alert rule cases
+
+`test:alerts` runs the `promtool` cases of the alert rules. Each case evaluates every rule, so the cases take minutes on every core.
+Only the rules, their cases and `scripts/check-alert-rules.ts`, which also pins the Prometheus image, can change their verdict.
+Thus, on a pull request and in a merge group, the `Tooling and docs` leg runs them for a change of these files or of the quality configuration.
+A run that does not select by path also runs them, such as a version bump on `main` or a manual run.
+So does a missing selection output.
+
+A merge group compares with `main`, so it also sees such a change of a pull request ahead of it.
+
+`scripts/check-alert-rules.test.ts` checks on each tooling run that every alert has its cases, its runbook row and the reason for its threshold.
+
 ### Story plays in a plain frame
 
 The story tests run each play in Vitest, inside React's `act`.
@@ -2018,29 +2030,27 @@ The [tier and path rules](#two-verification-tiers) select the `review` shard and
 
 The numbered shards split every other integration class by the seconds that it took.
 Classes with the same Spring test context use one boot of that context in a JVM.
-Thus, Gradle keeps the classes of one context in one group, which costs their seconds and one boot.
+Thus, Gradle keeps the classes of one recorded context in one group, which costs their seconds and one boot.
 Gradle splits a group that is larger than half of the mean shard by class.
 Each shard that holds a part of that group pays its boot one time.
 
-A class that closes its context with `@DirtiesContext` is a group of its own, as is a class without a recorded context.
+A class that the file records as closing its context with `@DirtiesContext` is a group of its own, as is a class without a recorded context.
 Gradle sorts the groups from the longest to the shortest and puts each group on the shard with the least total so far.
 A class without recorded seconds, such as a new class, goes to shard `hash(class) mod n + 1`.
 A `@Nested` class stays with its top-level class.
 This is the idea of Develocity's [Test Distribution](https://docs.develocity.ai/test-distribution/), which balances partitions with historical test times, without its server.
 
 The number of shards and the default seconds live in `server/application/integration-test-durations.json`.
-The file also records the context of each class and the mean seconds of one boot of each context.
+The file also has a recorded context for most classes, the seconds of one boot of each recorded context, and the classes that close theirs.
 The seconds of a class with a context do not include its boot.
 
-In the integration tier, `TestContextKeyReporter` writes the context of each class into its JUnit report.
-The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
-Thus, the key is the same in each JVM of one commit.
-An `@ApplicationModuleTest` class is not part of this grouping, and its key is its own name.
+No run reports the context of a class, because a run would have to read every test class for that.
+A refresh keeps the recorded contexts, boot seconds and closing classes for the classes that still run.
+Thus, an entry can be older than the class.
 
-The first class of each JVM does this grouping, after the class ends, so the class's time does not include it.
-The boot of the first class of each JVM also includes the warm-up of the JVM, which every shard pays once.
-Thus, that boot counts in the measured seconds of its shard, but not in the boot of its context.
-The report line also tells if the class booted its context, so a full run can show that each boot matches a new key.
+Such an entry never leaves out a test of a merge group. It can put a class on another shard, or boot a context one more time.
+It can also raise the estimate of `scripts/affected-integration-tests.ts`. A pull request then leaves more of its affected classes to the merge group.
+To correct an entry, change `contexts` or `dirties` in the file.
 
 The CI matrix lists `review` and each numbered shard, and `scripts/ci-contract*.test.ts` pins the matrix to the file.
 To change the number of shards, change `shards` in the file and the three matrices.
@@ -2058,7 +2068,6 @@ A test that relies on a row of an earlier test would then fail in some unrelated
 When a shard drifts towards its timeout, refresh the seconds from a recent merge group with
 `node scripts/integration-test-durations.ts refresh <run-id>`.
 The command keeps the mean of each class's committed and measured seconds and drops classes that no longer ran.
-It does the same for the boot of each context.
 
 A weekly maintainer job runs `node scripts/integration-test-durations.ts drift`.
 The command measures the last ten green merge groups that kept the reports of every numbered shard.
@@ -2067,9 +2076,6 @@ It also exits with code 3 when the slowest numbered shard, boots included, takes
 For shard balance, it counts only the runs that started after the file last changed.
 
 With `--write`, the command also rebuilds the file from the mean seconds of each class over the measured runs.
-A report from before `TestContextKeyReporter` has no context line.
-For such a report, the rebuild takes the context of the class from a newer run or from the committed file.
-It then removes the boot from the seconds of the class.
 
 The job then opens a pull request with the file.
 When selected, the Architecture check verifies the partition on the pull request.
