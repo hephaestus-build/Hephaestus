@@ -302,8 +302,8 @@ class ReviewCommandSettlementIntegrationTest extends AbstractResultAdmissionInte
 
     private void assertNothingToPost(ReplyTarget target) {
         String work = target.event().kind() == IntegrationKind.GITHUB ? "pull request" : "merge request";
-        // Each answer links to the page of the work, whether that page holds feedback or not.
-        String link = "[Open the feedback in Hephaestus](http://localhost:4200/w/"
+        // The link is on each answer, and it does not say that feedback exists.
+        String link = "[Open this work in Hephaestus](http://localhost:4200/w/"
                 + target.scenario().workspace().getWorkspaceSlug() + "/feedback/"
                 + target.event().itemId() + ")";
         assertThat(answers(target))
