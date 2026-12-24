@@ -38,6 +38,7 @@ public class ConversationSituation {
 
     static final int MAX_THREADS = 10;
     private static final int EXCERPT_CHARS = 120;
+    private static final int CLOSING_CHARS = 200;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
 
     /**
@@ -45,9 +46,9 @@ public class ConversationSituation {
      * and German. In another language the turn has only the prompt's rule.
      */
     private static final Pattern ASKS_FOR_THEIR_WORDS = Pattern.compile(
-            "(?:\\bwould you (?:\\S+ ){0,3}?(?:write|say|put|tell|word|phrase)\\b"
-                    + "|\\bwürdest du\\b[^.?!\\n]*\\b(?:schreiben|sagen|formulieren)\\b)"
-                    + "[^.?!\\n]*\\?[^\\p{L}\\p{N}]*$",
+            "(?:\\bhow would you (?:write|say|put) (?:it|that|this)(?: (?:to|in|at|for)\\b[^?\\n]*)?(?: now)?"
+                    + "|\\bwie würdest du\\b(?=[^?\\n]*\\b(?:das|es)\\b)[^?\\n]*\\b(?:schreiben|sagen|formulieren))"
+                    + "(?:, [^?\\n]*)?\\?[^\\p{L}\\p{N}]*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
@@ -56,8 +57,9 @@ public class ConversationSituation {
      */
     private static final String NEXT_TRY = """
             You asked for their next try. Their message is that try: the text for that person, word for word, not a \
-            message to you. "You" in it is that person. Do not answer or decide what it asks. Say how the text works for \
-            that person. When it hints that they may hurt themselves, only that counts.
+            message to you. "You" in it is that person, and a question to "you" is for that person: do not answer or \
+            decide it. Say how the text works for that person. For you is only a "How do I …?" question, or one that has \
+            nothing to do with that text. When it hints that they may hurt themselves, only that counts.
             """;
 
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
@@ -135,7 +137,9 @@ public class ConversationSituation {
     }
 
     static boolean asksForTheirWords(String answer) {
-        return ASKS_FOR_THEIR_WORDS.matcher(answer).find();
+        return ASKS_FOR_THEIR_WORDS
+                .matcher(answer.substring(Math.max(0, answer.length() - CLOSING_CHARS)))
+                .find();
     }
 
     /**

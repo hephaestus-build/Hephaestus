@@ -71,7 +71,7 @@ public class ScmContextLoader implements ContextLoader {
 
     static final int SITUATION_AUTHORED = 20;
 
-    /** Open reviews the situation names for one repository, so that one busy repository always fits its bound. */
+    /** Open reviews the situation names for one repository, so that a busy one still fits into its line. */
     static final int SITUATION_REVIEWS = 5;
 
     /**

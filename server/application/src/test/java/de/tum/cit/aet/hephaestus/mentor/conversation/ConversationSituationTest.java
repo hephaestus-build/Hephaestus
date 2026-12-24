@@ -13,9 +13,10 @@ class ConversationSituationTest extends BaseUnitTest {
             strings = {
                 "Kai can't act on that yet: since when? How would you write that to Kai now?",
                 "The reason is missing.\n\nHow would you say it to your team lead now?",
-                "What would you tell Lukas first — where to start, or what is still rough?",
+                "How would you write that to Dr. Miller now?",
                 "Der Einstieg fehlt. Wie würdest du das Lukas jetzt schreiben?",
-                "**Wie würdest du das jetzt sagen?**"
+                "**Wie würdest du das jetzt sagen?**",
+                "Der Einstieg fehlt. Wie würdest du das jetzt schreiben, Lukas?"
             })
     void shouldSeeThatAnAnswerAskedForTheNextTryWhenItEndsWithThatQuestion(String answer) {
         assertThat(ConversationSituation.asksForTheirWords(answer)).isTrue();
@@ -29,6 +30,11 @@ class ConversationSituationTest extends BaseUnitTest {
                 "How would you write that to Kai now? You can also stop here.",
                 "What does the error say?",
                 "How would you test that?",
+                "How would you write that test?",
+                "Would you like to tell me what happened?",
+                "Would you like me to write a short example?",
+                "What would you tell my users?",
+                "Was würdest du sagen, blockiert dich am meisten?",
                 "Would you lock the row? What does the query write?",
                 "Wie oft passiert das?"
             })

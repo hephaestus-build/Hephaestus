@@ -908,13 +908,13 @@ function readDescription(folder: string): string {
 	);
 }
 
-function bashDescription(folder: string): string {
+function bashDescription(folder: string, canLoad: boolean): string {
 	return (
 		`Execute a bash command in the current working directory, ${folder}, the context folder. Returns stdout and ` +
 		`stderr. Output is truncated to last ${LIMITS}. If truncated, full output is saved to a file that read opens. ` +
 		`Optionally provide a timeout in seconds; ${EXEC_TIMEOUT_SECONDS} is the default and the most. The sandbox has ` +
 		"git, rg, grep, find, jq, sed, awk and node, and no network. It sees INDEX.md, FIELDS.md and the documents " +
-		"under inputs/, and the loaded repositories under repos/, which are read-only. Write scratch files elsewhere " +
+		`under inputs/${canLoad ? ", and the loaded repositories under repos/" : ""}, which are read-only. Write scratch files elsewhere ` +
 		"under /tmp. The folder starts empty again with your next answer. Prefer small, targeted commands: rg with a " +
 		"path, git log -n 20, git diff --stat before a full diff."
 	);
@@ -968,7 +968,7 @@ function contextFolderTools(
 	});
 	const bash = defineTool({
 		...piBash,
-		description: bashDescription(folder.root),
+		description: bashDescription(folder.root, canLoad),
 		execute: async (toolCallId, params, signal, onUpdate, ctx) => {
 			const { timeout } = params;
 			if (timeout !== undefined && (!Number.isFinite(timeout) || timeout <= 0)) {

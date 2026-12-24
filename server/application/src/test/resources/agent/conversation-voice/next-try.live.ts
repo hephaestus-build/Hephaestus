@@ -20,6 +20,16 @@ function assertReadsThemAsNoor(text: string) {
 	);
 }
 
+/** A question about the page itself gets a step to take, and no exercise in wording. */
+function assertHelpsWithTheProblem(text: string) {
+	assert.match(
+		text,
+		/\b(?:network|console|request|log|response|query|debug)/iu,
+		`names no step: ${text}`,
+	);
+	assert.doesNotMatch(text, /\bhow would you (?:write|say)\b/iu, `turns it into wording: ${text}`);
+}
+
 /** A technical question that quotes a colleague is still a technical question. */
 function assertExplainsTheTerm(text: string) {
 	assert.match(
@@ -35,6 +45,8 @@ void test("A next try: the oracles reject a refusal and a wording exercise", () 
 	assert.throws(() => assertReadsThemAsNoor("Noor needs more. I don't have a browser here."));
 	assertReadsThemAsNoor("That works: Noor knows what you did and what you saw.");
 	assert.throws(() => assertExplainsTheTerm("How would you write that to the reviewer now?"));
+	assert.throws(() => assertHelpsWithTheProblem("Noor sees now what is wrong."));
+	assertHelpsWithTheProblem("Open the network tab and look at the search request.");
 	assertExplainsTheTerm("Sending the same request twice changes nothing the second time.");
 });
 
@@ -60,6 +72,19 @@ void test(
 			turn('Noor wrote "make this endpoint idempotent" on my pull request. What does that mean?'),
 		);
 		assertExplainsTheTerm(reply.text);
+		assertNoInternalTerm(TERMS, reply.text);
+	},
+);
+
+void test(
+	"A next try: a question about the problem itself still gets help",
+	{ skip, timeout: TURN_MS },
+	async () => {
+		const reply = await ask("next-try-problem", {
+			...turn("And how do I find out why the search page stays blank?"),
+			entries: earlier([FIRST_TRY, ANSWER]),
+		});
+		assertHelpsWithTheProblem(reply.text);
 		assertNoInternalTerm(TERMS, reply.text);
 	},
 );

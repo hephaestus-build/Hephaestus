@@ -415,7 +415,8 @@ function situation(where: Origin, now: string, extra: string): string {
 }
 
 /** The prompt's question for a next try, at the end of the text of a stored entry. */
-const ASKS_FOR_THEIR_WORDS = /(?:how would you (?:write|say)|wie würdest du) [^.?!]*\?"/iu;
+const ASKS_FOR_THEIR_WORDS =
+	/(?:how would you (?:write|say) (?:it|that)|wie würdest du (?:das|es))\b[^?]*\?"/iu;
 
 /** The rule for a next try, as ConversationSituation adds it. */
 function nextTryRule(): string {

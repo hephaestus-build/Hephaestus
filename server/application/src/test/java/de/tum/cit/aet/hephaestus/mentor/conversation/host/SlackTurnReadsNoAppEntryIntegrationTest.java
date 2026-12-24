@@ -212,7 +212,9 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         end(
                 start(workspace, thread),
                 ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "App thread " + CANARY),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "App thread answer " + CANARY));
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "App thread answer " + CANARY + ". How would you write that to Noor now?"));
         ask(workspace, main, "App main " + CANARY);
         end(
                 start(workspace, main),
