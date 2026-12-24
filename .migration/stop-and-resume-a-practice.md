@@ -5,4 +5,5 @@
 
 Plan a short off-peak stop. The migration changes no practice and no feedback.
 It lets the database store a stopped practice, and an older server cannot read that state.
-To return to the previous release, first resume each stopped practice. If feedback ended with the reason `PRACTICE_STOPPED`, restore the verified database backup from before the migration instead.
+To go back to the previous release, first restore the database from the restore point of this window.
+[If migration fails](https://docs.hephaestus.build/admin/upgrade#if-migration-fails) has the steps.
