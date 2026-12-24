@@ -53,7 +53,9 @@ class DefaultConversationReadinessQueryTest extends BaseUnitTest {
     void shouldAnswerAPersonOnlyWhileTheirOwnChoiceReachesAModel() {
         var route = new ModelRoute(1L, 10L, UsageFundingSource.INSTANCE, DataHandlingTier.CLOUD, ModelTarget.NONE);
         when(routes.route(1L, RunModelUse.CONVERSATION, null)).thenReturn(Optional.of(route));
-        when(routes.route(1L, RunModelUse.CONVERSATION, 7L)).thenReturn(Optional.empty(), Optional.of(route));
+        when(routes.route(1L, RunModelUse.CONVERSATION, 7L))
+                .thenReturn(Optional.empty())
+                .thenReturn(Optional.of(route));
 
         assertThat(query.isReady(1L)).isTrue();
         assertThat(query.answers(1L, 7L))
