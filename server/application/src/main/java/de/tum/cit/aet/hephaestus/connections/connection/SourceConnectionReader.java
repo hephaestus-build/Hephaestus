@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationFamily;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository.SourceConnectionRow;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection.Health;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.SourceAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
 import de.tum.cit.aet.hephaestus.platform.security.MissingCredentialKeyException;
@@ -102,10 +103,13 @@ class SourceConnectionReader implements SourceConnections {
                 connection.getProblems()));
     }
 
-    /** Empty for a row whose settings belong to another provider: it grants no source. */
     private static Optional<SourceConnection> toSource(SourceConnectionRow row) {
-        if (row.config().kind() != row.kind()) return Optional.empty();
-        return row.config().sourceAccess().map(access -> source(row, access));
+        return access(row.kind(), row.config()).map(access -> source(row, access));
+    }
+
+    /** Empty for a row whose settings belong to another provider: it grants no source. */
+    static Optional<SourceAccess> access(IntegrationKind kind, ConnectionConfig config) {
+        return config.kind() == kind ? config.sourceAccess() : Optional.empty();
     }
 
     private static SourceConnection source(SourceConnectionRow row, SourceAccess access) {
