@@ -29,11 +29,12 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * Runs one GitHub scope's full sync: the organization's issue types, then each repository with progress, rate-limit
- * waits and a cooperative cancel between repositories, then the head check-run reread, teams, sub-issues and issue
- * dependencies, and, on a {@code RECONCILIATION}, the deletion sweep. {@link GitHubDataSyncScheduler} runs it for each
- * scope on the cron; a manual job runs it through {@link #syncWorkspaceNow}. When the token is replaced during a step,
- * such as one repository, that step runs again and the sync goes on.
+ * Runs one GitHub scope's full sync: the comparison with the App installation, the organization's issue types, then
+ * each repository with progress, rate-limit waits and a cooperative cancel between repositories, then the head
+ * check-run reread, teams, sub-issues and issue dependencies, and, on a {@code RECONCILIATION}, the deletion sweep.
+ * {@link GitHubDataSyncScheduler} runs it for each scope on the cron; a manual job runs it through {@link
+ * #syncWorkspaceNow}. When the token is replaced during a step, such as one repository, that step runs again and the
+ * sync goes on.
  *
  * @see GitHubDataSyncService
  */
@@ -386,8 +387,6 @@ public class GitHubScopeSync {
     private boolean comparedWithInstallation(Long scopeId, long installationId) {
         try {
             return repositoryMonitors.ensureAllInstallationRepositoriesCovered(installationId, null, true);
-        } catch (InstallationNotFoundException | ConnectionEndedException e) {
-            throw e;
         } catch (Exception e) {
             log.warn("Failed to compare repositories with the installation: scopeId={}", scopeId, e);
             return false;

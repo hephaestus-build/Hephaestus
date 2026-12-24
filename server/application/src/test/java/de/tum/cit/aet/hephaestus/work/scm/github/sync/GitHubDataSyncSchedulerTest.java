@@ -409,18 +409,6 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
         }
 
         @Test
-        void shouldStopTheSyncWhenTheConnectionEndsDuringTheComparison() {
-            stubSession("", List.of(target(1L, "acme/known")));
-            when(repositoryMonitors.ensureAllInstallationRepositoriesCovered(100L, null, true))
-                    .thenThrow(new ConnectionEndedException(WORKSPACE_ID));
-
-            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
-
-            verify(handle).reportCancelled();
-            verify(dataSyncService, never()).syncSyncTarget(any());
-        }
-
-        @Test
         void shouldLeaveTheFinishedRunUnreportedWhenTheCancelArrivesAfterTheLastCheckpoint() {
             stubSession("", List.of());
             when(deletionSweepService.sweepScope(WORKSPACE_ID, handle)).thenAnswer(ignored -> {

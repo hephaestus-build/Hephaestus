@@ -106,7 +106,7 @@ If the Secret has no `GITHUB_WEBHOOK_SECRET`, run `hephaestus-keys.sh` again, as
 
 To change the repositories later, change the installation on GitHub.
 Hephaestus syncs the repositories that the installation can read.
-Each sync first reads that list. If Hephaestus cannot read it, the sync job shows a warning, and the next sync reads it again.
+Each sync first reads that list. If the list is empty or Hephaestus cannot read it, the workspace keeps its repositories. The sync job then shows a warning, and the next sync reads it again.
 It never syncs the private repository of [product feedback](./product-feedback.mdx), even when the installation covers all repositories.
 
 An installation belongs to one workspace.
