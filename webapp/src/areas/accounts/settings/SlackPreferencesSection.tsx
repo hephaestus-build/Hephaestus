@@ -364,7 +364,7 @@ function WorkspacePreferenceRow({
 					pending={isUpdating}
 					aria-busy={isUpdating}
 					data-agent-hidden
-					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages collected so far.`}
+					data-agent-confirm={`Allows or stops the use of your Slack channel messages in ${workspace.workspaceName}. Turning it off deletes the messages already collected from you in this workspace, and the observations and feedback about you that came from them.`}
 				/>
 			</Field>
 
@@ -383,7 +383,7 @@ function WorkspacePreferenceRow({
 						<AlertDialogTitle>Stop using your channel messages?</AlertDialogTitle>
 						<AlertDialogDescription>
 							Hephaestus will stop reading your messages in monitored channels of{" "}
-							{workspace.workspaceName} and{" "}
+							{workspace.workspaceName}. It will{" "}
 							<strong>
 								permanently delete the messages already collected from you in this workspace, and
 								the observations and feedback about you that came from them
