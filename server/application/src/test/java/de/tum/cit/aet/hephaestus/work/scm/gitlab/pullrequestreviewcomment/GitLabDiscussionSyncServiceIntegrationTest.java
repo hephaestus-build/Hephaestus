@@ -912,7 +912,7 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         var nodes = mock(ClientResponseField.class);
         var page = mock(ClientResponseField.class);
         var responses = mock(GitLabGraphQlResponseHandler.class);
-        var properties = mock(GitLabSyncProperties.class);
+        var properties = new GitLabSyncProperties(Duration.ofSeconds(1), Duration.ofSeconds(1), Duration.ZERO);
         Map<String, Object> discussion = Map.of(
                 "id",
                 "gid://gitlab/Discussion/abcdef1234567890",
@@ -924,7 +924,6 @@ class GitLabDiscussionSyncServiceIntegrationTest extends BaseIntegrationTest {
         when(client.documentName("GetMergeRequestDiscussions")).thenReturn(request);
         when(request.variable(anyString(), any())).thenReturn(request);
         when(request.execute()).thenReturn(Mono.just(response));
-        when(properties.graphqlTimeout()).thenReturn(Duration.ofSeconds(1));
         when(responses.handle(eq(response), anyString(), any()))
                 .thenReturn(new GitLabGraphQlResponseHandler.HandleResult(
                         GitLabGraphQlResponseHandler.HandleResult.Action.CONTINUE, null));

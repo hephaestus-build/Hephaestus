@@ -11,7 +11,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
@@ -83,13 +82,13 @@ import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackResolution;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.reviews.spi.LineageKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ProfileChangeType;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewListSort;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.SpiedClock;
 import de.tum.cit.aet.hephaestus.work.api.ItemRefDTO;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
@@ -133,6 +132,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.oauth2.jwt.Jwt;
 import org.springframework.security.oauth2.server.resource.authentication.JwtAuthenticationToken;
+import org.springframework.test.context.bean.override.convention.TestBean;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.util.AopTestUtils;
@@ -212,7 +212,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     @Autowired
     ReviewLineageService lineage;
 
-    @MockitoSpyBean
+    @TestBean(methodName = SpiedClock.SYSTEM_TIME)
     Clock clock;
 
     @MockitoSpyBean
@@ -1991,9 +1991,6 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     /** Prepares the fixture's card for the developer and lets the developer read the page. */
     private UUID preparedCard(JsonNode fixture) {
         var composed = mapper.treeToValue(fixture.path("prepared"), ComposedFeedback.class);
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(supportingResult.getPracticeId());
         var job = new ReviewJob();
         job.setId(UUID.randomUUID());
         job.setWorkspaceId(workspace.getId());
@@ -2003,7 +2000,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
                         job,
                         new FeedbackPackage(
                                 List.copyOf(Set.of(supportingResult.getId())), List.of(composed), false, null),
-                        List.of(new AdmittedResultSnapshot(supportingResult.getId(), candidate, List.of())),
+                        List.of(snapshot(supportingResult)),
                         Set.of(),
                         List.of(),
                         Map.of())
@@ -2257,10 +2254,7 @@ class FeedbackPreparationReceiptIntegrationTest extends AbstractFeedbackDelivery
     }
 
     private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.developerId()).thenReturn(developerId);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+        return ReviewIntegrationData.admitted(result, developerId);
     }
 
     private static List<FeedbackCompositionTrace.Support> support(Result... results) {

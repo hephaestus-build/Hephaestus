@@ -58,8 +58,8 @@ const SHARED_THEME_TOKENS = "webapp/src/styles/theme-tokens.css";
 // the extension's imports and holds this list and the `extension` filters in `cicd.yml` to them. The
 // webapp lint plugin, which every lint loads, is a full-gate input above.
 const webappInputsOfTheExtension = [
-	/^webapp\/brand\/hephaestus-mark\.svg$/u,
-	/^webapp\/src\/components\/brand\/HephaestusLogo\.tsx$/u,
+	/^webapp\/brand\/hephaestus-mark\.webp$/u,
+	/^webapp\/src\/components\/brand\/Hephaestus(?:Logo\.tsx|Mark\.(?:module\.css|tsx))$/u,
 	/^webapp\/src\/components\/ui\/(?:skeleton|spinner)\.tsx$/u,
 	/^webapp\/src\/components\/icons\/brand\.tsx$/u,
 	/^webapp\/src\/components\/practice-vocabulary\//u,

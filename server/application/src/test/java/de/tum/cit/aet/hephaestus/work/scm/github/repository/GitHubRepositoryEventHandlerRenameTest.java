@@ -5,6 +5,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -18,6 +19,7 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationStore.Result;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubWaitingEvents;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.repository.dto.GitHubRepositoryRefDTO;
 import de.tum.cit.aet.hephaestus.work.scm.github.workspace.GitHubProvisioningAdapter;
@@ -60,7 +62,12 @@ class GitHubRepositoryEventHandlerRenameTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         handler = new GitHubRepositoryEventHandler(
-                provisioning, repositoryRepository, observations, identityProviders, syncTargetProvider);
+                provisioning,
+                repositoryRepository,
+                observations,
+                identityProviders,
+                syncTargetProvider,
+                mock(GitHubWaitingEvents.class));
     }
 
     private void stubProvider() {

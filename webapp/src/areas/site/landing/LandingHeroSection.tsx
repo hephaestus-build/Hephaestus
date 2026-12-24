@@ -1,7 +1,7 @@
 import { Link } from "@tanstack/react-router";
 import { cn } from "cn";
 import { ArrowRight, CircleDot, Lightbulb } from "lucide-react";
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/common/DocLink";
 import { GitHubIcon, GitLabIcon } from "@/components/icons/brand";
 import { getGroupVisual } from "@/components/practice-vocabulary/group-visuals";
@@ -94,7 +94,7 @@ export function LandingWorkIllustration() {
 
 				<div className={styles.note}>
 					<div className="flex items-center gap-2.5">
-						<HephaestusLogoMark className="size-9" />
+						<HephaestusMark size={36} />
 						<p className="flex flex-col">
 							<span className="text-base leading-tight font-semibold">Hephaestus</span>
 							<span className="inline-flex items-center gap-1 text-sm text-muted-foreground">
@@ -130,7 +130,7 @@ function PhoneMentorLine() {
 		<Bubble variant="speech" className="mt-6 w-full max-w-full lg:hidden" aria-hidden="true">
 			<BubbleContent className="w-full">
 				<div className="flex items-start gap-3">
-					<HephaestusLogoMark className="size-9" />
+					<HephaestusMark size={36} />
 					<p className="text-base leading-snug">
 						<span className="font-semibold">No test covers a discounted total.</span>{" "}
 						<span className="text-muted-foreground">Add one that takes 15% off 9.99.</span>

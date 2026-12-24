@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.work.conformance.ListingContract;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssuesFixture;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredItem;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
@@ -37,6 +38,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler.HandleResult;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabAdmissionTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
@@ -76,9 +78,6 @@ import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient;
 import org.springframework.graphql.client.GraphQlTransportException;
 import org.springframework.graphql.client.HttpGraphQlClient;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.TransactionStatus;
-import org.springframework.transaction.support.TransactionTemplate;
 import reactor.core.publisher.Mono;
 
 /**
@@ -104,6 +103,9 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
 
     @Mock
     private IssueRepository issueRepository;
+
+    @Mock
+    private GitLabDeletedIssues deletedIssues;
 
     @Mock
     private RepositoryRepository repositoryRepository;
@@ -142,6 +144,8 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     void setUp() {
         // The handle's checkpoint is the code under test, over the stubbed request flag.
         lenient().doCallRealMethod().when(handle).stopsHere();
+        // Default: GitLab names no missing issue as deleted, so it only gets a mark.
+        lenient().when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(true));
         lenient()
                 .when(noteReconciliation.reconcileRepository(anyLong(), any(), any(), any()))
                 .thenReturn(new GitLabNoteReconciliationService.Outcome(0, false, 0));
@@ -168,17 +172,15 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private GitLabDeletionSweepService serviceWithDeadline(Duration extendedGraphqlTimeout) {
         GitLabSyncProperties properties =
                 new GitLabSyncProperties(Duration.ofSeconds(30), extendedGraphqlTimeout, Duration.ZERO);
-        PlatformTransactionManager transactionManager = mock(PlatformTransactionManager.class);
-        lenient().when(transactionManager.getTransaction(any())).thenReturn(mock(TransactionStatus.class));
         return new GitLabDeletionSweepService(
                 issueRepository,
+                deletedIssues,
                 repositoryRepository,
                 graphQlClientProvider,
                 responseHandler,
                 properties,
                 actorSelector,
                 organizationLinkService,
-                new TransactionTemplate(transactionManager),
                 noteReconciliation,
                 mock(SyncTargetProvider.class),
                 projectAdmission,
@@ -406,6 +408,64 @@ class GitLabDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
             service.sweepRepository(SCOPE_ID, repository(), handle);
 
             verify(issueRepository, never()).showIssues(anyLong(), anyLong(), anyCollection(), any());
+        }
+    }
+
+    @Nested
+    class ErasesWhatGitLabCallsDeleted {
+
+        @Test
+        void shouldMarkOnlyTheMissingIssuesThatWereNotErased() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2, 3), List.of());
+            when(deletedIssues.erase(any(), any(), eq(Set.of(1)), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+            when(issueRepository.tombstoneIssuesByRepositoryIdAndNumbers(anyLong(), anyCollection(), any()))
+                    .thenReturn(1);
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(issueRepository)
+                    .tombstoneIssuesByRepositoryIdAndNumbers(eq(REPO_ID), eq(List.of(3)), any(Instant.class));
+            assertThat(outcome.issuesTombstoned()).isEqualTo(2);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldEraseTheLastIssueOfAnEmptyList() {
+            scriptEmptyUpstream();
+            stubLocalNumbers(List.of(2), List.of());
+            when(deletedIssues.erase(any(), any(), eq(Set.of()), any()))
+                    .thenReturn(DeletedIssuesFixture.found(true, 2));
+
+            var outcome = service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verifyNothingTombstoned();
+            assertThat(outcome.issuesTombstoned()).isEqualTo(1);
+            assertThat(outcome.skipped()).isFalse();
+        }
+
+        @Test
+        void shouldAskForNoIssueWhenTheListIsShort() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 900)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2), List.of());
+
+            service.sweepRepository(SCOPE_ID, repository(), handle);
+
+            verify(deletedIssues, never()).erase(any(), any(), any(), any());
+        }
+
+        @Test
+        void shouldReportASkippedPartWhenGitLabDidNotAnswer() {
+            scriptedResponses.add(Mono.just(issuePage(List.of(1), false, 1)));
+            scriptedResponses.add(Mono.just(mergeRequestPage(List.of(), false, 0)));
+            stubLocalNumbers(List.of(1, 2), List.of());
+            when(deletedIssues.erase(any(), any(), any(), any())).thenReturn(DeletedIssuesFixture.found(false));
+
+            assertThat(service.sweepRepository(SCOPE_ID, repository(), handle).skipped())
+                    .isTrue();
         }
     }
 

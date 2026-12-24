@@ -1,2 +1,0 @@
-# The server refuses a new workspace without a token, and now the description says so. A request that the server accepted before this change is still accepted. .changeset/workspace-request-says-what-it-needs.md tells API clients.
-in API POST /workspaces added the new required request property `accessToken`

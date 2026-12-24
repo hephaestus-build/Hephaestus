@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <!--
+      Liquibase checks the preconditions of every changelog before it runs the first change set. So this stop leaves the
+      database as it was, and the previous release can start again. The foreign keys bind each row of the other four tables
+      to a row of practice_advice, so the message counts there. The check still reads each of the five tables that
+      this file drops, where it exists: a new database does not have them yet, and a plain query of a missing table
+      would fail. query_to_xml runs its query only for the tables that are there.
+    -->
+    <preConditions onFail="HALT" onError="HALT" onFailMessage="The upgrade stopped before it changed the database, because a table of advice for one person has rows. This release removes the five tables. No release of Hephaestus writes advice there, so something else stored these rows about people, and only a person can decide to delete them. To count them, run: SELECT workspace_id, count(*) FROM practice_advice GROUP BY workspace_id; Start the previous release again. The migration guide entry &quot;Stop every role before the unused advice tables go&quot; gives the steps.">
+        <sqlCheck expectedResult="0"><![CDATA[
+            SELECT count(*) FROM unnest(ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt', 'basis_advice_edge']) AS dropped(name)
+            WHERE CASE WHEN to_regclass('public.' || name) IS NOT NULL
+                THEN query_to_xml('SELECT 1 AS found FROM public.' || name || ' LIMIT 1', false, false, '')::text LIKE '%<found>%' END
+        ]]></sqlCheck>
+    </preConditions>
+    <changeSet id="1798055691578-0" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="person_data_request" columnName="selections_json"/>
+            <columnExists tableName="person_data_request" columnName="counts_json"/>
+            <columnExists tableName="person_data_request" columnName="completed_json"/>
+        </preConditions>
+        <comment>A person-data request keys its selections, counts and receipts by store, and a server fails a request that names a store it does not know. The four stores of advice for one person go in the next change set, so each request first loses their keys, and an open or failed erasure continues on the new release without them. The check at the start of this file found no row in them. Stopped upgrade only.</comment>
+        <sql splitStatements="false"><![CDATA[
+-- A request that loses these keys selects no other person, so the finished data exports stay.
+ALTER TABLE public.person_data_request DISABLE TRIGGER trg_person_data_request_reselected_exports;
+UPDATE person_data_request SET selections_json = (CAST(selections_json AS jsonb) - ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt'])::text WHERE selections_json IS NOT NULL AND jsonb_exists_any(CAST(selections_json AS jsonb), ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt']);
+UPDATE person_data_request SET counts_json = (CAST(counts_json AS jsonb) - ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt'])::text WHERE jsonb_exists_any(CAST(counts_json AS jsonb), ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt']);
+UPDATE person_data_request SET completed_json = (CAST(completed_json AS jsonb) - ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt'])::text WHERE jsonb_exists_any(CAST(completed_json AS jsonb), ARRAY['practice_advice', 'practice_advice_revision', 'practice_advice_source', 'practice_advice_receipt']);
+ALTER TABLE public.person_data_request ENABLE TRIGGER trg_person_data_request_reselected_exports;
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798055691578-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <tableExists schemaName="public" tableName="practice_advice"/>
+        </preConditions>
+        <comment>Remove the advice for one person and its links to the answers that read it. Nothing wrote or read these tables, and the check at the start of this file found them empty. Each table goes before the table that it references. If Liquibase commits the change before recording it, the missing table shows that the change ran.</comment>
+        <sql>SET LOCAL lock_timeout = '5s'</sql>
+        <dropTable schemaName="public" tableName="basis_advice_edge" cascadeConstraints="false"/>
+        <dropTable schemaName="public" tableName="practice_advice_source" cascadeConstraints="false"/>
+        <dropTable schemaName="public" tableName="practice_advice_receipt" cascadeConstraints="false"/>
+        <dropTable schemaName="public" tableName="practice_advice_revision" cascadeConstraints="false"/>
+        <dropTable schemaName="public" tableName="practice_advice" cascadeConstraints="false"/>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

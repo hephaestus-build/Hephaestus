@@ -128,6 +128,12 @@ Each client drops its cached data when it reads a `restored_at` that it has not 
 A later feed uses `restored_at` as its epoch base.
 Decision 12's notice is `GET` and `PUT /user/restore-notice`: `account.restore_notice_dismissed_at` holds the `restored_at` that the person dismissed, so a dismissal holds on every device and never hides a later restore.
 
+## Update — 2026-12-23: an AI choice that permits less is a grant ending
+
+A person's AI choice permits the use of AI for their work, so a choice that permits less ends a grant (decision 2).
+It is the kind `AI_CHOICE_NARROWED`. A choice that permits more stays a setting that a restore loses (decision 12).
+The recovery also withdraws every confirmation that the choice covers personal conversations, because the journal does not record when a person withdraws one.
+
 ## Revisit trigger
 
 - A restore drill finds a fact that the journal did not hold.

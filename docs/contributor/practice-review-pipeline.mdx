@@ -1241,6 +1241,7 @@ It refuses each read while the developer's account is blocked, is being deleted 
 A blocked account of that person does not refuse it.
 
 An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
+The result can be read again after the erasure if the capture only names that person and its own text does not.
 Erasure uses the copied identities to find what it removes ([personal data map](/admin/dsms/personal-data-map)).
 
 The source check of the work is separate.
@@ -1635,7 +1636,7 @@ The review runner takes the work places' attempts in the slots that the accounts
 Their decision is the same as a person's, with no personal context:
 
 - The route is the one of a review about the same people. See [§ A model for the people of a review](#a-model-for-the-people-of-a-review). The workspace's team AI rule still applies.
-- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal or conversation.
+- The decision reads only the review's work-place handoff and the work's public history. It reads no account's memory, goal or conversation.
 - It responds or stays silent. A response submits the checked feedback in the commit, through the feedback gate and its delivery. A silent decision records its reason, such as `NOTHING_TO_SAY` or `SUPERSEDED`, and writes nothing on the work.
   `SUPERSEDED` means that newer sealed reviews of the item measured each practice of this one. A practice that no newer review measured, or whose result a newer review only reused, keeps its feedback.
   The prompt and the check leave out each result that ended after the seal. One ended result in the basis withholds the whole comment.
@@ -1669,7 +1670,6 @@ Two settings select the mentor, and both are off by default:
 
 The gate stays closed in production until a release opens it. That release needs all of these:
 
-- It comes after the release that registers the advice stores in the erasure inventory.
 - Every seal, claim and repair replica runs a release that knows the producer.
 - Both consumers run: the mentor's review handler and the work-place task. After the amendment of 2026-12-08, the handler also decides for a `WORK_PLACE` review.
 - The ADR 0121 step-3 proof passed.
@@ -2240,7 +2240,6 @@ Staff and operator telemetry show `NOT_SENT_AGAIN`, as they do when the composer
 
 For older feedback with a held copy beside sent copies, staff see only the visible copies.
 The visible copies keep their original IDs and positions.
-Staff see a content digest only while they can approve or reject the feedback.
 
 A composition plan counts answers to other reviews that the developer gave before the plan's first admission.
 The database records response times and the first admission time.
@@ -2428,7 +2427,7 @@ It is delivered only when the completed answer shows its words through `show_fee
 The [Conversation runtime](./unified-pi-runtime.mdx#delivery-of-shown-feedback) owns the claim and the receipt.
 
 The [feedback model](./practice-feedback-schema.mdx#feedback-and-delivery) owns durable receipts.
-The [user guide](/user/practice-reviews) owns approval, retry and diagnosis procedures.
+The [user guide](/user/practice-reviews) owns retry and diagnosis procedures.
 
 ### The person's card of the copy
 
@@ -2514,9 +2513,9 @@ This is so for a posted copy when the provider did not confirm the removal (`TRA
 It is also so for a retracted copy when the provider did not confirm its restore, because its words can be back on the work.
 That is the rule of an admin's retry, and the runbook names the path for a removal that cannot succeed.
 
-A `DEADLINE_PASSED` card allows `POST_EXACT` when no admin approves the copy first and no newer feedback of the same work and person was queued to post.
+A `DEADLINE_PASSED` card allows `POST_EXACT` when no newer feedback of the same work and person was queued to post.
 Posting the older words would replace that newer feedback on the work.
-Newer feedback that was queued blocks the post also when it never reaches the work, for example after an admin rejects it.
+Newer feedback that was queued blocks the post also when it never reaches the work.
 A `WITHDRAWN` card allows `POST_EXACT` when each withdrawal since the last restore is the person's own, and the restore can succeed.
 A restore can succeed when the work did not move on.
 It also needs a retracted copy that rests on no result marked incorrect and has no permanent error.
@@ -2542,7 +2541,8 @@ The first write checks the delivery policy, as for any send, and a send that mis
 
 The command stays `PENDING` until the sends of the copy end.
 `CardCommandSettlement` then settles it in the transaction that ends the last send.
-A decision that cancels the send before it starts, such as an admin's rejection, settles the command in its own transaction.
+A person can remove a mark as incorrect while the work cannot be read.
+If no copy reached the work, this cancels a send that has not started, and settles the command in the same transaction.
 
 `WITHDRAW` is `DONE` when every copy is confirmed off the work.
 A copy that is posted, or whose write or restore has an unknown result, makes it `REFUSED`.

@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.reviews.handler;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.eq;
-import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
@@ -14,10 +13,9 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackGate;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckStage;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
-import de.tum.cit.aet.hephaestus.reviews.spi.ResultCandidate;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
@@ -225,16 +223,10 @@ class PublicReviewEligibilityIntegrationTest extends AbstractFeedbackIntegration
         job.setWorkspaceId(workspace.getId());
         job.setReviewId(reviewId);
         return eligibility.publicResultIds(
-                job, Stream.of(admitted).map(this::snapshot).toList());
-    }
-
-    private AdmittedResultSnapshot snapshot(Result result) {
-        var candidate = mock(ResultCandidate.class);
-        when(candidate.practiceId()).thenReturn(result.getPracticeId());
-        when(candidate.practiceVersionId()).thenReturn(result.getPracticeVersionId());
-        when(candidate.itemId()).thenReturn(result.getItemId());
-        when(candidate.developerId()).thenReturn(result.getDeveloperId());
-        return new AdmittedResultSnapshot(result.getId(), candidate, List.of());
+                job,
+                Stream.of(admitted)
+                        .map(result -> ReviewIntegrationData.admitted(result, result.getDeveloperId()))
+                        .toList());
     }
 
     private Feedback onWork(Result... support) {

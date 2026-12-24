@@ -915,44 +915,15 @@ class FeedbackPrivateHistoryIntegrationTest extends BaseIntegrationTest {
                 .build());
     }
 
-    /** The answer that showed {@code shown} read the answer that showed {@code source}, and advice from its result. */
+    /** The answer that showed {@code shown} read the answer that showed {@code source}. */
     private void answerRead(Feedback shown, Historical source) {
         var workspaceId = shown.getWorkspaceId();
-        var account = shown.getDeveloperId();
         var basis = UUID.randomUUID();
         jdbc.update(
                 "INSERT INTO basis_edge (basis_id, source_id, source_kind, source_revision, workspace_id)"
                         + " VALUES (?, ?, 'ENTRY', 0, ?)",
                 basis,
                 answerOf(source.feedback()),
-                workspaceId);
-        var advice = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO practice_advice (id, workspace_id, person_account_id, practice_id, state, version, created_at)
-                VALUES (?, ?, ?, ?, 'CURRENT', 0, now())
-                """, advice, workspaceId, account, scenario.practice().getId());
-        var revision = UUID.randomUUID();
-        jdbc.update("""
-                INSERT INTO practice_advice_revision
-                    (id, workspace_id, person_account_id, advice_id, number, text, review_id, cited_count, source_count,
-                     written_at)
-                VALUES (?, ?, ?, ?, 1, 'Name the rollback.', ?, 1, 1, now())
-                """, revision, workspaceId, account, advice, source.result().getReviewId());
-        jdbc.update(
-                """
-                INSERT INTO practice_advice_source (id, workspace_id, person_account_id, revision_id, result_id, cited,
-                                                    ordinal)
-                VALUES (?, ?, ?, ?, ?, true, 0)
-                """,
-                UUID.randomUUID(),
-                workspaceId,
-                account,
-                revision,
-                source.result().getId());
-        jdbc.update(
-                "INSERT INTO basis_advice_edge (basis_id, revision_id, workspace_id) VALUES (?, ?, ?)",
-                basis,
-                revision,
                 workspaceId);
         assertThat(jdbc.update(
                         "UPDATE conversation_entry SET basis_id=? WHERE workspace_id=? AND id=?",

@@ -129,6 +129,8 @@ Maintainers run the report each month. They apply the two checks to the top entr
   The application connects as `hephaestus_app`, and Liquibase migrates as `hephaestus_owner`, as in production ([Database roles](../admin/helm-chart#database-roles)).
   The application role cannot change the schema. A fixture that changes it uses `PostgreSQLTestContainer.ownerJdbc()`.
 - For webhook tests, deserialize recorded fixtures into the handler's event DTO.
+- In this tier, Mockito makes each mock as a subclass. Thus it refuses a record, an enum, a final class and a static method.
+  Use a real object with the values that the test needs. The JDK's clock is final too: `SpiedClock` stands in for it.
 
 The `test` profile starts no background work: no scheduled task, provider-event claimer, startup thread or `LISTEN` subscriber that acts on its own.
 `hephaestus.background-work.enabled` is false there, as in the `specs` and `cds-training` profiles.

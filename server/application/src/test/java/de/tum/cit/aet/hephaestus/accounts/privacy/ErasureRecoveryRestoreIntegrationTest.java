@@ -8,8 +8,11 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import de.tum.cit.aet.hephaestus.accounts.adapter.PersonalGoalRecoveryAdapter;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.PersonalGoalForgetContributor;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
@@ -17,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredAccounts;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredConversationDeletions;
@@ -122,6 +126,8 @@ import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
@@ -422,8 +428,10 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         assertThat(slackText(message)).isEqualTo("Words that an admin kept");
     }
 
-    @Test
-    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack() throws Exception {
+    /** Also for a deletion that an owner asked for and that had not ended: the restore must not keep the workspace. */
+    @ParameterizedTest
+    @EnumSource(names = {"WORKSPACE_PURGED", "WORKSPACE_DELETION_REQUESTED"})
+    void shouldPurgeAgainAWorkspaceThatARestoreBroughtBack(PrivacyJournalKind kind) throws Exception {
         var backup = Backup.of(jdbc, workspace.getId());
         lifecycle.purgeWorkspace(workspace.getWorkspaceSlug());
         assertThat(status()).isEqualTo("PURGED");
@@ -443,8 +451,8 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
 
         String manifest = """
                 {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[
-                 {"kind":"WORKSPACE_PURGED","refs":{"workspaceId":%d}}]}
-                """.formatted(workspace.getId());
+                 {"kind":"%s","refs":{"workspaceId":%d}}]}
+                """.formatted(kind, workspace.getId());
         recover(manifest);
 
         assertThat(status()).isEqualTo("PURGED");
@@ -1561,6 +1569,109 @@ class ErasureRecoveryRestoreIntegrationTest extends AbstractWorkspaceIntegration
         recover(membershipEnded(member, ""));
 
         assertThat(membership(member)).extractingByKey("left_at").isNull();
+    }
+
+    /** #7445: the choice from after the backup counts, although the restored account holds the earlier one. */
+    @Test
+    void shouldKeepTheNarrowerAiChoiceThatAPersonMadeAfterTheBackup(
+            @Autowired AccountDirectory directory, @Autowired AccountAiChoiceExport exports) throws Exception {
+        long refused = member();
+        long answeredLater = member();
+        long firstRefusal = member();
+        long unanswered = member();
+        long refusedBefore = member();
+        // Only an active account chooses how Hephaestus may use AI.
+        jdbc.update(
+                "UPDATE account SET status = 'ACTIVE' WHERE id IN (?, ?, ?, ?, ?)",
+                refused,
+                answeredLater,
+                firstRefusal,
+                unanswered,
+                refusedBefore);
+        Instant backedUpAt = Instant.now().minus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
+        Instant laterAnswer = Instant.now().plus(Duration.ofDays(1)).truncatedTo(ChronoUnit.MICROS);
+        restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
+        restoreAiChoice(answeredLater, AiChoice.CLOUD, backedUpAt);
+        restoreAiChoice(refusedBefore, AiChoice.NO_AI, backedUpAt);
+        long mark = journalMark();
+        directory.setAiChoice(refused, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-24");
+        directory.setAiChoice(answeredLater, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(firstRefusal, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(unanswered, AiChoice.CLOUD, "2026-12-23");
+        directory.setAiChoice(unanswered, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(refusedBefore, AiChoice.CLOUD, "2026-12-23");
+        directory.setAiChoice(refusedBefore, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        Instant refusedAt = directory.find(refused).orElseThrow().aiChoiceAt();
+        String manifest = """
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":false,"facts":[%s]}
+                """.formatted(aiChoiceFacts(mark));
+
+        restoreJournal(mark);
+        restoreAiChoice(refused, AiChoice.CLOUD, backedUpAt);
+        restoreAiChoice(answeredLater, AiChoice.CLOUD, laterAnswer);
+        restoreAiChoice(refusedBefore, AiChoice.NO_AI, backedUpAt);
+        jdbc.update(
+                "UPDATE account SET ai_choice = NULL, ai_choice_at = NULL, ai_choice_wording = NULL WHERE id IN (?, ?)",
+                firstRefusal,
+                unanswered);
+        recover(manifest);
+
+        assertThat(directory.find(refused).orElseThrow())
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.NO_AI, refusedAt);
+        assertThat(Objects.requireNonNull(exports.choice(refused)).wordingVersion())
+                .as("the wording that the person saw with the repeated choice")
+                .isEqualTo("2026-12-24");
+        assertThat(directory.find(answeredLater).orElseThrow())
+                .as("the restored database holds a later answer than the fact")
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.CLOUD, laterAnswer);
+        assertThat(directory.find(firstRefusal).orElseThrow().aiChoice())
+                .as("a first answer, which the restored account does not hold")
+                .isEqualTo(AiChoice.NO_AI);
+        assertThat(directory.find(unanswered).orElseThrow().aiChoice())
+                .as("In-house permits a model that an account without an answer does not")
+                .isNull();
+        assertThat(directory.find(refusedBefore).orElseThrow())
+                .as("a fact never permits more than the restored database does")
+                .extracting(AccountDirectory.AccountView::aiChoice, AccountDirectory.AccountView::aiChoiceAt)
+                .containsExactly(AiChoice.NO_AI, backedUpAt);
+    }
+
+    /** No fact names a withdrawn confirmation, so a recovery asks each person again. */
+    @Test
+    void shouldAskAgainWhetherTheAiChoiceCoversPersonalConversations(@Autowired AccountDirectory directory)
+            throws Exception {
+        long confirmed = member();
+        restoreAiChoice(confirmed, AiChoice.CLOUD, Instant.now().minus(Duration.ofDays(1)));
+        jdbc.update("UPDATE account SET ai_personal_scope_at = ai_choice_at WHERE id = ?", confirmed);
+
+        recover("""
+                {"version":6,"restorePoint":"2026-01-01T00:00:00Z","noLaterFacts":true,"facts":[]}
+                """);
+
+        assertThat(jdbc.queryForMap("SELECT ai_choice, ai_personal_scope_at FROM account WHERE id = ?", confirmed))
+                .containsEntry("ai_choice", "CLOUD")
+                .containsEntry("ai_personal_scope_at", null);
+    }
+
+    /** The columns of the account as a backup holds them. */
+    private void restoreAiChoice(long account, AiChoice choice, Instant at) {
+        jdbc.update(
+                "UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = '2026-12-22' WHERE id = ?",
+                choice.name(),
+                Timestamp.from(at),
+                account);
+    }
+
+    /** The facts that the journal recorded after the mark, in the shape that the operator copies into the manifest. */
+    private String aiChoiceFacts(long mark) {
+        return Objects.requireNonNull(jdbc.queryForObject("""
+                SELECT string_agg(jsonb_build_object(
+                    'entryId', entry_id, 'kind', kind, 'recordedAt', recorded_at, 'refs', refs)::text, ',')
+                FROM privacy_journal WHERE id > ? AND kind = 'AI_CHOICE_NARROWED'
+                """, String.class, mark));
     }
 
     /** After a restore, new accounts never reuse an ID that the privacy journal names. */

@@ -16,6 +16,8 @@ import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.CheckoutUnverifiedException;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import io.micrometer.tracing.Tracer;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.Locale;
@@ -129,7 +131,11 @@ class ReviewJobTerminalStorageIntegrationTest extends BaseIntegrationTest {
         var failure =
                 new CheckoutUnverifiedException(CheckoutUnverifiedException.Reason.UNAVAILABLE, "No captured checkout");
         var failures = new AttemptCaptureFailures(
-                jobs, runs, mock(ReviewJobTelemetry.class), new JsonMapper(), transactionManager);
+                jobs,
+                runs,
+                new ReviewJobTelemetry(new SimpleMeterRegistry(), Tracer.NOOP),
+                new JsonMapper(),
+                transactionManager);
         var identity = new AdmissionIdentity(job.getId(), job.getWorkspaceId(), job.getAttempt(), job.getRunId());
 
         assertThat(failures.fail(identity, failure)).isTrue();

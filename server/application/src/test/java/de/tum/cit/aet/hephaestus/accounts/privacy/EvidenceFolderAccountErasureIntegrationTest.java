@@ -4,9 +4,9 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.AdditionalAnswers.delegatesTo;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.spy;
 import static org.mockito.Mockito.when;
 
 import ch.qos.logback.classic.Level;
@@ -177,7 +177,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     private Evidence failingCloseEvidence(RuntimeException provenanceFailure, RuntimeException admissionFailure) {
         var nativeRecorder = new ExactPersonDataCopyRecorder();
         var nativeCapture = nativeRecorder.begin();
-        var capture = spy(nativeCapture);
+        var capture = mock(PersonDataCopyRecorder.Capture.class, delegatesTo(nativeCapture));
         doAnswer(invocation -> {
                     nativeCapture.close();
                     throw provenanceFailure;
@@ -187,7 +187,7 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
         var recorder = mock(PersonDataCopyRecorder.class);
         when(recorder.begin()).thenReturn(capture).thenAnswer(invocation -> nativeRecorder.begin());
         var nativeAdmission = fence.capture();
-        var admission = spy(nativeAdmission);
+        var admission = mock(PersonDataCopyFence.Lease.class, delegatesTo(nativeAdmission));
         doAnswer(invocation -> {
                     nativeAdmission.close();
                     throw admissionFailure;

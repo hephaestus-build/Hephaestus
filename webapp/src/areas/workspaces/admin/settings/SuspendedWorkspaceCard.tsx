@@ -1,4 +1,4 @@
-import { CirclePause } from "lucide-react";
+import { CirclePause, Trash2 } from "lucide-react";
 import { useState } from "react";
 
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -13,6 +13,8 @@ export interface SuspendedWorkspaceCardProps {
 	github: boolean;
 	/** The GitHub App was uninstalled. Only a new installation on the same GitHub organization reopens the workspace. */
 	closed: boolean;
+	/** An owner deleted the workspace, and Hephaestus is still finishing it. Nobody can stop that, so the card has no action. */
+	deleting: boolean;
 	resuming: boolean;
 	/** Why the last resume failed, in the server's words. */
 	resumeError?: string;
@@ -37,6 +39,7 @@ export function SuspendedWorkspaceCard({
 	workspaceName,
 	github,
 	closed,
+	deleting,
 	resuming,
 	resumeError,
 	onResume,
@@ -44,6 +47,24 @@ export function SuspendedWorkspaceCard({
 	erasure,
 }: SuspendedWorkspaceCardProps) {
 	const [confirming, setConfirming] = useState<string | null>(null);
+	if (deleting) {
+		return (
+			<Card className="max-w-4xl">
+				<CardHeader>
+					<CardTitle className="flex items-center gap-2">
+						<Trash2 className="size-5 text-muted-foreground" aria-hidden />
+						Hephaestus is deleting {workspaceName}
+					</CardTitle>
+				</CardHeader>
+				<CardContent>
+					<p className="text-sm leading-relaxed text-muted-foreground">
+						An owner deleted this workspace. The deletion finishes by itself, and nobody can stop
+						it. Until then, members cannot open the workspace.
+					</p>
+				</CardContent>
+			</Card>
+		);
+	}
 	return (
 		<Card className="max-w-4xl">
 			<CardHeader>

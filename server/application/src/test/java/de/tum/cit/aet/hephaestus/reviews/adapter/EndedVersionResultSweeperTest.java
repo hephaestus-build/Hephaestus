@@ -18,7 +18,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.platform.metrics.CoreMetrics;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EndedVersionRepository.ReviewedVersion;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobOutputs;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRuntimeQuery;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
@@ -67,14 +67,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var blocked = ended(review(1));
         var free = ended(review(2));
         states(blocked, free);
-        when(eraser.erase(WORKSPACE, List.of(blocked.result()), AdviceStaleCause.WITHDRAWAL))
+        when(eraser.erase(WORKSPACE, List.of(blocked.result()), ResultErasureCause.WITHDRAWAL))
                 .thenThrow(new ResponseStatusException(HttpStatus.CONFLICT));
-        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL))
+        when(eraser.erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL))
                 .thenReturn(1);
 
         sweeper().sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser).erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL);
         assertThat(runs("incomplete")).isOne();
     }
 
@@ -83,14 +83,14 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var broken = ended(review(1));
         var free = ended(review(2));
         states(broken, free);
-        when(eraser.erase(WORKSPACE, List.of(broken.result()), AdviceStaleCause.WITHDRAWAL))
+        when(eraser.erase(WORKSPACE, List.of(broken.result()), ResultErasureCause.WITHDRAWAL))
                 .thenThrow(new IllegalStateException());
-        when(eraser.erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL))
+        when(eraser.erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL))
                 .thenReturn(1);
 
         sweeper().sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(free.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser).erase(WORKSPACE, List.of(free.result()), ResultErasureCause.WITHDRAWAL);
         assertThat(runs("failure")).isOne();
     }
 
@@ -109,15 +109,15 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
 
         sweeper.sweepNow();
 
-        verify(eraser).erase(WORKSPACE, List.of(first.result()), AdviceStaleCause.WITHDRAWAL);
-        verify(eraser, never()).erase(WORKSPACE, List.of(second.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser).erase(WORKSPACE, List.of(first.result()), ResultErasureCause.WITHDRAWAL);
+        verify(eraser, never()).erase(WORKSPACE, List.of(second.result()), ResultErasureCause.WITHDRAWAL);
         assertThat(runs("incomplete")).isOne();
 
         sweeper.sweepNow();
 
         verify(reviews).page(eq(cursor), anyInt());
-        verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()), AdviceStaleCause.WITHDRAWAL);
-        verify(eraser, times(2)).erase(WORKSPACE, List.of(second.result()), AdviceStaleCause.WITHDRAWAL);
+        verify(eraser, times(2)).erase(WORKSPACE, List.of(first.result()), ResultErasureCause.WITHDRAWAL);
+        verify(eraser, times(2)).erase(WORKSPACE, List.of(second.result()), ResultErasureCause.WITHDRAWAL);
         assertThat(runs("success")).isOne();
     }
 
@@ -147,7 +147,7 @@ class EndedVersionResultSweeperTest extends BaseUnitTest {
         var order = inOrder(context, reviews, eraser);
         order.verify(context).exclude(List.of(WORKSPACE));
         order.verify(reviews).lockReviewAndReusers(WORKSPACE, review);
-        order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), AdviceStaleCause.WITHDRAWAL);
+        order.verify(eraser).erase(WORKSPACE, List.of(ended.result()), ResultErasureCause.WITHDRAWAL);
     }
 
     /** A review that erases no result does not refuse the workspace's turns, even for a moment. */

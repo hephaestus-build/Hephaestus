@@ -178,7 +178,7 @@ Add it when a transaction takes it together with a lock that is.
 | 10 | Outbox actions, the sandbox, the turn, its run | Actions and the turn `FOR UPDATE`. The sandbox and the run shared, or exclusive to change them. | The outbox, a turn, an erasure |
 | 11 | The review and the reviews that reuse its results, the item and its children, the submitted versions, the results, the feedback, the feedback copies, then the team redaction lock (`TeamRedactionLock`) before the first team message or team guidance row | `FOR UPDATE`, or shared to cite | Review admission, feedback, a retention, an erasure |
 | 12 | The main conversation rows of every tree | One `lockTreesOf` call | A conversation, an erasure |
-| 13 | Basis edges and advice revisions, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
+| 13 | Basis edges, then entries | `FOR UPDATE`, or shared to cite | A conversation, an erasure |
 | 14 | The mentor rows: the owner row, sources, requests, attempts, events, effects, messages, places | A run takes the owner row and the attempt. An eraser takes the other tables, each in one pass before its first delete. | A mentor run, a mentor eraser |
 | 15 | The instance settings row, the frozen model and its connection, the usage row | `FOR UPDATE`, the model and its connection `FOR SHARE` | The grant of a personal model call (`PersonalModelAdmission.grant`) |
 
@@ -372,7 +372,8 @@ Each of these takes a pair of locks against the table. Do not add one without it
   A provider inbox event and a person-data erasure step then try again in a later pass.
   An ended-version sweep tries again in its next run.
   An after-commit listener tries again through the registry.
-  A disconnect or a purge that an administrator starts answers `409`, and the administrator starts it again.
+  A disconnect that an administrator starts answers `409`, and the administrator starts it again.
+  A deletion that an owner starts answers `202`, and `WorkspaceDeletionJob` finishes it.
   An owner's purge or a scheduled one that PostgreSQL aborts with `40P01` runs again by itself, at most three times (`WorkspacePurgeTransaction`).
 - A turn locks no row of places 7 and 8. Its inserts take `FOR KEY SHARE` on the workspace row through their foreign keys.
   So an eraser takes the workspace row before the fence only in a mode that does not conflict with `FOR KEY SHARE`, such as `FOR SHARE` (`WorkspaceLocks.holdForErasure`).

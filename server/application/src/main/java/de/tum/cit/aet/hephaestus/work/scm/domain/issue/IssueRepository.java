@@ -300,6 +300,17 @@ public interface IssueRepository extends JpaRepository<Issue, Long> {
         """)
     List<StoredItem> findStoredPullRequests(@Param("repositoryId") long repositoryId);
 
+    /** The issues of {@link #findStoredIssues} with what their tool is asked for a proof of the deletion. */
+    @Query(
+            "SELECT new de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue(i.id, i.nativeId, i.number, author.nativeId, kind.name) FROM Issue i LEFT JOIN i.author author LEFT JOIN i.issueType kind WHERE TYPE(i) = Issue AND i.retired = false AND i.repository.id = :repositoryId")
+    List<StoredIssue> findIssuesToProve(@Param("repositoryId") long repositoryId);
+
+    /** Removes the issue from the pull requests that close it. */
+    @WorkspaceAgnostic("Removes the links to one shared mirror row by its key, in the transaction that deletes the row")
+    @Modifying(flushAutomatically = true)
+    @Query(value = "DELETE FROM pull_request_closing_issue WHERE issue_id = :issueId", nativeQuery = true)
+    void deleteClosingLinks(@Param("issueId") long issueId);
+
     /**
      * Tombstones the given <em>issue</em> numbers of one repository in a single statement.
      *

@@ -42,6 +42,9 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
     private ErasedNamespaces namespaces;
 
     @Autowired
+    private ConnectionProvisioning connect;
+
+    @Autowired
     private WorkspaceRepository workspaces;
 
     @Autowired
@@ -180,6 +183,7 @@ class ErasedNamespaceRemedyIntegrationTest extends AbstractWorkspaceIntegrationT
                 pending.workspace());
 
         Long erased = transactions.execute(status -> {
+            connect.leaveLoginToPurge(live.workspace(), IntegrationKind.GITHUB);
             namespaces.erasePending(pending.workspace());
             return namespaces.eraseSelected(new TreeMap<>(
                     Map.of(selected.workspace(), List.of(selected.named()), live.workspace(), List.of(live.named()))));

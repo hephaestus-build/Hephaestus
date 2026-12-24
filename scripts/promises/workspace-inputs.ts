@@ -141,6 +141,7 @@ const NAMES_NOTHING: Readonly<Record<string, readonly string[]>> = {
 		"upstreamModelId",
 	],
 	"A digest of what the caller has seen.": ["identityHash", "textDigest"],
+	"The version of the words that the caller has seen.": ["wordingVersion"],
 	"A place inside the repository that the request names.": [
 		"baseBranches",
 		"directory",

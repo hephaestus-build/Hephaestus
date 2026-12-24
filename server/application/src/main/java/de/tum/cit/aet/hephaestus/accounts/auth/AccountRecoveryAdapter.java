@@ -20,7 +20,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The writes of a block, a session revocation and a consent withdrawal, without their journal facts. */
+/** The writes of a block, a session revocation, a consent withdrawal and an AI choice, without their journal facts. */
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -130,5 +130,23 @@ class AccountRecoveryAdapter implements RestoredAccounts {
                     ORDER BY occurred_at DESC, id DESC LIMIT 1)
                   AND d.granted AND d.occurred_at <= ?
                 """, at, accountId, at);
+    }
+
+    @Override
+    @Transactional
+    public void narrowAiChoiceAgain(long accountId, String choice, Instant decidedAt, @Nullable String wording) {
+        Timestamp at = Timestamp.from(decidedAt);
+        // Also an unclaimed account: the backup can be older than the person's first sign-in. An erased one keeps none.
+        jdbc.update("""
+                UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = ?, ai_personal_scope_at = NULL
+                WHERE id = ? AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
+                  AND (? = 'NO_AI' OR ai_choice = 'CLOUD')
+                """, choice, at, wording, accountId, at, choice);
+    }
+
+    @Override
+    @Transactional
+    public void withdrawPersonalAiScopes() {
+        jdbc.update("UPDATE account SET ai_personal_scope_at = NULL WHERE ai_personal_scope_at IS NOT NULL");
     }
 }

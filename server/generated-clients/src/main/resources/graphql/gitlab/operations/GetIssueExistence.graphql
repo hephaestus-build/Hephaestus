@@ -1,0 +1,16 @@
+# Whether one issue exists. GitLab answers null for an issue that does not exist, and also for each issue of a banned
+# person. So the state of its author is a part of the same answer. The count has most of the issues that GitLab hides.
+query GetIssueExistence($item: IssueID!, $project: ID!, $number: String!, $author: UserID!) {
+    item: issue(id: $item) {
+        id
+    }
+    project(fullPath: $project) {
+        id
+        withNumber: issues(iids: [$number]) {
+            count
+        }
+    }
+    author: user(id: $author) {
+        state
+    }
+}

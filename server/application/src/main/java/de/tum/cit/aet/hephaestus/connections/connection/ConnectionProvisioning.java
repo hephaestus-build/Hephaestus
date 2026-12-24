@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.connections.connection;
 
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import org.jspecify.annotations.Nullable;
 
@@ -21,4 +22,11 @@ public interface ConnectionProvisioning {
      */
     void withInstallation(
             long workspaceId, ConnectionConfig config, @Nullable String displayName, String correlationId);
+
+    /**
+     * The workspace is connected to the own account of an erased person. Its purge erases the login that names it and
+     * its connections of this kind. The erasure itself can miss the workspace: it finds workspaces by the login, which
+     * it removes. An organization's workspace keeps its name. Repeating the call changes nothing.
+     */
+    void leaveLoginToPurge(long workspaceId, IntegrationKind kind);
 }

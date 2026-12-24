@@ -21,8 +21,8 @@ import de.tum.cit.aet.hephaestus.mentor.adapter.CopiedIdentityMatch;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultRetentionService;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
-import de.tum.cit.aet.hephaestus.reviews.spi.AdviceStaleCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackErasure;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultErasureCause;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
@@ -319,7 +319,7 @@ class FeedbackCopyLocationIntegrationTest extends BaseIntegrationTest {
                 developer);
 
         transactions.executeWithoutResult(status ->
-                lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), AdviceStaleCause.WITHDRAWAL));
+                lineages.eraseBasedOn(result.getWorkspaceId(), List.of(result.getId()), ResultErasureCause.WITHDRAWAL));
 
         assertThat(count("SELECT count(*) FROM feedback")).isZero();
         assertThat(listed(developer())).extracting(ExternalDelivery::locator).containsExactly(COMMENT);

@@ -10,8 +10,8 @@ import {
 	withdrawnFromWork,
 } from "@/areas/reviews/admin/practice-reviews/feedback-delivery-fixtures";
 import {
-	approvedFeedbackDetail,
 	awaitingApprovalFeedbackDetail,
+	deliveredFeedbackDetail,
 	rejectedFeedbackDetail,
 	uncertainWriteFeedbackDetail,
 } from "@/areas/reviews/admin/practice-reviews/fixtures";
@@ -395,7 +395,7 @@ describe("withdrawDescription", () => {
 	});
 
 	it("keeps the plain promise when every copy is accounted for", () => {
-		expect(withdrawDescription({ ...approvedFeedbackDetail, destination: "ON_WORK" })).toBe(
+		expect(withdrawDescription({ ...deliveredFeedbackDetail, destination: "ON_WORK" })).toBe(
 			"Copies already posted on the work are retracted there, and nothing more is posted. Their receipts stay on this sheet, and the observations behind it are unchanged.",
 		);
 	});

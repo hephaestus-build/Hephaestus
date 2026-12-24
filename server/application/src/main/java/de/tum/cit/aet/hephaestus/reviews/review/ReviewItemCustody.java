@@ -31,7 +31,8 @@ public class ReviewItemCustody {
     private static final Comparator<PersonCopyIdentity> ORDER = Comparator.comparing(PersonCopyIdentity::providerType)
             .thenComparing(PersonCopyIdentity::providerOrigin)
             .thenComparing(PersonCopyIdentity::subject)
-            .thenComparing(identity -> Objects.requireNonNullElse(identity.teamId(), ""));
+            .thenComparing(identity -> Objects.requireNonNullElse(identity.teamId(), ""))
+            .thenComparing(PersonCopyIdentity::onlyNamed);
 
     private final ReviewItemCopiedIdentityRepository copies;
     private final JsonMapper json;
@@ -79,7 +80,8 @@ public class ReviewItemCustody {
                         row.getProviderType(),
                         Objects.requireNonNull(row.getProviderOrigin()),
                         Objects.requireNonNull(row.getSubject()),
-                        row.getTeamId()));
+                        row.getTeamId(),
+                        Boolean.TRUE.equals(row.getOnlyNamed())));
         }
         var custodies = new HashMap<ReviewItem.Id, HistoryCustody>();
         stored.forEach((member, custody) ->

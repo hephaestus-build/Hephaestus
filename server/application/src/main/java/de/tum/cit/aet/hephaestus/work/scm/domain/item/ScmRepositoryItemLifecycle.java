@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.events.RepositoryDeletedInToolEvent;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRegistration;
@@ -34,11 +35,21 @@ public class ScmRepositoryItemLifecycle {
     @EventListener
     @Transactional
     public void onWithdrawn(RepositoryWithdrawnFromWorkspaceEvent event) {
-        for (long repositoryId : event.repositoryIds()) {
-            writer.findSource(event.workspaceId(), ScmItemEvents.REPOSITORY.value(), repositoryId)
+        removeWithWork(event.workspaceId(), event.repositoryIds());
+    }
+
+    @EventListener
+    @Transactional
+    public void onDeletedInTool(RepositoryDeletedInToolEvent event) {
+        removeWithWork(event.workspaceId(), event.repositoryIds());
+    }
+
+    private void removeWithWork(long workspaceId, List<Long> repositoryIds) {
+        for (long repositoryId : repositoryIds) {
+            writer.findSource(workspaceId, ScmItemEvents.REPOSITORY.value(), repositoryId)
                     .ifPresent(item -> {
-                        removeBelow(event.workspaceId(), item.itemId());
-                        writer.remove(event.workspaceId(), item.itemId(), clock.instant());
+                        removeBelow(workspaceId, item.itemId());
+                        writer.remove(workspaceId, item.itemId(), clock.instant());
                     });
         }
     }
