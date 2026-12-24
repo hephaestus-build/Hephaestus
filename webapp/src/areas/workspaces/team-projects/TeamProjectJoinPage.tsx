@@ -193,7 +193,10 @@ function Preview({
 				<ul className="list-disc space-y-1 pl-5 text-sm text-muted-foreground">
 					<li>Turning off AI in your settings applies to your own conversations only.</li>
 					<li>To stop taking part, leave the team.</li>
-					<li>What you contributed before you leave stays in the team’s reviews.</li>
+					<li>
+						What you contributed before you leave stays with the team, except the notes that you
+						added to versions.
+					</li>
 				</ul>
 			</div>
 			{/* The one announcer of a failed join: it exists before a message lands in it. */}

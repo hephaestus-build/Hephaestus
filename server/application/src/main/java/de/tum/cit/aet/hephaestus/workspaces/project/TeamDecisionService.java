@@ -212,7 +212,7 @@ class TeamDecisionService {
     }
 
     /**
-     * Team projects exist only while team mentoring is on, as in {@link TeamProjectService}. A read asks the audience
+     * A team records and reads decisions only while team mentoring is on. A read asks the audience
      * guard, which holds the same rule. A record asks here, after its workspace lock, so the setting holds until the
      * record commits: a toggle waits for that lock.
      */

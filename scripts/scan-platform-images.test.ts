@@ -9,6 +9,7 @@ import {
 	agentSandboxPin,
 	bundledSubjects,
 	platformPins,
+	readTaggedIndex,
 	releaseText,
 	renderedSubjects,
 	runningBundledSubjects,
@@ -248,4 +249,46 @@ void test("a release asset survives a transient 504 and names the status when it
 		/^Error: Platform asset download failed: HTTP 504$/u,
 	);
 	assert.equal(calls, 4);
+});
+
+void test("a rate limit on the controller's tag is asked again, and a registry that keeps refusing fails the check", async () => {
+	const limited = Object.assign(new Error("Command failed"), {
+		stderr:
+			"ERROR: unexpected status from HEAD request to https://us-east4-docker.pkg.dev/v2/k8s-artifacts-prod/images/agent-sandbox/agent-sandbox-controller/manifests/v1.0.15: 429 Too Many Requests",
+	});
+	const refuseFirst = (answer: string) => {
+		let refused = false;
+		return async () => {
+			if (!refused) {
+				refused = true;
+				throw limited;
+			}
+			return answer;
+		};
+	};
+	const refuse = async (): Promise<string> => {
+		throw limited;
+	};
+	const waits: number[] = [];
+	const wait = async (milliseconds: number) => waits.push(milliseconds);
+
+	assert.deepEqual(
+		await readTaggedIndex(
+			"registry.k8s.io/o/controller:v1",
+			refuseFirst('{"manifests":[]}'),
+			refuseFirst("sha256:ab"),
+			wait,
+		),
+		{ index: { manifests: [] }, digest: "sha256:ab" },
+	);
+	assert.equal(waits.length, 2);
+
+	await assert.rejects(
+		readTaggedIndex("registry.k8s.io/o/controller:v1", refuse, async () => "sha256:ab", wait),
+		limited,
+	);
+	await assert.rejects(
+		readTaggedIndex("registry.k8s.io/o/controller:v1", async () => "{}", refuse, wait),
+		limited,
+	);
 });

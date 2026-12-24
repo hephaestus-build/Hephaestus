@@ -9,7 +9,7 @@
 
 **Amended by:** the [amendment of 2026-12-07](#amendment-of-2026-12-07-the-insights-keep-adr-0125s-limits) (accepted, Felix 2026-12-07, voice): the insights keep ADR 0125's limits.
 
-**Builds on:** [ADR 0169](0169-an-mcp-client-drafts-a-mentoring-plan-under-its-own-scopes-and-only-the-browser-publishes-it.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
+**Builds on:** [ADR 0196](0196-a-mentoring-plan-is-shared-and-hephaestus-writes-first-only-after-the-persons-yes.md) (one scope for each tool, and a consent page that narrows the scopes), [ADR 0118](0118-a-workspace-keeps-its-practices-in-one-repository-and-a-trial-reviews-a-draft-practice-without-an-observation.md) (trial output follows each person's AI choice)
 
 ## Context
 
@@ -41,11 +41,11 @@ What is new is the recipient: the admin's client sends what it reads to the admi
 
 1. **No insight tools; admins use the web app.** It leaves the code-red finding open: an admin's agent cannot see an outage.
 2. **Everything under `practices:read`, per review too.** Every existing grant gains the results of each person's work without consent. Rejected.
-3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0169 gives.
+3. **A second endpoint for insights.** A second resource, consent and revocation path. Rejected for the reason ADR 0196 gives.
 4. **The console's counts with small numbers suppressed.** The workspace total minus the shown practices, two calls around one finished review, a partial week, or one review with many practices each give one review's or one person's results. Rejected.
 5. **Cells with at least 5 reviews and 3 people.** It suppressed every cell of the dogfood workspace, where one person authors almost every pull request, and, by estimate, many cells of a course team of 3 to 6 people, whose weekly reviews of one practice are often fewer than 5. Rejected as too strict: the insights would be empty where they are needed.
 6. **Count only the work of people who chose Cloud.** It needs the AI choice in every count, and it leaves the subtraction and timing paths open. ADR 0110's trial rule already treats codes as outside the AI choice. Rejected for the cells of decision 2.
-7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0169's guard, while the cells of decision 2 already keep one review's result and one other person's work out of reach. Rejected.
+7. **A new scope for the counts.** Every connected admin approves again, and the insights wait for ADR 0196's guard, while the cells of decision 2 already keep one review's result and one other person's work out of reach. Rejected.
 8. **Operational facts and shareable insights under `practices:read`, and the explanation of one review under its own consented scope (chosen).**
 
 ## Decision
@@ -85,7 +85,7 @@ Every tool follows the [conventions for MCP and WebMCP tools](../contributor/mcp
 **Why no new scope.** ADR 0110's revisit trigger asks for a scoped, consented read of outcomes or feedback, because the admin's client sends what it reads to the admin's model.
 Outcome and state codes are not a person's work: ADR 0110's trial rule sends a trial's outcome whatever the people's AI choice, and keeps only text from the work behind that choice (Update 2026-11-16). Since its update of 2026-12-23, a trial gives that text too; the insights here still give none.
 What `practices:read` must not reach is one review's result or one other person's standing. A closed week holds every review of a practice in that week, no number can be narrowed by a filter or by the time of a call, and a cell about one other person or one review does not go out.
-A new scope would make every connected admin approve again, and would hold the insights until ADR 0169's guard ships.
+A new scope would make every connected admin approve again, and would hold the insights until ADR 0196's guard ships.
 
 3\. **`get_practice_insights`** maps to a new `GET /practices/reviews/insights` on `ReviewOverviewController`. `PracticeInsightService` reads one new query in `ReviewOverviewRepository`, which counts results by practice, week and outcome, and feedback by practice, week, state, destination and stop reason, under the rules of decision 2. It takes `weeks` (1, 4 or 13 closed weeks; 4 by default) and returns:
 
@@ -118,10 +118,10 @@ A rule that needs a fact that no service computes, such as the runs of one pract
 
 ### Explaining one review needs its own scope
 
-5\. **A new scope, `reviews:explain`.** It follows ADR 0169 decisions 1–2a: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
+5\. **A new scope, `reviews:explain`.** It follows ADR 0196 decisions 20 and 21: the tool declares its scope, the guard compares it, and the consent page lists it with its own checkbox.
 It implies no other scope, and no other scope implies it.
-Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." The consent text also says that these codes go out whatever each person's AI choice, as a trial's outcome does. When a client asks for every scope, the consent page leaves `reviews:explain` unselected, as ADR 0169 decision 2a does for plan scopes.
-**Order.** ADR 0169's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0169, with its own panel. `explain_review` follows it.
+Its consent text says: "Read, for one review at a time, each practice's result and what became of its feedback." The consent text also says that these codes go out whatever each person's AI choice, as a trial's outcome does. When a client asks for every scope, the consent page leaves `reviews:explain` unselected.
+**Order.** ADR 0196's guard changes every tool. If it has not shipped when `explain_review` is ready, the guard ships first in its own pull request, under ADR 0196, with its own panel. `explain_review` follows it.
 
 6\. **`explain_review`** stands for `ReviewSummaryController.get` (`@McpToolFor`). It also reads `FeedbackReadService.list` with the review id, the service of `FeedbackReviewController.list`, which has the same role and tenancy.
 It projects them to a new record, as every tool does: no `startedBy`, `person`, body preview or other text.
@@ -175,7 +175,7 @@ Once a separate seeded eval exists, it gates tool-description changes: [ADR 0110
 - Bad: the insights differ from the console's counts: they leave out the current week and the cells about one other person or one review. The description says so.
 - Bad: in a cell of two people, an admin who knows one person's work can infer the other's, and an admin who is one of the two reads the other's exactly (decision 2, the accepted trade-off).
 - Bad: one new query and one new handler, `GET /practices/reviews/insights`, which the console does not call.
-- Bad: `explain_review` waits for ADR 0169's guard.
+- Bad: `explain_review` waits for ADR 0196's guard.
 - Neutral: the eval's model runs spend model calls only when someone runs them with `--model`.
 
 ## Confirmation

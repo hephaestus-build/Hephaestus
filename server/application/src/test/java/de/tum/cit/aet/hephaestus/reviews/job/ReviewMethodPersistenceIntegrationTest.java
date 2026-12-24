@@ -200,12 +200,15 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
         byte[] report = """
             {"schemaVersion":3,"truncated":false,"practices":[
              {"practiceSlug":"native-practice","program":{"kind":"builtin","digest":null},"status":"withheld","stopReason":"refused",
-              "calls":{"review":1},"coverageReached":{"reads":1,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
+              "calls":{"review":1},"coverageReached":{"reads":1,"truncatedReads":0,"failedReads":0},
+              "startedAgoMs":60000,"durationMs":1}]}
             """.getBytes(StandardCharsets.UTF_8);
         var recorder = new PracticeScriptRunRecorder(
                 new PiResultParser(mapper, meters), scriptRuns, meters, mapper, assignments);
+        Instant receivedAt = Instant.parse("2026-12-24T10:05:00Z");
+        job.setExecutionStartedAt(receivedAt.minusSeconds(300));
         transactions.executeWithoutResult(status -> {
-            recorder.record(job, report, Instant.now());
+            recorder.record(job, report, receivedAt, Instant.now());
         });
         assertThat(assignments.load(job)).containsExactly(pinned);
         assertThat(snapshots.find(workspaceId, job.getReviewId()).orElseThrow().practices())
@@ -217,6 +220,7 @@ class ReviewMethodPersistenceIntegrationTest extends BaseIntegrationTest {
                     assertThat(run.getPracticeVersionId())
                             .isEqualTo(pinned.practice().practiceVersionId());
                     assertThat(run.getStatus()).isEqualTo(ScriptRunStatus.WITHHELD);
+                    assertThat(run.getStartedAt()).isEqualTo(receivedAt.minusSeconds(60));
                 });
         // The membership is withheld. Its practice stays as it was: closure decides it from its members.
         assertThat(jdbc.queryForObject(practiceStatus, String.class, workspaceId, job.getReviewId(), id.practiceId()))

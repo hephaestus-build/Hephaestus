@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.ConnectionCompletion;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionDataKeptException;
 import de.tum.cit.aet.hephaestus.connections.connection.OAuthBrowserBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectFailure;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectRefusedException;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy.ConnectFinalization;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.RedirectConnectionStrategy;
@@ -372,6 +373,8 @@ public class OAuthCallbackController {
         try {
             if (connection == null) callbackService.completeFirstConnection(binding, completed);
             else callbackService.completeConnection(connection, completed, binding.actorAccountId());
+        } catch (ConnectRefusedException e) {
+            return handleFailed(kind, binding, e.refusal(), wantsJson);
         } catch (ConnectionCompletion.InstanceConnectedElsewhereException | ConnectionDataKeptException e) {
             return refusedTarget(kind, e, wantsJson);
         } catch (ResponseStatusException pendingResource) {

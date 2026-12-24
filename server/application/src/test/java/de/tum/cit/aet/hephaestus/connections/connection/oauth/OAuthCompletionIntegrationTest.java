@@ -257,8 +257,8 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     @Test
     void shouldRetryTheSameGitHubInstallationAfterALocalAdoptionRollback() {
         long installation = Math.floorMod(UUID.randomUUID().getMostSignificantBits(), Long.MAX_VALUE - 1) + 1;
-        var verified = verifiedInstallation(installation);
-        var config = installationConfig(installation);
+        var verified = verifiedInstallation(workspace, installation);
+        var config = installationConfig(workspace, installation);
         Connection github = connections.saveAndFlush(new Connection(workspace.getId(), IntegrationKind.GITHUB, config));
         String key = Long.toString(installation);
         assertThatThrownBy(() -> callbacks.completeConnection(
@@ -361,7 +361,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
 
         assertThatThrownBy(() -> callbacks.completeFirstConnection(
                         new ConnectAttempt(fresh.getId(), IntegrationKind.GITHUB, clock.instant(), actorAccountId),
-                        verifiedInstallation(installation).completed(77L)))
+                        verifiedInstallation(fresh, installation).completed(77L)))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The workspace was connected in the meantime.");
 
@@ -399,7 +399,7 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
                 older.getLifecycleGeneration() + newer.getLifecycleGeneration());
 
         Connection active = callbacks.completeFirstConnection(
-                attempt, verifiedInstallation(installation).completed(77L));
+                attempt, verifiedInstallation(fresh, installation).completed(77L));
 
         assertThat(active.getId()).isEqualTo(older.getId());
         assertThat(active.getState()).isEqualTo(ConnectionState.ACTIVE);
@@ -408,21 +408,28 @@ class OAuthCompletionIntegrationTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private Connection disconnectedInstallation(Workspace target, long installation) {
-        var connection = new Connection(target.getId(), IntegrationKind.GITHUB, installationConfig(installation));
+        var connection =
+                new Connection(target.getId(), IntegrationKind.GITHUB, installationConfig(target, installation));
         ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
         ConnectionFixtures.reachState(connection, ConnectionState.DISCONNECTED);
         return connections.saveAndFlush(connection);
     }
 
-    private static ConnectionConfig installationConfig(long installation) {
+    private static ConnectionConfig installationConfig(Workspace target, long installation) {
         return Objects.requireNonNull(
-                verifiedInstallation(installation).completed(77L).config());
+                verifiedInstallation(target, installation).completed(77L).config());
     }
 
-    private static VerifiedInstallation verifiedInstallation(long installation) {
+    /** The app on the GitHub account of the workspace. */
+    private static VerifiedInstallation verifiedInstallation(Workspace target, long installation) {
         return new VerifiedInstallation(
                 new InstallationData(
-                        installation, installation, "org-" + installation, AccountType.ORGANIZATION, null, List.of()),
+                        installation,
+                        installation,
+                        target.getAccountLogin(),
+                        AccountType.ORGANIZATION,
+                        null,
+                        List.of()),
                 RepositorySelection.ALL);
     }
 

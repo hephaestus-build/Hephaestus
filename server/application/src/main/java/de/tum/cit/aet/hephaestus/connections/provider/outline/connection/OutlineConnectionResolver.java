@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.OutlineKeys;
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import java.time.Instant;
@@ -26,7 +27,7 @@ import org.springframework.stereotype.Component;
 @Component
 @RequiredArgsConstructor
 @ConditionalOnProperty(name = "hephaestus.integration.outline.enabled", havingValue = "true")
-public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
+public class OutlineConnectionResolver implements OutlineAccess, OutlineDeliveries, OutlineKeys {
     private static final Logger log = LoggerFactory.getLogger(OutlineConnectionResolver.class);
 
     private final StoredConnectionQuery connections;
@@ -114,6 +115,19 @@ public class OutlineConnectionResolver implements OutlineAccess, OutlineKeys {
                     "outline.consumer: no usable connection has the subscription and the route of a delivery, dropping");
         }
         return grant;
+    }
+
+    @Override
+    public Optional<WorkspaceConnectionRef> forDeletion(String subscriptionId, @Nullable String route) {
+        if (subscriptionId.isBlank() || route == null) return Optional.empty();
+        return connections
+                .findActive(IntegrationKind.OUTLINE, WebhookSet.Target.SUBSCRIPTION, subscriptionId, route)
+                .filter(connection -> connection.config() instanceof OutlineConfig config && isNamed(config.teamId()))
+                .map(connection -> new WorkspaceConnectionRef(
+                        IntegrationKind.OUTLINE,
+                        connection.workspaceId(),
+                        ((OutlineConfig) connection.config()).teamId(),
+                        connection.id()));
     }
 
     private Optional<StoredConnection> active(long workspaceId) {

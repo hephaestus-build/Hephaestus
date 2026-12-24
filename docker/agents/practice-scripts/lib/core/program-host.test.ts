@@ -335,6 +335,8 @@ function reportEntry(slug: string, outcome: ProgramOutcome) {
 		...(outcome.error === undefined ? {} : { error: outcome.error.slice(0, 500) }),
 		calls: outcome.calls,
 		coverageReached: outcome.coverageReached,
+		startedAgoMs:
+			outcome.startedAt === null ? null : Math.round(performance.now() - outcome.startedAt),
 		durationMs: outcome.durationMs,
 	});
 }
@@ -1292,6 +1294,7 @@ void describe("a program that does not stop when the host stops it", { concurren
 
 	void test("at its deadline, its open review stops and the program is already gone", async () => {
 		const ws = await workspace({ cancellation: await fixture("cancellation") });
+		const before = performance.now();
 		const { outcome, logs } = await run(ws, "cancellation", {
 			deadlineMs: 1000,
 			review: async (_options, signal) => {
@@ -1310,6 +1313,9 @@ void describe("a program that does not stop when the host stops it", { concurren
 			(outcome.durationMs ?? 0) < 1000 + RETURN_MS,
 			`ended after ${String(outcome.durationMs)}ms`,
 		);
+		assert.ok(outcome.startedAt !== null && outcome.startedAt >= before);
+		// The start is the time before the program ran, so its whole length still fits before now.
+		assert.ok(outcome.startedAt + (outcome.durationMs ?? 0) <= performance.now() + 1);
 	});
 });
 
@@ -1352,7 +1358,7 @@ void describe("a program that gives no result", () => {
 	});
 });
 
-void test("a practice the host did not reach has no duration", async () => {
+void test("a practice the host did not reach has no start and no duration", async () => {
 	const source = Buffer.from(await fixture("direct"));
 	const outcome = notReached({ script: { path: "direct.ts", source } }, "deadline");
 	assert.deepEqual(outcome, {
@@ -1361,6 +1367,7 @@ void test("a practice the host did not reach has no duration", async () => {
 		stopReason: "deadline",
 		calls: calls(0),
 		coverageReached: { reads: 0, truncatedReads: 0, failedReads: 0 },
+		startedAt: null,
 		durationMs: null,
 	});
 	reportEntry("direct", outcome);

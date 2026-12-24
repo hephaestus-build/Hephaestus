@@ -24,13 +24,6 @@ public interface OutlineAccess {
     /** @throws ConnectionEndedException unless {@link #isCurrent} */
     void requireCurrent(Grant grant);
 
-    /**
-     * The usable connection that registered {@code subscriptionId} and receives its deliveries on {@code route}. Empty
-     * if the subscription is not known, the delivery came in on another route, or the connection may no longer be used.
-     * The delivery then has no effect.
-     */
-    Optional<Grant> forDelivery(String subscriptionId, @Nullable String route);
-
     /** Whether a call for this grant can be made: it is current, and its stored key is readable. */
     boolean isUsable(Grant grant);
 

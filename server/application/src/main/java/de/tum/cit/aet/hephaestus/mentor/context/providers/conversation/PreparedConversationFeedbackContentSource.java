@@ -45,7 +45,7 @@ public class PreparedConversationFeedbackContentSource implements ContentSource 
         var root = objectMapper.createObjectNode().put("readAt", Instant.now().toString());
         consentGate.writeUntrustedEnvelope(root);
         var rows = root.putArray("preparedConversationFeedback");
-        var latest = feedback.forDeveloper(
+        var latest = feedback.privateForDeveloper(
                 request.workspaceId(), request.developerId(), Instant.now().minus(90, ChronoUnit.DAYS), 12);
         var answered = answers.answeredNow(
                 request.workspaceId(),

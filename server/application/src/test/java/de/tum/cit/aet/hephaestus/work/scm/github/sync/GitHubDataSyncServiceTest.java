@@ -21,10 +21,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionFencingToken;
-import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.AuthMode;
 import de.tum.cit.aet.hephaestus.connections.provider.GitRefusal;
-import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubApp;
 import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationNotFoundException;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.PassThroughTransactionTemplate;
@@ -61,6 +59,8 @@ import de.tum.cit.aet.hephaestus.work.scm.github.user.dto.GitHubUserDTO;
 import de.tum.cit.aet.hephaestus.work.spi.RecentSyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncCursorKind;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
+import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
+import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncResult;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider.SyncMetadata;
@@ -183,12 +183,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
     private GitHubExceptionClassifier exceptionClassifier;
 
     @Mock
-    private SourceConnections sources;
-
-    @Mock
-    private GitHubApp app;
-
-    @Mock
     private GitHubGraphQlClientProvider graphQlClientProvider;
 
     private ConnectionFencingToken connection = GRANT.connection();
@@ -226,8 +220,6 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
                 commitAuthorEnrichmentService,
                 commitMetadataEnrichmentService,
                 exceptionClassifier,
-                sources,
-                app,
                 graphQlClientProvider,
                 activityLedgerRepair,
                 commentSyncService,
@@ -331,6 +323,41 @@ class GitHubDataSyncServiceTest extends BaseUnitTest {
         verify(issueDependencySyncService, times(2)).syncDependenciesForScope(SCOPE_ID);
         verify(subIssueSyncService, times(2)).syncSubIssuesForScope(SCOPE_ID);
         verify(handle, never()).reportCancelled();
+        verify(handle, never()).reportWarnings(any());
+    }
+
+    @Test
+    void shouldLeaveTheOtherRepositoriesWhenTheWorkspacePausesDuringTheSync() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+                .thenReturn(List.of(
+                        recentlySynced().lastIssuesSyncedAt(Instant.EPOCH).build(),
+                        recentlySynced()
+                                .id(SYNC_TARGET_ID + 1)
+                                .repositoryNameWithOwner("acme/second")
+                                .lastIssuesSyncedAt(Instant.EPOCH)
+                                .build()));
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, true, true, false);
+        var handle = mock(SyncExecutionHandle.class);
+
+        service.syncAllRepositories(SCOPE_ID, handle);
+
+        verify(issueSyncService).syncForRepository(any(), any(), any(), any());
+        verify(handle).progress(eq(1), eq(2), any());
+        verify(handle, never()).progress(eq(2), eq(2), any());
+        verify(handle)
+                .reportWarnings(SyncProgress.ofResource(
+                        SyncPhase.REPOSITORIES, "Repository refresh did not complete.", "acme/second", null, null));
+    }
+
+    @Test
+    void shouldReportNoWarningWhenThePauseLeavesOnlyRepositoriesThatAreNotDue() {
+        when(syncTargetProvider.getSyncTargetsForScope(SCOPE_ID))
+                .thenReturn(List.of(recentlySynced().build()));
+        when(syncTargetProvider.isScopeActiveForSync(SCOPE_ID)).thenReturn(true, false);
+        var handle = mock(SyncExecutionHandle.class);
+
+        service.syncAllRepositories(SCOPE_ID, handle);
+
         verify(handle, never()).reportWarnings(any());
     }
 

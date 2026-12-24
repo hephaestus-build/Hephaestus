@@ -38,7 +38,7 @@ export function errorLine(error: unknown): string | undefined {
 	return line === "" || !line.isWellFormed() ? undefined : line;
 }
 
-function entryOf(slug: string, outcome: ProgramOutcome): ExecutionEntry {
+function entryOf(slug: string, outcome: ProgramOutcome, now: number): ExecutionEntry {
 	const error = outcome.status === "failed" ? errorLine(outcome.error) : undefined;
 	return {
 		practiceSlug: slug,
@@ -49,11 +49,16 @@ function entryOf(slug: string, outcome: ProgramOutcome): ExecutionEntry {
 		calls: outcome.calls,
 		...(outcome.reviewSessions === undefined ? {} : { reviewSessions: outcome.reviewSessions }),
 		coverageReached: outcome.coverageReached,
+		startedAgoMs: outcome.startedAt === null ? null : Math.round(now - outcome.startedAt),
 		durationMs: outcome.durationMs,
 	};
 }
 
-export function executionReport(practices: readonly (readonly [string, ProgramOutcome])[]): string {
+/** @param now the time of the report, on the clock of `performance.now()` */
+export function executionReport(
+	practices: readonly (readonly [string, ProgramOutcome])[],
+	now = performance.now(),
+): string {
 	// By UTF-16 code unit, as Java compares strings.
 	const sorted = practices.toSorted(([a], [b]) => Number(a > b) - Number(a < b));
 	const kept: { entry: ExecutionEntry; text: string }[] = [];
@@ -61,7 +66,7 @@ export function executionReport(practices: readonly (readonly [string, ProgramOu
 		`{"schemaVersion":${EXECUTION_REPORT_SCHEMA_VERSION},"truncated":false,"practices":[]}`,
 	);
 	for (const [slug, outcome] of sorted.slice(0, PRACTICE_SCRIPT_REPORT_MAX_PRACTICES)) {
-		const entry = entryOf(slug, outcome);
+		const entry = entryOf(slug, outcome, now);
 		const { error: _error, ...withoutError } = entry;
 		const text = JSON.stringify(withoutError);
 		const added = Buffer.byteLength(text) + (kept.length === 0 ? 0 : 1);

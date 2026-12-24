@@ -138,9 +138,8 @@ class GitHubInstallationRecheckTest extends BaseUnitTest {
 
         check();
 
-        var order = inOrder(appTokens, binding);
+        var order = inOrder(binding);
         order.verify(binding).reportSuspension(INSTALLATION, true);
-        order.verify(appTokens).markInstallationActive(INSTALLATION);
         order.verify(binding).reportSuspension(INSTALLATION, false);
     }
 

@@ -453,7 +453,8 @@ class GitHubRepositorySyncServiceTest extends BaseUnitTest {
     @Test
     void shouldNotReportARepositoryAsLostWhileTheInstallationIsSuspended() {
         var clients = mock(GitHubGraphQlClientProvider.class);
-        when(clients.forScope(eq(7L), any())).thenThrow(new InstallationSuspendedException(9L));
+        when(clients.forScope(eq(7L), any()))
+                .thenThrow(new InstallationSuspendedException(9L, new IllegalStateException("fixture")));
         var service = syncService(
                 clients,
                 mock(GitHubGraphQlSyncCoordinator.class),
