@@ -1982,9 +1982,11 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 .isZero();
     }
 
-    @ParameterizedTest
-    @ValueSource(booleans = {true, false})
-    void shouldKeepTheAiDisclosureForTheFirstRealAnswerAfterAFailureOrBlankAnswer(boolean failed) {
+    /** An erasure moves the timestamp of the note to the blank answer, which still is no real answer. */
+    @ParameterizedTest(name = "failed: {0}, erased: {1}")
+    @CsvSource({"true,", "false,", "false, USER", "false, ANSWER"})
+    void shouldKeepTheAiDisclosureForTheFirstRealAnswerAfterAFailureOrBlankAnswer(
+            boolean failed, @Nullable String erased) {
         var asked = ask(main, ConversationTurn.Surface.SLACK);
         var running = claims.claim(asked.turn());
         completion.end(
@@ -2007,11 +2009,35 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                         Long.class,
                         running.getId()))
                 .isZero();
+        if (erased != null) {
+            forget(Objects.requireNonNull(jdbc.queryForObject(
+                    "UPDATE conversation_entry SET redacted_at=now(),text='' WHERE turn_id=? AND kind=? RETURNING id",
+                    UUID.class,
+                    running.getId(),
+                    erased)));
+            assertThat(lastAnswerTimestamp(running)).isEqualTo("200.1");
+        }
         var next = ask(main, ConversationTurn.Surface.SLACK);
         var nextRunning = claims.claim(next.turn());
         end(nextRunning, "A complete answer");
         changed(nextRunning);
         verify(slack)
+                .postAdmitted(
+                        anyLong(),
+                        argThat(post ->
+                                post.text().contains(SlackConversationPosts.aiLabel(workspace.getDisplayName()))),
+                        any());
+    }
+
+    @Test
+    void shouldRepeatTheAiDisclosureWhenTheOnlyAnswerThatHadItWasDeleted() {
+        var first = ask(main, ConversationTurn.Surface.SLACK);
+        answered(first, slackTime(Duration.ofMinutes(1), 1));
+        entries.deleteMessage(workspace.getId(), first.question().getId());
+
+        answered(ask(main, ConversationTurn.Surface.SLACK), slackTime(Duration.ofMinutes(1), 2));
+
+        verify(slack, times(2))
                 .postAdmitted(
                         anyLong(),
                         argThat(post ->

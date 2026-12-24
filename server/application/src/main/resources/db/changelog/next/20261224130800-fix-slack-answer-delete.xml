@@ -10,13 +10,7 @@
           'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE','REVIEW_COMMAND_REPLY',
           'SLACK_ANSWER_DELETE')) NOT VALID;
         </sql>
-        <rollback>
-      SET LOCAL lock_timeout = '5s';
-      ALTER TABLE agent_action DROP CONSTRAINT ck_agent_action_kind,
-        ADD CONSTRAINT ck_agent_action_kind CHECK (kind IN ('EMAIL','FILE_ISSUE','DELIVER_FEEDBACK','EDIT_FEEDBACK',
-          'RETRACT_FEEDBACK','RESOLVE_FEEDBACK_THREAD','SLACK_POST','SLACK_NOTICE','SLACK_JOIN','SLACK_CONSENT',
-          'MENTOR_EFFECT','PUBLISH_REPORT','CLEANUP_ISSUE','TRANSFER_ISSUE','SLACK_REPLY_DELETE','REVIEW_COMMAND_REPLY')) NOT VALID;
-        </rollback>
+        <rollback><stop>Pending deletes need an executor that can run them. Restore the verified pre-upgrade database backup.</stop></rollback>
     </changeSet>
     <changeSet id="1798076700137-2" author="hephaestus">
         <comment>Validate the action kinds after the expand lock is released.</comment>

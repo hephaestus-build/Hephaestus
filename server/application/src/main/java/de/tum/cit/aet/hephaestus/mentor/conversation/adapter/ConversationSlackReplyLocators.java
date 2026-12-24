@@ -35,7 +35,7 @@ import tools.jackson.databind.ObjectMapper;
  * Names the Slack reply that may hold a claimed copy's words. The rule reads only rows that a redaction keeps: the
  * turn, the DM recorded on its question when the send was admitted (else its conversation's Slack DM), the
  * {@code slack_ts} of the reply and the question, and the question's entry id, which the reply carries as metadata.
- * The post's outbox row is gone once the question is redacted, while the reply stays in Slack.
+ * The post's outbox row is gone once the question is redacted, while the reply can stay in Slack.
  */
 @Component
 @ConditionalOnServerRole

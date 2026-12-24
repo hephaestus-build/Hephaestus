@@ -1266,13 +1266,17 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     List<DeletedQuestion> findDeletedSlackQuestions(
             @Param("workspaceId") long workspaceId, @Param("ids") Collection<UUID> ids);
 
-    /** Whether a confirmed Slack answer preceded this question in the conversation. */
+    /**
+     * Whether a confirmed Slack answer preceded this question in the conversation. A turn whose question or answer was
+     * erased does not count: its timestamp can be of a note without the AI line, or of a message that left Slack.
+     */
     @Query("""
         SELECT COUNT(e) > 0 FROM ConversationEntry e
         WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId
           AND e.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER AND e.slackTs IS NOT NULL
+          AND e.redactedAt IS NULL
           AND EXISTS (SELECT q.id FROM ConversationEntry q WHERE q.workspaceId = e.workspaceId
-              AND q.turnId = e.turnId AND q.seq < :seq
+              AND q.turnId = e.turnId AND q.seq < :seq AND q.redactedAt IS NULL
               AND q.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.USER
               AND q.surface = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Surface.SLACK)
         """)
