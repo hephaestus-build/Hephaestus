@@ -961,7 +961,13 @@ class LlmProxyService {
             Mono<Void> cancelled,
             ProxyTransportClosure transports,
             @Nullable Consumer<Runnable> admitSend,
-            Consumer<HttpHeaders> served) {}
+            Consumer<HttpHeaders> served) {
+        @Override
+        public String toString() {
+            return "Exchange[uri=" + uri + ", headers=***, bounds=" + bounds + ", reviewProtocol=" + reviewProtocol
+                    + "]";
+        }
+    }
 
     /**
      * One upstream exchange, run on this request thread, which alone writes the servlet response. With a work deadline,

@@ -16,7 +16,13 @@ import org.jspecify.annotations.Nullable;
 public interface HostSessions {
 
     /** The tokens of a new session. They travel only in a response body. */
-    record Tokens(String accessToken, Instant accessTokenExpiresAt, String refreshToken, Instant sessionExpiresAt) {}
+    record Tokens(String accessToken, Instant accessTokenExpiresAt, String refreshToken, Instant sessionExpiresAt) {
+        @Override
+        public String toString() {
+            return "Tokens[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                    + ", refreshToken=***, sessionExpiresAt=" + sessionExpiresAt + "]";
+        }
+    }
 
     /**
      * A host token that is valid now: signed by this issuer, for the host audience, not revoked, and of a session that

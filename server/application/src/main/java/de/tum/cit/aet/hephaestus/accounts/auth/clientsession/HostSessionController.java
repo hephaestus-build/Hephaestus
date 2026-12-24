@@ -50,7 +50,13 @@ public class HostSessionController {
             @JsonInclude(JsonInclude.Include.NON_NULL) @Nullable
             String refreshToken,
 
-            @NonNull Instant sessionExpiresAt) {}
+            @NonNull Instant sessionExpiresAt) {
+        @Override
+        public String toString() {
+            return "HostSessionRefreshDTO[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                    + ", refreshToken=***, sessionExpiresAt=" + sessionExpiresAt + "]";
+        }
+    }
 
     private final ClientSessionService sessions;
 

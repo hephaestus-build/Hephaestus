@@ -243,7 +243,12 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
     /** The answer to an approval. */
     public sealed interface Approval {
         /** The browser goes to the client with the code. */
-        record Approved(String location) implements Approval {}
+        record Approved(String location) implements Approval {
+            @Override
+            public String toString() {
+                return "Approved[location=***]";
+            }
+        }
 
         /** The account cannot approve; the page shows why, and the account can refuse instead. */
         record NotAllowed(Refusal refusal) implements Approval {}
@@ -357,7 +362,14 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             @Nullable String codeVerifier,
             @Nullable String refreshToken,
             @Nullable String resource,
-            @Nullable String scope) {}
+            @Nullable String scope) {
+        @Override
+        public String toString() {
+            return "TokenRequest[grantType=" + grantType + ", code=***, redirectUri=" + redirectUri + ", clientId="
+                    + clientId + ", codeVerifier=***, refreshToken=***, resource=" + resource + ", scope=" + scope
+                    + "]";
+        }
+    }
 
     private TokenOutcome exchange(TokenRequest request, @Nullable HttpServletRequest http) {
         String code = request.code();

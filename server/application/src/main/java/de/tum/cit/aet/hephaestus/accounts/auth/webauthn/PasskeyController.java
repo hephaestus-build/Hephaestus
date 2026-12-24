@@ -36,16 +36,32 @@ public class PasskeyController {
     public record RegisterPasskeyRequestDTO(
             @NotNull UUID challengeId,
             @NotBlank @Size(max = 65536) String credentialJson,
-            @NotBlank @Size(max = 100) String label) {}
+            @NotBlank @Size(max = 100) String label) {
+        @Override
+        public String toString() {
+            return "RegisterPasskeyRequestDTO[challengeId=" + challengeId + ", credentialJson=***, label=" + label
+                    + "]";
+        }
+    }
 
     public record VerifyPasskeyRequestDTO(
             @NotNull UUID challengeId,
-            @NotBlank @Size(max = 65536) String credentialJson) {}
+            @NotBlank @Size(max = 65536) String credentialJson) {
+        @Override
+        public String toString() {
+            return "VerifyPasskeyRequestDTO[challengeId=" + challengeId + ", credentialJson=***]";
+        }
+    }
 
     public record PasskeyProtectionRequestDTO(@NotNull Boolean enabled) {}
 
     public record RecoverPasskeyRequestDTO(
-            @NotBlank @Size(max = 256) String code) {}
+            @NotBlank @Size(max = 256) String code) {
+        @Override
+        public String toString() {
+            return "RecoverPasskeyRequestDTO[code=***]";
+        }
+    }
 
     @GetMapping
     @Operation(operationId = "getPasskeyStatus", summary = "Get passkey settings")
