@@ -13,7 +13,7 @@ Two pictures in `webapp/brand/` are the source of every image of the figure:
 - `hephaestus-small.png` is the same figure for small places. It has larger eyes and no grooves, so that it stays clear at 16 pixels.
 
 One exporter makes every tracked browser, app, documentation, README, social-card, and external-profile image from them.
-It embeds the pinned Inter font so raster output does not depend on fonts installed on a contributor's computer:
+It embeds the pinned Inter and Funnel Display fonts, so raster output does not depend on fonts installed on a contributor's computer:
 
 ```bash
 vp run --filter webapp export:assets
@@ -118,7 +118,7 @@ The 128px store icon uses 112px artwork with 8px transparent margins, following 
 
 The 96px artwork and 16px margins on that page apply to square icons. These exports cover Chrome's
 [manifest icon sizes](https://developer.chrome.com/docs/extensions/develop/ui/configure-icons).
-The store promotional image shows the large figure beside the name on white, in the pinned Inter font and with no simulated product UI.
+The store promotional image shows the large figure beside the name on white, in the pinned fonts and with no simulated product UI.
 Chrome requires this [440×280 promotional image](https://developer.chrome.com/docs/webstore/images#promotional-images)
 alongside real screenshots of the extension.
 Capture screenshots from the running product.

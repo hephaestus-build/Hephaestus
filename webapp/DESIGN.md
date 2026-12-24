@@ -90,7 +90,7 @@ The figure brings its own color, so it stands on `background`, `card` or `muted`
 
 ### Color
 
-The landing page is the source: a white ground, warm paper, near-black ink, and ember as the one accent.
+The palette is a white ground, warm paper, near-black ink, and ember as the one accent.
 The extension and the docs import the same tokens. There is no second palette.
 
 Ember is rare, and it means one of three things: Hephaestus speaks, this is what you selected, or this is the next step.

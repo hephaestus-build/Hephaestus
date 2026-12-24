@@ -114,7 +114,7 @@ export function LandingExampleSection() {
 			<div className="mx-auto flex w-full max-w-6xl flex-col px-4 md:px-6">
 				<h2
 					id="landing-example-heading"
-					className="max-w-3xl text-3xl font-bold tracking-display text-balance sm:text-5xl"
+					className="max-w-3xl type-display text-3xl text-balance sm:text-5xl"
 				>
 					Fix the work, ask why, or disagree.
 				</h2>

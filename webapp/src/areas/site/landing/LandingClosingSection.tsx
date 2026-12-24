@@ -8,21 +8,21 @@ interface LandingClosingSectionProps {
 }
 
 const TEXT_LINK =
-	"inline-block py-0.5 font-medium text-brand-foreground underline decoration-brand-foreground/60 underline-offset-4 hover:text-brand-foreground focus-visible:text-brand-foreground";
+	"inline-block py-0.5 font-medium text-foreground underline decoration-foreground/60 underline-offset-4 hover:text-foreground focus-visible:text-foreground";
 
 export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) {
-	// The band uses the dark palette's white primary button. Its own utility supplies the focus colors.
+	// The band wears the dark palette in both color modes.
 	return (
 		<div className="dark">
 			<section
 				aria-labelledby="landing-closing-heading"
-				className="w-full bg-brand py-14 on-brand md:py-20"
+				className="w-full border-t bg-card py-14 text-foreground md:py-20"
 			>
 				<div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-8 px-4 md:flex-row md:items-center md:gap-10 md:px-6">
 					<div className="flex-1">
 						<h2
 							id="landing-closing-heading"
-							className="text-3xl font-bold tracking-display text-balance sm:text-4xl"
+							className="type-display text-3xl text-balance sm:text-4xl"
 						>
 							Start with the work in front of you.
 						</h2>
