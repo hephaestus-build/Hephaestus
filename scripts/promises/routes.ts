@@ -106,7 +106,7 @@ const OTHER_CAUSE = /^(?:400|401|403|409|412|422|428|429|5)/u;
  * and `hidden` those that the server refused for another cause, so that their answers say nothing about the thing.
  */
 export async function tellsApart(
-	person: Person,
+	person: Pick<Person, "request">,
 	pairs: readonly Pair[],
 ): Promise<{ different: string[]; hidden: string[] }> {
 	const different: string[] = [];

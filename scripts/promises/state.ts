@@ -29,6 +29,18 @@ async function insert(text: string, values: readonly unknown[]): Promise<string>
 	return String(row?.id);
 }
 
+/** The person now works in the workspace. */
+export async function join(
+	workspace: Pick<TeamWorkspace, "id">,
+	person: Person,
+	role: "OWNER" | "ADMIN" | "MEMBER",
+): Promise<void> {
+	await query(
+		"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
+		[workspace.id, await accountOf(person), role],
+	);
+}
+
 /** The person's account id. */
 export async function accountOf(person: Person): Promise<string> {
 	const [row] = await query("SELECT id FROM account WHERE primary_email = $1", [person.email]);
@@ -158,10 +170,7 @@ export async function teamWorkspace(
 	const people: TeamWorkspace["people"] = [];
 	for (const { person, role } of members) {
 		const account = await accountOf(person);
-		await query(
-			"INSERT INTO membership (workspace_id, account_id, role, role_source) VALUES ($1, $2, $3, 'PERSON')",
-			[id, account, role],
-		);
+		await join({ id }, person, role);
 		const nativeUser = String(200_000_000 + Number(account));
 		await query(
 			`INSERT INTO "user" (native_id, provider_id, login, name, type, avatar_url, html_url, created_at, updated_at)
@@ -565,4 +574,36 @@ export async function journalAfter(time: string): Promise<unknown[]> {
 		[time],
 	);
 	return facts.map(({ fact }) => fact);
+}
+
+/**
+ * An AI client asks to act for the person in the workspace, and the person has not answered yet. The server takes such a
+ * request only from a client whose description it can read at a public HTTPS address.
+ */
+export async function askForAGrant(
+	workspace: Pick<TeamWorkspace, "id">,
+	person: Person,
+	request: Readonly<{
+		resource: string;
+		redirectUri: string;
+		clientId: string;
+		scopes: readonly string[];
+		challenge: string;
+	}>,
+): Promise<string> {
+	return insert(
+		`INSERT INTO mcp_client_grant (id, account_id, workspace_id, client_id, client_name, code_challenge, created_at,
+			expires_at, redirect_uri, resource, scopes, status)
+		VALUES (gen_random_uuid(), $1, $2, $3, 'Client', $4, now(), now() + interval '10 minutes', $5, $6,
+			$7, 'PENDING')`,
+		[
+			await accountOf(person),
+			workspace.id,
+			request.clientId,
+			request.challenge,
+			request.redirectUri,
+			request.resource,
+			request.scopes.join(" "),
+		],
+	);
 }
