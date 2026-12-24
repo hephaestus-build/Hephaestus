@@ -60,7 +60,8 @@ function replaced(path: string, before: ChangelogSnapshot, after: ChangelogSnaps
 	}
 	return path.startsWith(`${NEXT_CHANGELOG_DIRECTORY}/`)
 		? path <= through && !after.blobs.has(path)
-		: path.startsWith(`${nodePath.posix.dirname(startingSchema)}/`) && after.blobs.has(path);
+		: [startingSchema, startingSchema.replace(/xml$/u, "sql")].includes(path) &&
+				after.blobs.has(path);
 }
 
 const parser = new XMLParser({

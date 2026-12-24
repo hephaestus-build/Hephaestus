@@ -236,7 +236,7 @@ class IntegrationStructuralRulesTest extends HephaestusArchitectureTest {
         rule.check(classes);
     }
 
-    /** The twelve owners, the platform and the packages of the eight frozen migrations are the whole top level. */
+    /** The twelve owners and the platform are the whole top level. */
     @Test
     void shouldHoldOnlyTheOwnersAndThePlatformAtTheTopLevel() {
         var owners = Set.of(

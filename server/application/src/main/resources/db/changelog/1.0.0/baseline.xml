@@ -76,7 +76,6 @@ $$;
         ]]></sql>
     </changeSet>
     <changeSet id="1.0.0-audit" author="hephaestus" context="prod">
-        <validCheckSum>ANY</validCheckSum>
         <sqlFile path="baseline-audit.sql" relativeToChangelogFile="true" splitStatements="false"/>
     </changeSet>
     <changeSet id="1.0.0-tag" author="hephaestus">

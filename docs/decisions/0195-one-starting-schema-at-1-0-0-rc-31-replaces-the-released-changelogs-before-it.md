@@ -32,7 +32,7 @@ Thus, no supported database can still need one of these change sets.
 1. **`db/changelog/1.0.0/baseline.xml` builds the schema and the first rows of 1.0.0-rc.31 in one change set.** It replaces the baseline of 1.0.0-rc.1 and the 353 files up to `20261218161002`.
 2. **The change set has the author, id and file name of the newest change set of 1.0.0-rc.31.** Its `validCheckSum` is `ANY`, because an upgraded database holds the checksum of the replaced one. The audit triggers stay in their own change set, `1.0.0-audit`, which only the `prod` context runs.
 3. **`master.xml` refuses every other history.** The database must be empty or must have that change set. The [upgrade floor](../contributor/database-migration.mdx#the-10-baseline) gives the same answer earlier in the migrate run.
-4. **The changelogs after 1.0.0-rc.31 stay as they are.** Staging ran them.
+4. **The changelogs after 1.0.0-rc.31 stay.** Staging ran them. Decision 5 names the one whose rollback changed.
 5. **This is the only replacement before 1.0.0.** The immutability guard accepts it only for the exact content of the earlier baseline. A later replacement needs a new ADR. One changelog after 1.0.0-rc.31, `20261223214503`, named a replaced change set in its rollback. It now holds those statements itself.
 
 The Java change classes that only the removed files named are gone too.

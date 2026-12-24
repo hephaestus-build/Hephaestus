@@ -112,11 +112,13 @@ const refused = (path: string) => [`Released migration changed: ${path}`];
 void test("accepts the one replacement of the history up to the starting schema, and no other", () => {
 	const { startingSchema, released, through, inlined } = REPLACED_HISTORY;
 	const schema = startingSchema.replace(/xml$/u, "sql");
+	const audit = startingSchema.replace(/\.xml$/u, "-audit.sql");
 	const old = `${directory}next/20261101000000-old.xml`;
 	const later = `${directory}next/20261219000000-later.xml`;
 	const before = withBlobs(current(), {
 		[startingSchema]: released,
 		[schema]: "rc.1 schema",
+		[audit]: "audit triggers",
 		[old]: "old",
 		[through]: "newest",
 		[later]: "later",
@@ -132,6 +134,7 @@ void test("accepts the one replacement of the history up to the starting schema,
 	assert.deepEqual(violations(before, changed(after, later)), refused(later));
 	assert.deepEqual(violations(before, changed(after, old, "edited")), refused(old));
 	assert.deepEqual(violations(before, changed(after, schema)), refused(schema));
+	assert.deepEqual(violations(before, changed(after, audit, "edited")), refused(audit));
 	assert.deepEqual(
 		violations(before, changed(after, inlined.path, "edited")),
 		refused(inlined.path),

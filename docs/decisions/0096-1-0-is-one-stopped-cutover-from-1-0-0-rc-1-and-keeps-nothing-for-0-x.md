@@ -233,4 +233,5 @@ Production runs 1.0.0-rc.31, so no installation that we know of starts below it.
 [ADR 0195](0195-one-starting-schema-at-1-0-0-rc-31-replaces-the-released-changelogs-before-it.md) replaced the baseline of rule 2 and made one exception to rule 5.
 
 - **The precondition of `master.xml` admits two histories.** They are an empty database, and one that has the newest change set of 1.0.0-rc.31.
+  Enforced by: `LiquibaseBaselineIntegrationTest#shouldRefuseWithoutChangesWhenADatabaseIsOlderThanTheStartingSchema` and `#shouldRefuseAFalseIdentityOfTheStartingSchema`, which replace the two tests that rule 2 names.
 - **The second baseline came before 1.0.0, not in a major release.** From 1.0.0 on, rule 5 applies again without an exception.
