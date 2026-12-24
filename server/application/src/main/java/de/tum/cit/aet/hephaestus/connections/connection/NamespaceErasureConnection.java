@@ -17,7 +17,7 @@ import org.jspecify.annotations.Nullable;
 
 /**
  * A selected connection of a person's live personal workspace, whose login the workspace's purge erases (#6172).
- * {@link ErasedNamespaces} writes and deletes these rows, and {@link ConnectionProvisioner} writes one for a workspace
+ * {@link ErasedNamespaces} writes and deletes these rows, and {@link ConnectionProvisioner} writes them for a workspace
  * that an erased person's account is bound to later. The connection id carries no foreign key, so deleting the
  * connection keeps the workspace's pending erasure. The workspace id's foreign key {@code
  * sfk_workspace_namespace_erasure_connection_workspace} deletes the rows with their workspace.
