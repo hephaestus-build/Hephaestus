@@ -135,8 +135,9 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
                         monitorScope(foreign), foreign, OLD_ID, Objects.requireNonNull(gitLab.getId())),
                 true);
         long foreignGeneration = proofGeneration(foreign);
-        assertThat(List.of(proof(first), proof(second), proof(foreign)))
-                .containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
+        assertThat(List.of(proof(first), proof(second))).containsOnly("WORKSPACE PROVEN PUBLIC_ON_PROVIDER");
+        assertThat(monitors.findById(foreign).orElseThrow().getPublicObservationAt())
+                .isNotNull();
 
         deliver(event("privatized", OLD_ID));
 
@@ -147,6 +148,8 @@ class GitHubRepositoryIdentityIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(List.of(contextChanges(first), contextChanges(second)))
                 .as("The running answers of both workspaces end")
                 .containsOnly(1);
+        assertThat(monitors.findById(foreign).orElseThrow().getPublicObservationAt())
+                .isNotNull();
         assertThat(contextChanges(foreign)).isZero();
 
         deliver(event("privatized", OLD_ID));
