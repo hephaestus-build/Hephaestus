@@ -17,6 +17,7 @@ import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.Test;
@@ -107,6 +108,38 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
     @Test
     void shouldPermitACharacterReferenceInCodeBecauseCodeRendersItLiterally() {
         assertThat(policy.broken("Escape it as `&#x202E;` in the template.")).isNull();
+    }
+
+    /** Joined here, so that no scanner reads it as a committed key. */
+    private static final String TOKEN = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0";
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Revoke %s and read the new one from the environment.",
+                "Revoke `%s`.",
+                "```java\nvar token = \"%s\";\n```",
+                "See [the call](https://docs.example.org/export?access_token=%s)."
+            })
+    void shouldRefuseTheValueOfACredentialAlsoInCodeAndNameOnlyItsKind(String text) {
+        var refusal = policy.refusal(Map.of("summary", text.formatted(TOKEN)));
+
+        assertThat(refusal).isEqualTo(new FeedbackTextPolicy.Refusal(Rule.CREDENTIAL, "summary", "GitHub token"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ghp\\_", "ghp&#95;", "**ghp**_"})
+    void shouldRefuseACredentialThatOnlyTheRenderedTextShows(String start) {
+        assertThat(policy.broken("Revoke " + TOKEN.replace("ghp_", start) + " today."))
+                .isEqualTo(Rule.CREDENTIAL);
+    }
+
+    /** A person who committed a key must still hear it: which kind, where, and what to do. */
+    @Test
+    void shouldPermitFeedbackThatNamesACommittedCredentialWithoutItsValue() {
+        assertThat(policy.broken("`Config.java:12` holds a GitHub token (`ghp_…`). Revoke it, purge it from the"
+                        + " history and read the new one from the environment."))
+                .isNull();
     }
 
     @Test

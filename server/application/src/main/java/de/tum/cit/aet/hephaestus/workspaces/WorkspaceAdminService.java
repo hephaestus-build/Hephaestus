@@ -1,14 +1,19 @@
 package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory.AccountView;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.MemberCount;
+import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository.WorkspaceOwner;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
-import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceKinds;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -20,42 +25,64 @@ public class WorkspaceAdminService {
 
     private final WorkspaceRepository workspaceRepository;
     private final MembershipRepository membershipRepository;
-    private final WorkspaceSourceConnection sourceConnection;
+    private final WorkspaceSourceKinds sourceKinds;
     private final AccountDirectory accounts;
 
     public WorkspaceAdminService(
             WorkspaceRepository workspaceRepository,
             MembershipRepository membershipRepository,
-            WorkspaceSourceConnection sourceConnection,
+            WorkspaceSourceKinds sourceKinds,
             AccountDirectory accounts) {
         this.workspaceRepository = workspaceRepository;
         this.membershipRepository = membershipRepository;
-        this.sourceConnection = sourceConnection;
+        this.sourceKinds = sourceKinds;
         this.accounts = accounts;
     }
 
     @Transactional(readOnly = true)
     public List<AdminWorkspaceViewDTO> listAll() {
-        return workspaceRepository.findAllByKind(WorkspaceKind.TEAM).stream()
-                .map(this::toView)
+        var teams = workspaceRepository.findAllByKind(WorkspaceKind.TEAM);
+        var sources =
+                sourceKinds.activeKinds(teams.stream().map(Workspace::getId).toList());
+        var owners = actingOwners();
+        var members = membershipRepository.countViewableMembersOfTeamWorkspaces().stream()
+                .collect(Collectors.toMap(MemberCount::workspaceId, MemberCount::members));
+        return teams.stream()
+                .map(ws -> toView(
+                        ws,
+                        sources.get(ws.getId()),
+                        owners.get(ws.getId()),
+                        memberCount(members.getOrDefault(ws.getId(), 0L))))
                 .toList();
     }
 
-    /**
-     * The members the workspace's member list shows, from 5. An instance admin cannot open that list in most workspaces
-     * that are not active, so a small count there would tell about few people whom the admin cannot see.
-     */
-    private @Nullable ShownCount memberCount(Workspace ws) {
-        return SmallCounts.count(Math.toIntExact(membershipRepository.countViewableMembers(ws.getId())));
+    /** By workspace ID, the longest-standing owner whose account is active, so who can act as an owner. */
+    private Map<Long, AccountView> actingOwners() {
+        var owners = membershipRepository.findOwnersOfTeamWorkspaces();
+        var people =
+                accounts.findAll(owners.stream().map(WorkspaceOwner::accountId).collect(Collectors.toSet()));
+        var acting = new HashMap<Long, AccountView>();
+        for (var owner : owners) {
+            var person = people.get(owner.accountId());
+            if (person != null && person.active()) acting.putIfAbsent(owner.workspaceId(), person);
+        }
+        return acting;
     }
 
-    private AdminWorkspaceViewDTO toView(Workspace ws) {
-        IdentityProviderType providerType = sourceConnection
-                .activeKind(ws.getId())
-                .map(IntegrationKind::scmProviderType)
-                .orElse(null);
-        var ownerIds = membershipRepository.findOwnerAccountIds(ws.getId());
-        var owner = ownerIds.stream().findFirst().flatMap(accounts::find).orElse(null);
+    /**
+     * The members the workspace's member list shows: zero is shown, one to four are withheld. An instance admin cannot
+     * open that list in most workspaces that are not active, so a small count there would tell about few people whom
+     * the admin cannot see.
+     */
+    private static @Nullable ShownCount memberCount(long members) {
+        return SmallCounts.count(Math.toIntExact(members));
+    }
+
+    private static AdminWorkspaceViewDTO toView(
+            Workspace ws,
+            @Nullable IntegrationKind source,
+            @Nullable AccountView owner,
+            @Nullable ShownCount memberCount) {
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),
@@ -63,10 +90,10 @@ public class WorkspaceAdminService {
                 ws.getStatus(),
                 ws.getClosingAt(),
                 ws.getAccountLogin(),
-                providerType,
+                source != null ? source.scmProviderType() : null,
                 owner != null ? owner.displayName() : null,
-                !ownerIds.isEmpty(),
-                memberCount(ws),
+                owner != null,
+                memberCount,
                 ws.getCreatedAt());
     }
 }

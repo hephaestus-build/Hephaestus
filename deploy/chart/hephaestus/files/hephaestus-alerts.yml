@@ -827,7 +827,6 @@ groups:
         annotations:
           summary: Review attempts kept failing before their sandbox started, so they run again
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewZeroEvaluated
         expr: (max(max_over_time(agent_review_last_zero_evaluated_timestamp_seconds{job="hephaestus"}[1h])) > 0) > time() - 3600
         labels:
@@ -835,19 +834,17 @@ groups:
         annotations:
           summary: A review attempt had eligible practices and evaluated none in the last hour
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A stage that never ends has no sample: the attempt's deadline ends it, and HephaestusAgentJobsFailing reports that.
       - alert: HephaestusReviewStageSlow
         expr: >-
           (
-            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus",stage!="sandbox"}[6h]))
-            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",stage!="sandbox",le="600.0"}[6h]))
-            or
-            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus",stage="sandbox"}[6h]))
-            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",stage="sandbox",le="1800.0"}[6h]))
+            sum by (stage) (increase(agent_job_stage_duration_seconds_count{job="hephaestus"}[6h]))
+            - sum by (stage) (increase(agent_job_stage_duration_seconds_bucket{job="hephaestus",le="600.0"}[6h]))
           ) >= 3
         labels:
           severity: warning
         annotations:
-          summary: One stage of review attempts ran past its bound at least three times in six hours
+          summary: One stage of review attempts took more than 10 minutes at least three times in six hours
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - alert: HephaestusReviewHolderLost
         expr: sum(increase(agent_run_reaped_total{job="hephaestus",kind="review",outcome="attempts_exhausted"}[1h])) > 0

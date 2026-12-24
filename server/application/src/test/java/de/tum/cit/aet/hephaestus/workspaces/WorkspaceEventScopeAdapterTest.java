@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.testconfig.TestEntities;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceEventScope.Admitted;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.Mock;
@@ -23,9 +22,6 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     private WorkspaceRepository workspaces;
 
     @Mock
-    private RepositoryToMonitorRepository monitors;
-
-    @Mock
     private WorkspaceScopeFilter scopeFilter;
 
     private final Workspace workspace = TestEntities.workspace(WS);
@@ -33,7 +29,7 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        scope = new WorkspaceEventScopeAdapter(workspaces, monitors, scopeFilter);
+        scope = new WorkspaceEventScopeAdapter(workspaces, scopeFilter);
         lenient().when(workspaces.findById(WS)).thenReturn(Optional.of(workspace));
         workspace.setAccountLogin("acme");
         lenient().when(scopeFilter.isWorkspaceAllowed(workspace)).thenReturn(true);
@@ -69,31 +65,9 @@ class WorkspaceEventScopeAdapterTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldListOnlyTheMonitoredRepositoriesThatTheScopeFilterAllows() {
-        workspace.setRepositoriesToMonitor(Set.of(monitored("acme/app"), monitored("acme/secret")));
-        when(scopeFilter.isRepositoryAllowed("acme/app")).thenReturn(true);
-        when(scopeFilter.isRepositoryAllowed("acme/secret")).thenReturn(false);
-
-        assertThat(scope.monitoredRepositories(WS)).containsExactly("acme/app");
-    }
-
-    @Test
-    void shouldFindTheWorkspacesThatMonitorARepository() {
-        when(monitors.findWorkspaceIdsByNameWithOwner("acme/app")).thenReturn(List.of(WS, 9L));
-
-        assertThat(scope.monitoring("acme/app")).containsExactly(WS, 9L);
-    }
-
-    @Test
     void shouldFindTheWorkspacesOfAnAccount() {
         when(workspaces.findAllByAccountLoginIgnoreCase("acme")).thenReturn(List.of(workspace));
 
         assertThat(scope.ofAccount("acme")).containsExactly(WS);
-    }
-
-    private static RepositoryToMonitor monitored(String nameWithOwner) {
-        var repository = new RepositoryToMonitor();
-        repository.setNameWithOwner(nameWithOwner);
-        return repository;
     }
 }

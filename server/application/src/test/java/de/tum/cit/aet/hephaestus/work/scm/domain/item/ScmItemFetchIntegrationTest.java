@@ -28,6 +28,7 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnections;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.client.GitLabCallsFixture;
 import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.result.ResultFreshness;
 import de.tum.cit.aet.hephaestus.reviews.spi.Currentness;
@@ -129,6 +130,8 @@ import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
 import java.util.function.Function;
+import mockwebserver3.MockResponse;
+import mockwebserver3.MockWebServer;
 import org.eclipse.jgit.api.errors.InvalidRemoteException;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -143,6 +146,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import org.springframework.web.reactive.function.client.WebClient;
 import reactor.core.publisher.Mono;
 import tools.jackson.databind.ObjectMapper;
 
@@ -460,7 +464,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             assertThat(outcome.messagesAtLeast(Level.WARN))
                     .singleElement()
                     .asString()
-                    .contains("outcome=PROVIDER_ERROR")
+                    .contains("outcome=PROVIDER_ERROR", "reason=IllegalStateException")
                     .doesNotContain("private detail");
         }
         assertDiscussionOutcome("provider_error");
@@ -482,7 +486,8 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
             assertThat(logs.messagesAtLeast(Level.WARN))
                     .containsExactly(
                             "Discussion read before capture: provider=GITLAB, outcome=RATE_LIMITED, workspaceId="
-                                    + item.workspaceId() + ", issueId=" + item.sourceId());
+                                    + item.workspaceId() + ", issueId=" + item.sourceId()
+                                    + ", reason=ThrottleException");
         }
         assertDiscussionOutcome("rate_limited");
     }
@@ -696,6 +701,54 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
+     * The other reads here get a Java number for the count. This one goes through the client of the application, whose
+     * mapper decides which Java type the reader sees.
+     */
+    @Test
+    void shouldReadTheNotesOfAGitLabIssueWholeFromTheAnswerThatGitLabSends() throws Exception {
+        var fixture = fixture();
+        var item = issueItem(fixture);
+        var issue = issues.findById(Objects.requireNonNull(item.sourceId())).orElseThrow();
+        long issueId = Objects.requireNonNull(issue.getId());
+        long authorId = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
+        var target = new ScmDiscussionSource.Target(
+                issueId,
+                issue.getNumber(),
+                false,
+                fixture.repository().getNameWithOwner(),
+                Objects.requireNonNull(fixture.repository().getId()));
+        try (var gitLab = new MockWebServer()) {
+            gitLab.start();
+            gitLab.enqueue(new MockResponse.Builder()
+                    .addHeader("Content-Type", "application/json")
+                    .body("""
+                            {"data":{"project":{"issue":{"id":"%1$s","notes":{
+                              "count":1,"pageInfo":{"hasNextPage":false,"endCursor":"cursor"},
+                              "nodes":[{"id":"gid://gitlab/Note/%2$d","body":"An issue note","system":false,
+                                "internal":false,"url":"https://gitlab.example.test/note/%2$d",
+                                "author":{"id":"gid://gitlab/User/%3$d","username":"author-%3$d","name":"Author",
+                                  "avatarUrl":null,"webUrl":"https://gitlab.example.test/author-%3$d",
+                                  "publicEmail":"","bot":false},
+                                "createdAt":"2025-01-03T10:00:00Z","updatedAt":"2025-01-03T10:00:00Z"}]}}}}}
+                            """.formatted(
+                            gitLabParentId(item), ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE), authorId))
+                    .build());
+            var application = new GitLabGraphQlClientProvider(GitLabCallsFixture.over(
+                    GitLabCallsFixture.connected(
+                            item.workspaceId(), "http://127.0.0.1:" + gitLab.getPort(), "synthetic-token"),
+                    () -> context.getBean(WebClient.Builder.class)));
+            when(clients.forScope(eq(item.workspaceId()), any()))
+                    .thenAnswer(call -> application.forScope(item.workspaceId(), call.<Duration>getArgument(1)));
+
+            assertThat(discussionReader().read(item.workspaceId(), target).outcome())
+                    .isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        }
+
+        assertThat(issueComments.countByIssueId(issueId)).isOne();
+        assertThat(issues.findById(issueId).orElseThrow().getCommentsCount()).isOne();
+    }
+
+    /**
      * The sync holds the issue and has not yet written its author, who also wrote the note. A reader that held the
      * author's row while it waits for the issue would deadlock with the sync.
      */
@@ -766,7 +819,7 @@ class ScmItemFetchIntegrationTest extends BaseIntegrationTest {
                 reading,
                 () -> assertThat(reading).as("the reader waits for the issue").isNotDone());
 
-        assertThat(reading.get(20, TimeUnit.SECONDS)).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
+        assertThat(reading.get(20, TimeUnit.SECONDS).outcome()).isEqualTo(ScmDiscussionSource.Outcome.WHOLE);
         assertThat(issueComments.countByIssueId(issueId)).isOne();
         var stored = issues.findById(issueId).orElseThrow();
         assertThat(stored.getTitle()).isEqualTo("Document the change again");

@@ -5205,8 +5205,16 @@ paths:
         schema:
           type: string
       responses:
-        "200":
-          description: OK
+        "302":
+          description: "The consent page of the web app, or the address of the client\
+            \ with an error"
+          headers:
+            Location:
+              required: true
+              schema:
+                type: string
+                format: uri
+              style: simple
         "4XX":
           content:
             application/problem+json:
@@ -6576,8 +6584,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The data export as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -7303,8 +7311,8 @@ paths:
             application/json:
               schema:
                 type: string
-                format: byte
-          description: OK
+                format: binary
+          description: The delivered records as a JSON file
         "4XX":
           content:
             application/problem+json:
@@ -13214,8 +13222,8 @@ paths:
           type: string
           format: uuid
       responses:
-        "200":
-          description: OK
+        "204":
+          description: The client is disconnected
         "4XX":
           content:
             application/problem+json:

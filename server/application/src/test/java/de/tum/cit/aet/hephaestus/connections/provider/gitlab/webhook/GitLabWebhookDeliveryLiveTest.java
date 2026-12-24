@@ -217,24 +217,20 @@ class GitLabWebhookDeliveryLiveTest extends BaseIntegrationTest {
     }
 
     /**
-     * The inbox handled a delivery of {@code objectId} from this webhook, and GitLab recorded that the receiver accepted
-     * it. The webhook's UUID ties the stored row to the webhook, and the object id ties both sides to the work.
+     * The inbox handled a delivery from this webhook, and GitLab recorded that the receiver accepted one of {@code
+     * objectId}. The webhook's UUID ties the stored row to the webhook. The row keeps no content of the work.
      */
     private void assertDelivered(
             GitLabWebhookFixture fixture, long workspace, String subject, String event, long objectId)
             throws Exception {
         var stored = jdbc.queryForList(
-                "SELECT state, headers->>'X-Gitlab-Webhook-UUID' AS hook, convert_from(payload, 'UTF8') AS payload"
+                "SELECT state, headers->>'X-Gitlab-Webhook-UUID' AS hook, octet_length(payload) AS bytes"
                         + " FROM provider_event WHERE workspace_id = ? AND subject = ?",
                 workspace,
                 subject);
         assertThat(stored).as("a handled inbox row for %s", subject).anySatisfy(row -> {
             assertThat(row.get("state")).isEqualTo("DONE");
-            assertThat(mapper.readTree((String) row.get("payload"))
-                            .path("object_attributes")
-                            .path("id")
-                            .asLong())
-                    .isEqualTo(objectId);
+            assertThat(row.get("bytes")).isEqualTo(0);
         });
         await().atMost(Duration.ofSeconds(30)).untilAsserted(() -> {
             JsonNode accepted = null;

@@ -18,7 +18,11 @@ The times of the scheduled jobs are in the time zone of the server process.
 
 ## Provider events
 
-The provider event inbox in PostgreSQL keeps each verified webhook delivery with its payload and headers. A Slack direct message that the mentor takes keeps its text only after the mentor opens a request for it. The press of a button in Slack keeps no payload.
+The provider event inbox in PostgreSQL stores each verified webhook delivery with its payload and headers.
+At the end of the handling, Hephaestus empties the payload. You cannot see the content of the event after that.
+A waiting event and a failed event keep the payload, because a retry or a replay needs it.
+
+There is one exception. A Slack direct message that the mentor takes is stored as a handled event. It keeps its text until the row is deleted, but only if the mentor opens a request for it. The press of a button in Slack keeps no payload.
 
 | Event | Retention | Where to change it |
 | --- | --- | --- |
@@ -112,7 +116,7 @@ A deleted issue takes its comments with it. A deleted repository goes as with [S
 A workspace that stopped before keeps that evidence for its usual period.
 
 Hephaestus applies such a deletion also while an admin has the workspace suspended.
-An event that was already handled keeps its payload for the period in [Provider events](#provider-events).
+An event that was already handled has no payload. Only an event that was handled before the upgrade to this behavior keeps it, for the period in [Provider events](#provider-events).
 
 GitLab sends no event for a deleted issue or comment.
 GitHub sends no event while the installation is suspended in GitHub, and an event can fail to arrive.
