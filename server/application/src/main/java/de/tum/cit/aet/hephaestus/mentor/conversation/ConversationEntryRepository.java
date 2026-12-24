@@ -1230,6 +1230,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
     /**
      * An erased question whose Slack reply goes too.
      *
+     * @param deletedAt when the question was erased
      * @param answerTs the Slack timestamp of its answer, which outlives the outbox row; null when only that row knows it
      */
     record DeletedQuestion(
@@ -1237,6 +1238,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
             long accountId,
             String teamId,
             String channelId,
+            Instant deletedAt,
             @Nullable String answerTs) {}
 
     /**
@@ -1245,7 +1247,7 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
      */
     @Query("""
             SELECT new de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntryRepository$DeletedQuestion(
-                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId,
+                q.id, q.accountId, q.slackPostTeamId, q.slackPostChannelId, q.redactedAt,
                 (SELECT MAX(p.slackTs) FROM ConversationEntry p
                  WHERE p.workspaceId = q.workspaceId AND p.turnId = q.turnId
                    AND p.kind = de.tum.cit.aet.hephaestus.mentor.conversation.ConversationEntry.Kind.ANSWER))

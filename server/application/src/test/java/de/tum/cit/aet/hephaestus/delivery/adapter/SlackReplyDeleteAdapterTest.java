@@ -31,12 +31,9 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.BooleanSupplier;
-import java.util.stream.Stream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
-import org.junit.jupiter.params.provider.Arguments;
-import org.junit.jupiter.params.provider.MethodSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.support.StaticListableBeanFactory;
@@ -76,17 +73,13 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
     }
 
     private ActionResult attempt(int number) {
-        return attempt(number, SlackReplyDeleteQueue.KEY_PREFIX + reply, new SlackReplyDeletion.Payload(reply, null));
-    }
-
-    private ActionResult attempt(int number, String key, SlackReplyDeletion.Payload payload) {
         return adapter.execute(new ActionAttempt(
                 UUID.randomUUID(),
                 7L,
                 ActionKind.SLACK_REPLY_DELETE,
-                key,
+                SlackReplyDeleteQueue.KEY_PREFIX + reply,
                 "v0:key",
-                mapper.valueToTree(payload),
+                mapper.valueToTree(new SlackReplyDeleteQueue.Payload(reply)),
                 number,
                 1L,
                 false,
@@ -104,12 +97,6 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
                 .tag("code", code)
                 .counter();
         return counter == null ? 0 : counter.count();
-    }
-
-    /** The server does not start with a payload that the outbox refuses to decode. */
-    @Test
-    void shouldDeclareAPayloadThatTheOutboxCanDecode() {
-        assertThat(adapter.variants()).isNotNull();
     }
 
     @Test
@@ -270,44 +257,6 @@ class SlackReplyDeleteAdapterTest extends BaseUnitTest {
 
         verify(replies).settle(reply, Outcome.NOT_DELETABLE, "other");
         assertThat(counted("not_deletable", "other")).isOne();
-    }
-
-    private static Stream<Arguments> answersToADeletedQuestion() {
-        return Stream.of(
-                Arguments.of(new SlackReplyDeletion.Outcome.Deleted(), new ActionResult.Done(null)),
-                Arguments.of(new SlackReplyDeletion.Outcome.AlreadyGone(), new ActionResult.Done(null)),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.NotDeletable("cant_delete_message"),
-                        new ActionResult.Failed(ActionStopReason.REJECTED)),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.NotDeletable("no_active_slack_connection"),
-                        new ActionResult.Cancelled(ActionStopReason.RECIPIENT_UNAVAILABLE)),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.NotDeletable("credential_unreadable"),
-                        new ActionResult.Retry(Duration.ofSeconds(30))),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.Transient("silent_mode_engaged", null),
-                        new ActionResult.Retry(Duration.ofSeconds(30))),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.Transient("ratelimited", Duration.ofSeconds(90)),
-                        new ActionResult.Defer(Duration.ofSeconds(90))),
-                Arguments.of(
-                        new SlackReplyDeletion.Outcome.Transient("not_admitted", null), new ActionResult.Abandoned()));
-    }
-
-    /** No erasure waits for the reply to a deleted question, so its outcome goes to the outbox alone (#5244). */
-    @ParameterizedTest
-    @MethodSource("answersToADeletedQuestion")
-    void shouldEndTheDeleteOfAnAnswerInTheOutboxAlone(SlackReplyDeletion.Outcome outcome, ActionResult expected) {
-        answers(outcome);
-
-        assertThat(attempt(1, "slack_reply_delete:" + UUID.randomUUID(), new SlackReplyDeletion.Payload(null, LOCATOR)))
-                .isEqualTo(expected);
-
-        verify(port).delete(eq(7L), eq(LOCATOR), any());
-        verifyNoInteractions(replies);
-        assertThat(meters.find(CoreMetrics.PERSON_DATA_SLACK_REPLY_DELETES).counter())
-                .isNull();
     }
 
     @Test

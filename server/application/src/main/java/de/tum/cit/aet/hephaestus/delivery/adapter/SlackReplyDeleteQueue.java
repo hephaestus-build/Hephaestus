@@ -26,6 +26,9 @@ class SlackReplyDeleteQueue implements ErasureReplyQueue {
     private final AgentActions actions;
     private final ObjectMapper mapper;
 
+    /** The payload of a {@link ActionKind#SLACK_REPLY_DELETE} action: the reply record, and nothing about the reply. */
+    record Payload(UUID reply) {}
+
     /** Joins the erasure step, so a step that rolls back leaves no action. The same key returns the action that exists. */
     @Override
     @Transactional(propagation = Propagation.MANDATORY)
@@ -37,7 +40,7 @@ class SlackReplyDeleteQueue implements ErasureReplyQueue {
                 // every reply's 24 h cap runs at once.
                 LANE_PREFIX + request + ":" + reply,
                 KEY_PREFIX + reply,
-                mapper.createObjectNode().put("reply", reply.toString()),
+                mapper.valueToTree(new Payload(reply)),
                 new ActionRequest.Options(null, MAX_ATTEMPTS, null, null, RestoreScope.NotNeeded.INSTANCE)));
     }
 }

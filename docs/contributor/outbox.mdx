@@ -41,8 +41,8 @@ Refusal and account-link notices use `SLACK_NOTICE`.
 Channel joins use `SLACK_JOIN`, and consent announcements use `SLACK_CONSENT`.
 A person's erasure deletes Hephaestus's own Slack replies with `SLACK_REPLY_DELETE`.
 Its payload names only the reply record that the erasure request owns, and the adapter writes each outcome there.
-The same kind deletes the reply to a question that a person deleted, if Slack posted the reply less than 24 hours before.
-Then the payload holds the locator of the reply, and only the action records the outcome.
+The answer to a question that its author deleted uses `SLACK_ANSWER_DELETE`, if Slack posted it less than 24 hours before the delete.
+Its payload holds the locator of the answer, and only the action records the outcome.
 
 One executor carries out the actions on every server replica.
 [ADR 0079](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0079-one-agent-system.md) records why there is one outbox.
@@ -154,7 +154,7 @@ The check locks the row that can withdraw the write, where the table names one, 
 | `SLACK_POST`, `SLACK_NOTICE` | Silent Mode is off; for a reply to a question, also its question is present and unredacted |
 | `DELIVER_FEEDBACK`, `EDIT_FEEDBACK`, `RETRACT_FEEDBACK`, `MENTOR_EFFECT` | its own proof holds, which the adapter passes to `beginWrite` |
 | `RESOLVE_FEEDBACK_THREAD` | the ask is current and permitted (checked under the lock of its row, which is held while the write starts) |
-| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE` | no check: nothing takes the erasure or the move to private back |
+| `CLEANUP_ISSUE`, `TRANSFER_ISSUE`, `SLACK_REPLY_DELETE`, `SLACK_ANSWER_DELETE` | no check: nothing takes the erasure, the move to private or the delete of a question back |
 
 For a new Slack reply, admission runs after credential lookup and connection setup, immediately before the HTTP write.
 The write transaction locks the question and checks that it is still present and unredacted.

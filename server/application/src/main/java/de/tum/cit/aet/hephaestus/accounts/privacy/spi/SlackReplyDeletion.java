@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.privacy.spi;
 
 import java.time.Duration;
-import java.util.UUID;
 import java.util.function.BooleanSupplier;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -34,14 +33,6 @@ public interface SlackReplyDeletion {
      * {@code slack:<team>/<channel>?after=<ts of the first question>&answers=<count>}.
      */
     Pattern UNCONFIRMED = Pattern.compile("(?<dm>slack:[A-Z0-9]+/[A-Z0-9]+)\\?after=[0-9]+\\.[0-9]+&answers=[0-9]+");
-
-    /**
-     * The payload of an outbox action that deletes one reply. Exactly one of the two is set.
-     *
-     * @param reply the reply record of a person's erasure, which holds the locator and gets the outcome
-     * @param locator the reply to a question that the person deleted. No record waits for its outcome.
-     */
-    record Payload(@Nullable UUID reply, @Nullable String locator) {}
 
     /** The locator of a reply whose send recorded its DM. */
     static String locator(String team, String channel, String ts, String question) {

@@ -20,7 +20,6 @@ import static org.mockito.Mockito.when;
 
 import com.slack.api.model.block.MarkdownBlock;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ErasureReplyRecord;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.SlackReplyDeletion;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -37,7 +36,6 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionTestSupport;
 import de.tum.cit.aet.hephaestus.delivery.adapter.ActionPersonDataCatalog;
-import de.tum.cit.aet.hephaestus.delivery.adapter.SlackReplyDeleteAdapter;
 import de.tum.cit.aet.hephaestus.delivery.egress.EgressGuards;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDecisionAction;
@@ -58,6 +56,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationStatements;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurn;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnClaims;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
+import de.tum.cit.aet.hephaestus.mentor.conversation.SlackMessageTime;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.mentor.feedback.ConversationFeedbackRows;
 import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionService;
@@ -81,7 +80,6 @@ import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace.WorkspaceStatus;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
-import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.nio.charset.StandardCharsets;
 import java.sql.Timestamp;
 import java.time.Duration;
@@ -125,6 +123,13 @@ import tools.jackson.databind.node.JsonNodeFactory;
 
 /** Only complete admitted answers reach Slack, once, through the real outbox. */
 class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegrationTest {
+    private void connectSlack(String team, Instant since) {
+        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
+        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
+        connections.saveAndFlush(connection);
+        jdbc.update("UPDATE connection SET activated_at=? WHERE id=?", Timestamp.from(since), connection.getId());
+    }
+
     private static final String FEEDBACK_TEXT = "Your review explains the tradeoff.";
 
     @Autowired
@@ -1443,12 +1448,60 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                 "SELECT id FROM conversation_entry WHERE turn_id=? AND kind='ANSWER'",
                 UUID.class,
                 asked.turn().getId());
-        jdbc.update(
-                "UPDATE conversation_entry SET redacted_at=now(),text='' WHERE turn_id=?",
+        erase(asked, Instant.now());
+
+        forget(Objects.requireNonNull(answer));
+
+        assertThat(deletions(asked)).containsExactly(locator(asked, ts));
+    }
+
+    /** The ledger event of a delete can run hours later: the age of the answer counts at the delete. */
+    @ParameterizedTest(name = "deleted {0} minutes after the post")
+    @CsvSource({"1439, true", "1440, false"})
+    void shouldMeasureTheDayOfTheAnswerAtTheDeleteWhenItsEventRunsLate(int minutes, boolean deletes) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofHours(30), 0));
+        erase(asked, Objects.requireNonNull(SlackMessageTime.toInstant(ts)).plus(Duration.ofMinutes(minutes)));
+
+        forget(asked.question().getId());
+
+        assertThat(deletions(asked)).isEqualTo(deletes ? List.of(locator(asked, ts)) : List.of());
+    }
+
+    /** A disconnect erases every question, and its event can run after the next connect gave the conversation a DM. */
+    @ParameterizedTest(name = "connected again: {0}")
+    @ValueSource(booleans = {false, true})
+    void shouldLeaveTheAnswerInSlackWhenItsQuestionWasErasedBeforeTheConnection(boolean connectedAgain) {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofMinutes(10), 1));
+        var erased = Instant.now().minus(Duration.ofMinutes(5));
+        erase(asked, erased);
+        connectSlack("T1", erased.plus(connectedAgain ? Duration.ofMinutes(1) : Duration.ofMinutes(-1)));
+
+        forget(asked.question().getId());
+
+        assertThat(deletions(asked)).isEqualTo(connectedAgain ? List.of() : List.of(locator(asked, ts)));
+    }
+
+    /** The outbox forgets the reply of an erased answer, and the question can still be deleted afterwards. */
+    @Test
+    void shouldKeepTheTimestampOfAnErasedAnswerForTheDeleteOfItsQuestion() {
+        var asked = ask(main, ConversationTurn.Surface.SLACK);
+        String ts = answered(asked, slackTime(Duration.ofMinutes(1), 1));
+        UUID answer = jdbc.queryForObject(
+                "UPDATE conversation_entry SET redacted_at=now(),text='',slack_ts=NULL"
+                        + " WHERE turn_id=? AND kind='ANSWER' RETURNING id",
+                UUID.class,
                 asked.turn().getId());
 
-        transactions.executeWithoutResult(
-                _ -> replies.forgetRedacted(workspace.getId(), List.of(Objects.requireNonNull(answer))));
+        forget(Objects.requireNonNull(answer));
+
+        assertThat(replies.forQuestion(workspace.getId(), asked.question().getId()))
+                .isEmpty();
+        assertThat(lastAnswerTimestamp(asked.turn())).isEqualTo(ts);
+        assertThat(deletions(asked)).isEmpty();
+
+        entries.deleteMessage(workspace.getId(), asked.question().getId());
 
         assertThat(deletions(asked)).containsExactly(locator(asked, ts));
     }
@@ -1515,6 +1568,19 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         assertThat(deletions(asked)).isEmpty();
     }
 
+    /** Erases the question and its answer without the ledger event that a delete publishes. */
+    private void erase(ConversationTurnService.Submission asked, Instant at) {
+        jdbc.update(
+                "UPDATE conversation_entry SET redacted_at=?,text='' WHERE turn_id=?",
+                Timestamp.from(at),
+                asked.turn().getId());
+    }
+
+    /** What the ledger event of this entry does. */
+    private void forget(UUID entry) {
+        transactions.executeWithoutResult(_ -> replies.forgetRedacted(workspace.getId(), List.of(entry)));
+    }
+
     private static String slackTime(Duration ago, int micros) {
         return Instant.now().minus(ago).getEpochSecond() + ".%06d".formatted(micros);
     }
@@ -1545,10 +1611,10 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
         return jdbc
                 .queryForList(
                         "SELECT payload->>'locator' FROM agent_action"
-                                + " WHERE workspace_id=? AND kind='SLACK_REPLY_DELETE' AND idempotency_key=?",
+                                + " WHERE workspace_id=? AND kind='SLACK_ANSWER_DELETE' AND idempotency_key=?",
                         String.class,
                         workspace.getId(),
-                        "slack_reply_delete:" + asked.question().getId())
+                        "slack_answer_delete:" + asked.question().getId())
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
@@ -1566,14 +1632,12 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
                     ? new SlackReplyDeletion.Outcome.Deleted()
                     : new SlackReplyDeletion.Outcome.AlreadyGone();
         };
-        var deletes = new SlackReplyDeleteAdapter(
+        var deletes = new SlackAnswerDeleteAdapter(
                 new StaticListableBeanFactory(Map.of("deletion", dm)).getBeanProvider(SlackReplyDeletion.class),
-                context.getBean(ErasureReplyRecord.class),
-                mapper,
-                new SimpleMeterRegistry());
+                mapper);
         var outbox = ActionTestSupport.withAdapter(context, deletes);
         var lanes = jdbc.queryForList(
-                "SELECT lane_key FROM agent_action WHERE workspace_id=? AND kind='SLACK_REPLY_DELETE' AND ended_at IS NULL",
+                "SELECT lane_key FROM agent_action WHERE workspace_id=? AND kind='SLACK_ANSWER_DELETE' AND ended_at IS NULL",
                 String.class,
                 workspace.getId());
         assertThat(lanes).hasSize(1);
@@ -1713,9 +1777,7 @@ class SlackConversationProjectorIntegrationTest extends AbstractWorkspaceIntegra
     private Result readableFeedbackSupport() {
         long workspaceId = workspace.getId();
         String team = "T" + workspaceId;
-        var connection = new Connection(workspace.getId(), IntegrationKind.SLACK, new SlackConfig(team, null, null));
-        ConnectionFixtures.reachState(connection, ConnectionState.ACTIVE);
-        connections.saveAndFlush(connection);
+        connectSlack(team, Instant.now());
         return new SlackThreadTestSupport(jdbc)
                 .readableFeedbackSupport(practiceRows, workspace, team, account, FEEDBACK_TEXT);
     }
