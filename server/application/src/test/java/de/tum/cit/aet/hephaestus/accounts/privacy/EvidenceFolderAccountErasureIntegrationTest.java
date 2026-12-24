@@ -469,7 +469,6 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
     /** A second attempt can read the first one's inputs, so the maker stays one, also if they only commented since. */
     @Test
     void shouldTellWhoMadeTheChangeOfEachAttemptAndOfNoPersonInCopiedHistory() throws Exception {
-        databaseTestUtils.cleanDatabase();
         var recorder = new ExactPersonDataCopyRecorder();
         var evidence = evidence(root, recorder);
         var maker = new PersonCopyIdentity("GITLAB", "https://change.example", "1", null);
