@@ -76,6 +76,9 @@ work.scm.domain.item.ScmItemSourceAccess#permitsItem -> PullRequestReviewReposit
 work.scm.domain.item.ScmItemSourceAccess$Direct#repository -> RepositoryRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#<init> -> RepositoryRepository#findAllById | CHECKED the access authorizes the workspace for the repository of the item's source
 work.scm.domain.item.ScmItemSourceAccess$Read#repository -> CrudRepository#findById | CHECKED the access authorizes the workspace for the repository of the item's source
+work.scm.domain.item.ScmRangeAuthors#read -> ScmContributorQueryRepository#commitLinks | HELD the preparer returned the range after it checked that the workspace monitors the repository
+work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#addressOwners | HELD the addresses come from the commits of the prepared range; the answer is users of its provider only
+work.scm.domain.item.ScmRangeAuthors#resolve -> ScmContributorQueryRepository#providerOf | HELD the preparer returned the range after it checked that the workspace monitors the repository
 work.scm.domain.item.ScmRepositoryAccess#remote -> RepositoryRepository#findById | CHECKED the access checks that the workspace monitors the repository
 work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#claimForIndex | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
 work.scm.domain.item.ScmRepositoryItemLifecycle#onMonitoringChanged -> RepositoryRepository#findById | CHECKED the lifecycle checks that the workspace still monitors the repository of the monitoring change
