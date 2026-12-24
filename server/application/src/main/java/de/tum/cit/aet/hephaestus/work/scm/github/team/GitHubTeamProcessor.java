@@ -48,9 +48,7 @@ public class GitHubTeamProcessor {
 
     /** The stored GitHub organization with this login. A GitLab group can have the same login (ADR 0012). */
     public @Nullable Organization findOrganization(String login) {
-        var github = providers.findByType(IdentityProviderType.GITHUB).stream()
-                .map(IdentityProviderLookup.Provider::id)
-                .toList();
+        var github = providers.findIdsByType(IdentityProviderType.GITHUB);
         return organizationRepository
                 .findByLoginIgnoreCaseAndProviderIdIn(login, github)
                 .orElse(null);
