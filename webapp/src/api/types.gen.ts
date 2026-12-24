@@ -2790,7 +2790,7 @@ export type FeedbackDecision = {
 	reasonCode: FeedbackDecisionReason | null;
 };
 
-export type FeedbackDecisionAction = "APPROVE" | "REJECT" | "WITHDRAW" | "RESTORE";
+export type FeedbackDecisionAction = "WITHDRAW" | "RESTORE";
 
 export type FeedbackDecisionReason =
 	| "INCORRECT"

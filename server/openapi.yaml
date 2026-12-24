@@ -27552,8 +27552,6 @@ components:
     FeedbackDecisionAction:
       type: string
       enum:
-      - APPROVE
-      - REJECT
       - WITHDRAW
       - RESTORE
     FeedbackDecisionReason:

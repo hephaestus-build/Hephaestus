@@ -258,7 +258,7 @@ The servers count each change into a settled state, when the change commits.
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
 | `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
 | `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
-| `practice_review_first_delivery_seconds` | Histogram | `trigger`, `approval` | From the occasion of a review to its first posted copy |
+| `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
 
@@ -272,7 +272,6 @@ A copy is posted on the work or in a conversation. Feedback on the practice page
 For a review of a provider event, the occasion is the time that the provider gives the event.
 For other reviews, it is the time of the request or the schedule.
 `trigger` is `event`, `request`, `schedule` or `backfill`.
-`approval` is `approved` when a person approved the feedback before its post, else `none`.
 The buckets end at 1, 2, 5, 10, 15, 20, 30 and 45 minutes, and at 1, 2, 4 and 8 hours.
 Two feedback of one review that post at the same moment, in separate transactions, can each count as first.
 

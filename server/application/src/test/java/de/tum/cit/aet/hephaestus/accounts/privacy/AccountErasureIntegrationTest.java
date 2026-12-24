@@ -1532,7 +1532,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO feedback_decision(id, workspace_id, feedback_id, action, actor_account_id, reason, note,
                 content_digest)
-            VALUES (?, ?, ?, 'REJECT', ?, 'Decider reason words', 'Decider note words', ?)
+            VALUES (?, ?, ?, 'WITHDRAW', ?, 'Decider reason words', 'Decider note words', ?)
             """, decision, result.getWorkspaceId(), feedback.getId(), deciderId, "a".repeat(64));
 
         var preview = personData.preview(operatorId, deciderId, List.of());
@@ -1556,9 +1556,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("actor_account_id", null)
                 .containsEntry("reason", "Erased administrator text")
                 .containsEntry("note", null)
-                .containsEntry("action", "REJECT")
+                .containsEntry("action", "WITHDRAW")
                 .containsEntry("content_digest", "a".repeat(64));
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='WITHDRAW' WHERE id=?", decision))
+        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
                 .as("a history row still refuses an edit that is not the privacy redaction")
                 .hasMessageContaining("feedback history is append-only");
         assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))

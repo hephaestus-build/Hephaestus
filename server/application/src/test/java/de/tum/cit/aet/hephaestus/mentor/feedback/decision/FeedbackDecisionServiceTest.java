@@ -32,7 +32,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.command.CardCommandSettlement;
-import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Clock;
@@ -111,17 +110,6 @@ class FeedbackDecisionServiceTest {
                         1, id, 3, new FeedbackDecisionInput(FeedbackDecisionAction.WITHDRAW, null, "Withdraw this.")))
                 .isInstanceOf(ResponseStatusException.class);
         verify(decisions, never()).save(any());
-    }
-
-    @Test
-    void shouldRefuseApprovalAndRejectionBecauseApproveFirstEnded() {
-        for (var action : List.of(FeedbackDecisionAction.APPROVE, FeedbackDecisionAction.REJECT)) {
-            assertThatThrownBy(() -> service.decide(
-                            1, id, 3, new FeedbackDecisionInput(action, FeedbackDecisionReason.INCORRECT, "No.")))
-                    .isInstanceOf(InvalidInputException.class);
-        }
-        verify(decisions, never()).save(any());
-        verify(actions, never()).enqueue(any());
     }
 
     private FeedbackDecision saved() {

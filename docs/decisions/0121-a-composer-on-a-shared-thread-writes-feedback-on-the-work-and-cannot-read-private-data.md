@@ -314,3 +314,13 @@ No feedback mode is `APPROVE_FIRST` any more, in the server, in the API or in th
 - A review practice that sealed under Approve first now stores `AUTOMATIC`. Approve first and Automatic count the same toward a standing, so no standing changes.
 - The database refuses the old value in the workspace default, the practice group, the practice and the sealed mode.
 - Past approval decisions, the stop reasons of closed drafts and the audit entries keep their old words as history.
+
+## Update — 2026-12-24: the records of approvals and rejections are deleted
+
+This changes the two sentences above that keep past approval decisions as history.
+Nobody can approve or reject feedback any more, and only the end of an incorrect mark, two numbers and the history in the app still read the records.
+
+- The upgrade deletes each `feedback_decision` row with the action `APPROVE` or `REJECT`. The withdrawals and the restorations stay.
+- Rejected feedback stays held back by its own state, `REJECTED`. The upgrade first stores this state on feedback whose last record is a rejection and that was never sent.
+- The database, the server and the API no longer know the two actions.
+- The delivery states, the stop reasons of closed drafts and the audit entries keep their old words as history.
