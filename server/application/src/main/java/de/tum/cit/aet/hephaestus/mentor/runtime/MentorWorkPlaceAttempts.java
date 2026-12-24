@@ -197,8 +197,8 @@ public class MentorWorkPlaceAttempts {
 
     /**
      * Prepares the held attempt for its model call: the review must still be pinned to the work place by the event's
-     * own job, the workspace's team AI rule must permit it, and the route is the workspace's review model with no
-     * member. The route is frozen once. A refusal fails the request. Database only.
+     * own job, the workspace's team AI rule must permit it, and the route is the one of a review about
+     * the same people. The route is frozen once. A refusal fails the request. Database only.
      */
     @Transactional
     public PrepareResult prepare(WorkPlaceAttemptLease lease) {
