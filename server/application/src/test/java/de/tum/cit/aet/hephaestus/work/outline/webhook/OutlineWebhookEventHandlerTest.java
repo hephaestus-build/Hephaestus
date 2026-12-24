@@ -7,6 +7,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doThrow;
+import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -19,11 +20,14 @@ import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineAccess.Grant;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeletion;
+import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineDeliveries;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.OutlineEventType;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.client.model.OutlineDocumentModel;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.testconfig.ProviderEvents;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler;
+import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
@@ -52,11 +56,21 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     private OutlineAccess access;
 
     @Mock
+    private OutlineDeliveries deliveries;
+
+    @Mock
     private OutlineDocumentSyncScheduler syncScheduler;
+
+    @Mock
+    private OutlineMirrorRetentionService retention;
 
     private OutlineWebhookEventHandler handler() {
         return new OutlineWebhookEventHandler(
-                access, syncScheduler, JsonMapper.builder().build());
+                access,
+                deliveries,
+                syncScheduler,
+                retention,
+                JsonMapper.builder().build());
     }
 
     private static ProviderEvent message(String subscriptionId, String event, @Nullable String payloadId) {
@@ -98,7 +112,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
             new ConnectionFencingToken(71L, IntegrationKind.OUTLINE, 2L, 4L));
 
     private void admits(String subscriptionId) {
-        when(access.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
+        when(deliveries.forDelivery(subscriptionId, ROUTE)).thenReturn(Optional.of(GRANT));
     }
 
     @Test
@@ -115,12 +129,32 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void documentDeleteEvent_routesTheEventNameThrough() {
+    void shouldReadTheDocumentWhenItsDeletionHasNoTime() {
         admits("sub-1");
 
         handle(handler(), message("sub-1", "documents.delete", "doc-9"));
 
         verify(syncScheduler).refreshDocumentNow(eq(GRANT), eq("documents.delete"), eq("doc-9"), eq(null), any());
+        verifyNoInteractions(retention);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"documents.delete", "documents.permanent_delete"})
+    void shouldApplyADatedDeletionWithoutAGrant(String event) {
+        when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
+        String body = "{\"webhookSubscriptionId\":\"sub-1\",\"event\":\"" + event + "\","
+                + "\"payload\":{\"id\":\"doc-9\",\"model\":{\"updatedAt\":\"2026-12-23T12:00:00.123Z\"}}}";
+
+        handle(handler(), routed(body));
+
+        verify(retention)
+                .applyDeletion(
+                        eq(GRANT.ref()),
+                        eq(new OutlineDeletion(
+                                OutlineEventType.DOCUMENT, "doc-9", Instant.parse("2026-12-23T12:00:00.123Z"))),
+                        any());
+        verify(deliveries, never()).forDelivery(any(), any());
+        verifyNoInteractions(syncScheduler);
     }
 
     @Test
@@ -136,7 +170,7 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
 
     @Test
     void shouldGiveTheEventBackToTheInboxWhenOutlineLimitsTheReconcile() {
-        when(access.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
+        when(deliveries.forDelivery("sub-1", ROUTE)).thenReturn(Optional.of(GRANT));
         var limited = new ThrottleException(Instant.now().plusSeconds(600));
         doThrow(limited).when(syncScheduler).syncWorkspaceNow(eq(GRANT), any());
 
@@ -145,17 +179,22 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void collectionEvent_refreshesTheCatalog() {
-        admits("sub-1");
+    void shouldApplyTheDeletionOfACollectionAtTheTimeOfItsDelivery() {
+        when(deliveries.forDeletion("sub-1", ROUTE)).thenReturn(Optional.of(GRANT.ref()));
 
-        handle(handler(), message("sub-1", "collections.delete", "col-3"));
+        handle(handler(), message("sub-1", "collections.delete", "col-3", null, "2026-12-23T12:00:00Z"));
 
-        verify(syncScheduler).refreshCollectionCatalogNow(eq(GRANT), eq("collections.delete"), eq("col-3"), any());
-        // The event log is a documents.* trail only.
+        verify(retention)
+                .applyDeletion(
+                        eq(GRANT.ref()),
+                        eq(new OutlineDeletion(
+                                OutlineEventType.COLLECTION, "col-3", Instant.parse("2026-12-23T12:00:00Z"))),
+                        any());
+        verifyNoInteractions(syncScheduler);
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"documents.delete", "documents.update", "collections.delete"})
+    @ValueSource(strings = {"documents.delete", "documents.update", "collections.update"})
     void shouldLeaveTheDeliveryForARetryWhenTheConnectionChangesWhileItIsHandled(String event) {
         admits("sub-1");
         doThrow(new ConnectionEndedException(GRANT.workspaceId())).when(access).requireCurrent(GRANT);
@@ -165,12 +204,12 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     }
 
     @Test
-    void collectionEventWithoutPayloadId_passesNull() {
+    void shouldRefreshTheCatalogForAnotherEventOfACollection() {
         admits("sub-1");
 
         handle(handler(), message("sub-1", "collections.update", null));
 
-        verify(syncScheduler).refreshCollectionCatalogNow(eq(GRANT), eq("collections.update"), eq(null), any());
+        verify(syncScheduler).refreshCollectionCatalogNow(eq(GRANT), any());
     }
 
     @Test
@@ -185,11 +224,12 @@ class OutlineWebhookEventHandlerTest extends BaseUnitTest {
     @ParameterizedTest
     @ValueSource(strings = {"documents.update", "documents.delete", "collections.delete"})
     void shouldDoNothingWhenConnectionsDoesNotAdmitTheDelivery(String event) {
-        when(access.forDelivery("gone", ROUTE)).thenReturn(Optional.empty());
+        lenient().when(deliveries.forDelivery("gone", ROUTE)).thenReturn(Optional.empty());
+        lenient().when(deliveries.forDeletion("gone", ROUTE)).thenReturn(Optional.empty());
 
         handle(handler(), message("gone", event, "id-1"));
 
-        verifyNoInteractions(syncScheduler);
+        verifyNoInteractions(syncScheduler, retention);
     }
 
     @Test
