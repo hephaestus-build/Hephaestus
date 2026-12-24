@@ -69,6 +69,10 @@ public class ReviewItemCopiedIdentity {
     @ColumnDefault("false")
     private boolean onlyNamed;
 
+    /** Whether the person made the change that the review read. A row from before this column does not know. */
+    @Column(name = "made_change")
+    private @Nullable Boolean madeChange;
+
     public static ReviewItemCopiedIdentity of(ReviewItem member, PersonCopyIdentity identity) {
         var copy = new ReviewItemCopiedIdentity();
         copy.workspaceId = member.getWorkspaceId();
@@ -80,11 +84,12 @@ public class ReviewItemCopiedIdentity {
         copy.subject = identity.subject();
         copy.teamId = identity.teamId();
         copy.onlyNamed = identity.onlyNamed();
+        copy.madeChange = identity.madeChange();
         return copy;
     }
 
     public PersonCopyIdentity identity() {
-        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed);
+        return new PersonCopyIdentity(providerType, providerOrigin, subject, teamId, onlyNamed, madeChange);
     }
 
     public ReviewItem.Id member() {

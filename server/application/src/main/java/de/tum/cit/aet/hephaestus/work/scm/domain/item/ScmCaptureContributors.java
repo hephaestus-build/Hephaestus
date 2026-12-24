@@ -23,6 +23,7 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
@@ -85,6 +86,7 @@ public class ScmCaptureContributors {
             throw ScmCaptureConsent.withheld();
         List<User> subjects = new ArrayList<>();
         List<User> committers = new ArrayList<>();
+        List<User> writers = new ArrayList<>();
         User author = review == null ? work.getAuthor() : review.getAuthor();
         if (author != null) subjects.add(author);
         // The reviewed head holds these people's changes, so a tree of it exports their work as the diff does.
@@ -99,7 +101,8 @@ public class ScmCaptureContributors {
             wrote.removeAll(commitPeople.onlyCommitted());
             wrote.addAll(queries.diffAuthors(work.getId()));
             users.findAllById(List.copyOf(changed))
-                    .forEach(user -> (wrote.contains(user.getId()) ? subjects : committers).add(user));
+                    .forEach(user -> (wrote.contains(user.getId()) ? writers : committers).add(user));
+            subjects.addAll(writers);
         }
         var named = new ArrayList<User>(work.getAssignees());
         if (work instanceof PullRequest pull && pull.getMergedBy() != null) named.add(pull.getMergedBy());
@@ -109,14 +112,14 @@ public class ScmCaptureContributors {
                             .toList())
                     .forEach(named::add);
 
-        var writers = new LinkedHashSet<Long>();
+        var commenters = new LinkedHashSet<Long>();
         if (selected.contains(IssueContentSource.COMMENTS) || selected.contains(GeneralReviewCommentContentSource.KIND))
-            writers.addAll(queries.issueCommentAuthors(work.getId()));
+            commenters.addAll(queries.issueCommentAuthors(work.getId()));
         if (selected.contains(PullRequestContentSource.COMMENTS))
-            writers.addAll(queries.reviewCommentAuthors(work.getId()));
-        if (selected.contains(ReviewThreadContentSource.KIND)) writers.addAll(queries.reviewAuthors(work.getId()));
+            commenters.addAll(queries.reviewCommentAuthors(work.getId()));
+        if (selected.contains(ReviewThreadContentSource.KIND)) commenters.addAll(queries.reviewAuthors(work.getId()));
         var others = new ArrayList<User>();
-        users.findAllById(List.copyOf(writers)).forEach(others::add);
+        users.findAllById(List.copyOf(commenters)).forEach(others::add);
         // On a submitted review the pull request's author is no subject, and the title and body are their words.
         if (review != null && work.getAuthor() != null) others.add(work.getAuthor());
 
@@ -128,9 +131,15 @@ public class ScmCaptureContributors {
         var required = new ArrayList<>(subjects.stream().map(contributor).toList());
         required.addAll(retained);
         // Their choice counts, but Git names somebody else as the author. Last, so that an author stays one.
-        committers.forEach(user -> required.add(contributor.apply(user).named()));
+        var onlyCommitted =
+                committers.stream().map(user -> contributor.apply(user).named()).toList();
+        required.addAll(onlyCommitted);
         consent.requireContributors(required);
         consent.requireNamed(named.stream().map(contributor).toList());
+        // Nobody refused, so the capture holds the change of these people. The author of the pull request, and a
+        // reviewer, can have made none of it.
+        consent.recordChangeMakers(Stream.concat(writers.stream().map(contributor), onlyCommitted.stream())
+                .toList());
         return others.stream()
                 .filter(user -> !consent.admits(contributor.apply(user)))
                 .map(User::getId)

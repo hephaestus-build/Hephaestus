@@ -509,7 +509,7 @@ public class PracticesPersonDataCatalog
                                 mapper,
                                 bindings,
                                 "review_item_copied_identity",
-                                "review_id,practice_id,item_id",
+                                "review_id,practice_id,item_id,made_change",
                                 1000),
                         new ScanReportReferencePersonDataStore(
                                 reports,
