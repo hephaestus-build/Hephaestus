@@ -50,7 +50,8 @@ class NativeHibernateJsonFormatMapperTest extends BaseUnitTest {
                         new GitLabConfig(
                                 "https://typed.example",
                                 42L,
-                                new ConnectionConfig.TokenMetadata(null, Instant.parse("2026-10-01T12:00:00Z")))));
+                                new ConnectionConfig.TokenMetadata(
+                                        null, Instant.parse("2026-10-01T12:00:00Z"), null))));
         String json = mapper.toString(original, type);
         assertThat(configured
                         .readTree(json)

@@ -34,6 +34,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.WebhookSet.Hook;
 import de.tum.cit.aet.hephaestus.connections.provider.WebhookSetup;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabResourceAdapter;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.credential.GitLabTokenRotationClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.webhook.GitLabWebhookClient.WebhookInfo;
@@ -167,6 +168,7 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
                 new PublicApiUrls(AuthPropertiesFixture.defaults()),
                 resources -> new GitLabResourceAdapter(
                         clients.getBeanProvider(GitLabWebhookClient.class),
+                        clients.getBeanProvider(GitLabTokenRotationClient.class),
                         resources,
                         new InstanceWebhooksFixture(new PublicApiUrls(
                                 AuthPropertiesFixture.withIssuer(URI.create("https://receiver.example.test"))))),
@@ -330,7 +332,9 @@ class GitLabProjectHookRemovalIntegrationTest extends BaseIntegrationTest {
 
     /** A concurrent change to the connection, which supersedes its open registrations. */
     private void change(Connection owner) {
-        configure(owner, config -> config.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH)));
+        configure(
+                owner,
+                config -> config.withTokenMetadata(new ConnectionConfig.TokenMetadata(null, Instant.EPOCH, null)));
     }
 
     /** Another writer's change to the stored settings, without a new lifecycle or credential generation. */

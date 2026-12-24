@@ -14,10 +14,12 @@ import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CancellationException;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
@@ -141,6 +143,70 @@ class GitLabTokenRotationClientTest extends BaseUnitTest {
                     .isInstanceOf(WebClientResponseException.class);
 
             assertThat(asked).hasSize(1);
+        }
+    }
+
+    @Nested
+    class UserType {
+
+        @ParameterizedTest
+        @CsvSource({"PROJECT_BOT, true", "HUMAN, false", "SERVICE_ACCOUNT, false", "A_TYPE_OF_TOMORROW, false"})
+        void shouldKnowOnlyTheBotOfAGroupOrProjectTokenAsOne(String type, boolean projectBot) {
+            body = "{\"data\":{\"currentUser\":{\"type\":\"" + type + "\"}}}";
+
+            assertThat(client.belongsToProjectBot(CREDENTIALS)).isEqualTo(projectBot);
+
+            assertThat(asked).containsExactly("POST https://gitlab.com/api/graphql Bearer glpat-test-token");
+        }
+
+        /** The second answer is the one of a GitLab before 17.7, which does not know the field. */
+        @ParameterizedTest
+        @ValueSource(
+                strings = {
+                    "{\"data\":{\"currentUser\":null}}",
+                    "{\"errors\":[{\"message\":\"Field 'type' doesn't exist on type 'CurrentUser'\"}]}"
+                })
+        void shouldNotGuessWhenGitLabNamesNoType(String answer) {
+            body = answer;
+
+            assertThatThrownBy(() -> client.belongsToProjectBot(CREDENTIALS)).isInstanceOf(RuntimeException.class);
+        }
+    }
+
+    @Nested
+    class RevokeToken {
+
+        @Test
+        void shouldRevokeTheTokenThatItSends() {
+            status = HttpStatus.NO_CONTENT;
+            body = "";
+
+            assertThat(client.revokeToken(CREDENTIALS, operation -> {})).isTrue();
+
+            assertThat(asked)
+                    .containsExactly(
+                            "DELETE https://gitlab.com/api/v4/personal_access_tokens/self Bearer glpat-test-token");
+        }
+
+        @ParameterizedTest
+        @ValueSource(ints = {400, 401, 403, 502, 503})
+        void shouldSendARevocationOnce(int refusal) {
+            status = HttpStatus.valueOf(refusal);
+
+            assertThatThrownBy(() -> client.revokeToken(CREDENTIALS, operation -> {}))
+                    .isInstanceOf(WebClientResponseException.class);
+
+            assertThat(asked).hasSize(1);
+        }
+
+        @Test
+        void shouldSendNothingWithoutAPermit() {
+            assertThatThrownBy(() -> client.revokeToken(CREDENTIALS, operation -> {
+                        throw new CancellationException();
+                    }))
+                    .isInstanceOf(CancellationException.class);
+
+            assertThat(asked).isEmpty();
         }
     }
 
