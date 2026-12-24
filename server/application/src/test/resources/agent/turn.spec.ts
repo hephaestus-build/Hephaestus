@@ -784,7 +784,11 @@ void test("a Slack turn offers only read, bash and conversation search and gets 
 		"inputs/context/practice_catalog.json": '{"practices":["small changes"]}',
 		"inputs/context/workspace.json": '{"workspace":{"slug":"test","displayName":"Test"}}',
 	};
-	const context = { ...contextOf([], "Which practices apply?"), loadContext: false };
+	const context = {
+		...contextOf([], "Which practices apply?"),
+		loadContext: false,
+		linkFeedback: false,
+	};
 	const worker = fakeWorker(context, files);
 	const end = await runTurn(
 		worker,
@@ -830,6 +834,27 @@ void test("an app turn offers folder tools, feedback links and conversation sear
 				]) {
 					assert.ok(offers(request, tool), tool);
 				}
+				return faux.fauxAssistantMessage("answer");
+			},
+		]),
+	);
+	assert.equal(end.outcome, "DONE");
+});
+
+void test("a developer without a repository gets no tool that loads one and keeps the feedback links", async () => {
+	const worker = fakeWorker({ ...contextOf([], "question"), loadContext: false });
+	const end = await runTurn(
+		worker,
+		fauxModels([
+			(request) => {
+				assert.deepEqual(offered(request), [
+					"bash",
+					"link_problem",
+					"link_result",
+					"read",
+					"search_conversation",
+					"show_feedback",
+				]);
 				return faux.fauxAssistantMessage("answer");
 			},
 		]),

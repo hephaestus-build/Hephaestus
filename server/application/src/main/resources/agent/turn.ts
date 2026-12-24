@@ -550,6 +550,7 @@ function asTurnContext(value: unknown): TurnContext {
 		prompt: value.prompt,
 		situation: value.situation,
 		loadContext: value.loadContext === true,
+		linkFeedback: value.linkFeedback === true,
 		systemPrompt: value.systemPrompt,
 		documents: value.documents,
 		model: {
@@ -923,7 +924,8 @@ const LOAD_DESCRIPTION =
 	"Load a repository into the context folder, so read and bash can open its files and its Git history. `path` is a " +
 	"repository path that INDEX.md lists, such as `repos/github.com/acme/api`, with an optional ref: `@<branch>`, " +
 	"`@<sha>`, `@pull/<number>` (GitHub) or `@merge-request/<number>` (GitLab). Without a ref, the default branch is " +
-	"loaded. A second load of the same repository replaces the first. The answer gives the directory, the resolved " +
+	"loaded. Load it for code, a diff or history: a pull request's detail names only the changed files. A second load of " +
+	"the same repository replaces the first. The answer gives the directory, the resolved " +
 	"ref and sha, and how to cite: `path:line@<short sha>`. At most 5 loads per answer. NOT_VISIBLE means you cannot " +
 	"read that repository; do not guess why. UNAVAILABLE means repositories cannot be loaded now: do not retry, and " +
 	"say that you cannot read the code.";
@@ -1138,7 +1140,7 @@ function turnTools(
 			context.loadContext,
 			signalOf,
 		),
-		...(context.loadContext ? linkTools : []),
+		...(context.linkFeedback ? linkTools : []),
 		searchConversation,
 	];
 }

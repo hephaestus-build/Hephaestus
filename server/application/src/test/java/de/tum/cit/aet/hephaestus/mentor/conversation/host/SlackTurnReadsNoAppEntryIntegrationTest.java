@@ -167,6 +167,7 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         assertThat(slackInput).doesNotContain(CANARY);
         assertThat(mapper.readTree(slackInput).path("context").path("situation").asString())
                 .contains("This is the first message of the conversation here.")
+                .doesNotContain("Did your last answer ask")
                 .contains("The conversation has no threads here.");
 
         end(
@@ -225,7 +226,8 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .contains("This is a thread on the message from")
                 .as("only the Slack answer is newer in the main conversation")
                 .contains("The main conversation has 1 newer message,")
-                .contains("before this message");
+                .contains("before this message")
+                .contains("Did your last answer ask how they would say something to somebody now?");
     }
 
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {

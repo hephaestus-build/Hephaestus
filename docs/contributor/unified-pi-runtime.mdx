@@ -798,7 +798,7 @@ The request has four parts, in this order:
 
 1. The system prompt `agent/conversation/system.md` and the [shared feedback writing guide](./practice-feedback-language.mdx#writing-feedback). They are the same for each turn.
    `ConversationTurnContexts.SYSTEM_PROMPT` joins them, and `GET context` returns it. `ConversationTurnControllerIntegrationTest` keeps the two together at 24 KiB or less, because each model call sends them again.
-2. The tools. Only app turns have `load_context`.
+2. The tools. A turn has `load_context` only when its situation names a repository that this developer can load. A Slack turn never has it.
 3. The path from the server (`ConversationContextPathBuilder`). It is the same bytes for each turn of one conversation on one surface, until it changes.
 4. The situation (`ConversationSituation`). The loop adds it as the last message and never stores it.
 
@@ -922,7 +922,9 @@ Their copies follow the copying tool results ([Personal data](#personal-data)).
 The situation message gives these facts:
 
 - The time now, and whether the question was written in the app or in Slack.
-- The time since the last message.
+- The time since the last message, and the rule for a next try.
+  When Hephaestus asked how the developer would say something to somebody, the message is that text, and not a question to Hephaestus.
+  The prompt has the same rule at its start. A model that read it only there often answered the question.
 - For a thread, its parent and the main entries since the thread started.
 - For the main conversation, up to 10 open threads.
 - The page that the Ask Hephaestus panel was opened on, if the client sent one.

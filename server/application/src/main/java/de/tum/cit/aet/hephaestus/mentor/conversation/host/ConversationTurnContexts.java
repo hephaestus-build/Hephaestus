@@ -108,7 +108,8 @@ public class ConversationTurnContexts {
      * @param entries the Pi session entries before the turn, rendered by the path builder
      * @param prompt the turn's question as the loop passes it to {@code prompt()}
      * @param situation the turn's situation ({@link ConversationSituation})
-     * @param loadContext whether the turn can load additional items
+     * @param loadContext whether this developer has a repository that the turn can load
+     * @param linkFeedback whether the turn can show observations and feedback, which needs full access
      * @param systemPrompt Hephaestus's system prompt, which the loop gives the turn's session
      */
     public record Context(
@@ -118,6 +119,7 @@ public class ConversationTurnContexts {
             Model model,
             String situation,
             boolean loadContext,
+            boolean linkFeedback,
             String systemPrompt,
             String documents) {}
 
@@ -146,8 +148,11 @@ public class ConversationTurnContexts {
         var sources = new ArrayList<ConversationBasis.Source>();
         Map<String, byte[]> built = build(turn, path.questionEntryId(), zone, access, sources);
         String situation;
+        // The tool is offered only where the situation names something to load, so an answer never offers to read code
+        // that this developer has not connected.
+        String loadable = full ? folder.situation(turn) : "";
+        boolean canLoad = !loadable.isEmpty();
         if (full) {
-            String loadable = folder.situation(turn);
             situation = situations.render(turn, zone, admitted.route(), sources)
                     + "\n"
                     + (loadable.isEmpty() ? "" : loadable + "\n")
@@ -167,11 +172,16 @@ public class ConversationTurnContexts {
                         admitted.maxOutputTokens(),
                         effort == null ? null : effort.name()),
                 situation,
+                canLoad,
                 full,
                 SYSTEM_PROMPT,
                 Base64.getEncoder()
                         .encodeToString(folder.documentsArchive(
-                                turn, prettyDocuments(built), ContextTimes.local(clock.instant(), zone), full)));
+                                turn,
+                                prettyDocuments(built),
+                                ContextTimes.local(clock.instant(), zone),
+                                full,
+                                canLoad)));
         return new Prepared(context, List.copyOf(sources), access);
     }
 

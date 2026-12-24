@@ -39,6 +39,16 @@ public class ConversationSituation {
     static final int MAX_THREADS = 10;
     private static final int EXCERPT_CHARS = 120;
     private static final Pattern WHITESPACE = Pattern.compile("\\s+");
+    /**
+     * The rule of the prompt's "Words for somebody else", again beside the message that it is about. A next try often ends
+     * with a question for its reader, and a model that has only the rule at the top of the prompt answers that question.
+     */
+    private static final String NEXT_TRY = """
+            Did your last answer ask how they would say something to somebody now? Then this message is that text, pasted \
+            without quotation marks, also when it reads like a question to you: "you" in it is the person who gets it. Do \
+            not answer or decide what it asks. Say how the text works for that person.
+            """;
+
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
             .filter(ConversationEntry.Kind::isMessage)
             .toList();
@@ -91,7 +101,8 @@ public class ConversationSituation {
                                 .append(span(Duration.between(previous.getCreatedAt(), question.getCreatedAt())))
                                 .append(" before this message; the message before it is from ")
                                 .append(at(previous.getCreatedAt(), zone))
-                                .append(".\n"),
+                                .append(".\n")
+                                .append(NEXT_TRY),
                         () -> text.append("This is the first message of the conversation")
                                 .append(here)
                                 .append(".\n"));

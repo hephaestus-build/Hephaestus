@@ -61,8 +61,10 @@ final class ContextFolderIndex {
      * @param staged the staged document paths, relative to the folder
      * @param builtAt when the documents were built, in the developer's zone
      * @param loaderSections each loader's section; blank ones are left out
+     * @param canLoad whether the turn has {@code load_context}
      */
-    static String render(Collection<String> staged, String builtAt, List<String> loaderSections, boolean full) {
+    static String render(
+            Collection<String> staged, String builtAt, List<String> loaderSections, boolean full, boolean canLoad) {
         StringBuilder index = new StringBuilder();
         index.append("# Context folder\n\n")
                 .append("This folder holds what you may read to answer this message. Its files are read-only.\n")
@@ -103,6 +105,7 @@ final class ContextFolderIndex {
                 index.append('\n').append(section.strip()).append('\n');
             }
         }
+        if (!canLoad) return index.toString();
         index.append("\n## Citing\n\n")
                 .append("Cite code as `path:line@sha`, with the short commit id that `load_context` returned.\n");
         return index.toString();
