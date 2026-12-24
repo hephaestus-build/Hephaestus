@@ -18,7 +18,7 @@ class ReviewOnWorkPriorAdviceTest {
     private static final String SUMMARY = "The new catch returns null and records nothing, so the failure that made "
             + "the fetch fail is dropped. Record or rethrow it so the failure stays visible.";
     private static final Map<String, Evidence.Result> RESULTS =
-            Map.of("r1", new Evidence.Result("handles-errors", false, "NOT_MET", List.of()));
+            Map.of("r1", new Evidence.Result("handles-errors", false, "NOT_MET", List.of(), List.of()));
 
     @Test
     void shouldAskARaiseBackWhenStillCurrentAdviceOnItsPracticeExists() {

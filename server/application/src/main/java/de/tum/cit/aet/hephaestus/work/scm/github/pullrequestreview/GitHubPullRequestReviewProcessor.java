@@ -189,8 +189,7 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         }
         pr.setState(convertState(Objects.requireNonNullElse(dto.state(), "OPEN")));
         pr.setDraft(dto.isDraft());
-        // The pull request in a review's payload has a merge date, but no merged flag.
-        pr.setMerged(dto.mergedAt() != null);
+        pr.setMerged(dto.isMerged());
         pr.setMergedAt(dto.mergedAt());
         pr.setClosedAt(dto.closedAt());
         if (dto.head() != null) {
@@ -414,10 +413,8 @@ public class GitHubPullRequestReviewProcessor extends BaseGitHubProcessor {
         pr.setCreatedAt(dto.createdAt());
         pr.setUpdatedAt(dto.updatedAt());
         pr.setLocked(dto.locked());
-        pr.setAdditions(dto.additions());
-        pr.setDeletions(dto.deletions());
-        pr.setChangedFiles(dto.changedFiles());
-        pr.setCommits(dto.commits());
+        // The payload of a review has no counts: PullRequest#countsKnown stays false until a sync or an event of the
+        // pull request brings them.
         pr.setCommentsCount(dto.commentsCount());
         pr.setRepository(repository);
         pr.setLastSyncAt(Instant.now());

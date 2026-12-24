@@ -9,8 +9,6 @@ import io.swagger.v3.oas.annotations.media.Schema;
  */
 @JsonInclude(JsonInclude.Include.ALWAYS)
 public record FeedbackCheckFactsDTO(
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String admittedRolloutRevision,
-        @Schema(requiredMode = Schema.RequiredMode.REQUIRED) String evaluatedRolloutRevision,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean inScope,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean evidenceAllowed,
         @Schema(requiredMode = Schema.RequiredMode.REQUIRED) boolean incorrectBasis,
@@ -20,8 +18,6 @@ public record FeedbackCheckFactsDTO(
 
     public static FeedbackCheckFactsDTO from(FeedbackCheckFacts facts) {
         return new FeedbackCheckFactsDTO(
-                Long.toString(facts.admittedRolloutRevision()),
-                Long.toString(facts.evaluatedRolloutRevision()),
                 facts.inScope(),
                 facts.evidenceAllowed(),
                 facts.incorrectBasis(),

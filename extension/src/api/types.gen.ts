@@ -2608,6 +2608,17 @@ export type EvidenceCitation = {
 };
 
 /**
+ * Where a piece of evidence is, without its words.
+ */
+export type EvidencePlace = {
+	endLine: null | number;
+	path: string | null;
+	side: CitationSide | null;
+	sourceKind: string;
+	startLine: null | number;
+};
+
+/**
  * Acknowledgement returned when a data export is requested.
  */
 export type ExportCreated = {
@@ -2732,10 +2743,8 @@ export type FeedbackCheck = {
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export type FeedbackCheckFacts = {
-	admittedRolloutRevision: string;
 	approvalCurrent: boolean;
 	currentVersion: boolean;
-	evaluatedRolloutRevision: string;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
@@ -2902,6 +2911,25 @@ export type FeedbackModeRollup = {
 };
 
 export type FeedbackModeSource = "PRACTICE" | "GROUP" | "WORKSPACE" | "INSTANCE";
+
+export type FeedbackOfResultsCopyState =
+	| "WAITING"
+	| "UNKNOWN"
+	| "POSTED"
+	| "NOT_POSTED"
+	| "REMOVED";
+
+export type FeedbackOfResultsKind = "SUMMARY" | "LINE_NOTE" | "FILE_NOTE";
+
+export type FeedbackOfResultsState =
+	| "AWAITING_APPROVAL"
+	| "READY"
+	| "DELIVERED"
+	| "UNCONFIRMED"
+	| "WITHHELD"
+	| "REJECTED"
+	| "REPLACED"
+	| "FAILED";
 
 export type FeedbackReceipt = {
 	/**
@@ -6242,10 +6270,6 @@ export type PracticeReviewSettings = {
 	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
 	 */
 	reviewScope: WorkspaceReviewScope;
-	/**
-	 * Monotonic rollout revision carried by automatically admitted review jobs
-	 */
-	revision: string;
 	scopeSummary: PracticeReviewScopeSummary;
 	/**
 	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.
@@ -8726,6 +8750,135 @@ export type ReviewTimingStage = {
 	count: null | number;
 	medianSeconds: number | null;
 	p90Seconds: number | null;
+};
+
+/**
+ * One review from the event that started it to the comments on the work, as staff may read it.
+ */
+export type ReviewTrace = {
+	audience: ReviewAudienceKind;
+	/**
+	 * Null unless contentState is SHOWN
+	 */
+	content: ReviewTraceContent | null;
+	/**
+	 * HIDDEN: a personal review, or a team review whose team the reader may not read. UNAVAILABLE: the submitted version that the review read is no longer available.
+	 */
+	contentState: ReviewContentState;
+	/**
+	 * The start of the UTC day of the review
+	 */
+	day: string;
+	reviewId: string;
+	status: ReviewStatus;
+};
+
+export type ReviewTraceComment = {
+	kind: FeedbackOfResultsKind;
+	postedAt: string | null;
+	state: FeedbackOfResultsCopyState;
+	/**
+	 * The address of a comment that is on the work now
+	 */
+	url: string | null;
+};
+
+export type ReviewTraceContent = {
+	completedAt: string | null;
+	createdAt: string;
+	/**
+	 * The feedback that rests on the results shown. It never says how a person reacted.
+	 */
+	feedback: ReviewTraceFeedback;
+	item: ItemRef;
+	itemVersion: string | null;
+	model: string | null;
+	origin: ReviewOrigin;
+	/**
+	 * Each planned practice once, also one that never started
+	 */
+	practices: Array<ReviewPractice>;
+	results: ReviewTraceResults;
+	/**
+	 * The attempts to run the review
+	 */
+	runtime: ReviewRuntime | null;
+	/**
+	 * The event that started the review. Null when no event did.
+	 */
+	startedBy: ItemEvent | null;
+	stopReason: ReviewStopReason | null;
+	usage: ReviewUsage;
+};
+
+export type ReviewTraceFeedback = {
+	/**
+	 * False when the feedback could not be loaded. Then the lists are empty and say nothing.
+	 */
+	loaded: boolean;
+	/**
+	 * Feedback for a person's own practice page. It is private to that person, so nothing more is told about it.
+	 */
+	onPracticePage: Array<ReviewTraceFeedbackOnPracticePage>;
+	onWork: Array<ReviewTraceFeedbackOnWork>;
+};
+
+export type ReviewTraceFeedbackOnPracticePage = {
+	id: string;
+	resultIds: Array<string>;
+};
+
+/**
+ * Feedback on the reviewed work. <code>resultIds</code> can name a result of another review.
+ */
+export type ReviewTraceFeedbackOnWork = {
+	comments: Array<ReviewTraceComment>;
+	deliveredAt: string | null;
+	id: string;
+	resultIds: Array<string>;
+	state: FeedbackOfResultsState;
+	text: string | null;
+	/**
+	 * Whether there is a text that the reader may not read
+	 */
+	textHidden: boolean;
+};
+
+export type ReviewTraceResult = {
+	/**
+	 * The elements of a submitted version that the evidence names
+	 */
+	anchors: Array<ReviewAnchor>;
+	/**
+	 * Whether the evidence may not be read any more. Then the result has no summary, no problems and no places.
+	 */
+	evidenceHidden: boolean;
+	id: string;
+	/**
+	 * What the result is about: the reviewed work, or one file of a reviewed repository
+	 */
+	item: ItemRef;
+	outcome: ResultOutcome;
+	/**
+	 * Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the earlier result model with a citation that names no source.
+	 */
+	places: Array<EvidencePlace>;
+	practiceSlug: string;
+	problems: Array<ProblemSummary>;
+	recordedAt: string;
+	severity: Severity | null;
+	summary: string | null;
+};
+
+export type ReviewTraceResults = {
+	/**
+	 * The results that the review recorded, those that ask for a change first. At most 200.
+	 */
+	shown: Array<ReviewTraceResult>;
+	/**
+	 * How many results the review recorded. A trial records none.
+	 */
+	total: number;
 };
 
 export type ReviewUsage = {
@@ -28051,6 +28204,41 @@ export type ExportReviewSarifResponses = {
 
 export type ExportReviewSarifResponse =
 	ExportReviewSarifResponses[keyof ExportReviewSarifResponses];
+
+export type GetReviewTraceData = {
+	body?: never;
+	path: {
+		/**
+		 * Workspace slug
+		 */
+		workspaceSlug: string;
+		reviewId: string;
+	};
+	query?: never;
+	url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace";
+};
+
+export type GetReviewTraceErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type GetReviewTraceError = GetReviewTraceErrors[keyof GetReviewTraceErrors];
+
+export type GetReviewTraceResponses = {
+	/**
+	 * OK
+	 */
+	200: ReviewTrace;
+};
+
+export type GetReviewTraceResponse = GetReviewTraceResponses[keyof GetReviewTraceResponses];
 
 export type GetOwnPracticeStandingsData = {
 	body?: never;

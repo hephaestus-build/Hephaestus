@@ -24,7 +24,9 @@ class SlackConsentBlocksTest extends BaseUnitTest {
         assertThat(SlackConsentBlocks.lateJoinNotice().toString())
                 .contains("answer you in the app")
                 .doesNotContainPattern("\\bConversation\\b");
+        // Slack refuses a message whose confirm dialog has a longer text.
         assertThat(SlackConsentBlocks.channelMessageOptOutConfirm().getText().getText())
+                .hasSizeLessThanOrEqualTo(300)
                 .contains("Your direct messages with Hephaestus stay as they are.")
                 .doesNotContainPattern("\\bConversation\\b");
     }
@@ -60,7 +62,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "including recent ones from before this notice",
                         "record observations about software practices on each person's private Practice profile",
                         "Hephaestus will not reply in this channel",
-                        "deletes the channel-message data that Hephaestus already collected from you",
+                        "deletes the messages that Hephaestus already collected from you,"
+                                + " and the observations and feedback about you that came from them",
                         "Do not use my channel messages")
                 .doesNotContain("AI-powered", "Opt me out", "Exclude my channel messages", "—", ";")
                 .doesNotContainPattern("\\bConversation\\b");
@@ -80,6 +83,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
                         "record observations about software practices on your private Practice profile",
+                        "its reviews and answers for other people who wrote in the same thread",
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
