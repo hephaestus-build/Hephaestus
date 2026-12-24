@@ -307,13 +307,16 @@ These limits apply:
 - An earlier release set no marks, and it could write commit data again after an erasure.
   The upgrade marks each commit that it recognizes as emptied by an erasure.
   It removes the person's part from each commit that still names an erased person.
+  If this part is the author, the committer goes too if it has the same email and no link.
+  This also applies the other way round.
   If the commit names another person as author or committer, this person stays there.
   The email of the erased person in that role goes.
   The login of the signer also goes, even if another person signed the commit.
   There are two exceptions.
   In the first case, the erased person is only a co-author.
   In the second case, the role has another person, and a linked author or committer signed the commit.
-  The upgrade also deletes the file list of each commit that names the person as author or co-author.
+  The upgrade also deletes the file list of each commit that is linked to the person as author or co-author.
+  If only the email of the committer shows that the person is also the author, the file list stays.
   An earlier release can also have written back the complete author, committer or message without a link to the person.
   The upgrade cannot find such a commit.
   It also cannot recognize a commit whose committer was erased if no local Git capture ever read it.
