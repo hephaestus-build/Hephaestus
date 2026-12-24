@@ -52,10 +52,14 @@ import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingAnswer;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Clock;
+import java.time.Instant;
 import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
@@ -90,6 +94,9 @@ import tools.jackson.databind.node.JsonNodeFactory;
 class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
     @Autowired
     FeedbackGate gate;
+
+    @Autowired
+    Members members;
 
     @Autowired
     FeedbackDeliveryPolicy delivery;
@@ -902,6 +909,30 @@ class FeedbackGateIntegrationTest extends AbstractFeedbackIntegrationTest {
         });
 
         assertThat(hold()).isTrue();
+    }
+
+    /** Hiding a member writes only the membership, not the workspace or the account as a leave does. */
+    @Test
+    void shouldAnswerTheStartOfAReviewOnlyAfterTheChangeOfAnAdminWhoHidesTheDeveloperNow() {
+        new TransactionTemplate(transactionManager).executeWithoutResult(status -> {
+            jdbc.update(
+                    "UPDATE membership SET hidden=true WHERE workspace_id=? AND account_id=?",
+                    workspace.getId(),
+                    developerId);
+            assertThat(CompletableFuture.supplyAsync(this::holdForAReview)
+                            .orTimeout(20, TimeUnit.SECONDS)
+                            .join())
+                    .isEqualTo(new ServingAnswer.Wait(ServingAnswer.WaitReason.BUSY));
+        });
+
+        assertThat(holdForAReview()).isEqualTo(new ServingAnswer.Ended(ServingAnswer.EndReason.NOT_REVIEWED));
+    }
+
+    private ServingAnswer holdForAReview() {
+        var work = new Members.Work(
+                workspace.getId(), new Members.People(Set.of(developerId)), ServingUse.REVIEW, Instant.now());
+        return Objects.requireNonNull(
+                new TransactionTemplate(transactionManager).execute(status -> members.mayServeHeld(work)));
     }
 
     @Test
