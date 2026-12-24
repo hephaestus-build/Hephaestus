@@ -41,7 +41,8 @@ public record ReviewTraceResultDTO(
 
         @Schema(
                 requiredMode = Schema.RequiredMode.REQUIRED,
-                description = "Where the evidence is. getReviewResult has the quotes.")
+                description = "Where the evidence is. getReviewResult has the quotes. Empty as well for a result of the"
+                        + " earlier result model with a citation that names no source.")
         List<EvidencePlaceDTO> places,
 
         @Schema(

@@ -38,6 +38,8 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.reactive.server.WebTestClient;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
@@ -57,6 +59,9 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private JsonMapper json;
+
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @MockitoBean
     private EvidenceAuthorization evidenceAuthorization;
@@ -203,6 +208,34 @@ class ReviewTraceIntegrationTest extends BaseIntegrationTest {
                 });
         assertThat(trace.toString())
                 .doesNotContain("Recorded result", "A recorded problem", "src/Main.java", "Words about the work");
+    }
+
+    @Test
+    void shouldShowNoPlaceOfAMigratedResultWithACitationThatNamesNoSource() {
+        var result = data.operationalResult(scenario, ResultOutcome.NOT_MET, AT);
+        permit(result);
+        // Only a migration writes such a row, and the guard for new results refuses it.
+        new TransactionTemplate(transactions).executeWithoutResult(status -> {
+            jdbc.sql("SET LOCAL session_replication_role=replica").update();
+            jdbc.sql("""
+                UPDATE result SET evidence_version=0,
+                    evidence=jsonb_set(evidence,'{citations}',evidence->'citations' || '[{}]'::jsonb)
+                WHERE workspace_id=:ws AND id=:id
+                """)
+                    .param("ws", result.getWorkspaceId())
+                    .param("id", result.getId())
+                    .update();
+        });
+
+        var trace = trace(result);
+
+        assertThat(trace.path("content").path("results").path("shown"))
+                .singleElement()
+                .satisfies(shown -> {
+                    assertThat(shown.path("evidenceHidden").asBoolean()).isFalse();
+                    assertThat(shown.path("summary").asString()).isEqualTo("Recorded result");
+                    assertThat(shown.path("places")).isEmpty();
+                });
     }
 
     @Test

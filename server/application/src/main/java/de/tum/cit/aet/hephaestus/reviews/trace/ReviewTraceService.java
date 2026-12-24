@@ -153,19 +153,23 @@ public class ReviewTraceService {
                 result.withheld(),
                 result.recordedAt(),
                 result.problems(),
-                citations.stream()
-                        .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
-                        // A migrated result can hold a citation that names no source kind.
-                        .filter(citation -> citation.sourceKind() != null)
-                        .map(citation -> new EvidencePlaceDTO(
-                                citation.sourceKind(),
-                                citation.path(),
-                                citation.side(),
-                                citation.startLine(),
-                                citation.endLine()))
-                        .distinct()
-                        .toList(),
+                places(citations),
                 result.anchors());
+    }
+
+    /** None when a citation names no source kind: then ResultPresentation withholds the evidence of a migrated result. */
+    private List<EvidencePlaceDTO> places(List<JsonNode> citations) {
+        if (!citations.stream().allMatch(citation -> citation.path("sourceKind").isString())) return List.of();
+        return citations.stream()
+                .map(citation -> json.convertValue(citation, EvidenceCitationDTO.class))
+                .map(citation -> new EvidencePlaceDTO(
+                        citation.sourceKind(),
+                        citation.path(),
+                        citation.side(),
+                        citation.startLine(),
+                        citation.endLine()))
+                .distinct()
+                .toList();
     }
 
     private ReviewTraceFeedbackDTO feedback(long workspaceId, UUID reviewId, ReviewTraceResultsDTO results) {
