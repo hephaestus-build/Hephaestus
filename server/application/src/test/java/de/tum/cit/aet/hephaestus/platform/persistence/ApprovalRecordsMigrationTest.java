@@ -103,12 +103,19 @@ class ApprovalRecordsMigrationTest {
         feedback(database, 7, "ON_WORK", "FAILED|");
         copy(database, 7, "'FAILED', now(), 'UNKNOWN', NULL, NULL");
         decision(database, 8, 7, "REJECT", 1);
-        var before = PracticeMigrationFixture.column(database, states(1, 7));
+        // The time of the post, or the reference at the provider, proves by itself that the copy was sent.
+        feedback(database, 8, "ON_WORK", MARKED);
+        copy(database, 8, "'RETRACTED', NULL, NULL, NULL, now()");
+        decision(database, 9, 8, "REJECT", 1);
+        feedback(database, 9, "ON_WORK", MARKED);
+        copy(database, 9, "'WITHHELD', NULL, NULL, 'provider:9', NULL");
+        decision(database, 0, 9, "REJECT", 1);
+        var before = PracticeMigrationFixture.column(database, states(1, 9));
 
         upgrade(database);
 
-        assertThat(PracticeMigrationFixture.column(database, states(1, 7)))
-                .hasSize(7)
+        assertThat(PracticeMigrationFixture.column(database, states(1, 9)))
+                .hasSize(9)
                 .isEqualTo(before);
     }
 
