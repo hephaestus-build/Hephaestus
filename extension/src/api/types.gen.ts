@@ -6325,16 +6325,23 @@ export type PracticeProfileOverview = {
 };
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export type PracticeProposal = {
 	definition: PracticeDefinition;
 	expectedVersionId: string;
 	groupSlug?: string;
 	kind: string;
+	/**
+	 * the caller's newest trial in that state; absent when only other admins started one
+	 */
 	ownTrialId?: string;
 	slug: string;
 	state: PracticeState;
+	/**
+	 * whether the question of this definition was tried in this practice, whoever tried it, and whether
+	 * a trial gave an answer. A change that leaves the question the same keeps it
+	 */
 	trialState: PracticeTrialState;
 	versionId: string;
 	versionNumber: number;
@@ -6540,8 +6547,6 @@ export type PracticeStandingResult = {
 	title: string;
 };
 
-export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
-
 export type PracticeState = "ACTIVE" | "STOPPED" | "DRAFT";
 
 export type PracticeTraceEntry = {
@@ -6556,6 +6561,8 @@ export type PracticeTraceEntry = {
 	reviewOn: ReviewOn;
 	withheldReasons: Array<ReasonCount>;
 };
+
+export type PracticeTrialState = "NOT_TRIED" | "RUNNING" | "NO_ANSWER" | "ANSWERED";
 
 export type PracticeVersion = {
 	changed: Array<PracticeDefinitionField>;

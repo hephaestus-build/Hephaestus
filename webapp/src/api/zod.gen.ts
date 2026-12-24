@@ -3638,8 +3638,6 @@ export const zPracticeReviewScopePreview = z.object({
 	widens: z.boolean(),
 });
 
-export const zPracticeTrialState = z.enum(["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]);
-
 export const zPracticeState = z.enum(["ACTIVE", "STOPPED", "DRAFT"]);
 
 /**
@@ -3671,6 +3669,8 @@ export const zPracticeDraft = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 	warnings: z.array(zPracticeFileProblem),
 });
+
+export const zPracticeTrialState = z.enum(["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"]);
 
 /**
  * Developer guidance: one picture of the practice and what it shows. Never changes how the practice is reviewed
@@ -6199,7 +6199,7 @@ export const zCreatePracticeRequest = z.object({
 });
 
 /**
- * A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.
+ * A draft or a definition saved beside a practice in use.
  */
 export const zPracticeProposal = z.object({
 	definition: zPracticeDefinition,

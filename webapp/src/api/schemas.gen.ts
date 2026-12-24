@@ -12350,8 +12350,7 @@ export const PracticeProfileOverviewSchema = {
 
 export const PracticeProposalSchema = {
 	type: "object",
-	description:
-		"A draft or a definition saved beside a practice in use, and the caller's latest finished trial, if any.",
+	description: "A draft or a definition saved beside a practice in use.",
 	properties: {
 		definition: {
 			$ref: "#/components/schemas/PracticeDefinition",
@@ -12368,6 +12367,8 @@ export const PracticeProposalSchema = {
 		ownTrialId: {
 			type: "string",
 			format: "uuid",
+			description:
+				"the caller's newest trial in that state; absent when only other admins started one",
 		},
 		slug: {
 			type: "string",
@@ -12377,6 +12378,8 @@ export const PracticeProposalSchema = {
 		},
 		trialState: {
 			$ref: "#/components/schemas/PracticeTrialState",
+			description:
+				"whether the question of this definition was tried in this practice, whoever tried it, and whether\n     a trial gave an answer. A change that leaves the question the same keeps it",
 		},
 		versionId: {
 			type: "string",
@@ -12896,11 +12899,6 @@ export const PracticeStandingResultSchema = {
 	required: ["deliveredFeedback", "item", "origin", "outcome", "resultId", "severity", "title"],
 } as const;
 
-export const PracticeTrialStateSchema = {
-	type: "string",
-	enum: ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
-} as const;
-
 export const PracticeStateSchema = {
 	type: "string",
 	enum: ["ACTIVE", "STOPPED", "DRAFT"],
@@ -12968,6 +12966,11 @@ export const PracticeTraceEntrySchema = {
 		"reviewOn",
 		"withheldReasons",
 	],
+} as const;
+
+export const PracticeTrialStateSchema = {
+	type: "string",
+	enum: ["NOT_TRIED", "RUNNING", "NO_ANSWER", "ANSWERED"],
 } as const;
 
 export const PracticeVersionSchema = {
