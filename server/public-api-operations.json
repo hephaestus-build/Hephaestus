@@ -2181,6 +2181,10 @@
 		"access": "internal"
 	},
 	{
+		"operation": "DELETE /host/captures/{sourceKey}",
+		"access": "internal"
+	},
+	{
 		"operation": "GET /workspaces/{workspaceSlug}/host/practices",
 		"access": "internal"
 	},
