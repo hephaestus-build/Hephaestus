@@ -19,7 +19,7 @@ class SlackConsentBlocksTest extends BaseUnitTest {
     @Test
     void newlyRenderedChannelNoticesUseTheProductName() {
         assertThat(SlackConsentBlocks.activationNotice().toString())
-                .contains("answer them in the app")
+                .contains("answer that person in the app")
                 .doesNotContainPattern("\\bConversation\\b");
         assertThat(SlackConsentBlocks.lateJoinNotice().toString())
                 .contains("answer you in the app")
@@ -60,7 +60,8 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                 .contains(
                         "may use the messages and thread replies",
                         "including recent ones from before this notice",
-                        "record observations about software practices on each person's private Practice profile",
+                        "record observations about software practices, such as code reviews, tests, issues, questions,"
+                                + " and collaboration, on each person's private Practice profile",
                         "Hephaestus will not reply in this channel",
                         "deletes the messages that Hephaestus already collected from you,"
                                 + " and the observations and feedback about you that came from them",
@@ -83,10 +84,21 @@ class SlackConsentBlocksTest extends BaseUnitTest {
                         "You joined a channel that Hephaestus monitors",
                         "may use your messages and thread replies",
                         "record observations about software practices on your private Practice profile",
-                        "its reviews and answers for other people who wrote in the same thread",
                         "You can manage this at any time in App Home")
                 .doesNotContain("Starting now")
                 .doesNotContainPattern("\\bConversation\\b");
+    }
+
+    @Test
+    void shouldSayInEveryNoticeThatMessagesAreAlsoUsedForOtherPeopleOfTheThread() {
+        assertThat(List.of(
+                        SlackConsentBlocks.activationNotice().toString(),
+                        SlackConsentBlocks.activationFallbackText(),
+                        SlackConsentBlocks.lateJoinNotice().toString(),
+                        SlackConsentBlocks.lateJoinFallbackText()))
+                .allSatisfy(notice -> assertThat(notice)
+                        .contains("It also uses them in its reviews and answers"
+                                + " for other people who wrote in the same thread."));
     }
 
     @Test

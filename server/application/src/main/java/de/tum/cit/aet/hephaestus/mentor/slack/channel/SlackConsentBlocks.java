@@ -36,11 +36,15 @@ public final class SlackConsentBlocks {
 
     private static final String ACTIVATION_LINE_1 = "*Hephaestus is now active in this channel.*";
 
+    private static final String OTHER_PEOPLE_LINE =
+            "It also uses them in its reviews and answers for other people who wrote in the same thread.";
+
     private static final String ACTIVATION_LINE_2 =
             "Hephaestus may use the messages and thread replies in this channel, including recent ones "
-                    + "from before this notice. It uses them to record observations about software practices on each "
-                    + "person's private Practice profile, and to answer them in the app. "
-                    + "Examples are code reviews, tests, issues, questions, and collaboration.";
+                    + "from before this notice. It uses them to record observations about software practices, such as "
+                    + "code reviews, tests, issues, questions, and collaboration, on each person's private Practice "
+                    + "profile, and to answer that person in the app. "
+                    + OTHER_PEOPLE_LINE;
 
     /**
      * A notice is a member's first contact, so it says that AI writes what Hephaestus says and can be wrong (ADR 0124),
@@ -60,7 +64,7 @@ public final class SlackConsentBlocks {
             "Hephaestus may use your messages and thread replies in this channel. "
                     + "It uses them to record observations about software practices on your private Practice profile, "
                     + "and to answer you in the app. "
-                    + "It also uses them in its reviews and answers for other people who wrote in the same thread.";
+                    + OTHER_PEOPLE_LINE;
 
     private static final String MANAGE_LINE = "You can manage this at any time in App Home.";
 
