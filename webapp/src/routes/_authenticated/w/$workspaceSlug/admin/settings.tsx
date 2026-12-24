@@ -87,7 +87,7 @@ function AdminSettings() {
 				workspaceName={workspace.displayName}
 				github={workspace.providerType === "GITHUB"}
 				closed={workspace.closingAt != null}
-				deleting={workspace.deletionRequestedAt != null}
+				deleting={false}
 				eraseAfter={workspace.eraseAfter ?? undefined}
 			/>
 		);
