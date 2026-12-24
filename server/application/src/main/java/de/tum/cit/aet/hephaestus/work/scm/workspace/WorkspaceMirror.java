@@ -22,26 +22,23 @@ public class WorkspaceMirror {
     private final RepositoryRepository repositories;
     private final LabelRepository labels;
     private final WorkspaceQueries workspaces;
-    private final WorkspaceTeamScopeResolver teamScopes;
 
     public WorkspaceMirror(
             TeamRepository teams,
             RepositoryRepository repositories,
             LabelRepository labels,
-            WorkspaceQueries workspaces,
-            WorkspaceTeamScopeResolver teamScopes) {
+            WorkspaceQueries workspaces) {
         this.teams = teams;
         this.repositories = repositories;
         this.labels = labels;
         this.workspaces = workspaces;
-        this.teamScopes = teamScopes;
     }
 
     /** The team, if it belongs to the organization that the workspace is connected to. */
     public Optional<Team> team(long workspaceId, long teamId) {
         return workspaces
-                .organizationScope(workspaceId)
-                .flatMap(teamScopes::resolve)
+                .organizationId(workspaceId)
+                .map(WorkspaceTeamScope::new)
                 .flatMap(scope -> teams.findById(teamId).filter(scope::contains));
     }
 

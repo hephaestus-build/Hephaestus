@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.ScmMemberRepository;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceMirror;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceOrganizationLookup;
-import de.tum.cit.aet.hephaestus.work.scm.workspace.WorkspaceTeamScopeResolver;
 import de.tum.cit.aet.hephaestus.work.scm.workspace.settings.WorkspaceTeamSettingsService;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import java.util.List;
@@ -26,7 +25,6 @@ public class TeamService {
 
     private final TeamRepository teamRepository;
     private final WorkspaceOrganizationLookup organizations;
-    private final WorkspaceTeamScopeResolver workspaceTeamScopeResolver;
     private final WorkspaceMirror mirror;
     private final WorkspaceTeamSettingsService workspaceTeamSettingsService;
     private final ScmMemberRepository workspaceMembershipService;
@@ -35,14 +33,12 @@ public class TeamService {
     public TeamService(
             TeamRepository teamRepository,
             WorkspaceOrganizationLookup organizations,
-            WorkspaceTeamScopeResolver workspaceTeamScopeResolver,
             WorkspaceMirror mirror,
             WorkspaceTeamSettingsService workspaceTeamSettingsService,
             ScmMemberRepository workspaceMembershipService,
             RepositoryRepository repositoryRepository) {
         this.teamRepository = teamRepository;
         this.organizations = organizations;
-        this.workspaceTeamScopeResolver = workspaceTeamScopeResolver;
         this.mirror = mirror;
         this.workspaceTeamSettingsService = workspaceTeamSettingsService;
         this.workspaceMembershipService = workspaceMembershipService;
