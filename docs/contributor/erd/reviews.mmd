@@ -214,7 +214,6 @@ erDiagram
     ReviewItemCopiedIdentity {
         BIGINT id PK
         BIGINT item_id FK "NOT NULL"
-        BOOLEAN only_named "NOT NULL"
         BIGINT practice_id FK "NOT NULL"
         VARCHAR(1024) provider_origin "NOT NULL"
         VARCHAR(16) provider_type "NOT NULL"
@@ -222,6 +221,7 @@ erDiagram
         VARCHAR(255) subject "NOT NULL"
         VARCHAR(255) team_id
         BIGINT workspace_id FK "NOT NULL"
+        BOOLEAN only_named "NOT NULL"
     }
 
     ReviewJob {
