@@ -382,6 +382,28 @@ If Hephaestus does not know one of these people, nobody can say what that person
 
 **Confirmation of this update:** `ScmRangeAuthorsTest`, `ScmItemSourceIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
 
+## Update — 2026-12-24: a result knows who made its change
+
+**Status of this update:** Accepted (coordinator, 2026-12-24). It completes "The change" in the update of 2026-12-22.
+
+A stored result follows the later choice, block or erasure of the people who made the change that it read.
+Two sources name them: the copy record of the result, and the commits that are stored at the time of the read.
+
+- **The mark.** The record tells for each copied person if they are an author, a committer or a co-author of a commit in the captured range.
+  Capture writes it only after the consent check of the change passed.
+  A person of copied history or of a later read never gets the mark for this change.
+- **One question.** The stored commits and the record answer the same question, and one rule applies to each read that asks the source check.
+- **Earlier results.** An earlier record does not tell who made the change, and no upgrade fills it.
+  If such a result could read the change, it closes when an erasure removed the text of a stored commit of its pull request.
+  An erasure also removes such a result when the person is an author or a co-author of a stored commit of the pull request.
+  It looks only at commits that are linked to the pull request and to a profile of the person, so it can miss an earlier result.
+  A result that could not read the change stays.
+- **Committers.** A committer made the change for the question of consent.
+  For the erasure of an earlier result, a person who only committed is not enough, because Git does not tell whether they wrote something.
+- **Rejected: a backfill.** The commits that are stored now do not prove which people a past capture read.
+
+**Confirmation of this update:** `ScmCaptureConsentTest`, `ResultSourceAuthorizationTest`, `ScmItemSourceIntegrationTest` and `EvidenceFolderAccountErasureIntegrationTest`.
+
 ## Revisit trigger
 
 Revisit when a device model becomes available, when approved processors have recorded retention terms, or when an institution resolves the assessment question.

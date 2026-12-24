@@ -1273,6 +1273,7 @@ It refuses each read while the developer's account is blocked, is being deleted 
 
 **No AI** of another person whose words the capture copied does not refuse the result.
 A blocked account of that person does not refuse it.
+Both refuse it when that person made the change, as the rules for an SCM item below say.
 
 An erasure of a copied person refuses the result: the account is being deleted or was deleted, or a processing suppression covers the person.
 The result can be read again after the erasure if the capture only names that person and its own text does not.
@@ -1286,6 +1287,21 @@ It refuses AI processing when one of them chose **No AI** or has a blocked accou
 The people of a pull request's commits refuse only a result that could read the change.
 Such a result cites a commit record, or its practice declares the diff or the tree.
 A result whose sources or practice version are not recorded counts as one that could.
+
+`ResultWorkRefusals` asks two sources who these people are:
+
+- The commits that are stored now.
+- The copy record of the result.
+  In `review_item_copied_identity`, `made_change` is true for each author, committer and co-author of a commit in the captured range.
+  It is false for each other person whom the capture copied.
+
+`made_change` is empty in a record from before this column. No upgrade fills it.
+A result has no complete record of its makers when it has no such row, or when one of its rows is empty.
+If such a result could read the change, an erased commit also refuses it.
+That is a stored commit of its pull request whose text an erasure removed (`authored_text_erased`).
+
+An erasure takes such a result if it could read the change (`UnattributedResults`).
+The erased person must be an author or a co-author of a stored commit of the pull request.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
 For a Slack thread, it refuses AI processing when every author chose **No AI**.
