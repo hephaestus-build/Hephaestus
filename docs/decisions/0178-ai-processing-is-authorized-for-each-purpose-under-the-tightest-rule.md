@@ -357,7 +357,7 @@ A review of the person's own item still does not run, because nothing is left of
 
 ## Update — 2026-12-23: a review knows the people of its commits
 
-**Status of this update:** Accepted (coordinator, 2026-12-23). It completes "Who is checked" in the update of 2026-12-09.
+**Status of this update:** Accepted (coordinator, 2026-12-23). It completes "The change" in the update of 2026-12-22.
 
 A review of a pull request needs the AI choice of each author, committer and co-author of its commits.
 If Hephaestus does not know one of these people, nobody can say what that person chose. The review then waits.
@@ -375,7 +375,7 @@ If Hephaestus does not know one of these people, nobody can say what that person
   The server never infers a tool from a display name.
   A co-author line without an email address names nobody, as on GitHub.
 - **What the reason says.** `COMMIT_AUTHOR_UNKNOWN` names no person and no address, and it is not a refusal of consent.
-  A known person who chose No AI keeps the refusal of the update of 2026-12-09.
+  For a known person who chose No AI, the update of 2026-12-22 applies.
 - **A server without Git mirrors** reads no commit and no diff, so it checks nothing here.
 - **Rejected: a wait only for stored commits.** A review could start before the first sync of the commits.
 - **Rejected: a refusal that does not wait.** The author can link the address later, and the review must then start by itself.
