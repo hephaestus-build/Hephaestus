@@ -174,7 +174,7 @@ class MemberAiRoutingAdapterTest extends BaseUnitTest {
     void shouldServeAPersonWithoutAChoiceOnlyTheReviewOfTeamWork(ModelPurpose purpose) {
         choseNothing();
         var ready = resolvedBinding(purpose, DataHandlingTier.IN_HOUSE, 8L);
-        var model = models.connectionRef(ready);
+        var model = new LlmModelResolver.ConnectionRef(UsageFundingSource.INSTANCE, 8L, 9L, 1L);
         lenient().when(bindings.findByWorkspaceIdAndPurpose(1L, purpose)).thenReturn(List.of(ready));
         boolean served = switch (purpose) {
             case PRACTICE_REVIEW -> true;
