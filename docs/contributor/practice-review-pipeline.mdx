@@ -450,7 +450,8 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
   A person without a choice gets no review.
   A person who chose In-house or Cloud is served only by a model within that tier.
 
-`MemberAiRoutingAdapter` owns this rule, and every later check of the frozen model uses it.
+`AiModelScope` owns which kinds of model a person's choice allows in a workspace.
+`MemberAiRoutingAdapter` selects the model with it, and every later check of the frozen model uses the same rule.
 Mentor work for one person and every conversation keep the person's ceiling.
 
 Admission tells two stops apart.

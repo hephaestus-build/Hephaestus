@@ -10,7 +10,7 @@ public interface MemberAiPreferences {
     record Decision(@Nullable AiChoice choice) {
         /** False only after No AI. A missing choice stops no team review, and starts no personal processing. */
         public boolean permitsAi() {
-            return choice != AiChoice.NO_AI;
+            return !AiModelScope.WORKSPACE.models(choice).isEmpty();
         }
     }
 }
