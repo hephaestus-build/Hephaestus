@@ -32,13 +32,14 @@ class EarlierErasedCommitsMigrationTest {
     /** One row for each case: the id, the message, the body, each actor's link and email, the signer, and the marks. */
     private static final String COMMITS = """
         SELECT concat_ws(' ', id - 984100, '[' || message || ']', COALESCE(message_body, '-'),
-            CASE author_id WHEN 984012 THEN 'live' WHEN 984013 THEN 'stopped' ELSE author_id::text END,
+            CASE author_id WHEN 984012 THEN 'live' WHEN 984013 THEN 'stopped' WHEN 984014 THEN 'running'
+                ELSE author_id::text END,
             COALESCE(author_email, '-'),
             CASE committer_id WHEN 984012 THEN 'live' ELSE committer_id::text END, COALESCE(committer_email, '-'),
             'signer=' || signature_signer_login,
             CASE WHEN authored_text_erased THEN 'text' END, CASE WHEN author_erased THEN 'author' END,
             CASE WHEN committer_erased THEN 'committer' END)
-        FROM git_commit WHERE id BETWEEN 984101 AND 984135 ORDER BY id
+        FROM git_commit WHERE id BETWEEN 984101 AND 984136 ORDER BY id
         """;
 
     /** The release upgrade test runs the seed on the first release that can upgrade, and on one that has the marks. */
@@ -73,7 +74,7 @@ class EarlierErasedCommitsMigrationTest {
             VALUES (984001, 1, 984001, 'repo', 'course/repo', false, false, false, 'PUBLIC');
             INSERT INTO "user"(id, native_id, provider_id, login, type)
             VALUES (984011, 11, 984001, 'erased-before', 'USER'), (984012, 12, 984001, 'live', 'USER'),
-                   (984013, 13, 984001, 'erasure-stopped', 'USER');
+                   (984013, 13, 984001, 'erasure-stopped', 'USER'), (984014, 14, 984001, 'erasure-runs', 'USER');
             INSERT INTO git_commit(id, repository_id, sha, message, message_body, author_id, author_email, committer_id,
                                    committer_email, git_details_captured_at, authored_at, committed_at, additions,
                                    deletions, changed_files)
@@ -114,7 +115,8 @@ class EarlierErasedCommitsMigrationTest {
                 (32, 'Headline', 'Body', NULL, 'Gone@x', 984011, 'gone@x', true),
                 (33, 'Headline', 'Body', 984011, 'gone@x', NULL, 'Gone@x', true),
                 (34, 'Headline', 'Body', 984012, 'gone@x', 984011, 'gone@x', true),
-                (35, 'Headline', 'Body', NULL, 'gone@x', NULL, 'gone@x', true)
+                (35, 'Headline', 'Body', NULL, 'gone@x', NULL, 'gone@x', true),
+                (36, 'Headline', 'Body', 984014, 'running@x', 984012, 'live@x', true)
             ) AS kind(n, message, body, author, author_email, committer, committer_email, captured);
             INSERT INTO commit_contributor(commit_id, user_id, role, name, email, ordinal)
             VALUES (984101, NULL, 'AUTHOR', 'Gone', 'gone@x', 0), (984102, NULL, 'COMMITTER', 'Gone', 'gone@x', 0),
@@ -135,13 +137,15 @@ class EarlierErasedCommitsMigrationTest {
             WHERE id IN (984105, 984106, 984115, 984119, 984120);
             INSERT INTO commit_file_change(commit_id, filename, change_type, additions, deletions, changes)
             SELECT id, 'file-' || id - 984100, 'MODIFIED', 1, 0, 1 FROM git_commit
-            WHERE id BETWEEN 984101 AND 984135 AND id NOT BETWEEN 984122 AND 984126;
+            WHERE id BETWEEN 984101 AND 984136 AND id NOT BETWEEN 984122 AND 984126;
             INSERT INTO person_data_request(id, state, counts_json, completed_json, created_at, expires_at, version)
-            VALUES ('00000000-0000-0000-0000-000000984013', 'FAILED', '{}', '{}', now(), now() + interval '2 days', 0);
+            VALUES ('00000000-0000-0000-0000-000000984013', 'FAILED', '{}', '{}', now(), now() + interval '2 days', 0),
+                   ('00000000-0000-0000-0000-000000984014', 'ERASING', '{}', '{}', now(), now() + interval '2 days', 0);
             INSERT INTO identity_restriction(id, provider_id, provider_user_key, provider_team_id, kind,
                                              active_request_id)
             VALUES (gen_random_uuid(), 984001, '11', '', 'ERASED', NULL),
-                   (gen_random_uuid(), 984001, '13', '', 'ERASED', '00000000-0000-0000-0000-000000984013')
+                   (gen_random_uuid(), 984001, '13', '', 'ERASED', '00000000-0000-0000-0000-000000984013'),
+                   (gen_random_uuid(), 984001, '14', '', 'ERASED', '00000000-0000-0000-0000-000000984014')
             """);
 
         try (var connection = DriverManager.getConnection(owner.jdbcUrl(), owner.username(), owner.password());
@@ -203,11 +207,13 @@ class EarlierErasedCommitsMigrationTest {
                             "32 [] - - - text author committer",
                             "33 [] - - - text author committer",
                             "34 [Headline] Body live gone@x - committer",
-                            "35 [] - - - text author committer");
+                            "35 [] - - - text author committer",
+                            // The request that still runs erases its own author.
+                            "36 [Headline] Body running running@x live live@x");
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT commit_id - 984100 || ' ' || role || ' ' || email FROM commit_contributor"
-                                    + " WHERE commit_id BETWEEN 984101 AND 984135 ORDER BY 1"))
+                                    + " WHERE commit_id BETWEEN 984101 AND 984136 ORDER BY 1"))
                     .containsExactly(
                             "14 AUTHOR nobody@x",
                             "15 AUTHOR live@x",
@@ -216,13 +222,12 @@ class EarlierErasedCommitsMigrationTest {
                             "4 AUTHOR live@x",
                             "6 AUTHOR live@x");
             // Only 4, 6, 9, 15, 16, 19, 21, 30 and 33 name a person whose erasure is complete as author or co-author.
-            // The
-            // list stays when a commit only looks emptied (1), has no message (3), or names the person as committer
-            // (5, 17, 18, 20, 31, 34), and while the erasure of its author has not finished (7, 8). It also stays when
-            // only the email of an erased committer shows that they are the author (32, 35).
+            // The list stays when a commit only looks emptied (1), has no message (3), or names the person as committer
+            // (5, 17, 18, 20, 31, 34), and while the erasure of its author has not finished (7, 8, 36). It also stays
+            // when only the email of an erased committer shows that they are the author (32, 35).
             assertThat(PracticeMigrationFixture.column(owner, """
                             SELECT commit_id - 984100 || ' ' || filename FROM commit_file_change
-                            WHERE commit_id BETWEEN 984101 AND 984135 ORDER BY commit_id
+                            WHERE commit_id BETWEEN 984101 AND 984136 ORDER BY commit_id
                             """))
                     .containsExactly(
                             "1 file-1",
@@ -244,7 +249,8 @@ class EarlierErasedCommitsMigrationTest {
                             "31 file-31",
                             "32 file-32",
                             "34 file-34",
-                            "35 file-35");
+                            "35 file-35",
+                            "36 file-36");
             assertThat(PracticeMigrationFixture.column(
                             owner,
                             "SELECT tgenabled::text FROM pg_trigger WHERE tgname = 'trg_git_commit_drops_erased_rows'"))

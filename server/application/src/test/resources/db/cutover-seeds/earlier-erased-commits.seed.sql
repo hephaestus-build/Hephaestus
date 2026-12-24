@@ -2,7 +2,7 @@
 -- complete, and person 985012 was never erased. A sync wrote the first three commits again after the erasure: 985101
 -- names the erased person as author, 985102 as co-author and 985103 as committer. Commit 985104 is what an erasure left,
 -- and 985105 names no erased person. No workspace uses the repository, so no server asks GitHub about these commits.
--- An erasure that has not finished is no case here, because another change set stops the upgrade when it finds one.
+-- EarlierErasedCommitsMigrationTest has the cases of an erasure that has not finished.
 INSERT INTO identity_provider (type, server_url) VALUES ('GITHUB', 'https://github.com')
 ON CONFLICT (type, server_url) DO NOTHING;
 INSERT INTO repository (id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled, is_private, visibility)
