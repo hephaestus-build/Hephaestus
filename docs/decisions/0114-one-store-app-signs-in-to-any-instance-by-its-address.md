@@ -107,7 +107,7 @@ Option 3.
 
 ## Update — 2026-12-24: no workspace host
 
-[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the workspace hosts.
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the workspace hosts.
 Decision 1 loses its exception for a workspace host.
 In production, the app refuses to save an instance whose `apexOrigin` differs from the origin that the person entered.
 The rules for debug and end-to-end builds stay.

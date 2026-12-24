@@ -140,7 +140,7 @@ Each line links the section that priced the option.
 
 ## Update — 2026-12-24: rule 7, one certificate for the host
 
-[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the public workspace hosts.
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the public workspace hosts.
 Rule 7 now reads: cert-manager issues every certificate, and on k3s a public ACME issuer gives the host certificate through HTTP-01 on the Gateway.
 The installer no longer takes a DNS-01 `ClusterIssuer`.
 An operator who needs one gives the certificates with `--certificates`.

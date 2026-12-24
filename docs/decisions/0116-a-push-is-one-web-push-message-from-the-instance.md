@@ -114,5 +114,5 @@ Not enforced. The Web Push implementation pull request adds the tests of this li
 
 ## Update — 2026-12-24: no workspace host
 
-[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the workspace hosts.
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) removes the workspace hosts.
 The web app has only the instance origin, so no other page links to the notification setting.

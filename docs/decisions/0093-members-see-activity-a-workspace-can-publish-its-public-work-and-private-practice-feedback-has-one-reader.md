@@ -148,5 +148,5 @@ No architecture rule covers rules 18 and 24. Code review catches a user paramete
 
 ## Update — 2026-12-24: the public page is on the instance host
 
-[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
 The public activity page of a workspace is under `/w/<slug>` on the instance host.

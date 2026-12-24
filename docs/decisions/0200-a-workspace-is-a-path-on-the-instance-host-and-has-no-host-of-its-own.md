@@ -1,4 +1,4 @@
-# ADR 0195: A workspace is a path on the instance host and has no host of its own
+# ADR 0200: A workspace is a path on the instance host and has no host of its own
 
 **Status:** Accepted
 **Date:** 2026-12-24

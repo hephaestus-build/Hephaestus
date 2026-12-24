@@ -6,7 +6,7 @@
 
 **Supersedes:** [ADR 0088](0088-a-person-signs-in-through-an-instance-login-provider-and-is-one-account.md)
 
-**Builds on:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
+**Builds on:** [ADR 0056](0056-one-practice-model-for-items-and-scans.md), [ADR 0096](0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), [ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md), [ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md), [ADR 0186](0186-figma-signs-in-and-a-linked-members-consent-also-grants-the-read.md)
 
 ## Context
 
@@ -167,7 +167,7 @@ Reconsider identity resolution if an upstream provider cannot supply a stable su
 
 ## Update — 2026-12-24: rule 10, a workspace has no host of its own
 
-[ADR 0195](0195-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
+[ADR 0200](0200-a-workspace-is-a-path-on-the-instance-host-and-has-no-host-of-its-own.md) supersedes ADR 0155.
 Rule 10 now reads: the signed-in app and API use the instance host, and the workspace address is `/w/<slug>` there.
 No workspace host exists, so nothing redirects from one.
-The reason is in ADR 0195: the host only repeated an address that the workspace already has.
+The reason is in ADR 0200: the host only repeated an address that the workspace already has.

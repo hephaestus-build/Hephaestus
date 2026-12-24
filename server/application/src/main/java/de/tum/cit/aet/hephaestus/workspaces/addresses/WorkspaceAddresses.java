@@ -1,6 +1,6 @@
 package de.tum.cit.aet.hephaestus.workspaces.addresses;
 
-/** The address of a workspace in the web app: a path on the instance host (ADR 0195). */
+/** The address of a workspace in the web app: a path on the instance host (ADR 0200). */
 public final class WorkspaceAddresses {
 
     private WorkspaceAddresses() {}
