@@ -1384,7 +1384,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private enum Reader {
         NONE,
         LEGACY_COMPOSITION,
-        MENTOR_WORK_CALL
+        MENTOR_WORK_CALL,
+        MENTOR_PRACTICE_PAGE_CALL
     }
 
     /** Who starts the erasure: an administrator for the person, or the person, who deletes their own account. */
@@ -1403,9 +1404,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         "NONE, BY_AN_ADMINISTRATOR",
         "LEGACY_COMPOSITION, BY_AN_ADMINISTRATOR",
         "MENTOR_WORK_CALL, BY_AN_ADMINISTRATOR",
+        "MENTOR_PRACTICE_PAGE_CALL, BY_AN_ADMINISTRATOR",
         "NONE, BY_THE_PERSON",
         "LEGACY_COMPOSITION, BY_THE_PERSON",
-        "MENTOR_WORK_CALL, BY_THE_PERSON"
+        "MENTOR_WORK_CALL, BY_THE_PERSON",
+        "MENTOR_PRACTICE_PAGE_CALL, BY_THE_PERSON"
     })
     void shouldKeepTheLaterResultsWhenAPersonWhomOnlyTheFirstReviewCopiedIsErased(Reader reader, Erasure erasure) {
         var commenter = commenter();
@@ -1423,6 +1426,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                         assertThat(reviews.stream().map(review -> receiptNames(review, commenter)))
                                 .as("the later read puts the person on each job's receipt")
                                 .containsOnly(true);
+                    if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL)
+                        assertThat(asked)
+                                .extracting(ReviewModelCalls.Call::prompt)
+                                .hasSize(3)
+                                .hasOnlyElementsOfType(PracticePageCompositions.Prompt.class);
 
                     erase(commenter, erasure);
 
@@ -1585,11 +1593,16 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     }
 
     private void reviewedBy(Reader reader, ClaimedReview review) {
+        if (reader == Reader.MENTOR_PRACTICE_PAGE_CALL) {
+            // Without the copy on the work, the mentor decides only the practice page. Each claimed review turns it on.
+            jdbc.update("UPDATE workspace SET work_copy_enabled = false WHERE id = ?", review.workspaceId());
+            pageModel = this::withholdThePage;
+        }
         stage(review, request(review, notMetCandidate(SUMMARY)));
         if (reader == Reader.LEGACY_COMPOSITION) seal(review);
         else sealForTheMentor(review);
         close(review);
-        if (reader != Reader.MENTOR_WORK_CALL) return;
+        if (reader == Reader.NONE || reader == Reader.LEGACY_COMPOSITION) return;
         assertThat(intake.admit(review.developerId(), 20)).isOne();
         assertThat(runner.run(review.developerId())).isOne();
     }
