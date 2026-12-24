@@ -134,7 +134,7 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
                 .doesNotContain(PERSONAL_GOAL_TABLE);
     }
 
-    /** A capture binds its owner from the principal and holds the account's record write fence before it stores. */
+    /** A capture binds its owner from the principal and locks the account's record before it stores or deletes. */
     @Test
     void shouldAdmitCaptureWritesUnderTheAccountLifecycleFence() {
         String repository = "de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository";
@@ -142,18 +142,21 @@ class AccountOwnedWriteAdmissionArchitectureTest extends HephaestusArchitectureT
         assertThat(classes.stream()
                         .flatMap(type -> type.getMethodCallsFromSelf().stream())
                         .filter(call -> call.getTargetOwner().getName().equals(repository))
-                        .filter(call -> call.getName().startsWith("insert"))
+                        .filter(call -> call.getName().startsWith("insert")
+                                || call.getName().startsWith("delete"))
                         .map(call -> call.getOriginOwner().getName())
                         .distinct())
-                .as("Store a capture through CapturedWorkService")
+                .as("Store and delete a capture through CapturedWorkService")
                 .containsExactly(captures.getName());
-        assertThat(captures.getMethods().stream()
-                        .filter(method -> method.getName().equals("holdMember"))
-                        .flatMap(method -> method.getMethodCallsFromSelf().stream()))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
-                        && call.getName().equals("fromPrincipal"))
-                .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
-                        && call.getName().equals("holdForAccountRecordWrite"));
+        for (String admission : List.of("holdMember", "delete"))
+            assertThat(captures.getMethods().stream()
+                            .filter(method -> method.getName().equals(admission))
+                            .flatMap(method -> method.getMethodCallsFromSelf().stream()))
+                    .as(admission)
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(OwnerScope.class)
+                            && call.getName().equals("fromPrincipal"))
+                    .anyMatch(call -> call.getTargetOwner().isEquivalentTo(PersonDataWriteFence.class)
+                            && call.getName().equals("holdForAccountRecordUpdate"));
         assertThat(captures.getMethods().stream()
                         .filter(method -> method.getName().equals("submit"))
                         .flatMap(method -> method.getMethodCallsFromSelf().stream()))

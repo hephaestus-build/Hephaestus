@@ -365,7 +365,7 @@ class OwnerFunctionsDatabaseTest {
         sweepAsApplication(absorbed, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
         assertThat(keptPlacesAndCaptures(absorbed))
-                .as("the kept places follow the claimed account; an unclaimed account captures nothing to move")
+                .as("the kept places follow the claimed account, and the sweep moves no captured work")
                 .containsExactly("work 903 of 11", "work 904 of 12", "place first of 11", "place second of 11");
 
         TestDatabase expired = TestDatabaseCleanup.copyDatabase("sweep_joined_expiry", SEEDED);
@@ -1066,7 +1066,7 @@ class OwnerFunctionsDatabaseTest {
         }
     }
 
-    /** A captured work with one version that is this old and expires 365 days after its capture. */
+    /** A captured work with one version that is this old and expires 90 days after its capture. */
     private static void insertCapture(JdbcTemplate owner, long work, long account, long workspace, int ageDays) {
         owner.update(
                 "INSERT INTO captured_work (id, workspace_id, account_id, kind, source_key, created_at)"
@@ -1078,7 +1078,7 @@ class OwnerFunctionsDatabaseTest {
                 "INSERT INTO captured_version (id, workspace_id, account_id, work_id, sequence_number, request_key,"
                         + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
                         + " SELECT gen_random_uuid(), ?, ?, ?, 1, gen_random_uuid(), '\\x01', repeat('0', 64),"
-                        + " 'figma-selection', 1, 'WHOLE_PAGE', at, at + interval '365 days'"
+                        + " 'figma-selection', 1, 'WHOLE_PAGE', at, at + interval '90 days'"
                         + " FROM (SELECT now() - make_interval(days => ?) AS at) captured",
                 workspace,
                 account,

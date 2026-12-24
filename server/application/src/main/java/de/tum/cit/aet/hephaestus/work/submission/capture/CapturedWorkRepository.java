@@ -41,7 +41,7 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("kind") String kind,
             @Param("sourceKey") UUID sourceKey);
 
-    /** The work of the source, locked until the caller's transaction ends. Empty when its expiry deleted it just now. */
+    /** The work of the source, locked until the caller's transaction ends. Empty when its expiry or its owner deleted it just now. */
     @NativeQuery("""
             SELECT id FROM captured_work
             WHERE workspace_id = :workspaceId AND account_id = :accountId AND kind = :kind AND source_key = :sourceKey
@@ -122,6 +122,29 @@ interface CapturedWorkRepository extends Repository<CapturedWork, Long> {
             @Param("workspaceId") long workspaceId,
             @Param("accountId") long accountId,
             @Param("versionId") UUID versionId);
+
+    /** Deletes every version of the work. The order of its locks is that of a workspace purge, which locks by id too. */
+    @Modifying
+    @NativeQuery("""
+            WITH mine AS MATERIALIZED (
+                SELECT v.id FROM captured_version v
+                WHERE v.workspace_id = :workspaceId AND v.account_id = :accountId AND v.work_id = :workId
+                ORDER BY v.id
+                FOR UPDATE
+            )
+            DELETE FROM captured_version v USING mine
+            WHERE v.id = mine.id AND v.workspace_id = :workspaceId AND v.account_id = :accountId
+            """)
+    int deleteVersions(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("workId") long workId);
+
+    @Modifying
+    @NativeQuery("""
+            DELETE FROM captured_work
+            WHERE workspace_id = :workspaceId AND account_id = :accountId AND id = :workId
+            """)
+    int deleteWork(
+            @Param("workspaceId") long workspaceId, @Param("accountId") long accountId, @Param("workId") long workId);
 
     @SuppressWarnings("ArrayRecordComponent") // The parameters of one insert, never compared.
     record NewCapture(

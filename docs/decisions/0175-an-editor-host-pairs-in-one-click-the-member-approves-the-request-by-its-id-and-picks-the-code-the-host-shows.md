@@ -274,9 +274,11 @@ A member can now ask for a private review of their own captured work (ADR 0165, 
 
 - **A route can name a workspace and no team.** The routes are `/api/workspaces/{workspaceSlug}/host/practices`, `previews`, `submissions`, `reviews`, `reviews/{reviewId}` and `latest-review`.
   `GET /api/host/workspaces` lists the member's workspaces.
+- **One route names neither.** `DELETE /api/host/captures/{sourceKey}` deletes the member's own captured work. It requires the submission scope.
+  A member who left the workspace can still use it. It answers 204 also for an unknown key and for another member's key.
 - **The session does not change.** It keeps its scopes, its lifetime and its limits, and a session from an earlier pairing can call the new routes.
   The lists, previews, submissions and review requests require the submission scope. The two review reads require the feedback scope.
-- **Each call checks the same things without the team.** The session is live, the account is active, the workspace is active, and the account is a current member.
+- **Each call on a workspace checks the same things without the team.** The session is live, the account is active, the workspace is active, and the account is a current member.
   A failed workspace or membership check answers 404 with `unknown-workspace`. The team routes keep `unknown-team`.
 - **A private review answers its member only.** The review of another member and an unknown review get the same answer.
   The latest review of a source key answers no review in both cases.

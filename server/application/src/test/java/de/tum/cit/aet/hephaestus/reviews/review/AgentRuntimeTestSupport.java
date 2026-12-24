@@ -42,6 +42,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicReference;
 import lombok.RequiredArgsConstructor;
 import mockwebserver3.Dispatcher;
 import mockwebserver3.MockResponse;
@@ -98,6 +99,7 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
 
     private final MockWebServer provider = new MockWebServer();
     private volatile int promptTokens = PROMPT_TOKENS;
+    private final AtomicReference<@Nullable Runnable> duringModelCall = new AtomicReference<>();
     private final InstanceLlmSettingsRepository instanceLlmSettings;
     private final WorkspaceLlmConnectionService connections;
     private final WorkspaceLlmModelService models;
@@ -116,6 +118,8 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
         provider.setDispatcher(new Dispatcher() {
             @Override
             public MockResponse dispatch(RecordedRequest request) {
+                var during = duringModelCall.getAndSet(null);
+                if (during != null) during.run();
                 return new MockResponse.Builder()
                         .code(200)
                         .addHeader("Content-Type", "application/json")
@@ -241,6 +245,13 @@ public class AgentRuntimeTestSupport implements InitializingBean, DisposableBean
     public void settleCiting(UUID reviewId, List<String> quotes) {
         sandbox.citeTeamLines(quotes);
         settle(reviewId);
+    }
+
+    /** Settles the review, and runs {@code during} while the model works on its first practice, before a result exists. */
+    public void settleWith(UUID reviewId, Runnable during) {
+        duringModelCall.set(during);
+        settle(reviewId);
+        if (duringModelCall.getAndSet(null) != null) throw new AssertionError("The review called no model");
     }
 
     /** What the sandbox of the review read about how much of the work was sent; null when its folder says nothing. */

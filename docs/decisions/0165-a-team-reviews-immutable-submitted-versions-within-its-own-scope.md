@@ -260,15 +260,21 @@ The rules for team work do not change.
    The member chooses the practices, from the practices of the workspace for this kind that are ready to run. No review setup applies.
    The review shows observations. No composer runs.
 4. **No result names a person.** A capture does not say who wrote each part.
-   Thus a private review reaches no standing, trend, activity, count or research export.
+   Thus the observations of a private review reach no standing, trend, activity figure, count or research export.
+   The review itself is in the number of reviews that the staff see.
 5. **Readers.** The member who asked reads the review, and only while they are a member of the workspace. Their own export holds it also later.
    Anyone else gets the same answer as for an unknown review. Staff see its status, its cost and its day, and no title, practice text or observation.
 6. **AI.** Two rules apply together, at the request and again at each run.
    The workspace permits AI on shared work (`teamMentorEnabled`), because the board can hold other people's words.
    The AI choice of the member who asks applies in full, although no result names them.
-7. **Reverses.** A captured version is deleted 365 days after its capture, with the results that rest on it.
+7. **Reverses.** A captured version is deleted 90 days after its capture, with the results that rest on it.
+   The member can delete the work earlier, with all its versions, also after they left the workspace.
+   From then on nobody can read the results of its reviews, and an hourly job deletes them.
+   A review that runs at that time stores no result.
    Erasure of the member and purge of the workspace delete the work, its versions and the reviews' results.
-8. **One sequence of ids.** `team_item` and `captured_work` take their ids from one sequence, `submitted_work_id_seq`.
+8. **A limit for each member.** The stored content of one member is at most 20 MiB over all workspaces.
+   A capture over the limit is refused. The refusal names the delete.
+9. **One sequence of ids.** `team_item` and `captured_work` take their ids from one sequence, `submitted_work_id_seq`.
    Readers that look up submitted work by its id then cannot confuse the two stores.
 
 ### Considered options for the private review
@@ -286,7 +292,7 @@ The rules for team work do not change.
 
 ### Confirmation of this amendment
 
-- `HostPrivateReviewControllerIntegrationTest` covers the readers, the AI rules, the request keys and the purge.
+- `HostPrivateReviewControllerIntegrationTest` covers the readers, the AI rules, the request keys, the limit, the delete and the purge.
 - `TeamContentCanarySweepIntegrationTest.shouldServeAPrivateReviewsContentOnlyToTheMemberWhoAskedForIt` calls every read route as each reader.
 - `TeamReviewResultReadersIntegrationTest.shouldCountAPrivateReviewInNoStandingTrendActivityFigureOrResearchExport` covers rule 4.
 - `ReviewModelBindingsAdapterTest` covers the model choice, and that the model choice for team reviews stays the same.

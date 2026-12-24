@@ -19,6 +19,8 @@ public final class PrivateReviewRows {
     /** The element that the captured document holds and the observation cites. */
     public static final String ELEMENT = "1:2";
 
+    private static final long LARGEST_DOCUMENT = 2L * 1024 * 1024;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transactions;
     private final TeamStorageData submitted;
@@ -62,7 +64,7 @@ public final class PrivateReviewRows {
                 document(marker).getBytes(StandardCharsets.UTF_8),
                 "a".repeat(64),
                 captured,
-                Timestamp.from(captured.toInstant().plus(Duration.ofDays(365))));
+                Timestamp.from(captured.toInstant().plus(Duration.ofDays(90))));
         long item = submitted.item(scenario.workspace(), "design.board", work);
         UUID result = observation(scenario, requester, item, version, marker, recordedAt);
         return new PrivateReview(work, source, version, item, reviewOf(result), result, submitted.problemOf(result));
@@ -125,6 +127,28 @@ public final class PrivateReviewRows {
     private UUID reviewOf(UUID result) {
         return Objects.requireNonNull(
                 jdbc.queryForObject("SELECT review_id FROM result WHERE id = ?", UUID.class, result));
+    }
+
+    /** One captured board of the person whose stored versions hold {@code bytes} together, and that no review read. */
+    public void stored(long workspace, long account, long bytes) {
+        int versions = 0;
+        long work = Objects.requireNonNull(owner.queryForObject(
+                "INSERT INTO captured_work(workspace_id, account_id, kind, source_key, created_at)"
+                        + " VALUES (?, ?, 'design.board', gen_random_uuid(), now()) RETURNING id",
+                Long.class,
+                workspace,
+                account));
+        for (long left = bytes; left > 0; left -= LARGEST_DOCUMENT)
+            owner.update(
+                    "INSERT INTO captured_version(id, workspace_id, account_id, work_id, sequence_number, request_key,"
+                            + " content, content_sha256, normalizer_id, normalizer_version, extent, captured_at, expires_at)"
+                            + " SELECT gen_random_uuid(), ?, ?, ?, ?, gen_random_uuid(), convert_to(repeat('x', ?), 'UTF8'),"
+                            + " repeat('b', 64), 'figma-selection', 1, 'WHOLE_PAGE', now(), now() + interval '90 days'",
+                    workspace,
+                    account,
+                    work,
+                    ++versions,
+                    (int) Math.min(left, LARGEST_DOCUMENT));
     }
 
     /** Moves the version's capture so far back that its time has ended. The table refuses every update to others. */

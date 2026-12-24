@@ -21,6 +21,8 @@ import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
+import de.tum.cit.aet.hephaestus.testconfig.ReadyExportFence;
 import de.tum.cit.aet.hephaestus.testconfig.RealAuthIntegrationTest;
 import de.tum.cit.aet.hephaestus.work.evidence.CapturedExtent;
 import de.tum.cit.aet.hephaestus.work.project.dto.HostCapturedVersionDTO;
@@ -32,6 +34,7 @@ import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.project.HostSessionClient;
 import de.tum.cit.aet.hephaestus.workspaces.project.TeamProjectRows;
 import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -49,6 +52,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpHeaders;
@@ -186,7 +190,10 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
         var stored = submitted(asker, draft(source, "Return the cup"), key, HttpStatus.CREATED);
 
         assertThat(stored.created()).isTrue();
-        assertThat(stored.expiresAt()).isAfter(stored.capturedAt().plusSeconds(364L * 86_400));
+        assertThat(stored.expiresAt())
+                .isBetween(
+                        stored.capturedAt().plus(Duration.ofDays(89)),
+                        stored.capturedAt().plus(Duration.ofDays(91)));
         var repeated = submitted(asker, draft(source, "Return the cup"), key, HttpStatus.OK);
         var sameBytes = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.OK);
         for (var again : List.of(repeated, sameBytes)) {
@@ -262,6 +269,7 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     void shouldKeepTheWorkOfTwoMembersWithTheSameSourceKeyApart() {
         UUID source = UUID.randomUUID();
         var other = person("board-other", WorkspaceRole.MEMBER);
+        choose(other, "CLOUD");
         var mine = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
 
         var theirs = submitted(other, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
@@ -308,9 +316,31 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                 .getStatus()
                 .value());
 
-        assertThat(answers).contains(200);
+        assertThat(answers)
+                .as("the second request waits for the first and gets its review")
+                .containsExactly(200, 200);
         assertThat(reviews()).hasSize(1);
         assertThat(reviews()).containsExactly(started(asker, stored.versionId()));
+    }
+
+    /** A review that ended without the whole answer does not keep the member from asking again. */
+    @ParameterizedTest
+    @CsvSource({"FAILED, EXECUTION_FAILED", "PARTIAL, EXECUTION_INCOMPLETE", "CANCELLED, MODEL_CHANGED"})
+    void shouldStartANewReviewWhenTheEarlierOneEndedWithoutTheWholeAnswer(String status, String reason) {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID first = started(asker, stored.versionId());
+        end(first, status, reason);
+
+        UUID second = started(asker, stored.versionId());
+
+        assertThat(second).isNotEqualTo(first);
+        assertThat(started(asker, stored.versionId()))
+                .as("a repeat while it runs")
+                .isEqualTo(second);
+        end(second, "COMPLETE", null);
+        assertThat(started(asker, stored.versionId())).as("a complete review").isEqualTo(second);
+        assertThat(reviews()).containsExactlyInAnyOrder(first, second);
     }
 
     @Test
@@ -435,6 +465,7 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         choose(asker, choice);
 
+        assertTakesNoBoard(ProblemType.OWN_AI_CHOICE);
         assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo(reason);
         assertThat(reviews()).isEmpty();
 
@@ -465,14 +496,109 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
         var stored =
                 submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
         new TeamProjectRows(jdbc).teamMentoring(workspace(), false);
-        var next = draft(UUID.randomUUID(), "Another board");
 
-        for (var refused : List.of(post(asker, PREVIEWS, next), submit(asker, next, UUID.randomUUID())))
-            assertThat(problem(refused, HttpStatus.CONFLICT))
-                    .containsEntry("type", ProblemType.SHARED_WORK_AI_OFF.uri().toString());
+        assertTakesNoBoard(ProblemType.SHARED_WORK_AI_OFF);
         assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.team-ai-not-permitted");
         assertThat(reviews()).isEmpty();
         assertThat(rows.versions(workspace())).isEqualTo(1);
+    }
+
+    /** The list of workspaces says {@code privateReviews: false} for the same switches. */
+    @ParameterizedTest
+    @ValueSource(strings = {"practices_enabled", "practice_review_request_enabled"})
+    void shouldTakeNoBoardWhileTheWorkspaceReviewsNothingOnRequest(String setting) {
+        jdbc.update("UPDATE workspace SET " + setting + " = false WHERE id = ?", workspace());
+
+        assertThat(read(asker, "/host/workspaces", JsonNode.class)
+                        .get(0)
+                        .path("privateReviews")
+                        .asBoolean())
+                .isFalse();
+        assertTakesNoBoard(ProblemType.PRIVATE_REVIEWS_OFF);
+        assertThat(rows.works(workspace())).isZero();
+    }
+
+    // --- The limit
+    // ----------------------------------------------------------------------------------------------------
+
+    /** 20 MiB of one person over all workspaces, with room for one more small board. */
+    @Test
+    void shouldStoreOnlyTheBoardThatStillFitsWhenTwoArriveAtOnce() throws Exception {
+        var elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
+        long board = PrivateReviewRows.document("Board 1").getBytes(StandardCharsets.UTF_8).length;
+        rows.stored(elsewhere, asker.account(), 20L * 1024 * 1024 - board);
+        var drafts = List.of(draft(UUID.randomUUID(), "Board 1"), draft(UUID.randomUUID(), "Board 2"));
+
+        var statuses = together(drafts.stream()
+                .<Callable<Integer>>map(draft -> () -> submit(asker, draft, UUID.randomUUID())
+                        .expectBody(JsonNode.class)
+                        .returnResult()
+                        .getStatus()
+                        .value())
+                .toList());
+
+        assertThat(statuses).containsExactlyInAnyOrder(201, 409);
+        assertThat(rows.versions(workspace())).isEqualTo(1);
+        var stored = drafts.get(statuses.indexOf(201));
+        var refused = drafts.get(statuses.indexOf(409));
+        for (var answer : List.of(post(asker, PREVIEWS, refused), submit(asker, refused, UUID.randomUUID())))
+            assertThat(problem(answer, HttpStatus.CONFLICT))
+                    .containsEntry(
+                            "type", ProblemType.CAPTURE_STORAGE_FULL.uri().toString())
+                    .hasEntrySatisfying(
+                            "detail",
+                            detail -> assertThat(String.valueOf(detail)).contains("Delete a board"));
+        post(asker, PREVIEWS, stored).expectStatus().isOk().expectBody(Void.class);
+        submitted(asker, stored, UUID.randomUUID(), HttpStatus.OK);
+
+        delete(asker, (UUID) Objects.requireNonNull(stored.get("sourceKey")));
+        submitted(asker, refused, UUID.randomUUID(), HttpStatus.CREATED);
+    }
+
+    // --- The delete
+    // ---------------------------------------------------------------------------------------------------
+
+    @Test
+    void shouldDeleteEveryVersionOfTheMembersOwnBoardAndAnswerEveryOtherKeyAlike() {
+        UUID source = UUID.randomUUID();
+        var other = person("board-other", WorkspaceRole.MEMBER);
+        choose(other, "CLOUD");
+        var first = submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        UUID review = observed(first);
+        submitted(asker, draft(source, "Another text"), UUID.randomUUID(), HttpStatus.CREATED);
+        long export = readyExport(asker);
+
+        delete(other, source);
+        delete(asker, UUID.randomUUID());
+        assertThat(rows.versions(workspace())).as("nothing of the asker's went").isEqualTo(2);
+        assertThat(exportStatus(export)).isEqualTo("READY");
+
+        delete(asker, source);
+
+        assertThat(rows.versions(workspace())).isZero();
+        assertThat(rows.works(workspace())).isZero();
+        assertThat(exportStatus(export)).as("an export from before the delete").isEqualTo("EXPIRED");
+        var ended = read(asker, path(REVIEWS + "/" + review), HostPrivateReviewDTO.class);
+        assertThat(ended.evidenceAvailable()).isFalse();
+        assertThat(ended.observations()).isEmpty();
+        assertThat(refusal(ask(asker, first.versionId(), practice)))
+                .isEqualTo(refusal(ask(asker, UUID.randomUUID(), practice)));
+
+        delete(asker, source);
+        submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        assertThat(rows.versions(workspace())).isEqualTo(1);
+    }
+
+    @Test
+    void shouldDeleteTheBoardOfAPersonWhoLeftTheWorkspace() {
+        UUID source = UUID.randomUUID();
+        submitted(asker, draft(source, "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        memberships.leave(workspace(), asker.account());
+
+        delete(asker, source);
+
+        assertThat(rows.versions(workspace())).isZero();
+        assertThat(rows.works(workspace())).isZero();
     }
 
     // --- The end
@@ -494,6 +620,8 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     @Test
     void shouldAnswerAPreflightFromThePluginsOriginForEachRoute() {
         for (var route : Map.of(
+                        "/host/captures/" + UUID.randomUUID(),
+                        "DELETE",
                         "/host/workspaces",
                         "GET",
                         path("/practices"),
@@ -612,6 +740,55 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
                 .reviewId();
     }
 
+    private void delete(Person person, UUID source) {
+        http.delete()
+                .uri("/host/captures/" + source)
+                .headers(headers -> headers.setBearerAuth(person.token()))
+                .exchange()
+                .expectStatus()
+                .isNoContent()
+                .expectBody(Void.class);
+    }
+
+    /** Neither a preview nor a submission takes a board now, for {@code reason}, and nothing more is stored. */
+    private void assertTakesNoBoard(ProblemType reason) {
+        long before = rows.versions(workspace());
+        var next = draft(UUID.randomUUID(), "Another board");
+        for (var refused : List.of(post(asker, PREVIEWS, next), submit(asker, next, UUID.randomUUID())))
+            assertThat(problem(refused, HttpStatus.CONFLICT))
+                    .containsEntry("type", reason.uri().toString());
+        assertThat(rows.versions(workspace())).isEqualTo(before);
+    }
+
+    /** An export of the person that is ready to download. */
+    private static long readyExport(Person person) {
+        return Objects.requireNonNull(PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject(
+                        ReadyExportFence.CTE + "INSERT INTO account_export(account_id, status, expires_at, payload)"
+                                + " SELECT ?, 'READY', now() + interval '1 day', '\\x01' FROM fence RETURNING id",
+                        Long.class,
+                        person.account(),
+                        person.account()));
+    }
+
+    private static @Nullable String exportStatus(long export) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForObject("SELECT status FROM account_export WHERE id = ?", String.class, export);
+    }
+
+    /** Ends the review as its runtime would. */
+    private void end(UUID review, String status, @Nullable String reason) {
+        transactions.executeWithoutResult(transaction -> {
+            // The guards of a review's life refuse a fixture that skips its states.
+            jdbc.execute("SET LOCAL session_replication_role = replica");
+            jdbc.update(
+                    "UPDATE review SET status = ?, stop_reason = ?, sealed_at = now(), completed_at = now() WHERE id = ?",
+                    status,
+                    reason,
+                    review);
+        });
+    }
+
     /** The asker's closed review of the version, with one observation. */
     private UUID observed(HostCapturedVersionDTO version) {
         long item = Objects.requireNonNull(jdbc.queryForObject(
@@ -640,10 +817,15 @@ class HostPrivateReviewControllerIntegrationTest extends RealAuthIntegrationTest
     }
 
     private static <T> List<T> together(Callable<T> call) throws Exception {
-        var start = new CyclicBarrier(2);
-        try (var pool = Executors.newFixedThreadPool(2)) {
+        return together(List.of(call, call));
+    }
+
+    /** The answers in the order of the calls. */
+    private static <T> List<T> together(List<Callable<T>> both) throws Exception {
+        var start = new CyclicBarrier(both.size());
+        try (var pool = Executors.newFixedThreadPool(both.size())) {
             var calls = new ArrayList<Callable<T>>();
-            for (int i = 0; i < 2; i++)
+            for (var call : both)
                 calls.add(() -> {
                     start.await(30, TimeUnit.SECONDS);
                     return call.call();

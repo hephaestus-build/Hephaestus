@@ -21,19 +21,24 @@ class CapturedWorkExportAdapter implements AccountCapturedWorkExport {
     // ExportGenerationWorker binds the owner and holds the source fence before this read.
     @Override
     public List<Version> versions(long accountId) {
-        var held = captures.findHeldBy(accountId);
+        var held =
+                captures.findHeldBy(accountId).stream().filter(Held::available).toList();
         var named = workspaces.findAllByIds(held.stream().map(Held::workspaceId).collect(Collectors.toSet()));
+        // A version that ends between the two reads is left out.
         return held.stream()
-                .map(version -> new Version(
-                        // Captured work goes with its workspace, so every version that was read has its workspace.
-                        Objects.requireNonNull(named.get(version.workspaceId())).slug(),
-                        version.versionId(),
-                        version.kind(),
-                        version.title(),
-                        version.extent(),
-                        version.capturedAt(),
-                        version.expiresAt(),
-                        version.content()))
+                .flatMap(version -> captures.findContent(version.workspaceId(), accountId, version.versionId()).stream()
+                        .map(content -> new Version(
+                                // Captured work goes with its workspace, so every version that was read has its
+                                // workspace.
+                                Objects.requireNonNull(named.get(version.workspaceId()))
+                                        .slug(),
+                                version.versionId(),
+                                version.kind(),
+                                version.title(),
+                                version.extent(),
+                                version.capturedAt(),
+                                version.expiresAt(),
+                                content)))
                 .toList();
     }
 }

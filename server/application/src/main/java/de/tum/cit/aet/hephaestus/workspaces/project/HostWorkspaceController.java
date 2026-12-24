@@ -48,16 +48,10 @@ public class HostWorkspaceController {
                         .findById(workspace.id())
                         .filter(WorkspaceQueries.ReviewWorkspace::active)
                         .map(state -> new HostWorkspaceDTO(
-                                workspace.slug(), workspace.displayName(), takesPrivateReviews(state)))
+                                workspace.slug(), workspace.displayName(), sharedWorkAi.takesPrivateReviews(state)))
                         .stream())
                 .sorted(Comparator.comparing(HostWorkspaceDTO::name, String.CASE_INSENSITIVE_ORDER)
                         .thenComparing(HostWorkspaceDTO::slug))
                 .toList();
-    }
-
-    private boolean takesPrivateReviews(WorkspaceQueries.ReviewWorkspace workspace) {
-        return workspace.features().practicesEnabled()
-                && workspace.features().requestReviewsEnabled()
-                && sharedWorkAi.permitsTeamWork(workspace.id());
     }
 }

@@ -163,6 +163,7 @@ class AuthRateLimitFilterTest extends BaseUnitTest {
                         Map.entry("submitHostVersion", "host-submission"),
                         Map.entry("previewHostCapture", "host-submission"),
                         Map.entry("submitHostCapture", "host-submission"),
+                        Map.entry("deleteHostCapture", "host-submission"),
                         Map.entry("getHostTeam", "host-review-read"),
                         Map.entry("getHostReview", "host-review-read"),
                         Map.entry("getHostSourceReview", "host-review-read"),

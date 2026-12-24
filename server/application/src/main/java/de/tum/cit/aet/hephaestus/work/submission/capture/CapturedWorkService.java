@@ -1,9 +1,9 @@
 package de.tum.cit.aet.hephaestus.work.submission.capture;
 
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.BUSY;
+import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.CAPTURE_STORAGE_FULL;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.INVALID_INPUT;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.REQUEST_KEY_REUSED;
-import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.SHARED_WORK_AI_OFF;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.UNSUPPORTED_KIND;
 import static de.tum.cit.aet.hephaestus.work.spi.TeamSubmissionRefusedException.Reason.WORKSPACE_UNAVAILABLE;
 
@@ -26,11 +26,11 @@ import de.tum.cit.aet.hephaestus.work.spi.TeamSubmissions.Submitted;
 import de.tum.cit.aet.hephaestus.work.submission.capture.CapturedWorkRepository.StoredCapture;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDocuments;
 import de.tum.cit.aet.hephaestus.work.submission.document.SubmittedDraftReader;
-import de.tum.cit.aet.hephaestus.workspaces.spi.TeamAiPermission;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceMemberships;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
 import java.util.Collection;
+import java.util.Comparator;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -49,7 +49,8 @@ import org.springframework.transaction.annotation.Transactional;
  *
  * <p>A capture locks, in this order: the person-data copy fence, the workspace, the account, the member row, the
  * captured work and its versions. An erasure, a leave and a purge that run beside it then wait for it, or came first and
- * refuse it.
+ * refuse it. The account is locked for update, so two captures of one person never pass the storage limit together, and
+ * no capture runs beside a deletion.
  */
 @Service
 @ConditionalOnServerRole
@@ -59,13 +60,17 @@ class CapturedWorkService implements MemberCaptures {
 
     private static final ItemKind KIND = new ItemKind(ItemKind.CAPTURED_BOARD);
 
+    /** How much captured content one person may hold, over all workspaces. */
+    static final long MAX_STORED_BYTES = 20L * 1024 * 1024;
+
     private final SubmittedDraftReader reader;
     private final CapturedWorkRepository captures;
+    private final CapturedVersionRepository versions;
     private final WorkspaceQueries workspaces;
     private final WorkspaceLocks workspaceLocks;
     private final WorkspaceMemberships members;
     private final AccountDirectory accounts;
-    private final TeamAiPermission sharedWorkAi;
+    private final PrivateReviewGate reviews;
     private final PersonDataCopyFence copies;
     private final PersonDataWriteFence writes;
     private final OwnerScope owners;
@@ -74,9 +79,10 @@ class CapturedWorkService implements MemberCaptures {
     @Override
     @Transactional(readOnly = true)
     public Preview preview(PersonAct act, long workspaceId, Draft draft) {
-        requireMember(act, workspaceId);
-        requireSharedWorkAi(workspaceId);
+        long accountId = requireMember(act, workspaceId);
+        reviews.require(workspaceId, accountId);
         var reading = read(draft);
+        if (!holdsAlready(workspaceId, accountId, draft)) requireSpace(accountId, draft.document());
         return new Preview(reading.title(), null, null, reading.elements(), reading.limitations());
     }
 
@@ -85,7 +91,7 @@ class CapturedWorkService implements MemberCaptures {
     public Submitted submit(PersonAct act, long workspaceId, Draft draft, CapturedExtent extent, UUID requestKey) {
         try {
             long accountId = holdMember(act, workspaceId);
-            requireSharedWorkAi(workspaceId);
+            reviews.require(workspaceId, accountId);
             return store(workspaceId, accountId, draft, read(draft), extent, requestKey);
         } catch (RuntimeException failure) {
             if (SubmittedDocuments.lostToAnotherWriter(failure))
@@ -105,7 +111,8 @@ class CapturedWorkService implements MemberCaptures {
         var document = draft.document();
         var digest = SubmittedDocuments.sha256(document);
         captures.insertWork(workspaceId, accountId, KIND.value(), sourceKey);
-        // The row can go between the two statements only when the expiry of its last version deletes it.
+        // The row can go between the two statements only when the expiry of its last version deletes it: the account's
+        // lock keeps the owner's own deletion out.
         long workId = captures.lockWork(workspaceId, accountId, KIND.value(), sourceKey)
                 .orElseThrow(() -> new TeamSubmissionRefusedException(BUSY));
 
@@ -127,6 +134,7 @@ class CapturedWorkService implements MemberCaptures {
                 && newest.get().available()
                 && newest.get().contentSha256().equals(digest)
                 && newest.get().extent().equals(extent.name())) return existing(newest.get());
+        requireSpace(accountId, document);
         int sequence = newest.map(StoredCapture::sequence).orElse(0) + 1;
         // Reviews and their observations name the work through this record (ADR 0167).
         itemIndex.upsert(new ItemRegistration(workspaceId, KIND, workId, null, null));
@@ -145,7 +153,7 @@ class CapturedWorkService implements MemberCaptures {
                         reading.normalizerId(),
                         reading.normalizerVersion(),
                         extent.name(),
-                        SubmittedDocuments.RETENTION_DAYS))
+                        SubmittedDocuments.CAPTURE_RETENTION_DAYS))
                 // A capture of another source took the request key beside this one.
                 .orElseThrow(() -> new TeamSubmissionRefusedException(REQUEST_KEY_REUSED));
         log.info(
@@ -190,6 +198,43 @@ class CapturedWorkService implements MemberCaptures {
                         SnapshotIndex.Element::id, SnapshotIndex.Element::label, (first, second) -> first));
     }
 
+    /**
+     * It takes the locks of a capture without the workspace and the member row, because the person can have left. Then it
+     * locks the versions before their work, as a purge does. An admission of a review that holds one of the versions ends
+     * first, and one that comes later finds none and stores nothing.
+     */
+    @Override
+    @Transactional(isolation = Isolation.READ_COMMITTED)
+    public void delete(PersonAct act, UUID sourceKey) {
+        try {
+            copies.holdForCapture();
+            long accountId = owners.fromPrincipal(act);
+            // An erasure that came first deletes the work itself.
+            if (!writes.holdForAccountRecordUpdate(accountId)) throw new TeamSubmissionRefusedException(BUSY);
+            var works = versions.findHeldBy(accountId).stream()
+                    .filter(held -> held.sourceKey().equals(sourceKey))
+                    .map(held -> new Work(held.workspaceId(), held.workId()))
+                    .distinct()
+                    .sorted(Comparator.comparingLong(Work::workspaceId).thenComparingLong(Work::workId))
+                    .toList();
+            for (var work : works) {
+                int deleted = captures.deleteVersions(work.workspaceId(), accountId, work.workId());
+                captures.deleteWork(work.workspaceId(), accountId, work.workId());
+                log.info(
+                        "captured.deletion: its owner deleted a board: workspaceId={}, workId={}, versions={}",
+                        work.workspaceId(),
+                        work.workId(),
+                        deleted);
+            }
+        } catch (RuntimeException failure) {
+            if (SubmittedDocuments.lostToAnotherWriter(failure))
+                throw new TeamSubmissionRefusedException(BUSY, failure);
+            throw failure;
+        }
+    }
+
+    private record Work(long workspaceId, long workId) {}
+
     private SubmittedDraftReader.Reading read(Draft draft) {
         if (!draft.kind().equals(KIND)) throw new TeamSubmissionRefusedException(UNSUPPORTED_KIND);
         if (draft.sourceKey() == null || draft.itemId() != null || draft.note() != null || draft.liveLink() != null)
@@ -218,15 +263,27 @@ class CapturedWorkService implements MemberCaptures {
         copies.holdForCapture();
         long accountId = owners.fromPrincipal(act);
         if (!workspaceLocks.holdActive(workspaceId)
-                || !writes.holdForAccountRecordWrite(accountId)
+                || !writes.holdForAccountRecordUpdate(accountId)
                 || !workspaceLocks.holdMember(workspaceId, accountId))
             throw new TeamSubmissionRefusedException(WORKSPACE_UNAVAILABLE);
         return accountId;
     }
 
-    /** A board can hold other people's words, so the workspace's rule for AI on shared work decides if it is stored. */
-    private void requireSharedWorkAi(long workspaceId) {
-        if (!sharedWorkAi.permitsTeamWork(workspaceId)) throw new TeamSubmissionRefusedException(SHARED_WORK_AI_OFF);
+    private void requireSpace(long accountId, byte[] document) {
+        long held = versions.findHeldBy(accountId).stream()
+                .mapToLong(CapturedVersionRepository.Held::contentBytes)
+                .sum();
+        if (held + document.length > MAX_STORED_BYTES) throw new TeamSubmissionRefusedException(CAPTURE_STORAGE_FULL);
+    }
+
+    /** Whether the newest version of the draft's work holds the same document, so a submission can need no space. */
+    private boolean holdsAlready(long workspaceId, long accountId, Draft draft) {
+        return captures.findWorkWithSource(
+                        workspaceId, accountId, KIND.value(), Objects.requireNonNull(draft.sourceKey()))
+                .flatMap(workId -> captures.findNewest(workspaceId, accountId, workId))
+                .filter(StoredCapture::available)
+                .filter(newest -> newest.contentSha256().equals(SubmittedDocuments.sha256(draft.document())))
+                .isPresent();
     }
 
     private static Submitted existing(StoredCapture version) {

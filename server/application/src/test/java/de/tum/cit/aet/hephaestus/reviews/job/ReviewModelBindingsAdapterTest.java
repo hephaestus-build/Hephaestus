@@ -67,6 +67,8 @@ class ReviewModelBindingsAdapterTest extends BaseUnitTest {
         assertThat(adapter.requesterRefusal(1L, 20L)).contains(RequesterAiRefusal.NO_CHOICE);
         assertThat(adapter.requesterRefusal(1L, 21L)).contains(RequesterAiRefusal.NO_AI);
         assertThat(adapter.requesterRefusal(1L, 22L)).isEmpty();
+        assertThat(adapter.permitReview(1L, 21L)).isFalse();
+        assertThat(adapter.permitReview(1L, 22L)).isTrue();
         verifyNoInteractions(routing);
     }
 

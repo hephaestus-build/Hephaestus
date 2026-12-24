@@ -83,7 +83,7 @@ If the notice or the contact is missing, ask the organization that runs your ins
   The staff views for results, problems, feedback and item traces require a workspace admin or owner role.
   Settings and the review queue remain available to instance admins.
   Instance admins also read your product feedback reports.
-- **Your instance operator** can reach stored data to run the instance and to answer privacy requests.
+- **Your instance operator**, the people who run the server, can technically reach stored data. This includes a board that you captured for a private review. They use it to run the instance and to answer privacy requests.
 - **A public activity page** shows only work in public repositories, and only for people who chose to show. [Public activity page](./public-activity.mdx) explains the choice.
 - **Hephaestus in numbers** shows totals of the whole server once each half-year, to anyone, if your operator turned it on. You can be one of the developers that it counts. It names no person and no workspace. It shows figures for a half-year only if at least 5 developers and 5 workspaces took part. The link **Hephaestus in numbers** in the app footer opens it.
 
@@ -179,6 +179,9 @@ A self-hosted instance can send these requests to an outside provider.
 A provider may process, keep, or review the data under its agreement with your organization.
 Your AI choice does not set a retention period or a training policy.
 Ask your workspace admin which provider your workspace uses and on what terms.
+
+For a private review of a board that you captured, the AI provider of the workspace gets the text of the board.
+This includes the notes that other people wrote on it.
 
 Earlier feedback about another developer can quote you.
 If you choose **No AI** later, Hephaestus does not set that feedback aside only because it quotes you.
@@ -320,6 +323,7 @@ Other data follows its source:
   The event that brought the comment goes when [its own period](../admin/data-retention.mdx#provider-events) ends. Observations and feedback can still quote the comment.
 - **Slack channel threads:** a rolling period from the latest message. An active thread can hold older messages.
 - **Outline documents:** while their collection and connection stay active.
+- **Boards that you captured for a private review:** 90 days, or until you delete the board from a connected editor. Nobody can read the observations of its reviews after that, and Hephaestus soon deletes them too.
 - **Memberships:** until account deletion, workspace removal, or erasure.
 - **Product feedback reports:** no expiry by age. Public copies on GitHub can remain.
 

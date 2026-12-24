@@ -190,6 +190,75 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
     @ParameterizedTest
     @EnumSource(CapturedExtent.class)
     void shouldReviewAMembersOwnCaptureAndShowItToNobodyElse(CapturedExtent extent) {
+        var board = privateBoard(extent);
+        runtime.settleCiting(
+                board.review(),
+                board.capture().cited().stream().map(Captures.Cited::quote).toList());
+
+        assertThat(runtime.extentOf(board.review())).isEqualTo(extent.name());
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
+            assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
+            assertThat(observation.citations())
+                    .containsExactlyElementsOf(board.capture.cited().stream()
+                            .map(cited -> new HostPrivateCitationDTO(cited.elementId(), board.capture.label(cited)))
+                            .toList());
+        });
+        assertThat(jdbc.queryForList(
+                        "SELECT person_account_id FROM result WHERE review_id = ?", Long.class, board.review()))
+                .as("the result names nobody")
+                .hasSize(1)
+                .containsOnlyNulls();
+        String staff = person(board.workspace(), "private-staff", WorkspaceRole.ADMIN);
+        for (String path : List.of("/reviews/" + board.review(), "/reviews/" + board.review() + "/results"))
+            for (String reader : List.of(staff, board.session()))
+                host.get(reader, board.root() + path)
+                        .expectStatus()
+                        .isNotFound()
+                        .expectBody(Void.class);
+        host.get(host.pair(staff).accessToken(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isNotFound()
+                .expectBody(Void.class);
+    }
+
+    /** The member deletes the board while the model reads it: the review ends, and what it found is not stored. */
+    @Test
+    void shouldEndARunningPrivateReviewWithNoResultOnceItsBoardIsDeleted() {
+        var board = privateBoard(CapturedExtent.WHOLE_PAGE);
+
+        runtime.settleWith(
+                board.review(),
+                () -> http.delete()
+                        .uri("/host/captures/" + board.source())
+                        .headers(headers -> headers.setBearerAuth(board.editor()))
+                        .exchange()
+                        .expectStatus()
+                        .isNoContent()
+                        .expectBody(Void.class));
+
+        assertThat(jdbc.queryForList("SELECT id FROM result WHERE review_id = ?", UUID.class, board.review()))
+                .isEmpty();
+        assertThat(jdbc.queryForList("SELECT state FROM review_item WHERE review_id = ?", String.class, board.review()))
+                .containsExactly("WITHHELD");
+        var read = host.get(board.editor(), board.root() + "/host/reviews/" + board.review())
+                .expectStatus()
+                .isOk()
+                .expectBody(HostPrivateReviewDTO.class)
+                .returnResult()
+                .getResponseBody();
+        assertThat(Objects.requireNonNull(read).closed()).isTrue();
+        assertThat(read.evidenceAvailable()).isFalse();
+        assertThat(read.observations()).isEmpty();
+    }
+
+    /** A member's captured board in a workspace without a team project, and the queued private review that they asked for. */
+    private PrivateBoard privateBoard(CapturedExtent extent) {
         var space = data.scenario(new ItemKind(ItemKind.CAPTURED_BOARD), DefinitionTestFixtures.capturedBoard());
         runtime.bindCloudReviewModel(space.workspace());
         long workspace = Objects.requireNonNull(space.workspace().getId());
@@ -202,6 +271,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
         String editor = host.pair(session).accessToken();
         String root = "/workspaces/" + space.workspace().getWorkspaceSlug();
 
+        var source = UUID.randomUUID();
         String version = posted(
                         editor,
                         root + "/host/submissions",
@@ -216,7 +286,7 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                                 "title",
                                 "Cup return",
                                 "sourceKey",
-                                UUID.randomUUID(),
+                                source,
                                 "extent",
                                 extent.name(),
                                 "requestKey",
@@ -233,36 +303,17 @@ class TeamReviewJourneyIntegrationTest extends RealAuthIntegrationTest {
                                 List.of(Objects.requireNonNull(space.practice().getId()))))
                 .path("reviewId")
                 .asString());
-        runtime.settleCiting(
-                review, capture.cited().stream().map(Captures.Cited::quote).toList());
-
-        assertThat(runtime.extentOf(review)).isEqualTo(extent.name());
-        var read = host.get(editor, root + "/host/reviews/" + review)
-                .expectStatus()
-                .isOk()
-                .expectBody(HostPrivateReviewDTO.class)
-                .returnResult()
-                .getResponseBody();
-        assertThat(Objects.requireNonNull(read).observations()).singleElement().satisfies(observation -> {
-            assertThat(observation.outcome()).isEqualTo(HostReviewDTO.Outcome.MET);
-            assertThat(observation.citations())
-                    .containsExactlyElementsOf(capture.cited().stream()
-                            .map(cited -> new HostPrivateCitationDTO(cited.elementId(), capture.label(cited)))
-                            .toList());
-        });
-        assertThat(jdbc.queryForList("SELECT person_account_id FROM result WHERE review_id = ?", Long.class, review))
-                .as("the result names nobody")
-                .hasSize(1)
-                .containsOnlyNulls();
-        String staff = person(space.workspace(), "private-staff", WorkspaceRole.ADMIN);
-        for (String path : List.of("/reviews/" + review, "/reviews/" + review + "/results"))
-            for (String reader : List.of(staff, session))
-                host.get(reader, root + path).expectStatus().isNotFound().expectBody(Void.class);
-        host.get(host.pair(staff).accessToken(), root + "/host/reviews/" + review)
-                .expectStatus()
-                .isNotFound()
-                .expectBody(Void.class);
+        return new PrivateBoard(space.workspace(), capture, session, editor, root, source, review);
     }
+
+    private record PrivateBoard(
+            Workspace workspace,
+            Captures.Capture capture,
+            String session,
+            String editor,
+            String root,
+            UUID source,
+            UUID review) {}
 
     private JsonNode posted(String token, String uri, Map<String, ?> body) {
         return Objects.requireNonNull(http.post()

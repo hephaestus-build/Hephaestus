@@ -123,7 +123,8 @@ class HostApiSecurityConfiguration {
                                     api.matcher(HttpMethod.POST, team + "/reviews"),
                                     api.matcher(HttpMethod.POST, workspace + "/previews"),
                                     api.matcher(HttpMethod.POST, workspace + "/submissions"),
-                                    api.matcher(HttpMethod.POST, workspace + "/reviews"))
+                                    api.matcher(HttpMethod.POST, workspace + "/reviews"),
+                                    api.matcher(HttpMethod.DELETE, "/host/captures/{sourceKey}"))
                             .hasAuthority(HostScope.SUBMIT.authority());
                     requests.anyRequest().denyAll();
                 })

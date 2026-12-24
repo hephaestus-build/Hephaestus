@@ -16,8 +16,9 @@ import org.jspecify.annotations.Nullable;
  * Takes the work that a member captures in a tool for a private review, and reads it back for that member alone (ADR
  * 0165). The module that stores submitted work implements it.
  *
- * <p>Each method checks that the workspace is active and that the account behind the act is active and a current member.
- * A refusal is a {@link TeamSubmissionRefusedException}, and it is the same for each of these causes. The item id of an
+ * <p>Each method except {@link #delete} checks that the workspace is active and that the account behind the act is active
+ * and a current member. {@link #preview} and {@link #submit} also refuse where the workspace takes no private review,
+ * where the member's own AI choice allows none, and where the member holds too much captured content. A refusal is a {@link TeamSubmissionRefusedException}, and it is the same for each of these causes. The item id of an
  * answer is the captured work's own id.
  */
 public interface MemberCaptures {
@@ -48,6 +49,13 @@ public interface MemberCaptures {
      * element that the version does not hold is absent, and so is each element of a version that is not available.
      */
     Map<String, String> labels(PersonAct act, long workspaceId, UUID versionId, Collection<String> elementIds);
+
+    /**
+     * Deletes every version of the member's work with this source key, in each workspace that holds one, also where the
+     * member is a member no more. An unknown key and the key of another member's work change nothing and are no error.
+     * The results that rest on the versions are unreadable at once, and the job for ended versions deletes them.
+     */
+    void delete(PersonAct act, UUID sourceKey);
 
     /** @param capturedAt when the member sent the work, which a page names instead of a version of the source */
     record Captured(long workId, UUID versionId, @Nullable String title, Instant capturedAt, Instant expiresAt) {}

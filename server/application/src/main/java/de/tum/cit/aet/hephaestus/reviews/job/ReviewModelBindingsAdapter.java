@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.work.spi.PrivateReviewChoices;
 import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Optional;
@@ -18,7 +19,7 @@ import org.springframework.transaction.annotation.Transactional;
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ReviewModelBindingsAdapter implements ReviewModelBindings {
+public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateReviewChoices {
     private final RunModelRoutes routing;
     private final ReviewMethodVerifier methods;
     private final MemberAiPreferences preferences;
@@ -49,6 +50,12 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings {
                         ? Optional.of(RequesterAiRefusal.ONLY_IN_HOUSE)
                         : Optional.empty();
         };
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean permitReview(long workspaceId, long accountId) {
+        return requesterRefusal(workspaceId, accountId).isEmpty();
     }
 
     private List<BoundModelSlot> slots(Optional<ModelRoute> review) {

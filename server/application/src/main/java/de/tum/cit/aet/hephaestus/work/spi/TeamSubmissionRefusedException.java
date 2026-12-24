@@ -29,6 +29,21 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
                 ProblemType.SHARED_WORK_AI_OFF,
                 HttpStatus.CONFLICT,
                 "This workspace does not let AI read shared work. A workspace admin can change this."),
+        /** The workspace uses no practices or takes no requests for a review, so it takes no capture for one either. */
+        PRIVATE_REVIEWS_OFF(
+                ProblemType.PRIVATE_REVIEWS_OFF,
+                HttpStatus.CONFLICT,
+                "This workspace does not take private reviews now. A workspace admin can change this."),
+        /** The member's own AI choice allows no model of the workspace, so no review could read the capture. */
+        OWN_AI_CHOICE(
+                ProblemType.OWN_AI_CHOICE,
+                HttpStatus.CONFLICT,
+                "Your AI choice allows no review in this workspace, so Hephaestus does not store the board."),
+        /** The member holds as much captured content as one person may. */
+        CAPTURE_STORAGE_FULL(
+                ProblemType.CAPTURE_STORAGE_FULL,
+                HttpStatus.CONFLICT,
+                "Your stored boards take up all the space you have. Delete a board you no longer need, then try again."),
         /** The team has no standing item with this id. */
         ITEM_UNAVAILABLE(ProblemType.UNKNOWN_ITEM, HttpStatus.NOT_FOUND, "This team item does not exist."),
         /** No indexer reads this normalizer for this item kind, or the item has another kind. */

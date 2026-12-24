@@ -360,6 +360,23 @@ The workspace does not permit AI on shared work, so it takes no board for a priv
 A workspace admin permits it with the team mentor setting.
 The member `reason` is `SHARED_WORK_AI_OFF`.
 
+### private-reviews-off
+
+The workspace uses no practices or takes no requests for a review, so it takes no board for a private review.
+The member `reason` is `PRIVATE_REVIEWS_OFF`.
+
+### own-ai-choice
+
+The caller's own AI choice allows no review in the workspace, so Hephaestus does not store their board.
+Only the caller gets this answer about their own choice.
+The member `reason` is `OWN_AI_CHOICE`.
+
+### capture-storage-full
+
+The caller's captured boards take up the space that one person has, over all workspaces.
+The caller deletes a board to get space.
+The member `reason` is `CAPTURE_STORAGE_FULL`.
+
 ### unknown-team
 
 The team project is not one that the caller can submit to or read here.

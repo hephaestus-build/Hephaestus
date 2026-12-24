@@ -57,6 +57,12 @@ public class HostCaptureController {
     private static final String TOO_MANY =
             "This account sent too many previews and submissions. Retry-After says when to send again.";
 
+    private static final String NOT_TAKEN =
+            "the workspace lets no AI read shared work (shared-work-ai-off), the workspace"
+                    + " takes no private reviews (private-reviews-off), the account's own AI choice allows no review here"
+                    + " (own-ai-choice), or the account's stored boards reached the limit, and deleting one makes room"
+                    + " (capture-storage-full)";
+
     private final MemberCaptures captures;
 
     @RateLimited(RateLimit.HOST_SUBMISSION)
@@ -83,8 +89,7 @@ public class HostCaptureController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description =
-                    "The workspace lets no AI read shared work, so it takes no board for a review (shared-work-ai-off)",
+            description = "Nothing would be stored: " + NOT_TAKEN,
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
@@ -130,9 +135,9 @@ public class HostCaptureController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "409",
-            description = "The requestKey stored other work (request-key-reused), the workspace lets no AI read shared"
-                    + " work, so it takes no board for a review (shared-work-ai-off), or another change is in progress"
-                    + " (submission-busy)",
+            description =
+                    "Nothing was stored: the requestKey stored other work (request-key-reused), another change is in"
+                            + " progress (submission-busy), or " + NOT_TAKEN,
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "422",
