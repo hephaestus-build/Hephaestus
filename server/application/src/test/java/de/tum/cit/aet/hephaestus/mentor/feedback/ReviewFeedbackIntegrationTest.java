@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.fail;
 import static org.awaitility.Awaitility.await;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
@@ -13,6 +15,8 @@ import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.adapter.privacy.PracticesPersonDataCatalog;
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackBasisInput;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
@@ -246,7 +250,15 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                             supportingResult.getId(),
                             FeedbackStopReason.COMPOSER_WITHHELD)));
         } else {
-            jdbc.update("UPDATE account SET feedback_delivery_enabled = false WHERE id = ?", developerId);
+            // doAnswer, since when(…) would call the stub that it replaces.
+            doAnswer(call -> new FeedbackCheck(
+                            call.getArgument(1),
+                            false,
+                            FeedbackStopReason.DELIVERY_OFF,
+                            Instant.now(),
+                            new FeedbackCheckFacts(0, 0, true, true, true, false, false, true, true, false)))
+                    .when(gate)
+                    .evaluate(any(), any());
             prepare(false);
         }
         assertThat(jdbc.queryForList("SELECT state FROM feedback WHERE review_id = ?", String.class, reviewId))
@@ -649,7 +661,6 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
 
     private FeedbackDraft conversation(UUID result) {
         UUID id = FeedbackIds.conversation(workspace.getId(), reviewId, developerId, List.of(result));
-        UUID copy = FeedbackIds.copy(id, FeedbackCopyKind.CHAT_TURN, 0);
         return new FeedbackDraft(
                 id,
                 workspace.getId(),
@@ -661,11 +672,17 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 null,
                 "Discuss a focused regression test.",
                 List.of(new FeedbackBasisInput(result, null, 0)),
-                List.of(new FeedbackCopyInput(
-                        copy, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copy.toString())),
+                List.of(turn(id)),
                 Map.of(),
                 null,
                 null);
+    }
+
+    /** Private feedback always plans its one turn, also when it is withheld. */
+    private static FeedbackCopyInput turn(UUID feedback) {
+        UUID copy = FeedbackIds.copy(feedback, FeedbackCopyKind.CHAT_TURN, 0);
+        return new FeedbackCopyInput(
+                copy, FeedbackCopyKind.CHAT_TURN, 0, null, null, null, null, null, copy.toString());
     }
 
     private FeedbackDraft withheld(UUID result, FeedbackStopReason reason) {
@@ -673,8 +690,9 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
     }
 
     private FeedbackDraft withheld(FeedbackDestination destination, UUID result, FeedbackStopReason reason) {
+        UUID id = FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, result);
         return new FeedbackDraft(
-                FeedbackIds.withheld(workspace.getId(), reviewId, developerId, destination, result),
+                id,
                 workspace.getId(),
                 reviewId,
                 itemId,
@@ -684,7 +702,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
                 reason,
                 null,
                 List.of(new FeedbackBasisInput(result, null, 0)),
-                List.of(),
+                destination == FeedbackDestination.CONVERSATION ? List.of(turn(id)) : List.of(),
                 Map.of(),
                 null,
                 null);

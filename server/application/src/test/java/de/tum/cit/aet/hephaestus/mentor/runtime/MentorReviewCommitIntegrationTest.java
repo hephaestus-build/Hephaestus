@@ -1553,8 +1553,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     /** An event that opens no request still ends the record of the work, so nobody waits for feedback on it. */
     @Test
     void shouldSayWhyAWorkPlacesEventThatExpiredWroteNothing() {
-        var sealed = seeds.running("WORK_PLACE");
-        seeds.receipt(sealed.job(), List.of());
+        var sealed = seeds.sealed("WORK_PLACE");
         var place = seeds.placeEvent(sealed);
         owner.update(
                 "UPDATE mentor_event SET occurred_at = now() - interval '30 days' WHERE review_id = ?",

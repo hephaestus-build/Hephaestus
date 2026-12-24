@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -24,9 +25,12 @@ import org.jspecify.annotations.Nullable;
 @Entity
 @Table(
         name = "review_feedback",
+        // The database counts two rows without an account as the same (NULLS NOT DISTINCT).
+        uniqueConstraints =
+                @UniqueConstraint(
+                        name = "uk_review_feedback_audience",
+                        columnNames = {"review_id", "audience", "account_id"}),
         indexes = {
-            // The database counts two rows without an account as the same (NULLS NOT DISTINCT).
-            @Index(name = "uk_review_feedback_audience", columnList = "review_id, audience, account_id", unique = true),
             @Index(name = "idx_review_feedback_review", columnList = "review_id, workspace_id"),
             @Index(name = "idx_review_feedback_account", columnList = "account_id"),
             @Index(name = "idx_review_feedback_changed", columnList = "workspace_id, changed_at")

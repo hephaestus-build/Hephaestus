@@ -2138,7 +2138,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private void end(ClaimedReview review) {
         RuntimeJobTestData.updateJobs(
                 jdbc,
-                "UPDATE review_job SET status = 'COMPLETED', completed_at = now() WHERE workspace_id = ? AND id = ?",
+                "UPDATE review_job SET status = 'COMPLETED', processing_status = 'DONE', completed_at = now()"
+                        + " WHERE workspace_id = ? AND id = ?",
                 review.workspaceId(),
                 review.identity().jobId());
         var now = Instant.now();

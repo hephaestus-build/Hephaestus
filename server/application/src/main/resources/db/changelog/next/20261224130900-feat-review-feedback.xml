@@ -19,6 +19,7 @@ CREATE TABLE public.review_feedback (
     reason varchar(32),
     changed_at timestamp(6) with time zone DEFAULT clock_timestamp() NOT NULL,
     CONSTRAINT "review_feedbackPK" PRIMARY KEY (id),
+    CONSTRAINT uk_review_feedback_audience UNIQUE NULLS NOT DISTINCT (review_id, audience, account_id),
     CONSTRAINT ck_review_feedback_audience CHECK (audience IN ('WORK', 'PERSON', 'TEAM')),
     CONSTRAINT ck_review_feedback_state CHECK (state IN ('OPEN', 'FEEDBACK', 'SILENT')),
     CONSTRAINT ck_review_feedback_account CHECK ((audience = 'PERSON') = (account_id IS NOT NULL)),
@@ -29,7 +30,6 @@ INSERT INTO public.review_feedback (id, workspace_id, review_id, audience, state
 SELECT gen_random_uuid(), workspace_id, review_id, 'TEAM',
     CASE state WHEN 'DELIVERED' THEN 'FEEDBACK' ELSE 'SILENT' END, stop_reason, recorded_at
 FROM public.team_feedback;
-CREATE UNIQUE INDEX uk_review_feedback_audience ON public.review_feedback (review_id, audience, account_id) NULLS NOT DISTINCT;
 CREATE INDEX idx_review_feedback_review ON public.review_feedback (review_id, workspace_id);
 CREATE INDEX idx_review_feedback_account ON public.review_feedback (account_id);
 CREATE INDEX idx_review_feedback_changed ON public.review_feedback (workspace_id, changed_at);
@@ -55,7 +55,7 @@ BEGIN
             RAISE EXCEPTION 'a team has a feedback record only for its own review, and feedback only from its producer' USING ERRCODE = '23514';
         END IF;
     END IF;
-    RETURN NEW;
+    RETURN NULL;
 END $$;
 CREATE FUNCTION public.keep_team_feedback_of_review() RETURNS trigger LANGUAGE plpgsql AS $$
 BEGIN
@@ -66,7 +66,7 @@ BEGIN
     END IF;
     RETURN NULL;
 END $$;
-CREATE TRIGGER review_feedback_admit BEFORE INSERT OR UPDATE ON public.review_feedback
+CREATE TRIGGER review_feedback_admit AFTER INSERT OR UPDATE ON public.review_feedback
     FOR EACH ROW EXECUTE FUNCTION public.admit_review_feedback();
 CREATE TRIGGER review_feedback_kept AFTER DELETE ON public.review_feedback
     FOR EACH ROW WHEN (OLD.audience = 'TEAM') EXECUTE FUNCTION public.keep_team_feedback_of_review();
