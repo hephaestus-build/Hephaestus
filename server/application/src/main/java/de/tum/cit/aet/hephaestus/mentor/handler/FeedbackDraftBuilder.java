@@ -38,8 +38,8 @@ public final class FeedbackDraftBuilder {
     private FeedbackDraftBuilder() {}
 
     /**
-     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link or a count to
-     *     a text there, so that no text on the work shows what a private result found
+     * @param publicResults the admitted results that may speak on the work: only their quotes supply a link, and only
+     *     their quotes and words a number, to a text there, so that no text on the work shows what a private result found
      */
     public static List<FeedbackDraft> build(
             ReviewJob job,

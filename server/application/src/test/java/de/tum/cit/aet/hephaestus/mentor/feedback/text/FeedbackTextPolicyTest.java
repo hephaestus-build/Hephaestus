@@ -19,9 +19,13 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
@@ -177,8 +181,8 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 trace,
                 new ComposedFeedback.Page("Keep the cause", text, "Rethrow the cause."));
 
-        assertThat(policy.refusal(comment)).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary"));
-        assertThat(policy.refusal(card)).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body"));
+        assertThat(policy.refusal(comment, Set.of())).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary"));
+        assertThat(policy.refusal(card, Set.of())).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body"));
     }
 
     @Test
@@ -191,6 +195,34 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 .isNull();
         assertThat(quoted.broken("The export retries 6 times and then drops the cause."))
                 .isEqualTo(Rule.COUNT);
+    }
+
+    @ParameterizedTest
+    @CsvSource(delimiter = '|', textBlock = """
+            The new name is in 31 files.              |
+            The new name is in thirty-one files.      |
+            The new name is in 32 files.              | COUNT
+            See https://names.example/ for the rule.  | LINK
+            """)
+    void shouldTakeANumberButNoLinkFromTheObservationOfTheText(String text, @Nullable Rule refused) {
+        var observed = new FeedbackTextPolicy.ComposedText(
+                text, List.of("The new name is in 31 files, see https://names.example/ for the rule."));
+
+        var refusal = FeedbackTextPolicy.suppliedBy(List.of()).refusal(Map.of("summary", observed));
+
+        assertThat(refusal == null ? null : refusal.rule()).isEqualTo(refused);
+    }
+
+    /** The observations of one text supply nothing to the other text of the same review. */
+    @Test
+    void shouldNameTheTextThatStatesTheNumberOfAnotherTextsObservation() {
+        var texts = new LinkedHashMap<String, FeedbackTextPolicy.ComposedText>();
+        texts.put("summary", new FeedbackTextPolicy.ComposedText("It is in 31 files.", List.of("It is in 31 files.")));
+        texts.put(
+                "notes[0]", new FeedbackTextPolicy.ComposedText("It is in 31 files.", List.of("It sends 12 queries.")));
+
+        assertThat(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts))
+                .isEqualTo(new FeedbackTextPolicy.Refusal(Rule.COUNT, "notes[0]"));
     }
 
     /** A tens word and a following unit state one count, which a quote of only its tens does not supply (#5487). */

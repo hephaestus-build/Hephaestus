@@ -2274,8 +2274,16 @@ A refusal for one package does not clear another package's accepted feedback.
 Preparation applies `FeedbackTextPolicy` in `mentor.practices.feedback.text` to each text that the composer writes, for every destination.
 A text contains no link that a cited quote of the work did not supply.
 In feedback on the work, only the quotes of results that may speak there supply links.
-It contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
+It states a number only when a cited quote has it, or the summary or the explanation of an observation that this text rests on.
+The number of another observation of the same review does not count for it.
+On the work, a private observation supplies nothing.
+
+The text contains no GitHub, GitLab or Slack mention, no raw HTML, no image and no hidden or bidirectional control character.
 Code spans and code blocks can quote code, but not Slack syntax.
+
+A practice-page card can also state the number of pieces of work that it is about, which the server counts.
+A number that the composer worked out has no source, so it stays refused.
+The rule reads each number by itself. It proves neither that two numbers belong together nor that the observation is right.
 
 Preparation also removes each sentence that uses an internal review term, such as a severity.
 If nothing of a line note in a new package would stay, the review composer gets a refusal and writes the note again.
