@@ -1370,9 +1370,11 @@ To find a failure before the queue, dispatch `cicd.yml` with `release-preflight`
 
 A change that selects none of the filters runs none of these checks.
 When the `Images` stage succeeded, `CI Status Gate` requires each selected check to pass.
-It requires the `Kubernetes` stage in the same way, by the selection that the job itself uses.
+
+The gate requires the `Kubernetes` stage in the same way, by the selection that the job itself uses.
 A push to `main` skips this stage when it finds the run of its merge group.
 Without such a run, the push builds each image and must pass the stage.
+
 A draft, a light layer or a fork publishes no images and skips the checks.
 A run that generates release evidence also requires the sandbox qualification, because the release qualifies the images it ships.
 `scripts/ci-contract-release-checks.test.ts` checks the filters against the changes that broke each check before.
