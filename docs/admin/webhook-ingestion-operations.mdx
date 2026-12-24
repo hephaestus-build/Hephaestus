@@ -152,7 +152,7 @@ The server exports these meters on its private management listener.
 The events of a suspended workspace are not claimed, but they count in `integration.inbox.oldest.due.seconds`, also after a lock wait.
 If an admin suspends the workspace while a handler runs, the event returns to the queue and waits for the resume.
 
-The exceptions are a notice that the Slack app was removed, and a deletion. In Slack, the deleted item can be a message or a channel. In GitHub, it can be an issue, a comment or a repository. In Outline, it can be a document or a collection. For an Outline document, the event must contain the time of its last change. Hephaestus handles these events also while the workspace is suspended, so their lock waits count as usual.
+The exceptions are a notice that the Slack app was removed, and a deletion. In Slack, the deleted item can be a message or a channel. In GitHub, it can be an issue, a comment or a repository. In Outline, it can be a document or a collection. For an Outline document, the event must show the document as deleted and contain the time of its last change. Hephaestus handles these events also while the workspace is suspended, so their lock waits count as usual.
 
 An `erased-during-processing` drop is the expected result of an erasure while a handler runs. Do not replay it.
 
@@ -246,7 +246,7 @@ See the [personal-data map](./dsms/personal-data-map.mdx) for how person erasure
 ## Payload size
 
 The receiver accepts deliveries up to 25 MiB, the GitHub delivery cap.
-The inbox stores the body as it arrived.
+The inbox stores the body as it arrived, with two exceptions. Of an Outline event, it stores only the event, the IDs and the times. Of some Slack events, it stores an empty body.
 
 The receiver holds each delivery in its heap until the inbox stores it, and a body costs several times its size.
 A delivery of 256 KiB or less never waits.

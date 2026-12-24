@@ -19,6 +19,7 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import org.springframework.context.ApplicationContext;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /** Starts Hephaestus turns in a test as a worker does, with an admission that admits every turn on the test model. */
@@ -75,6 +76,13 @@ public final class ConversationTurnStarts {
     public static ConversationTurn askAndStart(
             ApplicationContext beans, MeterRegistry metrics, long workspaceId, UUID conversationId, String question) {
         String requestId = UUID.randomUUID().toString();
+        // A question goes on only for a person who has signed in and chosen an AI.
+        beans.getBean(JdbcTemplate.class)
+                .update(
+                        "UPDATE account SET status = 'ACTIVE', ai_choice = 'CLOUD', ai_choice_at = now() WHERE ai_choice IS NULL"
+                                + " AND id = (SELECT account_id FROM conversation WHERE id = ? AND workspace_id = ?)",
+                        conversationId,
+                        workspaceId);
         beans.getBean(ConversationTurnService.class)
                 .submit(
                         workspaceId,

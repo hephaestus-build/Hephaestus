@@ -41,8 +41,12 @@ public interface TokenRenewal extends CapabilityImplementation {
     }
 
     sealed interface Look {
-        /** @param expiresAt the last day of the token, or null if it never ends */
-        record Accepted(@Nullable LocalDate expiresAt) implements Look {}
+        /**
+         * @param expiresAt the last day of the token, or null if it never ends
+         * @param issuedToBot as in {@link ConnectionConfig.TokenMetadata}
+         */
+        record Accepted(
+                @Nullable LocalDate expiresAt, @Nullable Boolean issuedToBot) implements Look {}
     }
 
     sealed interface Renewal {

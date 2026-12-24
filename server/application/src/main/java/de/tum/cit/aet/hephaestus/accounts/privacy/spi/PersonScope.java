@@ -10,6 +10,8 @@ import org.jspecify.annotations.Nullable;
  * @param names the logins, display names and Git names of {@code userIds} when the scope was resolved. They find no
  *     person: they only tell whether a text still names this one. A request keeps them, because the restriction of an
  *     erased person removes their profile before the erasure reads the last texts.
+ * @param derivedResultIds results of other developers that go with the person, although no copy record names them:
+ *     {@link PersonEvidenceErasure#resultsWithoutMakers}
  */
 public record PersonScope(
         @Nullable Long accountId,
@@ -19,14 +21,15 @@ public record PersonScope(
         List<Long> outlineDocumentIds,
         List<Long> scmArtifactIds,
         List<UUID> derivedJobIds,
-        List<String> names) {
+        List<String> names,
+        List<UUID> derivedResultIds) {
     public PersonScope(@Nullable Long accountId, List<PersonIdentity> identities, List<Long> userIds) {
         this(accountId, identities, userIds, List.of());
     }
 
     public PersonScope(
             @Nullable Long accountId, List<PersonIdentity> identities, List<Long> userIds, List<String> names) {
-        this(accountId, identities, userIds, List.of(), List.of(), List.of(), List.of(), names);
+        this(accountId, identities, userIds, List.of(), List.of(), List.of(), List.of(), names, List.of());
     }
 
     public PersonScope(
@@ -55,6 +58,7 @@ public record PersonScope(
                 outlineDocumentIds,
                 scmArtifactIds,
                 derivedJobIds,
+                List.of(),
                 List.of());
     }
 
@@ -65,7 +69,8 @@ public record PersonScope(
         outlineDocumentIds = List.copyOf(outlineDocumentIds);
         scmArtifactIds = List.copyOf(scmArtifactIds);
         derivedJobIds = List.copyOf(derivedJobIds);
-        // A request that the previous release froze has none.
+        // A request that the previous release froze has neither.
         names = names == null ? List.of() : List.copyOf(names);
+        derivedResultIds = derivedResultIds == null ? List.of() : List.copyOf(derivedResultIds);
     }
 }
