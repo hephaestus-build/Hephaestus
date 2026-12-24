@@ -64,6 +64,7 @@ public interface CommitRepository extends JpaRepository<Commit, Long> {
      * unlinked commit can have an author whom nobody asked for: it was stored after the merge request was last read. The
      * head counts by itself, because the links to the commits that a force push replaced stay.
      */
+    @WorkspaceAgnostic("Names the merge requests of one shared repository that its sync asks the provider about")
     @Query(value = """
         SELECT CAST(i.number AS text) FROM issue i
         WHERE i.repository_id = :repositoryId AND i.issue_type = 'PULL_REQUEST' AND i.deleted_at IS NULL
