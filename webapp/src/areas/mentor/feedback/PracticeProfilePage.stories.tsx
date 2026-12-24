@@ -294,7 +294,7 @@ export const NothingResolvedYet = meta.story({
 		await expect(canvas.getByText("No resolved and closed feedback yet")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				"A card moves here once your work resolves it, you mark it yourself, or your workspace changes its practice.",
+				"A card moves here once your work resolves it, you mark it yourself or disagree with it, or your workspace changes its practice.",
 			),
 		).toBeVisible();
 	},

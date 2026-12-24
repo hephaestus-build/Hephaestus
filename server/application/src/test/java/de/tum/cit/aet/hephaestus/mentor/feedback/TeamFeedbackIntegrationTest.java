@@ -1,4 +1,4 @@
-package de.tum.cit.aet.hephaestus.mentor.review;
+package de.tum.cit.aet.hephaestus.mentor.feedback;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -8,11 +8,17 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewRows;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamFeedbackPort;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Objects;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
@@ -30,8 +36,8 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 
 /**
- * The record of how a team review's feedback ended (ADR 0165): which review takes one, that it is written once and never
- * changes, and when it goes.
+ * The record of a team's feedback after a review (ADR 0165): which review takes one, that it never changes once it has
+ * ended, and when it goes.
  */
 class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest {
 
@@ -50,6 +56,9 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     private TeamFeedbackPort feedback;
 
     @Autowired
+    private ReviewEnded ended;
+
+    @Autowired
     private WorkspaceLifecycleService lifecycle;
 
     @Autowired
@@ -57,6 +66,9 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
 
     @Autowired
     private TransactionTemplate transactions;
+
+    /** The records are workspace rows, which the application's role reads only for a bound workspace. */
+    private final JdbcClient owner = JdbcClient.create(PostgreSQLTestContainer.ownerJdbc());
 
     private Scenario course;
     private long workspace;
@@ -86,9 +98,9 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
             record(port -> port.withheld(workspace, observations, Cause.NOT_ADMITTED));
         }
 
-        assertThat(recorded(delivered)).containsExactly("DELIVERED:null");
-        assertThat(recorded(withheld)).containsExactly("WITHHELD:DEADLINE_PASSED");
-        assertThat(recorded(observations)).containsExactly("WITHHELD:NOT_ADMITTED");
+        assertThat(recorded(delivered)).containsExactly("FEEDBACK:null");
+        assertThat(recorded(withheld)).containsExactly("SILENT:DEADLINE_PASSED");
+        assertThat(recorded(observations)).containsExactly("SILENT:NOT_ADMITTED");
     }
 
     @Test
@@ -101,7 +113,23 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         assertThatThrownBy(() -> record(port -> port.withheld(workspace, review, Cause.DEADLINE_PASSED)))
                 .isInstanceOf(IllegalStateException.class);
 
-        assertThat(recorded(review)).containsExactly("WITHHELD:NOT_ADMITTED");
+        assertThat(recorded(review)).containsExactly("SILENT:NOT_ADMITTED");
+    }
+
+    @Test
+    void shouldEndAnOpenRecordOnceAndKeepItsEndWhenTheReviewsEndIsToldAgain() {
+        UUID review = review("TEAM");
+        var end = new ReviewEnded.End(
+                workspace, review, true, null, ReviewStatus.COMPLETE, null, new TreeSet<>(), Set.of());
+
+        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
+        assertThat(recorded(review)).containsExactly("OPEN:null");
+        record(port -> port.withheld(workspace, review, Cause.DEADLINE_PASSED));
+        transactions.executeWithoutResult(status -> ended.reviewEnded(end));
+
+        assertThat(recorded(review)).containsExactly("SILENT:DEADLINE_PASSED");
+        assertThatThrownBy(() -> record(port -> port.delivered(workspace, review)))
+                .isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -135,8 +163,8 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
             }
         }
 
-        assertThat(recorded(same)).containsExactly("DELIVERED:null");
-        assertThat(recorded(other)).containsExactly("DELIVERED:null");
+        assertThat(recorded(same)).containsExactly("FEEDBACK:null");
+        assertThat(recorded(other)).containsExactly("FEEDBACK:null");
     }
 
     @Test
@@ -154,7 +182,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     }
 
     @Test
-    void shouldRefuseAReviewThatNoTeamProducerTook() {
+    void shouldTakeFeedbackOnlyFromTheTeamProducerAndAReasonOnlyForATeamReview() {
         UUID personal = admissions
                 .pending(course, Instant.now(), course.account().getId())
                 .review()
@@ -162,22 +190,24 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         jdbc.sql("UPDATE review SET feedback_producer = 'TEAM' WHERE id = :id")
                 .param("id", personal)
                 .update();
-        UUID observations = review("OBSERVATIONS");
-        List<UUID> refused = List.of(
-                personal, review("LEGACY"), review("MENTOR"), review("WORK_PLACE"), review(null), UUID.randomUUID());
-
-        for (UUID review : refused) {
+        for (UUID review : List.of(personal, UUID.randomUUID())) {
             assertThatThrownBy(() -> record(port -> port.withheld(workspace, review, Cause.NOT_ADMITTED)))
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
-        assertThatThrownBy(() -> record(port -> port.delivered(workspace, observations)))
-                .isInstanceOf(DataIntegrityViolationException.class);
+        for (@Nullable String producer : Arrays.asList("OBSERVATIONS", "LEGACY", "MENTOR", "WORK_PLACE", null)) {
+            UUID other = review(producer);
+            assertThatThrownBy(() -> record(port -> port.delivered(workspace, other)))
+                    .as("feedback from %s", producer)
+                    .isInstanceOf(DataIntegrityViolationException.class);
+            record(port -> port.withheld(workspace, other, Cause.NOT_ADMITTED));
+            assertThat(recorded(other)).as("%s", producer).containsExactly("SILENT:NOT_ADMITTED");
+        }
         long elsewhere = Objects.requireNonNull(data.scenario().workspace().getId());
         UUID admitted = review("TEAM");
         assertThatThrownBy(() -> record(port -> port.delivered(elsewhere, admitted)))
                 .isInstanceOf(DataIntegrityViolationException.class);
 
-        for (UUID review : List.of(personal, observations, admitted))
+        for (UUID review : List.of(personal, admitted))
             assertThat(recorded(review)).isEmpty();
     }
 
@@ -186,14 +216,20 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         UUID review = review("TEAM");
 
         for (String values : List.of(
-                "'WITHHELD', 'lower_case'",
-                "'WITHHELD', 'A_REASON_THAT_IS_LONGER_THAN_32_X'",
-                "'WITHHELD', 'TWO WORDS'",
-                "'WITHHELD', NULL",
-                "'DELIVERED', 'NOT_ADMITTED'",
-                "'PENDING', 'NOT_ADMITTED'")) {
-            assertThatThrownBy(() -> jdbc.sql("INSERT INTO team_feedback(review_id, workspace_id, state, stop_reason)"
-                                    + " VALUES (:review, :ws, " + values + ")")
+                "'TEAM', NULL, 'SILENT', 'lower_case'",
+                "'TEAM', NULL, 'SILENT', 'A_REASON_THAT_IS_LONGER_THAN_32_X'",
+                "'TEAM', NULL, 'SILENT', 'TWO WORDS'",
+                "'TEAM', NULL, 'SILENT', NULL",
+                "'TEAM', NULL, 'FEEDBACK', 'NOT_ADMITTED'",
+                "'TEAM', NULL, 'OPEN', 'NOT_ADMITTED'",
+                "'TEAM', NULL, 'PENDING', NULL",
+                "'TEAM', " + course.account().getId() + ", 'FEEDBACK', NULL",
+                "'WORK', " + course.account().getId() + ", 'FEEDBACK', NULL",
+                "'PERSON', NULL, 'FEEDBACK', NULL",
+                "'STAFF', NULL, 'FEEDBACK', NULL")) {
+            assertThatThrownBy(() -> owner.sql("INSERT INTO review_feedback"
+                                    + "(id, review_id, workspace_id, audience, account_id, state, reason)"
+                                    + " VALUES (gen_random_uuid(), :review, :ws, " + values + ")")
                             .param("review", review)
                             .param("ws", workspace)
                             .update())
@@ -208,15 +244,16 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
         record(port -> port.delivered(workspace, review));
 
         for (String statement : List.of(
-                "UPDATE team_feedback SET state = 'WITHHELD', stop_reason = 'NOT_ADMITTED' WHERE review_id = :review",
-                "UPDATE team_feedback SET recorded_at = now() WHERE review_id = :review",
-                "DELETE FROM team_feedback WHERE review_id = :review")) {
-            assertThatThrownBy(() -> jdbc.sql(statement).param("review", review).update())
+                "UPDATE review_feedback SET state = 'SILENT', reason = 'NOT_ADMITTED' WHERE review_id = :review",
+                "UPDATE review_feedback SET changed_at = now() WHERE review_id = :review",
+                "DELETE FROM review_feedback WHERE review_id = :review")) {
+            assertThatThrownBy(
+                            () -> owner.sql(statement).param("review", review).update())
                     .as(statement)
                     .isInstanceOf(DataIntegrityViolationException.class);
         }
 
-        assertThat(recorded(review)).containsExactly("DELIVERED:null");
+        assertThat(recorded(review)).containsExactly("FEEDBACK:null");
     }
 
     @Test
@@ -231,7 +268,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
 
         record(port -> port.withheld(workspace, review, Cause.DEADLINE_PASSED));
 
-        assertThat(recorded(review)).containsExactly("WITHHELD:DEADLINE_PASSED");
+        assertThat(recorded(review)).containsExactly("SILENT:DEADLINE_PASSED");
     }
 
     @Test
@@ -282,7 +319,7 @@ class TeamFeedbackIntegrationTest extends AbstractResultAdmissionIntegrationTest
     }
 
     private List<String> recorded(UUID review) {
-        return jdbc.sql("SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = :id")
+        return owner.sql("SELECT state || ':' || coalesce(reason, 'null') FROM review_feedback WHERE review_id = :id")
                 .param("id", review)
                 .query((row, number) -> Objects.requireNonNull(row.getString(1)))
                 .list();

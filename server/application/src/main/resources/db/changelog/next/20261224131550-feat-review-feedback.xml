@@ -1,0 +1,369 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798092312000-1" author="hephaestus">
+        <preConditions onFail="MARK_RAN" onError="HALT">
+            <not>
+                <tableExists schemaName="public" tableName="review_feedback"/>
+            </not>
+        </preConditions>
+        <comment>What Hephaestus said after a review, one row for each audience: the work, one person or one team. It holds no text. FEEDBACK on the row of the work means that a text was stored that was not withheld at once, not that a text is on the work now. The rows of team_feedback move here, and that table goes. The rules of a team record stay: it is feedback only when the team producer took the review, once it has ended it never changes, and it goes only with its review.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE TABLE public.review_feedback (
+    id uuid NOT NULL,
+    workspace_id bigint NOT NULL,
+    review_id uuid NOT NULL,
+    audience varchar(16) NOT NULL,
+    account_id bigint,
+    state varchar(16) NOT NULL,
+    reason varchar(32),
+    changed_at timestamp(6) with time zone DEFAULT clock_timestamp() NOT NULL,
+    CONSTRAINT "review_feedbackPK" PRIMARY KEY (id),
+    CONSTRAINT uk_review_feedback_audience UNIQUE NULLS NOT DISTINCT (review_id, audience, account_id),
+    CONSTRAINT ck_review_feedback_audience CHECK (audience IN ('WORK', 'PERSON', 'TEAM')),
+    CONSTRAINT ck_review_feedback_state CHECK (state IN ('OPEN', 'FEEDBACK', 'SILENT')),
+    CONSTRAINT ck_review_feedback_account CHECK ((audience = 'PERSON') = (account_id IS NOT NULL)),
+    CONSTRAINT ck_review_feedback_reason CHECK ((state = 'SILENT') = (reason IS NOT NULL)),
+    CONSTRAINT ck_review_feedback_reason_code CHECK (reason ~ '^[A-Z][A-Z_]{0,31}$')
+);
+INSERT INTO public.review_feedback (id, workspace_id, review_id, audience, state, reason, changed_at)
+SELECT gen_random_uuid(), workspace_id, review_id, 'TEAM',
+    CASE state WHEN 'DELIVERED' THEN 'FEEDBACK' ELSE 'SILENT' END, stop_reason, recorded_at
+FROM public.team_feedback;
+CREATE INDEX idx_review_feedback_review ON public.review_feedback (review_id, workspace_id);
+CREATE INDEX idx_review_feedback_account ON public.review_feedback (account_id);
+CREATE INDEX idx_review_feedback_changed ON public.review_feedback (workspace_id, changed_at);
+ALTER TABLE public.review_feedback
+    ADD CONSTRAINT sfk_review_feedback_review FOREIGN KEY (review_id, workspace_id) REFERENCES public.review (id, workspace_id) ON DELETE CASCADE,
+    ADD CONSTRAINT sfk_review_feedback_account FOREIGN KEY (account_id) REFERENCES public.account (id);
+
+DROP TABLE public.team_feedback;
+DROP FUNCTION public.keep_team_feedback_of_review();
+DROP FUNCTION public.refuse_team_feedback_change();
+DROP FUNCTION public.admit_team_feedback();
+
+CREATE FUNCTION public.admit_review_feedback() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    IF TG_OP = 'UPDATE' AND OLD.audience = 'TEAM' AND OLD.state <> 'OPEN' THEN
+        RAISE EXCEPTION 'the feedback record of a team that ended never changes' USING ERRCODE = '23514';
+    END IF;
+    IF NEW.audience = 'TEAM' THEN
+        PERFORM 1 FROM public.review r
+            WHERE r.id = NEW.review_id AND r.workspace_id = NEW.workspace_id AND r.audience = 'TEAM'
+            AND (r.feedback_producer = 'TEAM' OR NEW.state = 'SILENT');
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'a team has a feedback record only for its own review, and feedback only from its producer' USING ERRCODE = '23514';
+        END IF;
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE FUNCTION public.keep_team_feedback_of_review() RETURNS trigger LANGUAGE plpgsql AS $$
+BEGIN
+    -- Where the review is being deleted, nothing is found.
+    PERFORM 1 FROM public.review r WHERE r.id = OLD.review_id AND r.workspace_id = OLD.workspace_id;
+    IF FOUND THEN
+        RAISE EXCEPTION 'the feedback record of a team goes only with its review' USING ERRCODE = '23514';
+    END IF;
+    RETURN NULL;
+END $$;
+CREATE TRIGGER review_feedback_admit AFTER INSERT OR UPDATE ON public.review_feedback
+    FOR EACH ROW EXECUTE FUNCTION public.admit_review_feedback();
+CREATE TRIGGER review_feedback_kept AFTER DELETE ON public.review_feedback
+    FOR EACH ROW WHEN (OLD.audience = 'TEAM') EXECUTE FUNCTION public.keep_team_feedback_of_review();
+
+ALTER TABLE public.review_feedback ENABLE ROW LEVEL SECURITY;
+CREATE POLICY review_feedback_owner ON public.review_feedback TO hephaestus_app
+    USING (workspace_id = public.current_owner_workspace())
+    WITH CHECK (workspace_id = public.current_owner_workspace());
+        ]]></sql>
+        <rollback><stop>Stop every role, restore the verified pre-upgrade database backup and start the previous release.</stop></rollback>
+    </changeSet>
+    <changeSet id="1798092312000-2" author="hephaestus">
+        <comment>A record is written in the transaction of the fact that it records. That transaction can hold the account of a person's request, which cannot also bind a workspace. So it writes through a narrow function, and a person's erasure, which spans workspaces, lists and deletes through two others.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+-- Writes the record of one audience or leaves a stronger one: feedback replaces a reason, and either replaces an open
+-- record. A team's record that has ended never changes. Returns the record as it stands after the call, and whether the
+-- call wrote it. Without may_create, only a record that is there can change. A transaction that is bound to one account
+-- writes no record of another person. The end of a review writes for several people and binds no account.
+CREATE OR REPLACE FUNCTION public.record_review_feedback(p_workspace bigint, p_review uuid, p_audience varchar, p_account bigint,
+    p_state varchar, p_reason varchar, may_create boolean)
+    RETURNS TABLE(recorded_state varchar, recorded_reason varchar, changed boolean)
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    written integer;
+BEGIN
+    IF p_account <> public.current_owner_account() THEN
+        RAISE EXCEPTION 'record_review_feedback: another account is bound' USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    INSERT INTO public.review_feedback AS f (id, workspace_id, review_id, audience, account_id, state, reason)
+    SELECT gen_random_uuid(), p_workspace, p_review, p_audience, p_account, p_state, p_reason
+    WHERE may_create OR EXISTS (SELECT FROM public.review_feedback x WHERE x.review_id = p_review
+        AND x.audience = p_audience AND x.account_id IS NOT DISTINCT FROM p_account)
+    ON CONFLICT (review_id, audience, account_id) DO UPDATE
+    SET state = excluded.state, reason = excluded.reason, changed_at = clock_timestamp()
+    WHERE f.workspace_id = excluded.workspace_id
+      AND ((f.state = 'OPEN' AND excluded.state <> 'OPEN')
+        OR (f.state = 'SILENT' AND excluded.state = 'FEEDBACK' AND f.audience <> 'TEAM'));
+    GET DIAGNOSTICS written = ROW_COUNT;
+    -- A statement of its own: under READ COMMITTED it sees the record that the write waited for.
+    RETURN QUERY SELECT x.state, x.reason, written > 0 FROM public.review_feedback x
+        WHERE x.workspace_id = p_workspace AND x.review_id = p_review AND x.audience = p_audience
+          AND x.account_id IS NOT DISTINCT FROM p_account;
+END $$;
+REVOKE ALL ON FUNCTION public.record_review_feedback(bigint, uuid, varchar, bigint, varchar, varchar, boolean) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.record_review_feedback(bigint, uuid, varchar, bigint, varchar, varchar, boolean) TO hephaestus_app;
+
+CREATE OR REPLACE FUNCTION public.person_review_feedback() RETURNS SETOF public.review_feedback
+    LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT f.* FROM public.review_feedback f WHERE f.account_id = public.current_owner_account()
+$$;
+REVOKE ALL ON FUNCTION public.person_review_feedback() FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.person_review_feedback() TO hephaestus_app;
+
+-- Deletes the records of the bound account and returns how many. The erasure also takes the request of a person's own
+-- mentor, and only that request would have ended the open record of the work, so that record ends here. Its reason names
+-- nobody. The mentor of a work place keeps its request, which still ends the record itself.
+CREATE OR REPLACE FUNCTION public.erase_person_review_feedback(work_reason varchar) RETURNS bigint
+    LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+DECLARE
+    reviews uuid[];
+BEGIN
+    WITH erased AS (
+        DELETE FROM public.review_feedback f WHERE f.account_id = public.current_owner_account() RETURNING f.review_id
+    ) SELECT coalesce(array_agg(review_id), '{}') INTO reviews FROM erased;
+    UPDATE public.review_feedback f SET state = 'SILENT', reason = work_reason, changed_at = clock_timestamp()
+    WHERE f.review_id = ANY(reviews) AND f.audience = 'WORK' AND f.state = 'OPEN'
+      AND EXISTS (SELECT FROM public.review r WHERE r.id = f.review_id AND r.feedback_producer = 'MENTOR');
+    RETURN cardinality(reviews);
+END $$;
+REVOKE ALL ON FUNCTION public.erase_person_review_feedback(varchar) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.erase_person_review_feedback(varchar) TO hephaestus_app;
+
+-- Retention needs only the workspaces due for cleanup. It then deletes the records of each as that workspace.
+CREATE OR REPLACE FUNCTION public.workspaces_with_expired_review_feedback(cutoff timestamp with time zone)
+    RETURNS SETOF bigint LANGUAGE sql STABLE SECURITY DEFINER SET search_path = pg_catalog, pg_temp AS $$
+    SELECT DISTINCT f.workspace_id FROM public.review_feedback f
+    WHERE f.account_id IS NOT NULL AND f.changed_at <= cutoff
+$$;
+REVOKE ALL ON FUNCTION public.workspaces_with_expired_review_feedback(timestamp with time zone) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION public.workspaces_with_expired_review_feedback(timestamp with time zone) TO hephaestus_app;
+        ]]></sql>
+        <rollback>
+            <sql>
+                DROP FUNCTION public.workspaces_with_expired_review_feedback(timestamp with time zone);
+                DROP FUNCTION public.erase_person_review_feedback(varchar);
+                DROP FUNCTION public.person_review_feedback();
+                DROP FUNCTION public.record_review_feedback(bigint, uuid, varchar, bigint, varchar, varchar, boolean);
+            </sql>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798092312000-3" author="hephaestus">
+        <comment>The admitted rule ACCOUNT_ABSORB of person_row_sweep takes the records too: the claiming account takes over those of the unclaimed account, and two records of one review become one.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+CREATE OR REPLACE FUNCTION public.person_row_sweep(rule text, subject_id bigint, other_id bigint, cutoff timestamp with time zone)
+    RETURNS integer
+    LANGUAGE plpgsql VOLATILE SECURITY DEFINER SET search_path = pg_catalog, pg_temp
+    AS $$
+DECLARE
+    changed integer := 0;
+    counted integer;
+    clash record;
+    absorbed record;
+    admitted boolean;
+    bound timestamp with time zone;
+BEGIN
+    IF rule IN ('WORKSPACE_PURGE', 'ACCOUNT_ABSORB') THEN
+        -- Hash the supplied and expected MACs before comparing their bytes.
+        SELECT EXISTS (
+            SELECT FROM lifecycle_private.sweep_key k
+            WHERE sha256(convert_to(encode(sha256(k.outer_pad || sha256(k.inner_pad || convert_to(
+                concat_ws(':', 'person_row_sweep', rule, subject_id, COALESCE(other_id::text, '-'),
+                          pg_current_xact_id(), pg_backend_pid(), extract(epoch FROM transaction_timestamp())),
+                'UTF8'))), 'hex'), 'UTF8'))
+                = sha256(convert_to(current_setting('hephaestus.sweep_admission', true), 'UTF8'))
+        ) INTO admitted;
+    END IF;
+    IF rule = 'WORKSPACE_PURGE' THEN
+        -- subject_id is the purged workspace. A soft purge keeps the workspace row, so no cascade fires.
+        IF subject_id IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: WORKSPACE_PURGE needs the workspace' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- A personal space is purged only by its owner's erasure, which suspends it first.
+        PERFORM FROM public.workspace w
+        WHERE w.id = subject_id
+          AND ((w.kind = 'TEAM' AND w.status IN ('ACTIVE', 'SUSPENDED')) OR (w.kind = 'PERSONAL' AND w.status = 'SUSPENDED'))
+        FOR UPDATE;
+        IF NOT FOUND THEN
+            RAISE EXCEPTION 'person_row_sweep: workspace is unavailable for purge'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        DELETE FROM public.conversation_entry WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation_turn WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        DELETE FROM public.conversation WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- After the feedback, so no delete of feedback keeps another place.
+        DELETE FROM public.feedback_copy_location WHERE workspace_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPIRED_EXPORTS' THEN
+        -- cutoff is now: a ready export past its expiry loses its payload. A cutoff in the future counts as now.
+        IF cutoff IS NULL THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPIRED_EXPORTS needs the cutoff' USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        -- One call expires at most 100 exports, by expiry and key. Account erasure locks the account before its
+        -- exports, so a busy account is skipped, and so is an export that another transaction holds: the job commits
+        -- each call and calls again, and its next run retries what it skipped (ExportRetentionSweeper). The bound is a
+        -- variable, so the ready-expiry index can range on it.
+        bound := LEAST(cutoff, statement_timestamp());
+        WITH due AS MATERIALIZED (
+            SELECT x.id FROM public.account_export x JOIN public.account a ON a.id = x.account_id
+            WHERE x.status = 'READY' AND x.expires_at < bound AND a.status IN ('UNCLAIMED', 'ACTIVE', 'BLOCKED')
+            ORDER BY x.expires_at, x.id
+            LIMIT 100
+            FOR UPDATE OF x SKIP LOCKED
+            FOR SHARE OF a SKIP LOCKED
+        )
+        UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+        FROM due
+        WHERE x.id = due.id;
+        GET DIAGNOSTICS changed = ROW_COUNT;
+    ELSIF rule = 'ACCOUNT_ABSORB' THEN
+        -- subject_id is the absorbed account and other_id the account that claimed it. Where both have a main
+        -- conversation in a workspace, the absorbed main's entries follow the claiming main's entries, its turns and
+        -- threads move, and it is deleted. Every other conversation of the absorbed account changes owner.
+        IF subject_id IS NULL OR other_id IS NULL OR subject_id = other_id THEN
+            RAISE EXCEPTION 'person_row_sweep: ACCOUNT_ABSORB needs two different accounts'
+                USING ERRCODE = 'invalid_parameter_value';
+        END IF;
+        IF NOT admitted THEN
+            RAISE EXCEPTION 'person_row_sweep: lifecycle admission required'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        -- Only an unclaimed account is absorbed, by an account that its verified owner signs in to. Both rows are locked
+        -- in id order, as the account service locks them, so a concurrent claim cannot change either status.
+        PERFORM FROM public.account a WHERE a.id IN (subject_id, other_id) ORDER BY a.id FOR UPDATE;
+        IF NOT EXISTS (SELECT FROM public.account a WHERE a.id = subject_id AND a.status = 'UNCLAIMED')
+           OR NOT EXISTS (SELECT FROM public.account a WHERE a.id = other_id AND a.status IN ('ACTIVE', 'BLOCKED')) THEN
+            RAISE EXCEPTION 'person_row_sweep: only an unclaimed account is absorbed, by an active or blocked account'
+                USING ERRCODE = 'object_not_in_prerequisite_state';
+        END IF;
+        FOR clash IN
+            SELECT a.workspace_id, a.id AS absorbed_id, k.id AS kept_id FROM public.conversation a
+            JOIN public.conversation k ON k.workspace_id = a.workspace_id
+                AND k.account_id = other_id AND k.parent_conversation_id IS NULL
+            WHERE a.account_id = subject_id AND a.parent_conversation_id IS NULL
+            ORDER BY a.id
+            FOR UPDATE OF a, k
+        LOOP
+            -- The caller prepares each clash first: it returns a running turn of the absorbed main to the queue, moves
+            -- the absorbed main's queued runs to the claiming main, and erases the absorbed main's summaries, which
+            -- summarize a conversation that no longer exists alone.
+            IF EXISTS (SELECT FROM public.conversation_turn t
+                       WHERE t.conversation_id = clash.absorbed_id AND t.status = 'RUNNING')
+               OR EXISTS (SELECT FROM public.agent_run r
+                          WHERE r.workspace_id = clash.workspace_id AND r.state = 'QUEUED'
+                            AND r.concurrency_key = 'conversation:' || clash.absorbed_id)
+               OR EXISTS (SELECT FROM public.conversation_entry e
+                          WHERE e.conversation_id = clash.absorbed_id AND e.kind = 'SUMMARY' AND e.redacted_at IS NULL) THEN
+                RAISE EXCEPTION 'person_row_sweep: the absorbed conversation % is not prepared', clash.absorbed_id
+                    USING ERRCODE = 'object_not_in_prerequisite_state';
+            END IF;
+            UPDATE public.conversation_entry e SET conversation_id = clash.kept_id, account_id = other_id,
+                seq = top.seq + moved.position
+            FROM (SELECT x.id, row_number() OVER (ORDER BY x.seq) AS position
+                  FROM public.conversation_entry x WHERE x.conversation_id = clash.absorbed_id) moved,
+                 (SELECT COALESCE(max(y.seq), 0) AS seq FROM public.conversation_entry y
+                  WHERE y.conversation_id = clash.kept_id) top
+            WHERE e.id = moved.id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation_turn SET conversation_id = clash.kept_id, account_id = other_id
+            WHERE conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            UPDATE public.conversation SET parent_conversation_id = clash.kept_id
+            WHERE parent_conversation_id = clash.absorbed_id;
+            GET DIAGNOSTICS counted = ROW_COUNT;
+            changed := changed + counted;
+            SELECT c.slack_team_id, c.slack_user_id, c.slack_channel_id, c.last_activity_at, c.last_read_at
+            INTO absorbed FROM public.conversation c WHERE c.id = clash.absorbed_id;
+            DELETE FROM public.conversation WHERE id = clash.absorbed_id;
+            -- The Slack identity moves with the merge when the claiming main has none, so the DM keeps its conversation.
+            UPDATE public.conversation SET
+                slack_user_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_user_id ELSE slack_user_id END,
+                slack_channel_id = CASE WHEN slack_team_id IS NULL THEN absorbed.slack_channel_id ELSE slack_channel_id END,
+                slack_team_id = COALESCE(slack_team_id, absorbed.slack_team_id),
+                last_activity_at = GREATEST(last_activity_at, absorbed.last_activity_at),
+                last_read_at = GREATEST(last_read_at, absorbed.last_read_at)
+            WHERE id = clash.kept_id;
+        END LOOP;
+        UPDATE public.conversation SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+    ELSIF rule = 'EXPORT_SOURCES_CHANGED' THEN
+        IF pg_catalog.pg_trigger_depth() = 0 THEN
+            RAISE EXCEPTION 'person_row_sweep: EXPORT_SOURCES_CHANGED runs only from the triggers of its sources'
+                USING ERRCODE = 'insufficient_privilege';
+        END IF;
+        IF subject_id IS NOT NULL THEN
+            -- Keep publication behind an open source change, but leave export row locks until all source writes finish.
+            PERFORM pg_catalog.pg_advisory_xact_lock_shared(
+                pg_catalog.hashtext('account-export-sources'), pg_catalog.hashtext(CAST(subject_id AS text)) & 63);
+            INSERT INTO lifecycle_private.export_expiry_queue (transaction_id, account_id)
+            VALUES (pg_current_xact_id(), subject_id) ON CONFLICT DO NOTHING;
+        ELSE
+            -- The first deferred trigger drains this transaction's owners.
+            -- See "Account export locks" in docs/contributor/transactions.mdx.
+            WITH owners AS (
+                DELETE FROM lifecycle_private.export_expiry_queue
+                WHERE transaction_id = pg_current_xact_id()
+                RETURNING account_id
+            ), due AS MATERIALIZED (
+                SELECT x.id FROM public.account_export x
+                WHERE x.status = 'READY' AND x.account_id IN (SELECT account_id FROM owners)
+                ORDER BY x.id
+                FOR UPDATE OF x
+            )
+            UPDATE public.account_export x SET status = 'EXPIRED', payload = NULL
+            FROM due WHERE x.id = due.id;
+            GET DIAGNOSTICS changed = ROW_COUNT;
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'person_row_sweep: unknown rule %', rule USING ERRCODE = 'invalid_parameter_value';
+    END IF;
+    RETURN changed;
+END
+$$;
+        ]]></sql>
+        <rollback changeSetId="1797711223867-3" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261223214503-feat-deleted-copy-locations.xml"/>
+    </changeSet>
+</databaseChangeLog>

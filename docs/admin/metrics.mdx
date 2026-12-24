@@ -121,21 +121,16 @@ A job from before this change can hold `LEGACY` with no reason. That job never s
 | `stage` | From | To |
 | --- | --- | --- |
 | `capture` | The start of the evidence capture | The inputs of every practice are ready |
-| `sandbox` | The launch of the sandbox that runs the practice sessions | Its result |
 | `composition` | The claim of the `review_compose` run in the review's sandbox | The run's end, or its hand-on to another attempt |
 
-Its `outcome` is `ok`, `failed`, `partial`, `handed_on` or `authority_changed`.
+Its `outcome` is `ok`, `failed`, `handed_on` or `authority_changed`.
 `handed_on` means that composition stopped for a passing cause, and another attempt continues it.
 `authority_changed` means that access to the workspace narrowed while the stage ran, and a recheck stopped it.
 
-A sandbox that exits with any other code than 0 or the partial-review code 78 is `failed`, also when it admitted results.
-A sandbox that left a practice without a result and staged the rest is `partial`. Another attempt can continue the review.
-A sandbox that had no room is not a sample: the attempt waits in the queue.
-
 A composition run that loses its lease is not a sample: the run reaper queues it again.
 The stages do not add up to the attempt.
-An attempt that resumes a composition has a `composition` sample, but no `capture` and no `sandbox` sample.
-The `capture` and `sandbox` stages are also spans, `practice_review.<stage>`, under the attempt's `practice_review.execute` span.
+An attempt that resumes a composition has a `composition` sample, but no `capture` sample.
+The `capture` stage is also a span, `practice_review.capture`, under the attempt's `practice_review.execute` span.
 
 The runner checks and admits results through three server routes.
 Their durations are in `http_server_requests_seconds`:
@@ -257,7 +252,7 @@ The servers count each change into a settled state, when the change commits.
 | `practice_feedback_send_attempts` | Gauge | none | Most attempts of a feedback send that has not ended |
 | `practice_feedback_send_readback_limit` | Gauge | none | Attempts at which a send whose copies stay unresolved ends `UNCERTAIN` |
 | `practice_copy_guardrail_checks_total` | Counter | `outcome`: `passed`, `destination`, `reference`, `required_problem`, `markdown` | Each guardrail check of a copy on the work, by the guardrail that refused it |
-| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
+| `practice_feedback_settled_total` | Counter | `destination`, `state`, `reason` | Each time feedback reaches a settled state. `withheld` with `not_written` is feedback that Hephaestus could not write, so nothing is stored. A private cause does not count there. A developer's answer counts as `not_sent_again`, with `nothing_new`, `repeats_delivered_note` and `composer_withheld`, as staff read it. The `feedback.copy.settled` log line uses the same reason |
 | `practice_review_first_delivery_seconds` | Histogram | `trigger` | From the occasion of a review to its first posted copy |
 | `practice_feedback_mark_restore_waiting` | Gauge | none | Feedback whose mark was removed while its work was unavailable and still waits for the recovery sweep. NaN when the count cannot be read. |
 | `practice_feedback_oldest_waiting_seconds` | Gauge | none | The age of the oldest feedback on the work that may be sent and has no posted copy |
@@ -1128,7 +1123,7 @@ Each server replica counts its own failed reads.
 
 | Prometheus name | Type | Labels | Meaning |
 | --- | --- | --- | --- |
-| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. |
+| `practice_work_lookup_failures_total` | Counter | `part` | Reads that failed inside an answer that succeeded. `workspace`: a workspace could not be asked about the work. `trace`: the work was found, and the review status could not be read. `feedback`: the trace of a review was read, and its feedback could not be read. |
 
 `HephaestusWorkLookupFailing` reads this counter.
 

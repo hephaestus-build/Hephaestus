@@ -97,6 +97,26 @@ void describe("engaging-with-inline-review-comments", () => {
 });
 
 void describe("defers-review-asks-into-tracked-work", () => {
+	void it("lists the asks on merged work without the size of the change", async () => {
+		const result = await runBundled("defers-review-asks-into-tracked-work", {
+			item: {
+				author: "author",
+				is_merged: true,
+				additions: undefined,
+				deletions: undefined,
+				changed_files: undefined,
+			},
+			context: {
+				"comments.json": [],
+				"general_comments.json": {
+					comments: [{ id: 5, author: "reviewer", body: "Please add a test for the empty list." }],
+				},
+				"review_threads.json": { threads: [], reviewDecisions: [] },
+			},
+		});
+		assert.equal(result.facts?.asks, 1);
+	});
+
 	void it("does not say that no ask exists when a comment is left out", async () => {
 		const result = await runBundled("defers-review-asks-into-tracked-work", {
 			item: { author: "author", is_merged: true },
@@ -1055,6 +1075,25 @@ void describe("migrated workspace practice scripts", () => {
 		assert.equal(untitled.facts?.descriptionWords, 8);
 		assert.equal(untitled.facts.bodyRepeatsTitle, undefined);
 		assert.match(untitled.directions?.[0] ?? "", /unknown rather than empty: title\./u);
+	});
+
+	void it("says that an unknown number of changed files is not known", async () => {
+		const context = { "commits.json": { commits: [commit("Add CSV export", 1)] } };
+		const described = await runBundled("describes-the-change-beyond-the-template", {
+			item: { title: "Add CSV export", body: "Adds the export.", changed_files: undefined },
+			context,
+		});
+		const titled = await runBundled("titles-commits-and-requests-by-their-change", {
+			item: { title: "Add CSV export", changed_files: undefined },
+			context,
+		});
+		for (const result of [described, titled]) {
+			assert.equal(result.facts?.changedFiles, undefined);
+			assert.match(
+				result.directions?.join(" ") ?? "",
+				/The number of changed files is not known\. Read the size of the change from the diff\./u,
+			);
+		}
 	});
 
 	void it("reads commit subjects when the title was not captured", async () => {

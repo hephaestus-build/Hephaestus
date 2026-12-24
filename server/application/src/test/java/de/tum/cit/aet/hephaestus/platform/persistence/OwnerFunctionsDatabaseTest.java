@@ -461,9 +461,32 @@ class OwnerFunctionsDatabaseTest {
                 }
             }
             case ACCOUNT_ABSORB -> {
-                // The claiming account takes every conversation of the absorbed one.
+                // The claiming account takes the records of what Hephaestus said after a review. Two records of one
+                // review become one, with the stronger state.
+                try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    // The seed has no review.
+                    jdbc(connection).execute("""
+                            ALTER TABLE review_feedback DROP CONSTRAINT sfk_review_feedback_review;
+                            INSERT INTO review_feedback (id, workspace_id, review_id, audience, account_id, state, reason)
+                            SELECT gen_random_uuid(), 1, r.review::uuid, 'PERSON', r.account, r.state, r.reason
+                            FROM (VALUES
+                                ('00000000-0000-0000-0000-00000000f001', 11, 'FEEDBACK', NULL),
+                                ('00000000-0000-0000-0000-00000000f001', 12, 'SILENT', 'NOT_WRITTEN'),
+                                ('00000000-0000-0000-0000-00000000f002', 11, 'OPEN', NULL),
+                                ('00000000-0000-0000-0000-00000000f002', 12, 'SILENT', 'NEWER_REVIEW'),
+                                ('00000000-0000-0000-0000-00000000f003', 12, 'OPEN', NULL)
+                            ) AS r(review, account, state, reason)
+                            """);
+                }
                 sweepAsApplication(database, rule, 12, 11L);
                 try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+                    assertThat(jdbc(connection)
+                                    .queryForList(
+                                            "SELECT concat_ws(' ', right(review_id::text, 1), account_id, state, reason)"
+                                                    + " FROM review_feedback ORDER BY review_id",
+                                            String.class))
+                            .containsExactly("1 11 FEEDBACK", "2 11 SILENT NEWER_REVIEW", "3 11 OPEN");
+                    // It also takes every conversation of the absorbed one.
                     assertThat(jdbc(connection)
                                     .queryForObject(
                                             "SELECT count(*) FROM conversation WHERE account_id = 12", Long.class))

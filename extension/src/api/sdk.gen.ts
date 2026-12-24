@@ -261,7 +261,6 @@ import type {
 	AssignModelResponses,
 	AuthorizeMcpClientData,
 	AuthorizeMcpClientErrors,
-	AuthorizeMcpClientResponses,
 	BindPracticeGroupData,
 	BindPracticeGroupErrors,
 	BindPracticeGroupResponses,
@@ -735,6 +734,9 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
+	GetReviewTraceData,
+	GetReviewTraceErrors,
+	GetReviewTraceResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -4561,12 +4563,8 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
  */
 export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 	options?: Options<AuthorizeMcpClientData, ThrowOnError>,
-): RequestResult<AuthorizeMcpClientResponses, AuthorizeMcpClientErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AuthorizeMcpClientResponses,
-		AuthorizeMcpClientErrors,
-		ThrowOnError
-	>({
+): RequestResult<unknown, AuthorizeMcpClientErrors, ThrowOnError> =>
+	(options?.client ?? client).get<unknown, AuthorizeMcpClientErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -11081,6 +11079,26 @@ export const exportReviewSarif = <ThrowOnError extends boolean = false>(
 			...options,
 		},
 	);
+
+/**
+ * Follow a review from its event to the comments on the work
+ *
+ * Each planned practice with its result or the reason why it has none, and the feedback that rests on the results. A personal review and a review whose work may not be read any more have a state and a day, and no content. How a person reacted to feedback is private and is never part of the answer.
+ */
+export const getReviewTrace = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewTraceData, ThrowOnError>,
+): RequestResult<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewTraceResponses, GetReviewTraceErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/trace",
+		...options,
+	});
 
 /**
  * List the current developer's practice standings

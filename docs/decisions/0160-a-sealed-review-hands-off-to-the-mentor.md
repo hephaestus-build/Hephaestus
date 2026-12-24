@@ -3,7 +3,7 @@
 **Status:** Accepted
 **Date:** 2026-11-27
 **Authors:** Felix T.J. Dietrich
-**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed) (accepted, coordinator decision): the unused store of personal advice is removed.
+**Amended by:** [Amendment of 2026-12-06](#amendment-of-2026-12-06-the-mentor-considers-eligible-results-and-problems) (accepted, Felix 12-05 call). [Amendment of 2026-12-08](#amendment-of-2026-12-08-the-work-place-producer-decides-through-the-mentor) (accepted, coordinator decision): a `WORK_PLACE` review goes through the mentor's inbox, and the weekly digest is a legacy route. [Amendment of 2026-12-14](#amendment-of-2026-12-14-the-mentor-is-the-only-producer) (accepted, coordinator decisions): every route goes through the mentor, and `LEGACY` is removed. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review) (accepted, coordinator and Felix decisions): the mentor's feedback follows the rule of the review for the AI choice and the model. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-private-feedback-has-a-day) (accepted, coordinator decision): the private feedback of a review can come up to 24 hours after its seal. [Amendment of 2026-12-23](#amendment-of-2026-12-23-the-unused-store-of-personal-advice-is-removed) (accepted, coordinator decision): the unused store of personal advice is removed. [Amendment of 2026-12-24](#amendment-of-2026-12-24-a-text-can-state-the-numbers-of-its-observations) (accepted, coordinator decision): a text can state the numbers of the observations that it rests on.
 
 **Amends:** [ADR 0086](0086-a-practice-review-stages-seals-then-composes-and-each-stage-records-why-it-stops.md): its compose stage, decisions 11 to 14 and the private destinations of decision 16. [ADR 0121](0121-a-composer-on-a-shared-thread-writes-feedback-on-the-work-and-cannot-read-private-data.md): the cutover steps.
 
@@ -529,7 +529,7 @@ Without it, a person hears nothing private about a practice that only one piece 
 
 This amendment replaces the sentences on conversation notes in decision 3, in item 6 of the amendment of 2026-12-14 and in its consequences.
 
-- Bad: a summary that breaks a text rule, for example with a number that no quote supplies, gives no note.
+- Bad: a summary that breaks a text rule, for example with a mention, gives no note.
 
 **Confirmation of this amendment:**
 
@@ -575,3 +575,28 @@ Each later change to erasure had to carry them.
    They never shared rows with the removed store.
 4. **The answers in a conversation keep their rules.** A withdrawal of results still redacts the answers that showed feedback based on them.
    The retention of results still keeps those answers.
+
+## Amendment of 2026-12-24: a text can state the numbers of its observations
+
+**Status of this amendment:** Accepted (coordinator decision of 2026-12-24).
+
+The composer gets the observation as the fact that it must tell.
+So the feedback must be able to state a number that the observation states, such as "31 files".
+
+**Decision.** The numbers in the summary and the explanation of an observation, and of its problems, count like the numbers in a cited quote.
+
+1. **Only for the text that rests on that observation.** The number of another observation of the same review does not count for it. The cited quotes of the review still count for each of its texts.
+2. **Only what can speak there.** A private observation supplies nothing to a text on the work.
+3. **Nothing else changes.** A link still needs a cited quote. A number that the composer worked out has no source, so it stays refused. The server verifies only one count, the pieces of work that a card is about.
+
+**Consequence.**
+
+- Good: feedback can say what the observation says.
+- Bad: the rule proves only that the feedback has no number without a source. It does not prove that the observation is right.
+- Bad: the rule checks each number by itself, not the sentence around it. An observation that has a 3 and a 5 also permits "3 of 5".
+- Neutral: the rule does not recognize a score that an observation itself states. The instruction in `feedback-composer.md` forbids a count as a score. The mentor's prompts have no such sentence.
+
+**Confirmation of this amendment:**
+
+- `FeedbackDraftBuilderTest`: which observation supplies a number to which text, for each destination.
+- `WorkPlaceShadowComparisonTest`: the same for the mentor's comment on the work, with a private observation in the review.

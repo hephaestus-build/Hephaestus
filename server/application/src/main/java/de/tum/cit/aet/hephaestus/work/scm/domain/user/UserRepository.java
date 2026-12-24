@@ -40,7 +40,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
             @Param("providerIds") Collection<Long> providerIds, @Param("nativeIds") Collection<Long> nativeIds);
 
     @Query("""
-        SELECT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin(u.providerId, u.login)
+        SELECT new de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderLogin(u.providerId, u.nativeId, u.login)
         FROM User u WHERE u.id IN :ids
         """)
     List<ProviderLogin> findProviderLogins(@Param("ids") Collection<Long> ids);

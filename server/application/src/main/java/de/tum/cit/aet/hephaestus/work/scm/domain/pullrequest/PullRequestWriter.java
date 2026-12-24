@@ -57,7 +57,11 @@ public class PullRequestWriter {
             @Nullable String headRefOid,
             @Nullable String baseRefOid) {}
 
-    /** An omitted count preserves the stored value. A reported zero replaces it. */
+    /**
+     * An omitted count preserves the stored value, and a reported zero replaces it. All counts but the comments belong
+     * to one diff: a write with another head or target that omits one of them makes them unknown
+     * ({@link PullRequest#countsKnown}).
+     */
     @NamedInterface("spi")
     public record Counts(
             @Nullable Integer comments,

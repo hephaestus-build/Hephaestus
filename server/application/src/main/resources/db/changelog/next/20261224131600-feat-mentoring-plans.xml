@@ -356,6 +356,20 @@ BEGIN
         UPDATE public.feedback_copy_location SET person_account_id = other_id WHERE person_account_id = subject_id;
         GET DIAGNOSTICS counted = ROW_COUNT;
         changed := changed + counted;
+        -- Where both accounts have a record of one review, the claiming account's record takes the stronger state.
+        UPDATE public.review_feedback kept SET state = other.state, reason = other.reason, changed_at = other.changed_at
+        FROM public.review_feedback other
+        WHERE kept.account_id = other_id AND other.account_id = subject_id
+          AND other.review_id = kept.review_id AND other.workspace_id = kept.workspace_id
+          AND ((kept.state = 'OPEN' AND other.state <> 'OPEN') OR (kept.state = 'SILENT' AND other.state = 'FEEDBACK'));
+        DELETE FROM public.review_feedback other USING public.review_feedback kept
+        WHERE other.account_id = subject_id AND kept.account_id = other_id
+          AND kept.review_id = other.review_id AND kept.workspace_id = other.workspace_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
+        UPDATE public.review_feedback SET account_id = other_id WHERE account_id = subject_id;
+        GET DIAGNOSTICS counted = ROW_COUNT;
+        changed := changed + counted;
         -- A plan that names both accounts keeps the row of the claiming account.
         DELETE FROM public.mentoring_plan_person p WHERE p.account_id = subject_id
             AND EXISTS (SELECT FROM public.mentoring_plan_person k
@@ -400,8 +414,8 @@ BEGIN
 END
 $$;
         ]]></sql>
-        <rollback changeSetId="1797711223867-3" changeSetAuthor="hephaestus"
-                  changeSetPath="db/changelog/next/20261223214503-feat-deleted-copy-locations.xml"/>
+        <rollback changeSetId="1798092312000-3" changeSetAuthor="hephaestus"
+                  changeSetPath="db/changelog/next/20261224131550-feat-review-feedback.xml"/>
     </changeSet>
     <changeSet id="1798118160000-9" author="hephaestus">
         <comment>The configuration audit admits a change of a Mentoring Plan.</comment>

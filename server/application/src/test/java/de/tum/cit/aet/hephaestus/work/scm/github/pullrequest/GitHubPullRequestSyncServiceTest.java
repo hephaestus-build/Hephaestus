@@ -54,6 +54,7 @@ import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
+import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.GraphQlClient.RequestSpec;
@@ -282,6 +283,40 @@ class GitHubPullRequestSyncServiceTest extends BaseUnitTest {
 
             assertThat(refreshed).isFalse();
             verify(pullRequestProcessor, never()).process(any(), any());
+        }
+    }
+
+    @Nested
+    class UnknownCounts {
+
+        @BeforeEach
+        void githubIsAway() {
+            when(graphQlClient.documentName("GetPullRequestByNumber")).thenReturn(requestSpec);
+            when(requestSpec.variable(anyString(), any())).thenReturn(requestSpec);
+            when(requestSpec.execute()).thenReturn(Mono.error(new IllegalStateException("GitHub is away")));
+        }
+
+        @Test
+        void shouldReadEachListedPullRequestByNumberAlsoAfterOneFailed() {
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
+
+            service.readUnknownCounts(SCOPE_ID, createRepository());
+
+            verify(requestSpec).variable("number", 7);
+            verify(requestSpec).variable("number", 9);
+        }
+
+        @Test
+        void shouldStopWhenTheRateLimitIsCritical() {
+            when(pullRequestRepository.findNumbersWithUnknownCounts(REPO_ID, Limit.of(20)))
+                    .thenReturn(List.of(7, 9));
+            when(graphQlClientProvider.isRateLimitCritical(SCOPE_ID)).thenReturn(false, true);
+
+            service.readUnknownCounts(SCOPE_ID, createRepository());
+
+            verify(requestSpec).variable("number", 7);
+            verify(requestSpec, never()).variable("number", 9);
         }
     }
 

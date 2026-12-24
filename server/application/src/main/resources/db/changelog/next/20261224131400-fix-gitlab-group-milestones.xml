@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798039800000-1" author="hephaestus">
+        <preConditions onFail="HALT">
+            <columnExists tableName="repository_to_monitor" columnName="issues_synced_at"/>
+            <columnExists tableName="repository_to_monitor" columnName="pull_requests_synced_at"/>
+            <columnExists tableName="repository_to_monitor" columnName="issue_recent_cursor"/>
+            <columnExists tableName="repository_to_monitor" columnName="issue_recent_window_start"/>
+            <columnExists tableName="repository_to_monitor" columnName="pull_request_recent_cursor"/>
+            <columnExists tableName="repository_to_monitor" columnName="pull_request_recent_window_start"/>
+            <columnExists tableName="milestone" columnName="repository_id"/>
+            <viewExists viewName="workspace_source_provider"/>
+        </preConditions>
+        <comment>Before this release a GitLab project's milestone and a group's milestone with the same number shared one row, so issues and merge requests of one point to the other. The next milestone sync separates the rows, but incremental sync does not read an unchanged issue or merge request again. A shared row does not show that it was shared. So each GitLab monitor whose project has a milestone reads all its issues and merge requests once more: its watermarks move to a date before the first GitLab release. A monitor that never synced keeps no watermark. An open recent window starts again, because its end would move the watermark past these items.</comment>
+        <sql>UPDATE public.repository_to_monitor rtm
+SET issues_synced_at = CASE WHEN COALESCE(rtm.issues_synced_at, r.last_sync_at) IS NOT NULL
+                            THEN TIMESTAMPTZ '2000-01-01 00:00:00+00' END,
+    pull_requests_synced_at = CASE WHEN COALESCE(rtm.pull_requests_synced_at, r.last_sync_at) IS NOT NULL
+                                   THEN TIMESTAMPTZ '2000-01-01 00:00:00+00' END,
+    issue_recent_cursor = NULL,
+    issue_recent_window_start = NULL,
+    pull_request_recent_cursor = NULL,
+    pull_request_recent_window_start = NULL
+FROM public.repository r
+JOIN public.identity_provider p ON p.id = r.provider_id AND p.type = 'GITLAB'
+WHERE rtm.name_with_owner = r.name_with_owner
+  AND EXISTS (SELECT 1 FROM public.milestone m WHERE m.repository_id = r.id)
+  AND (rtm.native_id = r.native_id AND EXISTS (SELECT 1 FROM workspace_source_provider monitor_source WHERE monitor_source.workspace_id = rtm.workspace_id AND monitor_source.provider_id = r.provider_id));</sql>
+        <rollback>
+            <stop>The earlier issue and merge request watermarks of GitLab monitors are not kept. Restore the database backup taken before this upgrade to bring them back.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>

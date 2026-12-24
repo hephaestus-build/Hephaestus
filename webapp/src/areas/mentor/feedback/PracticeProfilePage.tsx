@@ -122,7 +122,7 @@ const EMPTY_TAB: Record<FeedbackTab, FeedbackEmptyProps> = {
 	resolved: {
 		title: "No resolved and closed feedback yet",
 		description:
-			"A card moves here once your work resolves it, you mark it yourself, or your workspace changes its practice.",
+			"A card moves here once your work resolves it, you mark it yourself or disagree with it, or your workspace changes its practice.",
 	},
 	all: {},
 };

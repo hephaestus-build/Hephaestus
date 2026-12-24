@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback;
 
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendState;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import java.time.Instant;
@@ -23,6 +24,7 @@ import org.springframework.transaction.support.TransactionTemplate;
 @Service
 @ConditionalOnServerRole
 @RequiredArgsConstructor
+@OwnerScope.StoredOwnerOperation
 public class FeedbackLineages {
     static final int BATCH = 500;
 
@@ -31,13 +33,16 @@ public class FeedbackLineages {
     private final FeedbackCopyCleanupCustody custody;
     private final FeedbackSendQueue sends;
     private final FeedbackCopyLocations locations;
+    private final ReviewFeedbackRepository records;
+    private final OwnerScope owners;
     private final PlatformTransactionManager transactions;
 
-    /** Workspaces with expired feedback or expired copy locations. */
+    /** Workspaces with expired feedback, copy locations or records of what Hephaestus said to a person. */
     @Transactional(readOnly = true)
     public List<Long> workspacesWithExpired(Instant cutoff) {
         var workspaces = new TreeSet<>(feedback.workspacesWithExpiredFeedback(cutoff));
         workspaces.addAll(locations.workspacesWithExpired(cutoff));
+        workspaces.addAll(records.workspacesWithExpired(cutoff));
         return List.copyOf(workspaces);
     }
 
@@ -45,12 +50,17 @@ public class FeedbackLineages {
      * Deletes expired copy locations and each lineage whose newest revision passed {@code cutoff}, and ends the hold
      * of the lineage's uncertain writes. Each batch has its own transaction. A lineage waits while a copy of one of its
      * revisions may still be written, or one of its sends or thread changes has not ended.
-     * The places of its copies outside Hephaestus stay for one more retention period (#5584).
+     * The places of its copies outside Hephaestus stay for one more retention period (#5584). A person's record of a
+     * review goes in the first run after its feedback.
      */
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     public void deleteExpired(long workspaceId, Instant cutoff) {
         var transaction = new TransactionTemplate(transactions);
         locations.deleteExpired(workspaceId, cutoff);
+        transaction.executeWithoutResult(status -> {
+            owners.ofWorkspaceJob(workspaceId);
+            var _ = records.deleteExpired(workspaceId, cutoff);
+        });
         // A lineage that waits stays in the table, so each page starts after the last one.
         UUID after = new UUID(0, 0);
         while (true) {
