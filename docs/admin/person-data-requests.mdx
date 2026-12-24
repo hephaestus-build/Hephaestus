@@ -150,6 +150,8 @@ Such a record does not tell who wrote something, so its result goes although it 
 
 An erasure can also remove an older result of another developer about a pull request.
 The person must be an author or a co-author of a stored commit of that pull request.
+A linked committer counts as the author when the author has the same email but no linked profile.
+
 An older result comes from a release that did not yet record who made the change.
 This rule does not remove an older result that could not read the change.
 For such a result, the erasure looks only at stored commits that are linked to the pull request and to a profile of the person.

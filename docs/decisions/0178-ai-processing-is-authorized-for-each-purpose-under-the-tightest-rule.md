@@ -400,6 +400,7 @@ Two sources name them: the copy record of the result, and the commits that are s
   A result that could not read the change stays.
 - **Committers.** A committer made the change for the question of consent.
   For the erasure of an earlier result, a person who only committed is not enough, because Git does not tell whether they wrote something.
+  A linked committer counts as the author when the author has the same email but no link, as in the erasure of the commit itself.
 - **Rejected: a backfill.** The commits that are stored now do not prove which people a past capture read.
 
 **Confirmation of this update:** `ScmCaptureConsentTest`, `ResultSourceAuthorizationTest`, `ScmItemSourceIntegrationTest` and `EvidenceFolderAccountErasureIntegrationTest`.

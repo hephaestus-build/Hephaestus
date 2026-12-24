@@ -1309,6 +1309,7 @@ An erasure looks at each copy record alone (`UnattributedResults`).
 It takes a result that has no such row, or that has an empty row in one of its records.
 The result must be one that could read the change.
 The erased person must be an author or a co-author of a stored commit of the pull request.
+A linked committer counts as the author when the author has the same email but no link.
 
 For an Outline document, it refuses AI processing when a person who worked on it chose **No AI** or has a blocked account.
 For a Slack thread, it refuses AI processing when every author chose **No AI**.

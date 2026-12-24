@@ -1780,6 +1780,41 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 .allSatisfy(result -> assertThat(stored(result)).isTrue());
     }
 
+    /** The erasure of the commit decides alike: it takes an author without a link off only for the same email. */
+    @Test
+    void shouldEraseAnEarlierResultForALinkedCommitterOnlyWhenTheUnlinkedAuthorHasTheSameEmail() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var committer = person(fixture, "committer");
+        var own = committedBy(fixture, recordedPullRequest(fixture), "a", committer, "Person@Example.com");
+        var ofAnother = committedBy(fixture, recordedPullRequest(fixture, 42), "b", committer, "other@example.com");
+
+        assertThat(unattributed.of(scopeOf(fixture, committer))).containsExactly(own.getId());
+
+        erase(fixture, committer);
+
+        assertThat(stored(own)).isFalse();
+        assertThat(stored(ofAnother)).isTrue();
+        assertThat(jdbc.queryForList(
+                        "SELECT authored_text_erased FROM git_commit WHERE repository_id=? ORDER BY sha",
+                        Boolean.class,
+                        fixture.repository().getId()))
+                .containsExactly(true, false);
+    }
+
+    /** An earlier result about a change whose one commit links nobody as its author. */
+    private Result committedBy(Fixture fixture, ItemRef pullRef, String digit, User committer, String authorEmail) {
+        var commit = commit(fixture, digit, null, committer);
+        jdbc.update(
+                "UPDATE git_commit SET author_email=?,committer_email='person@example.com' WHERE id=?",
+                authorEmail,
+                commit.getId());
+        jdbc.update(
+                "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
+                commit.getId(),
+                pullRef.sourceId());
+        return resultOn(fixture, pullRef, person(fixture, "developer-" + digit));
+    }
+
     /** A result that a later review reused: each review keeps its own record of the copied people. */
     private Result reusedResultOn(
             Fixture fixture, ItemRef pullRef, PersonCopyIdentity recorded, PersonCopyIdentity recordedLater) {
@@ -3363,14 +3398,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 fixture.provider()));
     }
 
-    private Commit commit(Fixture fixture, String digit, User author, @Nullable User committer) {
+    private Commit commit(Fixture fixture, String digit, @Nullable User author, @Nullable User committer) {
         var commit = new Commit();
         commit.setSha(digit.repeat(40));
         commit.setMessage("Work on the repository");
         commit.setAuthoredAt(Instant.now());
         commit.setCommittedAt(Instant.now());
         commit.setRepository(fixture.repository());
-        commit.setAuthor(author);
+        if (author != null) commit.setAuthor(author);
         if (committer != null) commit.setCommitter(committer);
         return commits.saveAndFlush(commit);
     }
