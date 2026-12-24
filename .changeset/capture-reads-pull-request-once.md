@@ -2,4 +2,4 @@
 "hephaestus": patch
 ---
 
-When Hephaestus collects the evidence of a pull request, it no longer reads the pull request and its people from the database again for each request. This lowers the database load of reviews.
+Reviews of pull requests put less load on the database. While Hephaestus collects the evidence, it no longer reads the pull request and its people a second time for each kind of evidence.
