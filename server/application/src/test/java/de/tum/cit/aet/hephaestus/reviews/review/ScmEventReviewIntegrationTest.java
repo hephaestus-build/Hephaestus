@@ -2917,7 +2917,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         cancel(pushed.getId());
 
         // Its feedback reaches someone again: the next push measures it.
-        setFeedbackMode(off, FeedbackMode.APPROVE_FIRST);
+        setFeedbackMode(off, FeedbackMode.AUTOMATIC);
         deliver(
                 prepared,
                 "synchronize",
@@ -3240,10 +3240,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
                 .getId();
         setFeedbackMode(off, FeedbackMode.OFF);
         long onPush = practiceOn(
-                prepared,
-                "delivers-on-push",
-                List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED),
-                FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-push", List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var stale = newestReview(prepared);
         assertThat(membersOf(workspace, stale.getId())).containsOnlyKeys(off);
@@ -3270,7 +3267,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
         long onClose = practiceOn(
-                prepared, "delivers-on-close", List.of(ScmItemEvents.PULL_REQUEST_CLOSED), FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-close", List.of(ScmItemEvents.PULL_REQUEST_CLOSED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var queued = newestReview(prepared);
         assertThat(queued.getStatus()).isEqualTo(ReviewStatus.QUEUED);
@@ -3292,10 +3289,7 @@ class ScmEventReviewIntegrationTest extends AbstractResultAdmissionIntegrationTe
         var prepared = prepare(IdentityProviderType.GITHUB, false);
         long workspace = prepared.item().workspaceId();
         long onPush = practiceOn(
-                prepared,
-                "delivers-on-push",
-                List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED),
-                FeedbackMode.APPROVE_FIRST);
+                prepared, "delivers-on-push", List.of(ScmItemEvents.PULL_REQUEST_SYNCHRONIZED), FeedbackMode.AUTOMATIC);
         publish(prepared);
         var requeued = newestReview(prepared);
         // It started once and waits again, as after a lost lease: its claim no longer replaces it.

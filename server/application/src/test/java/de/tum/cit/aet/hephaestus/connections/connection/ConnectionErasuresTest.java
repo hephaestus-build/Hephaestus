@@ -12,6 +12,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PrivacyJournalKind;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries.ConnectionView;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAudit;
 import de.tum.cit.aet.hephaestus.connections.connection.audit.ConnectionAuditRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionStrategy;
@@ -188,9 +189,10 @@ class ConnectionErasuresTest extends BaseUnitTest {
     @Test
     void shouldNotEraseTheDataOfALiveConnectionOfTheSameTool() {
         var ended = ended(NOW);
-        var live = outline(56L);
-        ConnectionFixtures.reachState(live, ConnectionState.ACTIVE);
-        when(connections.findByWorkspaceId(7L)).thenReturn(List.of(ended, live));
+        when(connections.findViewsByWorkspaceId(7L))
+                .thenReturn(List.of(
+                        new ConnectionView(55L, IntegrationKind.OUTLINE, ConnectionState.DISCONNECTED, "team", null),
+                        new ConnectionView(56L, IntegrationKind.OUTLINE, ConnectionState.ACTIVE, "team", null)));
         var erasures = erasures(List.of(IntegrationKind.OUTLINE), documents, results);
 
         assertThatThrownBy(() -> erasures.eraseDue(7L, 55L)).hasMessageContaining("live connection");

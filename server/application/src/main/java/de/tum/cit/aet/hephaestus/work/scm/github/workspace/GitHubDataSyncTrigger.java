@@ -16,12 +16,14 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobTrigger;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceDataSyncTrigger;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.function.Consumer;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.core.task.AsyncTaskExecutor;
 import org.springframework.stereotype.Component;
@@ -54,7 +56,9 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
     private final ObjectProvider<SyncJobService> syncJobServiceProvider;
     private final ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider;
     private final AsyncTaskExecutor monitoringExecutor;
+    private final Duration untilNextTry;
 
+    @Autowired
     public GitHubDataSyncTrigger(
             ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
             ObjectProvider<SyncTargetProvider> syncTargetProvider,
@@ -62,12 +66,31 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
             ObjectProvider<SyncJobService> syncJobServiceProvider,
             ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
             @Qualifier("monitoringExecutor") AsyncTaskExecutor monitoringExecutor) {
+        this(
+                dataSyncServiceProvider,
+                syncTargetProvider,
+                sources,
+                syncJobServiceProvider,
+                repositoryMonitorServiceProvider,
+                monitoringExecutor,
+                Duration.ofSeconds(10));
+    }
+
+    GitHubDataSyncTrigger(
+            ObjectProvider<GitHubDataSyncService> dataSyncServiceProvider,
+            ObjectProvider<SyncTargetProvider> syncTargetProvider,
+            SourceConnections sources,
+            ObjectProvider<SyncJobService> syncJobServiceProvider,
+            ObjectProvider<WorkspaceRepositoryMonitorService> repositoryMonitorServiceProvider,
+            AsyncTaskExecutor monitoringExecutor,
+            Duration untilNextTry) {
         this.dataSyncServiceProvider = dataSyncServiceProvider;
         this.syncTargetProvider = syncTargetProvider;
         this.sources = sources;
         this.syncJobServiceProvider = syncJobServiceProvider;
         this.repositoryMonitorServiceProvider = repositoryMonitorServiceProvider;
         this.monitoringExecutor = monitoringExecutor;
+        this.untilNextTry = untilNextTry;
     }
 
     @Override
@@ -168,17 +191,36 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
             return;
         }
         provider.findSyncTargetById(syncTargetId)
-                .ifPresent(target -> monitoringExecutor.execute(() -> syncTarget(target)));
+                .ifPresent(target -> monitoringExecutor.execute(() -> syncWhenFree(provider, target)));
     }
 
-    private void syncTarget(SyncTargetProvider.SyncTarget target) {
+    /**
+     * Waits for a job that already runs on the connection, because that job read its list of repositories before this
+     * one was added. The executor has a virtual thread for each task, so the wait holds up no other sync.
+     */
+    private void syncWhenFree(SyncTargetProvider provider, SyncTargetProvider.SyncTarget added) {
+        Optional<SyncTargetProvider.SyncTarget> target = Optional.of(added);
+        while (target.isPresent() && !syncTarget(target.get())) {
+            try {
+                Thread.sleep(untilNextTry);
+            } catch (InterruptedException _) {
+                Thread.currentThread().interrupt();
+                return;
+            }
+            // It can be removed in the meantime.
+            target = provider.findSyncTargetById(added.id());
+        }
+    }
+
+    /** Whether nothing is left to do. False while another job runs on the connection. */
+    private boolean syncTarget(SyncTargetProvider.SyncTarget target) {
         SyncJobService syncJobService = syncJobServiceProvider.getIfAvailable();
         if (syncJobService == null) {
             log.warn(
                     "Skipped single-target sync: reason=controlPlaneUnavailable, workspaceId={}, syncTargetId={}",
                     target.scopeId(),
                     target.id());
-            return;
+            return true;
         }
         var connection = sources.findActive(target.scopeId(), kind());
         if (connection.isEmpty()) {
@@ -186,7 +228,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
                     "Skipped single-target sync: reason=noActiveConnection, workspaceId={}, syncTargetId={}",
                     target.scopeId(),
                     target.id());
-            return;
+            return true;
         }
         try {
             syncJobService.run(
@@ -199,9 +241,7 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
                             null),
                     // The job handle is NOT threaded into syncAddedTarget: a single sync-target refresh is a
                     // short, indivisible GraphQL unit, so cooperative cancel/progress (which only make sense
-                    // across the multi-repo loop of a full sync) add nothing here. When a broader sync is
-                    // already running on this connection, the SyncJobConflictException below intentionally
-                    // absorbs this single-target resync, since the in-flight full sync already covers it.
+                    // across the multi-repo loop of a full sync) add nothing here.
                     handle -> {
                         try {
                             if (!dataSyncServiceProvider.getObject().syncAddedTarget(target)) {
@@ -216,12 +256,14 @@ public class GitHubDataSyncTrigger implements WorkspaceDataSyncTrigger {
                             handle.reportCancelled();
                         }
                     });
+            return true;
         } catch (SyncJobConflictException e) {
-            log.info(
-                    "Skipped single-target sync: reason=activeJobAlready, workspaceId={}, syncTargetId={}, activeJobId={}",
+            log.debug(
+                    "Postponed single-target sync: reason=activeJobAlready, workspaceId={}, syncTargetId={}, activeJobId={}",
                     target.scopeId(),
                     target.id(),
                     e.activeJob().getId());
+            return false;
         }
     }
 }

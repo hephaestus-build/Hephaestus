@@ -135,8 +135,8 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
     private static final Pattern VARIABLE = Pattern.compile("\\{\\*?(\\w+)}");
     private static final String INSTANCE_ADMIN = "hasAuthority('app_admin')";
     /**
-     * The paths of the host API, which take an editor host's session and refuse an app sign-in (SecurityConfig
-     * HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
+     * The paths of the host API, which take an editor host's session and refuse an app sign-in
+     * (HostApiSecurityConfiguration HOST_PATHS, ADR 0175). The sweep reads them with each reader's own host session.
      */
     private static final Pattern HOST_PATH = Pattern.compile("/(workspaces/[^/]+/)?host/.*");
 
@@ -1165,7 +1165,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
             for (String name : List.of("workspaceSlug", "slug", "practiceSlug", "groupSlug")) sample.put(name, "s");
             for (String name : List.of(
                     "reviewId",
-                    "scanId",
                     "resultId",
                     "problemId",
                     "feedbackId",
@@ -1401,7 +1400,6 @@ class TeamContentCanarySweepIntegrationTest extends BaseIntegrationTest {
         shared.put("workspaceSlug", course.getWorkspaceSlug());
         shared.put("slug", course.getWorkspaceSlug());
         shared.put("reviewId", teamReview.toString());
-        shared.put("scanId", teamReview.toString());
         shared.put("resultId", teamResult.toString());
         shared.put("problemId", teams.problemOf(teamResult).toString());
         shared.put("feedbackId", teamFeedback.toString());

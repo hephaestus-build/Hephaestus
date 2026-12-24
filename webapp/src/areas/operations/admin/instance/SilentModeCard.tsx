@@ -41,23 +41,31 @@ import { hasText } from "@/lib/text";
 const RELEASE_CONFIRM_WORD = "turn off";
 
 export interface SilentModeCardProps {
-	settings: InstanceSettings;
+	/** Undefined when it is not read, for example because the read fails. Silent mode can be turned on without it, and not turned off. */
+	settings: InstanceSettings | undefined;
+	/** The first read of the settings has not answered yet. */
+	reading?: boolean;
 	pending: boolean;
+	/** The settings are the last known ones: the latest read failed. */
 	releaseDisabled?: boolean;
-	onEngage: (reason: string | undefined) => void;
-	onRelease: () => void;
+	/** Call `onSaved` when silent mode is on: the dialog closes. After a failure it stays, with the typed reason. */
+	onEngage: (reason: string | undefined, onSaved: () => void) => void;
+	/** Call `close` when silent mode is off, or when a refusal opens another dialog. Otherwise the dialog stays. */
+	onRelease: (close: () => void) => void;
 }
 
 export function SilentModeCard({
 	settings,
+	reading = false,
 	pending,
 	releaseDisabled = false,
 	onEngage,
 	onRelease,
 }: SilentModeCardProps) {
-	const engaged = settings.silentModeEngaged;
+	const engaged = settings?.silentModeEngaged ?? false;
 	const [engageOpen, setEngageOpen] = useState(false);
-	const [releaseOpen, setReleaseOpen] = useState(false);
+	// An admin confirms the state that they saw. When it changes, the dialog closes and they look again.
+	const [releasing, setReleasing] = useState<string>();
 	const [reason, setReason] = useState("");
 	const [confirmWord, setConfirmWord] = useState("");
 	const [mismatch, setMismatch] = useState(false);
@@ -69,7 +77,7 @@ export function SilentModeCard({
 	const openRelease = () => {
 		setConfirmWord("");
 		setMismatch(false);
-		setReleaseOpen(true);
+		setReleasing(settings?.etag);
 	};
 
 	const confirmRelease = (event: SubmitEvent<HTMLFormElement>) => {
@@ -81,7 +89,7 @@ export function SilentModeCard({
 			setMismatch(true);
 			return;
 		}
-		onRelease();
+		onRelease(() => setReleasing(undefined));
 	};
 
 	return (
@@ -96,15 +104,15 @@ export function SilentModeCard({
 					Silent mode
 				</CardTitle>
 				<CardDescription>
-					The instance-wide emergency brake. While it is on, Hephaestus posts no practice feedback
-					on pull requests, merge requests or issues, and sends no Slack messages in any workspace.
-					Workspace settings stay as they are and apply again the moment you turn silent mode off.
+					The instance-wide emergency brake. While it is on, Hephaestus posts no feedback, replies
+					or messages to GitHub, GitLab or Slack from any workspace, and sends no email. Workspace
+					settings stay as they are and apply again the moment you turn silent mode off.
 				</CardDescription>
 			</CardHeader>
 			<CardContent className="space-y-2">
 				<div className="flex flex-wrap items-center gap-2">
-					{engaged ? <Badge variant="destructive">On</Badge> : <Badge variant="success">Off</Badge>}
-					{settings.silentModeChangedByAccountId != null || settings.silentModeChangedAt ? (
+					<SilentModeBadge engaged={settings?.silentModeEngaged} reading={reading} />
+					{settings?.silentModeChangedByAccountId != null || settings?.silentModeChangedAt ? (
 						<span className="text-sm text-muted-foreground">
 							{engaged ? "turned on" : "last changed"}
 							{settings.silentModeChangedByAccountId == null
@@ -119,12 +127,12 @@ export function SilentModeCard({
 						</span>
 					) : null}
 				</div>
-				{engaged && hasText(settings.silentModeReason) ? (
+				{engaged && hasText(settings?.silentModeReason) ? (
 					<p className="text-sm text-muted-foreground">Reason: “{settings.silentModeReason}”</p>
 				) : null}
 			</CardContent>
-			<CardFooter>
-				{engaged ? (
+			<CardFooter className="flex-wrap gap-2">
+				{engaged && (
 					<Button
 						pending={pending}
 						variant="outline"
@@ -134,7 +142,8 @@ export function SilentModeCard({
 						<Volume2 aria-hidden />
 						Turn off silent mode…
 					</Button>
-				) : (
+				)}
+				{(!engaged || releaseDisabled) && (
 					<Button pending={pending} variant="destructive-outline" onClick={openEngage}>
 						<VolumeX aria-hidden />
 						Turn on silent mode…
@@ -147,11 +156,11 @@ export function SilentModeCard({
 					<DialogHeader>
 						<DialogTitle>Turn on silent mode</DialogTitle>
 						<DialogDescription>
-							Nothing will be posted to GitHub, GitLab or Slack from any workspace. This includes
-							feedback on pull requests, merge requests and issues, Slack messages, and the
-							acknowledgement reaction. Reviews keep running and keep costing AI budget. Their
-							observations are saved and their feedback is marked withheld. Anything withheld while
-							silent mode is on is never posted, not even after you turn silent mode off.
+							Nothing will be posted to GitHub, GitLab or Slack from any workspace, and no email
+							goes out. This includes feedback on pull requests and merge requests, Slack messages,
+							and the acknowledgement reaction. Reviews keep running and keep costing AI budget.
+							Their observations are saved and their feedback is marked withheld. Anything withheld
+							while silent mode is on is never posted, not even after you turn silent mode off.
 						</DialogDescription>
 					</DialogHeader>
 					<Field>
@@ -174,7 +183,11 @@ export function SilentModeCard({
 						<Button
 							pending={pending}
 							variant="destructive"
-							onClick={() => onEngage(reason.trim() === "" ? undefined : reason.trim())}
+							onClick={() =>
+								onEngage(reason.trim() === "" ? undefined : reason.trim(), () =>
+									setEngageOpen(false),
+								)
+							}
 						>
 							<VolumeX aria-hidden />
 							Turn on silent mode
@@ -183,16 +196,23 @@ export function SilentModeCard({
 				</DialogContent>
 			</Dialog>
 
-			<AlertDialog open={releaseOpen} onOpenChange={setReleaseOpen}>
+			<AlertDialog
+				open={engaged && releasing !== undefined && releasing === settings?.etag}
+				onOpenChange={(open) => {
+					if (!open) {
+						setReleasing(undefined);
+					}
+				}}
+			>
 				<AlertDialogContent>
 					<AlertDialogHeader>
 						<AlertDialogTitle>Turn off silent mode?</AlertDialogTitle>
 						<AlertDialogDescription>
 							Hephaestus posts feedback on pull requests and merge requests again, and Slack
-							messages go out. This applies to every workspace, immediately. Anything withheld while
-							silent mode was on stays withheld. Turning it off does not post it. If a bad review is
-							what prompted this, check that it is fixed first: the next completed review posts its
-							feedback.
+							messages and email go out. This applies to every workspace, immediately. Anything
+							withheld while silent mode was on stays withheld. Turning it off does not post it. If
+							a bad review is what prompted this, check that it is fixed first: the next completed
+							review posts its feedback.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					{releaseDisabled ? (
@@ -242,4 +262,11 @@ export function SilentModeCard({
 			</AlertDialog>
 		</Card>
 	);
+}
+
+function SilentModeBadge({ engaged, reading }: { engaged: boolean | undefined; reading: boolean }) {
+	if (engaged === undefined) {
+		return <Badge variant="secondary">{reading ? "Checking…" : "Unknown"}</Badge>;
+	}
+	return engaged ? <Badge variant="destructive">On</Badge> : <Badge variant="success">Off</Badge>;
 }

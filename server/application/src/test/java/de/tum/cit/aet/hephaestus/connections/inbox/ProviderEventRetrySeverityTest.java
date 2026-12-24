@@ -29,8 +29,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.context.ApplicationEventPublisher;
 
 /**
- * A failed delivery is a retry and logs at WARN with its delivery count. Only the verdict logs at ERROR, once: the dead
- * letter when the attempts or the transient window run out. A transient outage retries at WARN inside its window.
+ * A failed attempt is a retry and logs at WARN with its delivery count. Only the verdict logs at ERROR, once: the failed
+ * event when the attempts or the transient window run out. A transient outage retries at WARN inside its window.
  */
 class ProviderEventRetrySeverityTest extends BaseUnitTest {
 
@@ -51,7 +51,7 @@ class ProviderEventRetrySeverityTest extends BaseUnitTest {
                 .singleElement()
                 .satisfies(record -> assertThat(field(record, "event.name")).isEqualTo("integration.event.captured"));
         assertThat(records)
-                .filteredOn(record -> "integration.event.failed".equals(field(record, "event.name")))
+                .filteredOn(record -> "integration.event.attempt_failed".equals(field(record, "event.name")))
                 .allSatisfy(record -> assertThat(record.getLevel()).isEqualTo(Level.WARN))
                 .extracting(record -> field(record, "integration.delivery"))
                 .containsExactly(1, 2, 3, 4, 5, 6, 7, 8, 9, 10);

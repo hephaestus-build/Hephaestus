@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.groupdetail;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.OffsetPageDTO;
@@ -50,6 +52,8 @@ public class ItemController {
         return OffsetPageDTO.from(directory.list(ws.id(), itemKind, PageRequest.of(page, size)));
     }
 
+    // The facts of a repository or a file come from a fetch of the repository.
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/{itemId}/facts")
     @RequireAtLeastWorkspaceAdmin
     @Operation(operationId = "getItemFacts", summary = "Get current facts about an item")

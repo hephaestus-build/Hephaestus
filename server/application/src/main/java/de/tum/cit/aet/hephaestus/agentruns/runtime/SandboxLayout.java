@@ -85,9 +85,9 @@ public final class SandboxLayout {
     public static final String PRACTICE_SCRIPT_PREFIX = WORK_PREFIX + "practice-scripts/";
 
     /**
-     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its frozen scope, standard and previous result
-     * or {@code null}; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts} owns
-     * their shape.
+     * Workspace-relative prefix of the per-practice inputs: for every assigned practice {@code <slug>.inputs.json}, its
+     * frozen scope and standard; {@code <slug>.ts} only for a practice that holds its own script. {@code lib/contract.ts}
+     * owns their shape.
      */
     public static final String PRACTICE_SCRIPT_PRACTICES_PREFIX = PRACTICE_SCRIPT_PREFIX + "practices/";
 

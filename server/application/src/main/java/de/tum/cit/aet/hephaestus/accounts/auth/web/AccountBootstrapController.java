@@ -31,7 +31,12 @@ public class AccountBootstrapController {
         this.bootstrapService = bootstrapService;
     }
 
-    public record BootstrapAdminRequestDTO(@NotBlank String token) {}
+    public record BootstrapAdminRequestDTO(@NotBlank String token) {
+        @Override
+        public String toString() {
+            return "BootstrapAdminRequestDTO[token=***]";
+        }
+    }
 
     @PostMapping("/bootstrap-admin")
     @PreAuthorize("isAuthenticated()")

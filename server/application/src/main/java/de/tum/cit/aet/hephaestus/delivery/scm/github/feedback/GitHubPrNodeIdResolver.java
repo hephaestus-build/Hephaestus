@@ -1,7 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackDeliveryException;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import java.time.Duration;
 import java.util.List;
 import java.util.Locale;
@@ -21,10 +21,10 @@ class GitHubPrNodeIdResolver {
 
     static final Duration GRAPHQL_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitHubGraphQlClientProvider gitHubProvider;
+    private final GitHubCalls gitHub;
 
-    GitHubPrNodeIdResolver(GitHubGraphQlClientProvider gitHubProvider) {
-        this.gitHubProvider = gitHubProvider;
+    GitHubPrNodeIdResolver(GitHubCalls gitHub) {
+        this.gitHub = gitHub;
     }
 
     String resolve(long scopeId, String owner, String name, int number) {
@@ -77,8 +77,8 @@ class GitHubPrNodeIdResolver {
     private String resolveNodeId(
             long scopeId, String owner, String name, int number, String documentName, String idField, String kind) {
         String ref = owner + "/" + name + "#" + number;
-        ClientGraphQlResponse response = gitHubProvider
-                .forScope(scopeId, GRAPHQL_TIMEOUT)
+        ClientGraphQlResponse response = gitHub.ofWorkspace(scopeId)
+                .graphQl(GRAPHQL_TIMEOUT)
                 .documentName(documentName)
                 .variable("owner", owner)
                 .variable("name", name)

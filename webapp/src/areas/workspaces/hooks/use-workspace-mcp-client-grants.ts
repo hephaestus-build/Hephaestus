@@ -6,7 +6,7 @@ import {
 	listMcpClientGrantsQueryKey,
 	revokeMcpClientGrantMutation,
 } from "@/api/@tanstack/react-query.gen";
-import { accountName } from "@/areas/accounts/admin/users/account-labels";
+import { accountName } from "@/lib/account-name";
 import { problemStatusOf } from "@/lib/problem-detail";
 
 import type { WorkspaceMcpClientGrantsSectionProps } from "@/areas/workspaces/admin/settings/WorkspaceMcpClientGrantsSection";

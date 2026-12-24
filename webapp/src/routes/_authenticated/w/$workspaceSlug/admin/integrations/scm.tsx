@@ -9,14 +9,15 @@ import type { ConnectionSyncStatus, SyncJob } from "@/api/types.gen";
 
 import { isActiveSyncJob } from "@/areas/connections/admin/integrations/sync-format";
 import { WorkspaceConnectionStateNotice } from "@/areas/connections/admin/integrations/WorkspaceConnectionStateNotice";
-import { WorkspaceGitLabDisconnect } from "@/areas/connections/admin/integrations/WorkspaceGitLabDisconnect";
+import { WorkspaceGitHubReconnect } from "@/areas/connections/admin/integrations/WorkspaceGitHubReconnect";
 import { WorkspaceGitLabProjectSelection } from "@/areas/connections/admin/integrations/WorkspaceGitLabProjectSelection";
 import { WorkspaceIntegrationCardHeading } from "@/areas/connections/admin/integrations/WorkspaceIntegrationCardHeading";
 import { WorkspaceIntegrationErasing } from "@/areas/connections/admin/integrations/WorkspaceIntegrationErasing";
 import { WorkspaceJobHistoryCard } from "@/areas/connections/admin/integrations/WorkspaceJobHistoryCard";
 import { WorkspaceRepositoriesSettings } from "@/areas/connections/admin/integrations/WorkspaceRepositoriesSettings";
+import { WorkspaceScmDisconnect } from "@/areas/connections/admin/integrations/WorkspaceScmDisconnect";
 import {
-	SCM_TOKEN_HEADING_ID,
+	SCM_CONNECTION_HEADING_ID,
 	WorkspaceScmTokenSettings,
 } from "@/areas/connections/admin/integrations/WorkspaceScmTokenSettings";
 import { WorkspaceStoppedGitLabProjects } from "@/areas/connections/admin/integrations/WorkspaceStoppedGitLabProjects";
@@ -34,6 +35,9 @@ import { buttonVariants } from "@/components/ui/button";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { workspaceAdminHead } from "@/lib/page-title";
 import { useSearchState } from "@/lib/search-params";
+
+import { useConnectResult } from "./-connect-result";
+import { connectResultSearch } from "./-connect-result-search";
 
 const SCM_ICONS = { GITHUB: GitHubIcon, GITLAB: GitLabIcon };
 const SYNC_HISTORY_ID = "scm-sync-history";
@@ -87,6 +91,7 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 	validateSearch: z.object({
 		cleanupConnection: z.number().int().positive().optional().catch(undefined),
 		repository: z.string().min(1).optional().catch(undefined),
+		...connectResultSearch,
 	}),
 	// The tab names the provider, as the sidebar link and the heading do. The workspace gate usually
 	// knows it; when its list read failed, the scoped details the page reads anyway supply it.
@@ -107,16 +112,22 @@ export const Route = createFileRoute("/_authenticated/w/$workspaceSlug/admin/int
 
 function ScmIntegrationPage() {
 	const { workspaceSlug: slug } = Route.useParams();
-	const { repository, cleanupConnection } = Route.useSearch();
+	const search = Route.useSearch();
+	const { repository, cleanupConnection } = search;
 	const setSearch = useSearchState();
 	const [receipt, setReceipt] = useState<{ connectionId?: number; job?: SyncJob }>({});
-	const scm = useScmIntegration(slug, (job, path) => {
-		setReceipt((current) =>
-			path.workspaceSlug === slug && current.connectionId === path.connectionId
-				? { ...current, job: latestJob(job, current.job) }
-				: current,
-		);
+	const scm = useScmIntegration(slug, {
+		confirmsConnect: search.status === "success",
+		onJobReceived: (job, path) => {
+			setReceipt((current) =>
+				path.workspaceSlug === slug && current.connectionId === path.connectionId
+					? { ...current, job: latestJob(job, current.job) }
+					: current,
+			);
+		},
 	});
+	// Only GitHub connects at the provider. GitLab connects with a token on this page.
+	useConnectResult("GitHub", search, scm.connectionStored);
 	const { syncStatusHeaderProps: header, jobHistoryProps: history, connectionId } = scm;
 	const canReadRun = !header.error || queryErrorIsRetryable(header.error.cause);
 	const status = header.error ? undefined : header.status;
@@ -152,7 +163,7 @@ function ScmIntegrationPage() {
 			connectionId,
 			label,
 			header: headerReads,
-			isManagedOnGitHub: isManagedAtProvider && kind === "GITHUB",
+			managesInstallation: scm.managesInstallation,
 			syncRun: { job: followedJob, details: runDetails, historyHref: `#${SYNC_HISTORY_ID}` },
 		},
 		scm.syncHeaderRetry,
@@ -174,7 +185,7 @@ function ScmIntegrationPage() {
 				key={shownHeader.connectionId}
 				label={shownHeader.label}
 				actions={
-					shownHeader.isManagedOnGitHub ? (
+					shownHeader.managesInstallation ? (
 						<a
 							href="https://github.com/settings/installations"
 							target="_blank"
@@ -197,14 +208,16 @@ function ScmIntegrationPage() {
 				syncRun={shownHeader.syncRun}
 			/>
 
-			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_TOKEN_HEADING_ID} />}
+			{scm.isErasing && <WorkspaceIntegrationErasing titleId={SCM_CONNECTION_HEADING_ID} />}
 
-			{(isConnectionActive || scm.canReconnectGitLab) && kind && !isManagedAtProvider && (
+			{(isConnectionActive || scm.reconnectsWithToken) && kind && !isManagedAtProvider && (
 				<WorkspaceScmTokenSettings
-					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.canReconnectGitLab}`}
+					key={`${slug}/${kind}/${scm.cleanupConnectionId ?? "new"}/${scm.reconnectsWithToken}`}
 					{...scm.tokenSettingsProps}
 				/>
 			)}
+
+			{scm.gitHubReconnectProps && <WorkspaceGitHubReconnect {...scm.gitHubReconnectProps} />}
 
 			{hasConnection && (
 				<Card>
@@ -244,7 +257,7 @@ function ScmIntegrationPage() {
 					/>
 				</section>
 			)}
-			{scm.gitLabDisconnectProps && <WorkspaceGitLabDisconnect {...scm.gitLabDisconnectProps} />}
+			{scm.disconnectProps && <WorkspaceScmDisconnect {...scm.disconnectProps} />}
 			{typeof cleanupId === "number" && (
 				<WorkspaceProviderResourceCleanups
 					key={`${slug}/${cleanupId}`}

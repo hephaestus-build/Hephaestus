@@ -53,7 +53,7 @@ class OAuthStateNonceStoreTest extends BaseUnitTest {
     void issuePersistsRow() {
         when(repository.existsById("abc")).thenReturn(false);
         when(workspaces.beginConnection(7L)).thenReturn(new Workspace());
-        when(connections.findByWorkspaceId(7L)).thenReturn(List.of());
+        when(connections.findByWorkspaceIdAndKind(7L, IntegrationKind.GITHUB)).thenReturn(List.of());
 
         store.issue("abc", 7L, IntegrationKind.GITHUB, Instant.parse("2025-01-01T00:00:00Z"), 5L);
 

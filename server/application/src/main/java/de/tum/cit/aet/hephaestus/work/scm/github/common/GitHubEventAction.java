@@ -1,11 +1,13 @@
 package de.tum.cit.aet.hephaestus.work.scm.github.common;
 
 import java.util.Locale;
+import org.springframework.modulith.NamedInterface;
 
 /**
  * The actions of the GitHub events about work items, repositories and people. Each event has its own enum, and an
  * unknown action becomes {@code UNKNOWN}. {@code GitHubInstallationAction} has the actions of an App installation.
  */
+@NamedInterface(name = "github-common", propagate = false)
 public sealed interface GitHubEventAction {
     /** The action as the payload names it. */
     String value();
@@ -214,6 +216,7 @@ public sealed interface GitHubEventAction {
         }
     }
 
+    @NamedInterface(name = "github-common", propagate = false)
     enum IssueComment implements GitHubEventAction {
         CREATED,
         EDITED,

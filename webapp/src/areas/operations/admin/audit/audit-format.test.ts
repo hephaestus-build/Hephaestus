@@ -6,6 +6,7 @@ describe("audit events", () => {
 	it.each([
 		["RESEARCH_DATASET_RELEASED", "Research dataset released"],
 		["RESEARCH_REMOVAL_RECORDED", "Research removal recorded"],
+		["RESEARCH_RESERVED_DAYS_CHANGED", "Reserved research days changed"],
 		["INSTANCE_EVENT_REPLAYED", "Instance event replayed"],
 		["GITHUB_INSTALLATION_ADOPTED", "GitHub installation adopted"],
 		["GITHUB_INSTALLATION_DECLINED", "GitHub installation declined"],
@@ -15,13 +16,15 @@ describe("audit events", () => {
 		expect(eventLabel(eventType)).toBe(label);
 	});
 
-	it.each(["RESEARCH_DATASET_RELEASED", "RESEARCH_REMOVAL_RECORDED", "ACCOUNT_STATUS_CHANGED"])(
-		"marks a successful %s as a warning, because it is a high-risk change",
-		(eventType) => {
-			expect(eventSeverity(eventType, "SUCCESS")).toBe("warning");
-			expect(eventSeverity(eventType, "FAILURE")).toBe("error");
-		},
-	);
+	it.each([
+		"RESEARCH_DATASET_RELEASED",
+		"RESEARCH_REMOVAL_RECORDED",
+		"RESEARCH_RESERVED_DAYS_CHANGED",
+		"ACCOUNT_STATUS_CHANGED",
+	])("marks a successful %s as a warning, because it is a high-risk change", (eventType) => {
+		expect(eventSeverity(eventType, "SUCCESS")).toBe("warning");
+		expect(eventSeverity(eventType, "FAILURE")).toBe("error");
+	});
 
 	it("keeps a routine event informational", () => {
 		expect(eventSeverity("LOGIN", "SUCCESS")).toBe("info");

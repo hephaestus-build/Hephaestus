@@ -3,7 +3,6 @@ package de.tum.cit.aet.hephaestus.delivery.scm.github.feedback;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
@@ -11,7 +10,9 @@ import static org.mockito.Mockito.when;
 import ch.qos.logback.classic.Level;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.RateLimitSnapshot;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFixtures;
 import de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackFormatter;
@@ -33,7 +34,6 @@ import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.work.conformance.InlineFeedbackContract;
 import de.tum.cit.aet.hephaestus.work.evidence.CitationSide;
-import de.tum.cit.aet.hephaestus.work.scm.github.common.GitHubGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.spi.LiveHead;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
@@ -43,6 +43,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.jspecify.annotations.Nullable;
@@ -69,7 +70,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Override
     public Scenario inlineScenario(ScmFeedbackTargetResolver targets) {
         return new Scenario(
-                new GitHubLineNoteWriter(provider, resolver, guard, targets, ScmFeedbackFixtures.formatter()),
+                new GitHubLineNoteWriter(gitHub, resolver, guard, targets, ScmFeedbackFixtures.formatter()),
                 TARGET,
                 publication(),
                 "owner/repo",
@@ -81,7 +82,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     private static final String MARKER = FeedbackTestMarkers.marker("summary", "summary");
     private static final FeedbackTarget TARGET = ScmFeedbackFixtures.target(
             new WorkspaceConnectionRef(IntegrationKind.GITHUB, 1L, null, 1L), "owner/repo#42", COMMIT);
-    private final GitHubGraphQlClientProvider provider = mock(GitHubGraphQlClientProvider.class);
+    private final GitHubCalls gitHub = mock(GitHubCalls.class);
+    private final GitHubCalls.Access access = mock(GitHubCalls.Access.class);
     private final GitHubPrNodeIdResolver resolver = mock(GitHubPrNodeIdResolver.class);
     private final OutboundEgressGuard guard = mock(OutboundEgressGuard.class);
     private final List<String> writes = new ArrayList<>();
@@ -102,11 +104,11 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @BeforeEach
     void setUp() {
         writer = new GitHubLineNoteWriter(
-                provider, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
+                gitHub, resolver, guard, ScmFeedbackFixtures.resolver(), ScmFeedbackFixtures.formatter());
         var client = mock(HttpGraphQlClient.class);
-        lenient().when(provider.getRateLimitRemaining(1L)).thenReturn(5000);
-        lenient().when(provider.forScope(eq(1L), any())).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        lenient().when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        lenient().when(access.graphQl(any())).thenReturn(client);
+        lenient().when(access.graphQl(any(), any())).thenReturn(client);
         lenient().when(resolver.resolve(1L, "owner", "repo", 42)).thenReturn("PR_42");
         lenient().when(client.documentName(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
@@ -135,8 +137,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         var replacement = note("revision", 10, "Corrected words");
         var copy = new CopyReceipt(replacement.copyId(), CopyDisposition.POSTED, "PRRC_1", null, true, null, "PRRT_1");
         var client = mock(HttpGraphQlClient.class);
-        when(provider.forScope(eq(1L), any())).thenReturn(client);
-        lenient().when(provider.forWrites(eq(1L), any(), any())).thenReturn(client);
+        when(access.graphQl(any())).thenReturn(client);
+        lenient().when(access.graphQl(any(), any())).thenReturn(client);
         when(client.document(anyString())).thenAnswer(call -> {
             String document = call.getArgument(0);
             var request = mock(GraphQlClient.RequestSpec.class);
@@ -184,7 +186,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Test
     void shouldSayThatALimitRefusedTheEdit() {
         var original = note("original", 10);
-        when(provider.forScope(eq(1L), any()))
+        when(access.graphQl(any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.just(GraphQlResponses.of(
                         Map.of(
                                 "node",
@@ -198,7 +200,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                                         "body",
                                         delivered("Old words", "original"))),
                         List.of()))));
-        when(provider.forWrites(eq(1L), any(), any()))
+        when(access.graphQl(any(), any()))
                 .thenReturn(ScriptedGraphQlClient.of(request -> Mono.error(new GraphQlTransportException(
                         "limited", new ProviderReply.ThrottleException(Instant.EPOCH), mock(GraphQlRequest.class)))));
         var replacement = note("revision", 10, "Corrected words");
@@ -214,7 +216,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @CsvSource({"true, true, GONE", "false, true, GONE", "true, false, TRANSIENT", "false, false, TRANSIENT"})
     void shouldReportALineNoteGoneOnlyWhileItsPullRequestIsReadable(
             boolean error, boolean readable, CopyUpdateKind expected) {
-        when(provider.forScope(eq(1L), any())).thenReturn(ScriptedGraphQlClient.of(request -> {
+        when(access.graphQl(any())).thenReturn(ScriptedGraphQlClient.of(request -> {
             if (request.document().equals("GetPullRequestNodeId"))
                 return Mono.just(GraphQlResponses.of(
                         readable ? Map.of("repository", Map.of("pullRequest", Map.of("id", "PR_42"))) : Map.of(),
@@ -228,8 +230,8 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
                             : List.of()));
         }));
         var reading = new GitHubLineNoteWriter(
-                provider,
-                new GitHubPrNodeIdResolver(provider),
+                gitHub,
+                new GitHubPrNodeIdResolver(gitHub),
                 guard,
                 ScmFeedbackFixtures.resolver(),
                 ScmFeedbackFixtures.formatter());
@@ -548,10 +550,13 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
         assertThat(writer.findPosted(TARGET, publication())).isNull();
     }
 
+    private static Optional<RateLimitSnapshot> left(int calls) {
+        return Optional.of(new RateLimitSnapshot(5000, calls, null, Instant.EPOCH, null));
+    }
+
     @Test
     void shouldSendFeedbackWhileGitHubStillAnswersAlsoWithFewCallsLeft() {
-        when(provider.getRateLimitRemaining(1L))
-                .thenReturn(publication().notes().size() + 6);
+        when(gitHub.limitOf(1L)).thenReturn(left(publication().notes().size() + 6));
 
         assertThat(writer.liveHead(TARGET)).isEqualTo(LiveHead.CURRENT);
         assertThat(writer.postPackage(TARGET, publication(), (ids, done) -> true)
@@ -577,7 +582,7 @@ public class GitHubLineNoteWriterTest extends BaseUnitTest implements InlineFeed
     @Test
     void shouldWaitWithoutAWriteWhenTheReadsBeforeItSpendTheLastOfTheBudget() {
         var publication = publication();
-        when(provider.getRateLimitRemaining(1L)).thenReturn(publication.notes().size() + 5);
+        when(gitHub.limitOf(1L)).thenReturn(left(publication.notes().size() + 5));
         var fenced = new AtomicInteger();
 
         assertThat(writer.postPackage(TARGET, publication, (ids, done) -> fenced.incrementAndGet() > 0))

@@ -1,7 +1,10 @@
 package de.tum.cit.aet.hephaestus.platform.runtime;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.hamcrest.Matchers.containsString;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.zaxxer.hikari.HikariDataSource;
@@ -15,6 +18,8 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.ResearchParticipationQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenIssuer;
+import de.tum.cit.aet.hephaestus.agentruns.attempt.AttemptTokenVerifier;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.GatewayLimits;
 import de.tum.cit.aet.hephaestus.agentruns.gateway.SandboxDispatcher;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper;
@@ -39,6 +44,7 @@ import de.tum.cit.aet.hephaestus.mentor.slack.interactivity.SlackInteractivityHa
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackDataEraser;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackPurgeContributor;
 import de.tum.cit.aet.hephaestus.mentor.slack.retention.SlackRetentionPurger;
+import de.tum.cit.aet.hephaestus.platform.web.ApiPath;
 import de.tum.cit.aet.hephaestus.reviews.adapter.EvidenceDeliveryAuthorization;
 import de.tum.cit.aet.hephaestus.reviews.context.CitedSourceAccess;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -74,6 +80,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.UUID;
 import javax.crypto.Mac;
 import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Tag;
@@ -187,6 +194,7 @@ class RuntimeRoleContextIntegrationTest {
             if (agents) {
                 assertThat(application).hasSingleBean(ResultAdmissionPolicy.class);
                 assertThat(application).hasSingleBean(SandboxDispatcher.class);
+                assertSandboxTokenCannotActAsAPerson(application);
             } else {
                 assertThat(application).doesNotHaveBean(SandboxDispatcher.class);
             }
@@ -199,6 +207,38 @@ class RuntimeRoleContextIntegrationTest {
             assertDatabaseConnections(application, database, maximum);
             assertSlackIngress(application);
         });
+    }
+
+    /** The same server must recognize its sandbox credential and refuse it on both application routes. */
+    private static void assertSandboxTokenCannotActAsAPerson(AssertableWebApplicationContext application)
+            throws Exception {
+        UUID sandbox = UUID.randomUUID();
+        String token = application
+                .getBean(AttemptTokenIssuer.class)
+                .issueForSandbox(
+                        sandbox,
+                        1,
+                        "conversation:" + UUID.randomUUID(),
+                        Instant.now().plusSeconds(600));
+        assertThat(application
+                        .getBean(AttemptTokenVerifier.class)
+                        .verifySandbox(token)
+                        .sandboxId())
+                .isEqualTo(sandbox);
+
+        MockMvc mvc = MockMvcBuilders.webAppContextSetup(application)
+                .addFilter(application.getBean("springSecurityFilterChain", Filter.class))
+                .build();
+        String bearer = "Bearer " + token;
+        mvc.perform(get(ApiPath.of("/user")).header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
+        mvc.perform(post(
+                                ApiPath.of("/workspaces/example/practices/reviews/feedback/{feedbackId}/retry"),
+                                UUID.randomUUID())
+                        .header(HttpHeaders.AUTHORIZATION, bearer))
+                .andExpect(status().isUnauthorized())
+                .andExpect(header().string(HttpHeaders.WWW_AUTHENTICATE, containsString("invalid_token")));
     }
 
     /**

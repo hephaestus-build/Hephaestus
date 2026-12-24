@@ -92,7 +92,7 @@ Spring: "self-invocation (in effect, a method within the target object calling a
   PostgreSQL rolls the transaction back when it ends the session.
   `EndedSessionTransactionManager` therefore does not roll back on the closed connection, so the caller sees the `25P03` failure, not "Connection is closed".
   A transaction left idle for a minute is a defect to fix, not an outage, so `TransientFailures` does not treat `25P03` as transient.
-  The provider event inbox counts the retries and then keeps the event as a dead letter for a replay.
+  The provider event inbox counts the retries and then keeps the event as a failed event for a replay.
   A scheduled job logs an error and runs again on its next schedule.
   A review job fails, and its preparation failure says that a database operation failed.
   A person-data erasure step stops with `STORE_ERASURE_FAILED` until an administrator resumes it.
@@ -221,6 +221,7 @@ This is the [transactional outbox](https://microservices.io/patterns/data/transa
   Then it locks the workspace row, and then their account rows in id order.
   It does not lock the account row of a person being erased, because the erasure's steps hold that row.
   It reads that status under the people's keys, and an erasure admission takes those keys exclusive first.
+  A sign-in or a connect also holds these two keys of its identity before it reads or locks a row of that identity.
   Each erasure step locks its workspaces before the account rows of the person and the administrator.
   A step whose store holds no workspace rows shares the team workspaces of the administrator instead (`AdministratorWorkspaceHold`).
   A workspace purge deletes the memberships last, and each deletion updates the account row of its member.

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.web;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditLedger;
 import de.tum.cit.aet.hephaestus.accounts.audited.Audited;
@@ -11,7 +13,6 @@ import de.tum.cit.aet.hephaestus.accounts.auth.oauth.AuthIntentCookie;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.auth.webauthn.PasskeyAssurancePolicy;
 import de.tum.cit.aet.hephaestus.accounts.privacy.AccountDeletionAdmission;
-import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.media.Content;
@@ -177,12 +178,17 @@ public class AccountWebController {
         return ResponseEntity.noContent().build();
     }
 
+    @RateLimited(RateLimit.DELETE_USER)
     @DeleteMapping
     @Operation(summary = "Delete the current account (GDPR Art. 17)", operationId = "deleteCurrentUser")
+    @ApiResponse(
+            responseCode = "202",
+            description = "Account erasure accepted and the account is on hold. An instance admin must finish it")
     @ApiResponse(responseCode = "204", description = "Account erasure accepted and the account is on hold")
     @ApiResponse(
             responseCode = "409",
-            description = "The erasure needs an instance administrator or a copy is in progress",
+            description =
+                    "The server refused the deletion, and the account did not change. The detail gives the reason",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     @ApiResponse(
             responseCode = "503",
@@ -201,13 +207,10 @@ public class AccountWebController {
             throw new ResponseStatusException(
                     HttpStatus.BAD_REQUEST, "To confirm deletion, set the X-Confirm-Delete header to your account ID.");
         }
-        if (erasure.needsAdministrator(accountId)) {
-            var accepted = new ResponseStatusException(
-                    HttpStatus.CONFLICT, "Your account is on hold. An instance admin must finish erasing its data.");
-            accepted.getBody().setType(ProblemType.ACCOUNT_ERASURE_ACCEPTED.uri());
-            throw accepted;
-        }
-        return ResponseEntity.noContent().build();
+        return switch (erasure.requestDeletion(accountId)) {
+            case HEPHAESTUS -> ResponseEntity.noContent().build();
+            case INSTANCE_ADMIN -> ResponseEntity.accepted().build();
+        };
     }
 
     private static GitProviderRegistry.IdentityKey key(Identity identity) {

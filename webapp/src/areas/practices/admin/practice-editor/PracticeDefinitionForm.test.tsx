@@ -138,7 +138,7 @@ describe("Reviewed by", () => {
 		await renderEditForm(onSubmit, value);
 		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
 		screen.getByText(
-			"Hephaestus keeps the read sources, the practice script and the scan settings unused while it does not review this practice. Choose Hephaestus again to use them.",
+			"Hephaestus keeps the read sources, the practice script and the repository review settings unused while it does not review this practice. Choose Hephaestus again to use them.",
 		);
 		fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
 		await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
@@ -322,6 +322,163 @@ describe("the unsaved-changes guard around a save", () => {
 		fireEvent.click(screen.getByRole("link", { name: "Cancel" }));
 
 		await screen.findByRole("alertdialog", { name: "Discard unsaved changes?" });
+	});
+});
+
+/** Types over a field, then types the text that it showed. */
+function changeAndUndo(name: string | RegExp) {
+	const field = screen.getByRole<HTMLInputElement>("textbox", { name });
+	const shown = field.value;
+	fireEvent.change(field, { target: { value: `${shown} and more` } });
+	expect(field.value).toBe(`${shown} and more`);
+	fireEvent.change(field, { target: { value: shown } });
+}
+
+/** Chooses how the pull request details are read. Opens the sources first when they are closed. */
+async function chooseCore(choice: "Required" | "Optional" | "Off") {
+	const name = "How Pull request details is read";
+	if (screen.queryByRole("radiogroup", { name }) === null) {
+		fireEvent.click(screen.getByRole("button", { name: "Choose sources" }));
+	}
+	const core = await screen.findByRole("radiogroup", { name });
+	fireEvent.click(within(core).getByRole("radio", { name: choice }));
+}
+
+async function saveChanges(onSubmit: Mock<Submit>) {
+	fireEvent.click(screen.getByRole("button", { name: "Save changes" }));
+	await waitFor(() => expect(onSubmit).toHaveBeenCalledOnce());
+	return submitted(onSubmit);
+}
+
+describe("a change that is undone", () => {
+	const saved = practiceValueOf({
+		appliesWhen: {
+			anyOf: [{ changedPath: ["docs/**", "src/**"] }],
+			otherwise: "The change touches no source file.\n",
+		},
+		reads: {
+			...practiceValueOf().definition.reads,
+			sources: [{ source: "scm.pull-request.core", need: "COMPLETE" }],
+		},
+		reviewedBy: {
+			by: "HEPHAESTUS",
+			humanReason: null,
+			limits: [{ code: "RUNTIME_NOT_OBSERVED", description: "Runtime not observed.\n" }],
+		},
+		criteria: "Each change states its purpose.\r\nStay silent for updates.\r\n",
+	});
+
+	it.each([
+		["the name", /^Name/u],
+		["the criteria", /What to look for/u],
+		["a condition", "File paths 1"],
+		["the otherwise text", /^Otherwise/u],
+		["a review limit", /^Description for limit 1/u],
+	])("gives back the saved definition after %s", async (_field, name) => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		changeAndUndo(name);
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("gives a removed review limit its code back when it is typed again", async () => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		fireEvent.click(screen.getByRole("button", { name: "Remove limit 1" }));
+		fireEvent.click(screen.getByRole("button", { name: "Add limit" }));
+		fireEvent.change(screen.getByRole("textbox", { name: /^Description for limit 1/u }), {
+			target: { value: "Runtime not observed." },
+		});
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("saves a changed review limit as a new one, without the old code", async () => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		fireEvent.change(screen.getByRole("textbox", { name: /^Description for limit 1/u }), {
+			target: { value: "Load not observed." },
+		});
+		const { definition } = await saveChanges(onSubmit);
+		expect(definition.reviewedBy.limits).toStrictEqual([{ description: "Load not observed." }]);
+	});
+
+	it("gives back the reason why people review the practice, with its code", async () => {
+		const people = practiceValueOf({
+			reviewedBy: {
+				by: "PEOPLE",
+				humanReason: { code: "MEETING_NOT_CAPTURED", description: "Decided in a meeting.\n" },
+				limits: [],
+			},
+		});
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, people);
+		changeAndUndo(/^Why do people review it/u);
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(people);
+	});
+
+	it("gives back a source that must be captured whole", async () => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		await chooseCore("Optional");
+		await chooseCore("Required");
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("gives back a source that must be captured whole after the reviewer changed too", async () => {
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		await chooseCore("Optional");
+		fireEvent.click(screen.getByRole("radio", { name: /^Nobody/u }));
+		fireEvent.click(screen.getByRole("radio", { name: /^Hephaestus/u }));
+		await chooseCore("Required");
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("does not carry whole capture to another kind of work", async () => {
+		await renderCreateForm(vi.fn());
+		await chooseCore("Required");
+		fireEvent.click(await screen.findByRole("checkbox", { name: "Must be captured whole" }));
+		await waitFor(() =>
+			expect(
+				screen
+					.getByRole("checkbox", { name: "Must be captured whole" })
+					.getAttribute("aria-checked"),
+			).toBe("true"),
+		);
+		await chooseCore("Off");
+		fireEvent.click(screen.getByRole("radio", { name: /^Pull request review/u }));
+		// The sources of the new kind start closed.
+		await waitFor(() =>
+			expect(
+				screen.queryByRole("radiogroup", { name: "How Pull request details is read" }),
+			).toBeNull(),
+		);
+		await chooseCore("Required");
+		const whole = await screen.findByRole("checkbox", { name: "Must be captured whole" });
+		expect(whole.getAttribute("aria-checked")).toBe("false");
+	});
+
+	it("gives back the values of a condition after its kind", async () => {
+		const user = userEvent.setup();
+		const onSubmit = vi.fn<Submit>();
+		await renderEditForm(onSubmit, saved);
+		const chooseKind = async (label: string) => {
+			await user.click(screen.getByRole("combobox", { name: "Condition 1" }));
+			await user.click(await screen.findByRole("option", { name: label }));
+		};
+		await chooseKind("The work has merged");
+		await waitFor(() => expect(screen.queryByRole("textbox", { name: "File paths 1" })).toBeNull());
+		await chooseKind("A file changed");
+		await screen.findByRole("textbox", { name: "File paths 1" });
+		await expect(saveChanges(onSubmit)).resolves.toStrictEqual(saved);
+	});
+
+	it("leaves the page without a question", async () => {
+		const { router } = await renderEditForm(vi.fn(), saved);
+		changeAndUndo(/^Description for limit 1/u);
+		fireEvent.click(screen.getByRole("link", { name: "Cancel" }));
+		await waitFor(() => expect(router.state.location.pathname).toBe("/"));
+		expect(screen.queryByRole("alertdialog")).toBeNull();
 	});
 });
 

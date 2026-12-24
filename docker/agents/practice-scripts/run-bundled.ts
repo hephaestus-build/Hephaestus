@@ -97,7 +97,6 @@ export function requested(kind = "scm.pull_request", state: Record<string, strin
 			startedAt: ADMITTED_AT,
 			...(Object.keys(state).length === 0 ? {} : { event: { name: `${kind}.updated`, state } }),
 		},
-		previous: null,
 	};
 }
 export function event(name: string, origin: "EVENT" | "REQUEST" = "EVENT") {
@@ -161,7 +160,6 @@ export interface RunInputs {
 	item?: Record<string, unknown>;
 	/** The practice inputs, as `practiceInputsSchema` reads them. The default is a requested pull request review. */
 	inputs?: unknown;
-	previous?: unknown;
 	/** The checkout: a folder, or the files of a new one. The default is an empty checkout. */
 	repo?: string | Files;
 	/** The captured change. The default is a captured empty change; null is a change that was not captured. */
@@ -297,7 +295,6 @@ export async function runBundledProgram(slug: string, inputs: RunInputs = {}): P
 		}
 		const parsed = practiceInputsSchema.parse({
 			...staged,
-			previous: inputs.previous ?? staged.previous ?? null,
 			item: inputs.item === undefined ? staged.item : recordOf(staged.kind, inputs.item),
 		});
 		const testFiles: Files = {};

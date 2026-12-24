@@ -17,13 +17,6 @@ public interface ScanReportRepository extends Repository<Review, UUID> {
         """, nativeQuery = true)
     List<KindCount> markedCounts(long ws, UUID scan);
 
-    @Query(value = """
-        SELECT m.review_id AS reviewId,count(*) AS count FROM review_item m JOIN problem p ON
-        p.workspace_id=m.workspace_id AND p.result_id=m.result_id WHERE m.workspace_id=:ws
-        AND m.review_id IN (:scans) AND m.result_id IN (:results) GROUP BY m.review_id
-        """, nativeQuery = true)
-    List<ReviewCount> openCounts(long ws, Collection<UUID> scans, Collection<UUID> results);
-
     @Query(value = "SELECT COUNT(*) FROM problem WHERE workspace_id=:ws AND result_id IN (:ids)", nativeQuery = true)
     long problemCount(long ws, Collection<UUID> ids);
 

@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.mentor.slack.channel;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.audited.AuditExempt;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelConsentService.RegistrationOutcome;
@@ -75,6 +77,7 @@ public class SlackChannelAdminController {
         return ResponseEntity.ok(consentService.listChannels(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @GetMapping("/candidates")
     @Operation(
             operationId = "listSlackChannelCandidates",
@@ -91,6 +94,7 @@ public class SlackChannelAdminController {
         return ResponseEntity.ok(directoryService.listCandidates(workspace.id()));
     }
 
+    @RateLimited(RateLimit.PROVIDER_CALL)
     @PostMapping
     @Operation(
             operationId = "registerSlackChannel",

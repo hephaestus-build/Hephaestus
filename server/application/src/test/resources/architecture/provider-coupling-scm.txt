@@ -65,7 +65,7 @@ de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITHUB x1 
 de/tum/cit/aet/hephaestus/work/scm/privacy/ScmPersonMirrorLookup.java GITLAB x1 | The privacy lookup lists the source-control providers.
 de/tum/cit/aet/hephaestus/work/scm/sync/backfill/HistoricalBackfillScheduler.java GITHUB x4 | The scheduler calls the history sync of each provider by its class.
 de/tum/cit/aet/hephaestus/work/scm/sync/backfill/HistoricalBackfillScheduler.java GITLAB x14 | The scheduler calls the history sync of each provider by its class.
-de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITHUB x7 | GitHub and GitLab add a repository in different ways.
+de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITHUB x6 | GitHub and GitLab add a repository in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/ManualRepositoryMonitorService.java GITLAB x6 | GitHub and GitLab add a repository in different ways.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryManagementNotAllowedException.java GITHUB x1 | The message explains that a GitHub App installation manages the repositories.
 de/tum/cit/aet/hephaestus/work/scm/workspace/RepositoryOriginNotSupportedException.java GITHUB x3 | The message explains that a repository can be confirmed by hand only on github.com.

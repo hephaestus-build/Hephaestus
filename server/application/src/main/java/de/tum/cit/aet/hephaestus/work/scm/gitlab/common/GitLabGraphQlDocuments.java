@@ -1,0 +1,24 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.common;
+
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabGraphQlModel;
+import de.tum.cit.aet.hephaestus.work.scm.common.FragmentMergingDocumentSource;
+import java.util.List;
+import org.springframework.core.io.ClassPathResource;
+import org.springframework.graphql.support.DocumentSource;
+import org.springframework.stereotype.Component;
+
+/** The GraphQL documents for GitLab, also those that Delivery sends. */
+@Component
+public class GitLabGraphQlDocuments implements GitLabGraphQlModel {
+    private final FragmentMergingDocumentSource documents = new FragmentMergingDocumentSource(
+            List.of(
+                    new ClassPathResource("graphql/gitlab/operations/"),
+                    new ClassPathResource("graphql/gitlab/fragments/")),
+            List.of(".graphql", ".gql"),
+            List.of(new ClassPathResource("graphql/gitlab/fragments/GitLabUserFields.graphql")));
+
+    @Override
+    public DocumentSource documents() {
+        return documents;
+    }
+}

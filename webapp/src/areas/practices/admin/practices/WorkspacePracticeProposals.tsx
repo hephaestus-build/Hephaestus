@@ -37,28 +37,22 @@ function publication(draft: boolean, older: boolean) {
 	if (draft) {
 		return {
 			label: "New practice",
-			action: "Put in use",
 			warning: "Reviews can use this practice. Feedback starts off.",
 		};
 	}
 	if (older) {
 		return {
 			label: "Earlier version",
-			action: "Restore this definition",
 			warning: "This replaces the whole definition, including any newer edits.",
 		};
 	}
 	return {
 		label: "Saved change",
-		action: "Make current",
 		warning: "This replaces the whole definition for future reviews.",
 	};
 }
 
-function TrialResult({ proposal, result }: { proposal: PracticeProposal; result?: TrialState }) {
-	if (!proposal.tried) {
-		return <p>No finished trial for this version.</p>;
-	}
+function TrialResult({ result }: { result?: TrialState }) {
 	if (!result) {
 		return <p>Trial complete. Another admin ran it, so you cannot see the outcome.</p>;
 	}
@@ -132,7 +126,7 @@ export function WorkspacePracticeProposals({
 		const current = versions[proposal.expectedVersionId]?.definition;
 		const open = proposal.versionId === selected?.versionId;
 		const draft = proposal.state === "DRAFT";
-		const { action, label, warning } = publication(draft, older);
+		const { label, warning } = publication(draft, older);
 		const number = formatNumber(proposal.versionNumber);
 		const fields =
 			open && current ? definitionDifferences(current, proposal.definition) : FIELD_ORDER;
@@ -160,7 +154,7 @@ export function WorkspacePracticeProposals({
 					<CollapsibleContent className="w-full min-w-0">
 						{open && (
 							<div className="space-y-4 text-sm wrap-anywhere">
-								<TrialResult proposal={proposal} result={result} />
+								{proposal.tried && <TrialResult result={result} />}
 								{current && <p>Compare the current and saved values for each change.</p>}
 								<dl className="space-y-3">
 									{fields.map((field) => (
@@ -192,6 +186,9 @@ export function WorkspacePracticeProposals({
 										{JSON.stringify(proposal.definition, null, 2)}
 									</pre>
 								</details>
+								{!proposal.tried && (
+									<p className="font-medium">No finished trial for this version.</p>
+								)}
 								<p>
 									{draft || current
 										? warning
@@ -204,7 +201,7 @@ export function WorkspacePracticeProposals({
 										data-agent-confirm={`Put version ${number} of ${proposal.slug} in use`}
 										onClick={() => onPublish(proposal)}
 									>
-										{pending ? "Saving…" : action}
+										{pending ? "Saving…" : "Put in use"}
 									</Button>
 									{!draft && (
 										<Button

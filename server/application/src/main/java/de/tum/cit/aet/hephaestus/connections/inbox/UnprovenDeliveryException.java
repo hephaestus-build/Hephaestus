@@ -5,7 +5,7 @@ import org.springframework.modulith.NamedInterface;
 
 /**
  * A stored event does not say which registration delivered it, so nothing proves that its connection still accepts it.
- * The inbox holds it as a dead letter. A replay repeats the same check and gives the event no proof.
+ * The inbox holds it as a failed event. A replay repeats the same check and gives the event no proof.
  */
 @NamedInterface(name = "inbox", propagate = false)
 public class UnprovenDeliveryException extends RuntimeException {

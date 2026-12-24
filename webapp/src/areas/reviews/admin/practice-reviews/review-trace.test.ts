@@ -2,6 +2,7 @@ import { assert, describe, expect, it } from "vitest";
 
 import type { ReviewBoundFeedback } from "@/api/types.gen";
 
+import { reviewDetailCompleted } from "./fixtures";
 import {
 	branchOutcome,
 	feedbackLocationDef,
@@ -147,6 +148,22 @@ describe("the review's step", () => {
 		expect(step.title).toBe("Review complete");
 		expect(step.assessedNothing).toMatch(/^2 practices were withheld with a recorded reason/u);
 		expect(step.assessedNothing).not.toMatch(/evidence/u);
+	});
+
+	it("tells a done practice whose observation Hephaestus refused by its reason, never as a review that saw nothing", () => {
+		const entry = lineageStateCase("empty");
+		const review = chainReview(lineageRecords(entry.lineage));
+		assert(review !== undefined);
+		const [practice] = reviewDetailCompleted.practices;
+		assert(practice !== undefined);
+		const refused = { ...practice, status: "DONE" as const, reason: "quote_unverified" };
+		expect(
+			reviewStepState(review, { stopReason: null, practices: [refused] }).assessedNothing,
+		).toMatch(/^1 practice was withheld with a recorded reason/u);
+		expect(
+			reviewStepState(review, { stopReason: null, practices: [{ ...refused, reason: null }] })
+				.assessedNothing,
+		).toBe("The review ran to the end and recorded no observation.");
 	});
 
 	it("says why a failed review stopped", () => {

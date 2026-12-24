@@ -9,6 +9,7 @@ import type {
 } from "@/api/types.gen";
 import { aboutLabel } from "@/areas/practices/vocabulary/about-role-labels";
 import { equalDraftValues } from "@/lib/equal-draft-values";
+import { ITEM_KIND } from "@/lib/item-kinds";
 import { hasText } from "@/lib/text";
 
 /** A current version must contain its definition; absence is a server contract error. */
@@ -36,7 +37,7 @@ export const PRACTICE_DEFINITION_FIELDS = {
 	CRITERIA: { label: "Review criteria", key: "criteria" },
 	QUESTIONS: { label: "Questions", key: "questions" },
 	SCRIPT: { label: "Practice script", key: "script" },
-	SCAN: { label: "Scans", key: "scan" },
+	SCAN: { label: "Repository reviews", key: "scan" },
 	LINE_NOTES: { label: "Line notes", key: "lineNotes" },
 	GUIDANCE: { label: "Guidance", key: "guidance" },
 } satisfies Record<PracticeDefinitionField, { label: string; key: keyof PracticeDefinition }>;
@@ -105,9 +106,13 @@ export function appliesWhenLines(appliesWhen: AppliesWhen | null): string[] {
 	];
 }
 
-export function scanLines(scan: ScanDefinition | null): string[] {
+/** What a practice does in a repository review. One about the repository itself chooses no files. */
+export function scanLines(scan: ScanDefinition | null, itemKind?: string): string[] {
+	if (itemKind === ITEM_KIND.repository) {
+		return ["Judges the repository itself"];
+	}
 	if (scan === null) {
-		return ["Not included in scans"];
+		return ["Not used in repository reviews"];
 	}
 	return [
 		`Include: ${scan.include.join(", ")}`,

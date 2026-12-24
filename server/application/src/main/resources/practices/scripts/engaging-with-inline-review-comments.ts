@@ -201,6 +201,9 @@ export default definePracticeScript({
 		const committedAfter =
 			capturedCommits === null ? null : byPeople.filter((note) => note.committedOnFile).length;
 		const afterHandOff = byPeople.filter((note) => note.afterHandOff).length;
+		const leftOut = [...(inline ?? []), ...(general ?? [])].filter(
+			(c) => c.leftOut === true,
+		).length;
 		const directions: string[] = [];
 		if (inline === null && general === null) {
 			directions.push(
@@ -208,13 +211,18 @@ export default definePracticeScript({
 			);
 		} else if (notes.length === 0) {
 			directions.push(
-				`No note by anyone other than the author in the captured record (${inline === null ? "comments.json not captured" : `${String(inline.length)} inline comment(s)`}, ${general === null ? "general_comments.json not captured" : `${String(general.length)} conversation comment(s)`}).`,
+				`No note ${leftOut > 0 ? "with a known author other than" : "by anyone other than"} the author in the captured record (${inline === null ? "comments.json not captured" : `${String(inline.length)} inline comment(s)`}, ${general === null ? "general_comments.json not captured" : `${String(general.length)} conversation comment(s)`}).`,
 			);
 		} else {
 			directions.push(
 				`${String(byPeople.length)} reviewer note(s) (${String(inlineByPeople)} inline, ${String(conversationByPeople)} conversation)${bots > 0 ? `, ${String(bots)} more by bots` : ""}${uncertainOrigin > 0 ? `, ${String(uncertainOrigin)} more with uncertain authorship (retained Hephaestus markers)` : ""}; ${String(replied)} have a later author note.`,
 				`${committedAfter === null ? "How many have a later authored commit touching the commented file is unknown" : `${String(committedAfter)} have a later authored commit touching the commented file`}; ${String(afterHandOff)} were posted after the work merged or closed.`,
 				`Commit capture: ${capturedCommits === null ? "unavailable" : `${String(commits.length)} captured commit(s)`} in commits.json.`,
+			);
+		}
+		if (leftOut > 0) {
+			directions.push(
+				`${String(leftOut)} comment(s) may not be read: who wrote them, when and what they say are unknown. They are in no reviewer or reply count here, so no count shows that a note or a reply is absent.`,
 			);
 		}
 		if (change === undefined) {
@@ -234,6 +242,7 @@ export default definePracticeScript({
 					: {
 							botComments: bots,
 							...(uncertainOrigin > 0 ? { uncertainOriginComments: uncertainOrigin } : {}),
+							...(leftOut > 0 ? { leftOutComments: leftOut } : {}),
 							withAuthorReply: replied,
 							...(committedAfter === null ? {} : { withLaterCommitOnFile: committedAfter }),
 							afterHandOff,

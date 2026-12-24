@@ -646,7 +646,14 @@ public class LoginProviderService implements SystemSecretOwner {
             String clientId,
             String clientSecret,
             @Nullable String scopes,
-            @Nullable String identifierClaim) {}
+            @Nullable String identifierClaim) {
+        @Override
+        public String toString() {
+            return "Draft[registrationId=" + registrationId + ", type=" + type + ", displayName=" + displayName
+                    + ", baseUrl=" + baseUrl + ", clientId=" + clientId + ", clientSecret=***, scopes=" + scopes
+                    + ", identifierClaim=" + identifierClaim + "]";
+        }
+    }
 
     /** Partial-update command; every field null = leave unchanged. */
     public record Patch(
@@ -656,7 +663,14 @@ public class LoginProviderService implements SystemSecretOwner {
             @Nullable String clientSecret,
             @Nullable String scopes,
             @Nullable Boolean enabled,
-            @Nullable String identifierClaim) {}
+            @Nullable String identifierClaim) {
+        @Override
+        public String toString() {
+            return "Patch[displayName=" + displayName + ", baseUrl=" + baseUrl + ", clientId=" + clientId
+                    + ", clientSecret=***, scopes=" + scopes + ", enabled=" + enabled + ", identifierClaim="
+                    + identifierClaim + "]";
+        }
+    }
 
     @Override
     @Transactional

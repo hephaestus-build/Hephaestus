@@ -43,6 +43,7 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
                 new GitHubAppConfig(42L, 7L, "https://github.example.test"),
                 new GitHubAppConfig(42L, null),
                 new GitHubPatConfig("https://github.example.test"),
+                new GitHubPatConfig("https://github.example.test", 4_000_000_000L),
                 new GitLabConfig(
                         "https://gitlab.example.test",
                         4_000_000_000L,
@@ -98,6 +99,16 @@ class ConnectionConfigTypeTest extends BaseUnitTest {
         assertThat(store(new OutlineConfig("https://outline.example.test", "team")))
                 .containsEntry("provider_team_id", "team")
                 .containsEntry("server_url", "https://outline.example.test");
+    }
+
+    @Test
+    void shouldReadATokenConnectionThatStoredNoAccount() {
+        assertThat(store(new GitHubPatConfig("https://github.example.test", 42L))
+                        .toString())
+                .contains("42");
+        assertThat(read(store(new GitHubPatConfig("https://github.example.test")))
+                        .tokenAccountId())
+                .isNull();
     }
 
     @Test

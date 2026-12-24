@@ -160,7 +160,7 @@ class CompositionSessionsReadbackTest extends BaseUnitTest {
             when(compositionAdmissions.privateProgress(job)).thenReturn(PrivateFeedbackProgress.NONE);
             when(compositionAdmissions.compositionAdmission(job))
                     .thenAnswer(call -> new CompositionAdmissions.CompositionAdmission(
-                            admitted(published.get()), Set.of(), Map.of()));
+                            admitted(published.get()), Set.of(), Map.of(), null));
             when(compositionAdmissions.publishPackage(any(), any())).thenAnswer(call -> {
                 FeedbackPackage proposal = call.getArgument(1);
                 if (CLOSED.equals(proposal.editOf()))

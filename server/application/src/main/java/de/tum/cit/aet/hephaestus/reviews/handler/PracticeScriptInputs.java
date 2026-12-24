@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshot;
 import java.time.Instant;
 import java.util.Map;
-import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
@@ -22,11 +21,7 @@ public final class PracticeScriptInputs {
     }
 
     public Map<String, byte[]> stage(
-            ReviewSnapshot review,
-            ReviewAssignmentSnapshot assignment,
-            JsonNode item,
-            Instant startedAt,
-            @Nullable JsonNode previous) {
+            ReviewSnapshot review, ReviewAssignmentSnapshot assignment, JsonNode item, Instant startedAt) {
         if (!review.id().equals(assignment.id().reviewId())
                 || assignment.item().workspaceId() != review.workspaceId()) {
             throw new IllegalArgumentException("The assignment does not belong to this review");
@@ -68,7 +63,6 @@ public final class PracticeScriptInputs {
                 // A trial runs as a requested review, so a script never behaves differently on trial.
                 .put("origin", (review.origin() == ReviewOrigin.TRIAL ? ReviewOrigin.REQUEST : review.origin()).name())
                 .put("startedAt", startedAt.toString());
-        root.set("previous", previous == null ? mapper.nullNode() : previous.deepCopy());
         return Map.of(
                 SandboxLayout.PRACTICE_SCRIPT_PRACTICES_PREFIX + assignment.practiceSlug() + ".inputs.json",
                 mapper.writeValueAsBytes(root));

@@ -52,9 +52,6 @@ import type {
 	AdminCountLoginProviderDependentAccountsData,
 	AdminCountLoginProviderDependentAccountsErrors,
 	AdminCountLoginProviderDependentAccountsResponses,
-	AdminCreateLlmCallPoolData,
-	AdminCreateLlmCallPoolErrors,
-	AdminCreateLlmCallPoolResponses,
 	AdminCreateLlmConnectionData,
 	AdminCreateLlmConnectionErrors,
 	AdminCreateLlmConnectionResponses,
@@ -64,9 +61,6 @@ import type {
 	AdminCreateLoginProviderData,
 	AdminCreateLoginProviderErrors,
 	AdminCreateLoginProviderResponses,
-	AdminDeleteLlmCallPoolData,
-	AdminDeleteLlmCallPoolErrors,
-	AdminDeleteLlmCallPoolResponses,
 	AdminDeleteLlmConnectionData,
 	AdminDeleteLlmConnectionErrors,
 	AdminDeleteLlmConnectionResponses,
@@ -184,12 +178,6 @@ import type {
 	AdminTriageProductFeedbackData,
 	AdminTriageProductFeedbackErrors,
 	AdminTriageProductFeedbackResponses,
-	AdminUpdateLlmCallPoolData,
-	AdminUpdateLlmCallPoolErrors,
-	AdminUpdateLlmCallPoolModelsData,
-	AdminUpdateLlmCallPoolModelsErrors,
-	AdminUpdateLlmCallPoolModelsResponses,
-	AdminUpdateLlmCallPoolResponses,
 	AdminUpdateLlmConnectionData,
 	AdminUpdateLlmConnectionErrors,
 	AdminUpdateLlmConnectionResponses,
@@ -432,9 +420,9 @@ import type {
 	ExchangeMcpTokenData,
 	ExchangeMcpTokenErrors,
 	ExchangeMcpTokenResponses,
-	ExportScanSarifData,
-	ExportScanSarifErrors,
-	ExportScanSarifResponses,
+	ExportReviewSarifData,
+	ExportReviewSarifErrors,
+	ExportReviewSarifResponses,
 	FileAllSavedProductFeedbackData,
 	FileAllSavedProductFeedbackErrors,
 	FileAllSavedProductFeedbackResponses,
@@ -728,6 +716,9 @@ import type {
 	GetReviewQueueData,
 	GetReviewQueueErrors,
 	GetReviewQueueResponses,
+	GetReviewReportData,
+	GetReviewReportErrors,
+	GetReviewReportResponses,
 	GetReviewResponses,
 	GetReviewResultData,
 	GetReviewResultErrors,
@@ -738,12 +729,6 @@ import type {
 	GetReviewTimingData,
 	GetReviewTimingErrors,
 	GetReviewTimingResponses,
-	GetScanData,
-	GetScanErrors,
-	GetScanReportData,
-	GetScanReportErrors,
-	GetScanReportResponses,
-	GetScanResponses,
 	GetSlackScopesData,
 	GetSlackScopesErrors,
 	GetSlackScopesResponses,
@@ -835,10 +820,10 @@ import type {
 	ListConversationEntriesErrors,
 	ListConversationEntriesResponses,
 	ListData,
-	ListDeadLettersData,
-	ListDeadLettersErrors,
-	ListDeadLettersResponses,
 	ListErrors,
+	ListFailedEventsData,
+	ListFailedEventsErrors,
+	ListFailedEventsResponses,
 	ListFeedbackDecisionsData,
 	ListFeedbackDecisionsErrors,
 	ListFeedbackDecisionsResponses,
@@ -863,9 +848,9 @@ import type {
 	ListIdentityProvidersData,
 	ListIdentityProvidersErrors,
 	ListIdentityProvidersResponses,
-	ListInstanceDeadLettersData,
-	ListInstanceDeadLettersErrors,
-	ListInstanceDeadLettersResponses,
+	ListInstanceFailedEventsData,
+	ListInstanceFailedEventsErrors,
+	ListInstanceFailedEventsResponses,
 	ListInstanceProviderResourceCleanupsData,
 	ListInstanceProviderResourceCleanupsErrors,
 	ListInstanceProviderResourceCleanupsResponses,
@@ -935,6 +920,9 @@ import type {
 	ListReceivedSupportSharesData,
 	ListReceivedSupportSharesErrors,
 	ListReceivedSupportSharesResponses,
+	ListResearchReservedDaysData,
+	ListResearchReservedDaysErrors,
+	ListResearchReservedDaysResponses,
 	ListResponses,
 	ListResultMarksData,
 	ListResultMarksErrors,
@@ -957,6 +945,12 @@ import type {
 	ListReviewProblemsData,
 	ListReviewProblemsErrors,
 	ListReviewProblemsResponses,
+	ListReviewReportItemsData,
+	ListReviewReportItemsErrors,
+	ListReviewReportItemsResponses,
+	ListReviewReportProblemsData,
+	ListReviewReportProblemsErrors,
+	ListReviewReportProblemsResponses,
 	ListReviewResultsData,
 	ListReviewResultsErrors,
 	ListReviewResultsResponses,
@@ -966,15 +960,6 @@ import type {
 	ListReviewsData,
 	ListReviewsErrors,
 	ListReviewsResponses,
-	ListScanReportItemsData,
-	ListScanReportItemsErrors,
-	ListScanReportItemsResponses,
-	ListScanReportProblemsData,
-	ListScanReportProblemsErrors,
-	ListScanReportProblemsResponses,
-	ListScansData,
-	ListScansErrors,
-	ListScansResponses,
 	ListSessionsData,
 	ListSessionsErrors,
 	ListSessionsResponses,
@@ -1029,6 +1014,9 @@ import type {
 	MovePracticeData,
 	MovePracticeErrors,
 	MovePracticeResponses,
+	NarrowResearchReservedDaysData,
+	NarrowResearchReservedDaysErrors,
+	NarrowResearchReservedDaysResponses,
 	OfferTeamReviewSetupData,
 	OfferTeamReviewSetupErrors,
 	OfferTeamReviewSetupResponses,
@@ -1146,12 +1134,12 @@ import type {
 	ReplaceOwnFeedbackResponseData,
 	ReplaceOwnFeedbackResponseErrors,
 	ReplaceOwnFeedbackResponseResponses,
-	ReplayDeadLetterData,
-	ReplayDeadLetterErrors,
-	ReplayDeadLetterResponses,
-	ReplayInstanceDeadLetterData,
-	ReplayInstanceDeadLetterErrors,
-	ReplayInstanceDeadLetterResponses,
+	ReplayFailedEventData,
+	ReplayFailedEventErrors,
+	ReplayFailedEventResponses,
+	ReplayInstanceFailedEventData,
+	ReplayInstanceFailedEventErrors,
+	ReplayInstanceFailedEventResponses,
 	ReportBrowserFaultsData,
 	ReportBrowserFaultsErrors,
 	ReportBrowserFaultsResponses,
@@ -1170,6 +1158,9 @@ import type {
 	RequestTeamReviewData,
 	RequestTeamReviewErrors,
 	RequestTeamReviewResponses,
+	ReserveResearchDaysData,
+	ReserveResearchDaysErrors,
+	ReserveResearchDaysResponses,
 	ResetCatalogGroupData,
 	ResetCatalogGroupErrors,
 	ResetCatalogGroupResponses,
@@ -1197,6 +1188,9 @@ import type {
 	RetryProductFeedbackFilingData,
 	RetryProductFeedbackFilingErrors,
 	RetryProductFeedbackFilingResponses,
+	ReviewRepositoryData,
+	ReviewRepositoryErrors,
+	ReviewRepositoryResponses,
 	RevokeMcpClientGrantData,
 	RevokeMcpClientGrantErrors,
 	RevokeMcpClientGrantResponses,
@@ -1260,9 +1254,6 @@ import type {
 	StartPracticeTrialData,
 	StartPracticeTrialErrors,
 	StartPracticeTrialResponses,
-	StartScanData,
-	StartScanErrors,
-	StartScanResponses,
 	SubmitConversationTurnData,
 	SubmitConversationTurnErrors,
 	SubmitConversationTurnResponses,
@@ -1374,9 +1365,6 @@ import type {
 	UpdateReviewScheduleData,
 	UpdateReviewScheduleErrors,
 	UpdateReviewScheduleResponses,
-	UpdateScanStatusData,
-	UpdateScanStatusErrors,
-	UpdateScanStatusResponses,
 	UpdateSlackChannelConsentData,
 	UpdateSlackChannelConsentErrors,
 	UpdateSlackChannelConsentResponses,
@@ -1711,51 +1699,7 @@ export const adminGetConfigurationReadiness = <ThrowOnError extends boolean = fa
 	});
 
 /**
- * List unassigned installation dead letters
- */
-export const listInstanceDeadLetters = <ThrowOnError extends boolean = false>(
-	options?: Options<ListInstanceDeadLettersData, ThrowOnError>,
-): RequestResult<ListInstanceDeadLettersResponses, ListInstanceDeadLettersErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		ListInstanceDeadLettersResponses,
-		ListInstanceDeadLettersErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters",
-		...options,
-	});
-
-/**
- * Replay an unassigned installation dead letter
- */
-export const replayInstanceDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayInstanceDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayInstanceDeadLetterResponses, ReplayInstanceDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		ReplayInstanceDeadLetterResponses,
-		ReplayInstanceDeadLetterErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/dead-letters/{id}/replays",
-		...options,
-	});
-
-/**
- * Whether this instance can send email at all
+ * Whether this instance can send email, and what became of the last one
  */
 export const getEmailStatus = <ThrowOnError extends boolean = false>(
 	options?: Options<GetEmailStatusData, ThrowOnError>,
@@ -1798,6 +1742,54 @@ export const adminSendTestEmail = <ThrowOnError extends boolean = false>(
 			"Content-Type": "application/json",
 			...options?.headers,
 		},
+	});
+
+/**
+ * List unassigned installation failed events
+ */
+export const listInstanceFailedEvents = <ThrowOnError extends boolean = false>(
+	options?: Options<ListInstanceFailedEventsData, ThrowOnError>,
+): RequestResult<ListInstanceFailedEventsResponses, ListInstanceFailedEventsErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListInstanceFailedEventsResponses,
+		ListInstanceFailedEventsErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/failed-events",
+		...options,
+	});
+
+/**
+ * Replay an unassigned installation failed event
+ */
+export const replayInstanceFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayInstanceFailedEventData, ThrowOnError>,
+): RequestResult<
+	ReplayInstanceFailedEventResponses,
+	ReplayInstanceFailedEventErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		ReplayInstanceFailedEventResponses,
+		ReplayInstanceFailedEventErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/failed-events/{id}/replays",
+		...options,
 	});
 
 /**
@@ -1893,33 +1885,7 @@ export const adminListLlmCallPools = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * Create a pool of provider capacity
- */
-export const adminCreateLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminCreateLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminCreateLlmCallPoolResponses, AdminCreateLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).post<
-		AdminCreateLlmCallPoolResponses,
-		AdminCreateLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * List every model that can join a pool, with the pool it is in
+ * List every model with the pool it is in
  */
 export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminListLlmCallPoolModelsData, ThrowOnError>,
@@ -1942,84 +1908,6 @@ export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>
 		],
 		url: "/admin/llm/call-pools/models",
 		...options,
-	});
-
-/**
- * Delete a shared pool; each of its models gets a pool of its own
- */
-export const adminDeleteLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminDeleteLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminDeleteLlmCallPoolResponses, AdminDeleteLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).delete<
-		AdminDeleteLlmCallPoolResponses,
-		AdminDeleteLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}",
-		...options,
-	});
-
-/**
- * Change a pool's name and limits
- */
-export const adminUpdateLlmCallPool = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateLlmCallPoolData, ThrowOnError>,
-): RequestResult<AdminUpdateLlmCallPoolResponses, AdminUpdateLlmCallPoolErrors, ThrowOnError> =>
-	(options.client ?? client).put<
-		AdminUpdateLlmCallPoolResponses,
-		AdminUpdateLlmCallPoolErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Replace the models in a pool
- */
-export const adminUpdateLlmCallPoolModels = <ThrowOnError extends boolean = false>(
-	options: Options<AdminUpdateLlmCallPoolModelsData, ThrowOnError>,
-): RequestResult<
-	AdminUpdateLlmCallPoolModelsResponses,
-	AdminUpdateLlmCallPoolModelsErrors,
-	ThrowOnError
-> =>
-	(options.client ?? client).put<
-		AdminUpdateLlmCallPoolModelsResponses,
-		AdminUpdateLlmCallPoolModelsErrors,
-		ThrowOnError
-	>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/admin/llm/call-pools/{id}/models",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
 	});
 
 /**
@@ -3591,6 +3479,90 @@ export const checkResearchRemovals = <ThrowOnError extends boolean = false>(
 		],
 		url: "/admin/research-disclosures/removal-checks",
 		...options,
+	});
+
+/**
+ * List the days that no new research export may include
+ *
+ * Covers every workspace. Days with a dataset ID come from an export. The other days were reserved by a restore or by an instance admin.
+ */
+export const listResearchReservedDays = <ThrowOnError extends boolean = false>(
+	options?: Options<ListResearchReservedDaysData, ThrowOnError>,
+): RequestResult<ListResearchReservedDaysResponses, ListResearchReservedDaysErrors, ThrowOnError> =>
+	(options?.client ?? client).get<
+		ListResearchReservedDaysResponses,
+		ListResearchReservedDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days",
+		...options,
+	});
+
+/**
+ * Reserve days of an export that has no record here
+ *
+ * A new export of the workspace cannot include these days.
+ */
+export const reserveResearchDays = <ThrowOnError extends boolean = false>(
+	options: Options<ReserveResearchDaysData, ThrowOnError>,
+): RequestResult<ReserveResearchDaysResponses, ReserveResearchDaysErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReserveResearchDaysResponses,
+		ReserveResearchDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
+/**
+ * Make days available that are reserved without an export record
+ *
+ * Records the operator's statement that no export without a record here includes the days that become available. The days of a recorded export stay reserved.
+ */
+export const narrowResearchReservedDays = <ThrowOnError extends boolean = false>(
+	options: Options<NarrowResearchReservedDaysData, ThrowOnError>,
+): RequestResult<
+	NarrowResearchReservedDaysResponses,
+	NarrowResearchReservedDaysErrors,
+	ThrowOnError
+> =>
+	(options.client ?? client).post<
+		NarrowResearchReservedDaysResponses,
+		NarrowResearchReservedDaysErrors,
+		ThrowOnError
+	>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/admin/research-disclosures/reserved-days/narrowing",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**
@@ -7762,12 +7734,12 @@ export const updateConversationTurnStatus = <ThrowOnError extends boolean = fals
 	});
 
 /**
- * List this workspace's dead letters
+ * List this workspace's failed events
  */
-export const listDeadLetters = <ThrowOnError extends boolean = false>(
-	options: Options<ListDeadLettersData, ThrowOnError>,
-): RequestResult<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListDeadLettersResponses, ListDeadLettersErrors, ThrowOnError>({
+export const listFailedEvents = <ThrowOnError extends boolean = false>(
+	options: Options<ListFailedEventsData, ThrowOnError>,
+): RequestResult<ListFailedEventsResponses, ListFailedEventsErrors, ThrowOnError> =>
+	(options.client ?? client).get<ListFailedEventsResponses, ListFailedEventsErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7775,17 +7747,21 @@ export const listDeadLetters = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/dead-letters",
+		url: "/workspaces/{workspaceSlug}/failed-events",
 		...options,
 	});
 
 /**
- * Replay a dead letter in this workspace
+ * Replay a failed event in this workspace
  */
-export const replayDeadLetter = <ThrowOnError extends boolean = false>(
-	options: Options<ReplayDeadLetterData, ThrowOnError>,
-): RequestResult<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError> =>
-	(options.client ?? client).post<ReplayDeadLetterResponses, ReplayDeadLetterErrors, ThrowOnError>({
+export const replayFailedEvent = <ThrowOnError extends boolean = false>(
+	options: Options<ReplayFailedEventData, ThrowOnError>,
+): RequestResult<ReplayFailedEventResponses, ReplayFailedEventErrors, ThrowOnError> =>
+	(options.client ?? client).post<
+		ReplayFailedEventResponses,
+		ReplayFailedEventErrors,
+		ThrowOnError
+	>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -7793,7 +7769,7 @@ export const replayDeadLetter = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/dead-letters/{id}/replays",
+		url: "/workspaces/{workspaceSlug}/failed-events/{id}/replays",
 		...options,
 	});
 
@@ -8408,7 +8384,7 @@ export const assignMemberRole = <ThrowOnError extends boolean = false>(
 /**
  * Leave the workspace
  *
- * Ends your own membership. Sync with GitHub or GitLab does not bring it back; a workspace admin can, by giving you a role again. The last owner cannot leave.
+ * Ends your own membership. Sync with GitHub or GitLab does not bring it back; a workspace admin can, by giving you a role again. The last owner whose account is active cannot leave.
  */
 export const leaveWorkspace = <ThrowOnError extends boolean = false>(
 	options: Options<LeaveWorkspaceData, ThrowOnError>,
@@ -8446,7 +8422,7 @@ export const getOwnMembership = <ThrowOnError extends boolean = false>(
 /**
  * Appoint the owner of a workspace that has none
  *
- * For an instance admin. Makes a current member with an active account the workspace's owner, where an erasure or an account deletion removed the last owner.
+ * For an instance admin. Makes a current member with an active account the workspace's owner, where no owner has an active account. A closed workspace can get one too.
  */
 export const appointWorkspaceOwner = <ThrowOnError extends boolean = false>(
 	options: Options<AppointWorkspaceOwnerData, ThrowOnError>,
@@ -10483,6 +10459,30 @@ export const listReviews = <ThrowOnError extends boolean = false>(
 		...options,
 	});
 
+/**
+ * Review a repository
+ *
+ * Reviews the head of the repository's monitored default branch. The review stops when its cost reaches budgetUsd. One repository review runs in a workspace at a time.
+ */
+export const reviewRepository = <ThrowOnError extends boolean = false>(
+	options: Options<ReviewRepositoryData, ThrowOnError>,
+): RequestResult<ReviewRepositoryResponses, ReviewRepositoryErrors, ThrowOnError> =>
+	(options.client ?? client).post<ReviewRepositoryResponses, ReviewRepositoryErrors, ThrowOnError>({
+		security: [
+			{
+				key: "bearerAuth",
+				scheme: "bearer",
+				type: "http",
+			},
+		],
+		url: "/workspaces/{workspaceSlug}/practices/reviews",
+		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
+	});
+
 export const listReviewFeedback = <ThrowOnError extends boolean = false>(
 	options: Options<ListReviewFeedbackData, ThrowOnError>,
 ): RequestResult<ListReviewFeedbackResponses, ListReviewFeedbackErrors, ThrowOnError> =>
@@ -10680,7 +10680,7 @@ export const getReviewLineage = <ThrowOnError extends boolean = false>(
 /**
  * Count practice reviews, results and feedback in a time range
  *
- * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
+ * In total, over time and by practice. Reviews count by when they were created, a team review that the reader cannot read by the UTC day of it, results by when they were recorded and feedback by when it was created. The range is split into UTC days, weeks or months, by its length. A count read from 1 to 4 reviews is null, as is a total that could reveal it. Queued and running counts are exact. Results and the counts by practice leave out personal reviews. The range is widened to whole UTC days: from rounds down and to rounds up to a UTC midnight, and the response's from and to give the range counted.
  */
 export const getReviewOverview = <ThrowOnError extends boolean = false>(
 	options: Options<GetReviewOverviewData, ThrowOnError>,
@@ -10987,12 +10987,12 @@ export const listReviewFeedbackChecks = <ThrowOnError extends boolean = false>(
 	});
 
 /**
- * List repository scans
+ * Read the report of a repository review
  */
-export const listScans = <ThrowOnError extends boolean = false>(
-	options: Options<ListScansData, ThrowOnError>,
-): RequestResult<ListScansResponses, ListScansErrors, ThrowOnError> =>
-	(options.client ?? client).get<ListScansResponses, ListScansErrors, ThrowOnError>({
+export const getReviewReport = <ThrowOnError extends boolean = false>(
+	options: Options<GetReviewReportData, ThrowOnError>,
+): RequestResult<GetReviewReportResponses, GetReviewReportErrors, ThrowOnError> =>
+	(options.client ?? client).get<GetReviewReportResponses, GetReviewReportErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -11000,77 +11000,19 @@ export const listScans = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report",
 		...options,
 	});
 
 /**
- * Start a repository scan
+ * List the items in a review report
  */
-export const startScan = <ThrowOnError extends boolean = false>(
-	options: Options<StartScanData, ThrowOnError>,
-): RequestResult<StartScanResponses, StartScanErrors, ThrowOnError> =>
-	(options.client ?? client).post<StartScanResponses, StartScanErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans",
-		...options,
-		headers: {
-			"Content-Type": "application/json",
-			...options.headers,
-		},
-	});
-
-/**
- * Read a repository scan
- */
-export const getScan = <ThrowOnError extends boolean = false>(
-	options: Options<GetScanData, ThrowOnError>,
-): RequestResult<GetScanResponses, GetScanErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetScanResponses, GetScanErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}",
-		...options,
-	});
-
-/**
- * Read a scan report
- */
-export const getScanReport = <ThrowOnError extends boolean = false>(
-	options: Options<GetScanReportData, ThrowOnError>,
-): RequestResult<GetScanReportResponses, GetScanReportErrors, ThrowOnError> =>
-	(options.client ?? client).get<GetScanReportResponses, GetScanReportErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report",
-		...options,
-	});
-
-/**
- * List the items in a scan report
- */
-export const listScanReportItems = <ThrowOnError extends boolean = false>(
-	options: Options<ListScanReportItemsData, ThrowOnError>,
-): RequestResult<ListScanReportItemsResponses, ListScanReportItemsErrors, ThrowOnError> =>
+export const listReviewReportItems = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewReportItemsData, ThrowOnError>,
+): RequestResult<ListReviewReportItemsResponses, ListReviewReportItemsErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		ListScanReportItemsResponses,
-		ListScanReportItemsErrors,
+		ListReviewReportItemsResponses,
+		ListReviewReportItemsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -11080,19 +11022,19 @@ export const listScanReportItems = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/items",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/items",
 		...options,
 	});
 
 /**
- * List the problems in a scan report
+ * List the problems in a review report
  */
-export const listScanReportProblems = <ThrowOnError extends boolean = false>(
-	options: Options<ListScanReportProblemsData, ThrowOnError>,
-): RequestResult<ListScanReportProblemsResponses, ListScanReportProblemsErrors, ThrowOnError> =>
+export const listReviewReportProblems = <ThrowOnError extends boolean = false>(
+	options: Options<ListReviewReportProblemsData, ThrowOnError>,
+): RequestResult<ListReviewReportProblemsResponses, ListReviewReportProblemsErrors, ThrowOnError> =>
 	(options.client ?? client).get<
-		ListScanReportProblemsResponses,
-		ListScanReportProblemsErrors,
+		ListReviewReportProblemsResponses,
+		ListReviewReportProblemsErrors,
 		ThrowOnError
 	>({
 		security: [
@@ -11102,35 +11044,17 @@ export const listScanReportProblems = <ThrowOnError extends boolean = false>(
 				type: "http",
 			},
 		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/problems",
+		url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/problems",
 		...options,
 	});
 
 /**
- * Export a scan report as SARIF
+ * Export a review report as SARIF
  */
-export const exportScanSarif = <ThrowOnError extends boolean = false>(
-	options: Options<ExportScanSarifData, ThrowOnError>,
-): RequestResult<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError> =>
-	(options.client ?? client).get<ExportScanSarifResponses, ExportScanSarifErrors, ThrowOnError>({
-		security: [
-			{
-				key: "bearerAuth",
-				scheme: "bearer",
-				type: "http",
-			},
-		],
-		url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/report/sarif",
-		...options,
-	});
-
-/**
- * Cancel a repository scan
- */
-export const updateScanStatus = <ThrowOnError extends boolean = false>(
-	options: Options<UpdateScanStatusData, ThrowOnError>,
-): RequestResult<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError> =>
-	(options.client ?? client).patch<UpdateScanStatusResponses, UpdateScanStatusErrors, ThrowOnError>(
+export const exportReviewSarif = <ThrowOnError extends boolean = false>(
+	options: Options<ExportReviewSarifData, ThrowOnError>,
+): RequestResult<ExportReviewSarifResponses, ExportReviewSarifErrors, ThrowOnError> =>
+	(options.client ?? client).get<ExportReviewSarifResponses, ExportReviewSarifErrors, ThrowOnError>(
 		{
 			security: [
 				{
@@ -11139,12 +11063,8 @@ export const updateScanStatus = <ThrowOnError extends boolean = false>(
 					type: "http",
 				},
 			],
-			url: "/workspaces/{workspaceSlug}/practices/scans/{scanId}/status",
+			url: "/workspaces/{workspaceSlug}/practices/reviews/{reviewId}/report/sarif",
 			...options,
-			headers: {
-				"Content-Type": "application/json",
-				...options.headers,
-			},
 		},
 	);
 

@@ -77,7 +77,14 @@ public class CookieOAuth2AuthorizationRequestRepository
             String state,
             String authorizationRequestUri,
             Map<String, String> attributes,
-            Map<String, String> additionalParameters) {}
+            Map<String, String> additionalParameters) {
+        @Override
+        public String toString() {
+            return "StoredAuthorizationRequest[authorizationUri=" + authorizationUri + ", clientId=" + clientId
+                    + ", redirectUri=" + redirectUri + ", scopes=" + scopes
+                    + ", state=***, authorizationRequestUri=***, attributes=***, additionalParameters=***]";
+        }
+    }
 
     private final SecretKeySpec key;
 

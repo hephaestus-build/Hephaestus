@@ -1,9 +1,10 @@
 /**
  * A self-hoster's release change on a cluster: install the latest published release with its own chart, images and
- * scripts, then upgrade to the candidate with the candidate's chart. A release whose migration guide says
- * "Stop every role" takes the three phases of docs/admin/upgrade.mdx § Stopped schema upgrades; any other takes one
- * rolling upgrade. Both end with the candidate's readiness and authenticated-read checks. Entry-specific steps of a
- * migration note, such as the conversation-sandbox cutover of an older release, are not part of the drill.
+ * scripts, then upgrade to the candidate with the candidate's chart. An upgrade from a release before 1.0.0, or to one
+ * whose migration guide says "Stop every role", takes the three phases of docs/admin/upgrade.mdx § Stopped schema
+ * upgrades; any other takes one rolling upgrade. Both end with the candidate's readiness and authenticated-read checks.
+ * Entry-specific steps of a migration note, such as the conversation-sandbox cutover of an older release, are not part
+ * of the drill.
  *
  * After a rolling upgrade, the drill returns every role to the previous release on the migrated schema, as an operator
  * does when the new release fails after its migration (docs/admin/runtime-roles.mdx § Rollouts and rollback). It

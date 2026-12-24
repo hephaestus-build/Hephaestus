@@ -419,11 +419,22 @@ public class GitLabRepositorySync {
                 }
             }
 
+            // Each kind from here on is a listing of its own. It starts with the token of now, also if the token was
+            // renewed during an earlier kind. What it proves is written with that token.
+
             // Milestones
             if (milestoneSync != null) {
                 try {
-                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, read);
+                    var first = admission.renewed(read);
+                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, first);
                     if (!admission.current(read)) continue;
+                    // An issue is stored without a milestone that is not known yet, and the next sync does not read it
+                    // again. So a renewal that can have refused milestones lists them once more before the issues.
+                    var listing = admission.renewed(read);
+                    if (!listing.equals(first)) {
+                        r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
+                        if (!admission.current(read)) continue;
+                    }
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {
@@ -434,7 +445,7 @@ public class GitLabRepositorySync {
                     }
                     if (rtmId != null && r.isCompleted()) {
                         admission.runWrite(
-                                read,
+                                listing,
                                 () -> syncTargetProvider.updateSyncTimestamp(
                                         rtmId, SyncType.MILESTONES, Instant.now()));
                     }
@@ -473,8 +484,9 @@ public class GitLabRepositorySync {
             // Issues
             if (issueSync != null) {
                 try {
+                    var listing = admission.renewed(read);
                     RecentSyncResult issuePass = issueSync.syncIssues(
-                            session.scopeId(), repo, issuesAfter, RecentWindows.resumeCursor(issueWindow), read);
+                            session.scopeId(), repo, issuesAfter, RecentWindows.resumeCursor(issueWindow), listing);
                     SyncResult r = issuePass.result();
                     if (!admission.current(read)) continue;
                     totalIssues += r.count();
@@ -483,7 +495,7 @@ public class GitLabRepositorySync {
                     }
                     issueMark = admission
                             .write(
-                                    read,
+                                    listing,
                                     () -> RecentWindows.record(
                                             syncTargetProvider,
                                             rtmId,
@@ -515,8 +527,9 @@ public class GitLabRepositorySync {
             // Merge Requests
             if (mrSync != null) {
                 try {
+                    var listing = admission.renewed(read);
                     RecentSyncResult mrPass = mrSync.syncMergeRequests(
-                            session.scopeId(), repo, mrsAfter, RecentWindows.resumeCursor(mrWindow), read);
+                            session.scopeId(), repo, mrsAfter, RecentWindows.resumeCursor(mrWindow), listing);
                     SyncResult r = mrPass.result();
                     if (!admission.current(read)) continue;
                     totalMRs += r.count();
@@ -525,7 +538,7 @@ public class GitLabRepositorySync {
                     }
                     mrMark = admission
                             .write(
-                                    read,
+                                    listing,
                                     () -> RecentWindows.record(
                                             syncTargetProvider,
                                             rtmId,
@@ -561,8 +574,6 @@ public class GitLabRepositorySync {
             // Collaborators
             if (collaboratorSync != null) {
                 try {
-                    // The token may be renewed since the sync of the project began. This listing starts with the token
-                    // of now, so its proof is written with it.
                     var listing = admission.renewed(read);
                     SyncResult r = collaboratorSync.syncCollaboratorsForRepository(session.scopeId(), repo, listing);
                     if (!admission.current(read)) continue;
@@ -692,6 +703,8 @@ public class GitLabRepositorySync {
             boolean allDone =
                     attempted && error == null && (issueSync == null || issuesDone) && (mrSync == null || mrsDone);
             if (allDone) {
+                // With the read of the start: the links of commits have no place of their own. A page of them that a
+                // renewal refused is then read again.
                 Instant completedAt = GitLabWatermarks.earliest(passStart, issueMark, mrMark);
                 heldWatermarks.put(
                         repo.getId(),

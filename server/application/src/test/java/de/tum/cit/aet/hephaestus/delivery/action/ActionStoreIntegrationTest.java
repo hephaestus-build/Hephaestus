@@ -479,6 +479,69 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         assertThat(row(id)).containsEntry("state", "ADMITTED").containsEntry("attempts", 0);
     }
 
+    @Test
+    void shouldReadTheLastAttemptWithoutWhatWasWithheldOrHeldByARestore() {
+        settledEmail(new ActionResult.Done("ref"));
+        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+                .map(LastAttempt::state)
+                .contains(ActionState.DONE);
+
+        settledEmail(new ActionResult.Cancelled(ActionStopReason.EXPIRED));
+        settledEmail(new ActionResult.Cancelled(ActionStopReason.SILENCED));
+        UUID stopped = settledEmail(new ActionResult.Retry(Duration.ofHours(1)));
+        holdForRestore(stopped);
+        assertThat(context.getBean(RestoreCheckStore.class).suppress(stopped, ActionStoreIntegrationTest::ignore))
+                .isPresent();
+        assertThat(row(stopped)).containsEntry("stop_reason", "RESTORE_UNPROVEN");
+        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+                .as("none of these reached the provider")
+                .map(LastAttempt::state)
+                .contains(ActionState.DONE);
+
+        UUID waiting = settledEmail(new ActionResult.Retry(Duration.ofHours(1)));
+        var failed = actions.lastAttempt(ActionKind.EMAIL).orElseThrow();
+        assertThat(failed.state()).isEqualTo(ActionState.ADMITTED);
+        assertThat(failed.waitingForRetry()).isPositive();
+        try {
+            holdForRestore(waiting);
+            var held = actions.lastAttempt(ActionKind.EMAIL).orElseThrow();
+            assertThat(held.state()).isEqualTo(ActionState.DONE);
+            assertThat(held.waitingForRetry()).isEqualTo(failed.waitingForRetry() - 1);
+        } finally {
+            // The barrier lift counts every pending row, so no test leaves one.
+            jdbc.update("DELETE FROM agent_action WHERE id = ?", waiting);
+        }
+    }
+
+    @ParameterizedTest
+    @EnumSource(
+            value = ActionStopReason.class,
+            names = {"EXPIRED", "SILENCED", "WITHDRAWN", "RECIPIENT_UNAVAILABLE", "NOT_CONFIGURED"})
+    void shouldKeepTheFailureOfAnEmailThatIsWithheldAfterIt(ActionStopReason reason) {
+        settledEmail(new ActionResult.Done("ref"));
+        UUID failed = settledEmail(new ActionResult.Retry(Duration.ZERO));
+        var again = claimOwn(List.of(failed)).getFirst();
+        store.settle(failed, again.epoch(), new ActionResult.Cancelled(reason), ActionStoreIntegrationTest::ignore);
+
+        assertThat(actions.lastAttempt(ActionKind.EMAIL))
+                .map(LastAttempt::state)
+                .contains(ActionState.CANCELLED);
+    }
+
+    private void holdForRestore(UUID id) {
+        jdbc.update("""
+                UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
+                  check_after = now() + interval '1 hour' WHERE id = ?
+                """, id);
+    }
+
+    private UUID settledEmail(ActionResult result) {
+        UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), null, 3));
+        var claim = claimOwn(List.of(id)).getFirst();
+        store.settle(id, claim.epoch(), result, ActionStoreIntegrationTest::ignore);
+        return id;
+    }
+
     /** The first write starts before the action's expiry or never, even when the attempt was claimed in time. */
     @Test
     void shouldRefuseTheWriteFenceOfAnExpiredUnstartedAction() {
@@ -979,10 +1042,7 @@ class ActionStoreIntegrationTest extends BaseIntegrationTest {
         long unclaimed = account("UNCLAIMED");
         UUID id = actions.enqueue(request("lane:" + UUID.randomUUID(), "key:" + UUID.randomUUID(), unclaimed, 3));
         try {
-            jdbc.update("""
-                    UPDATE agent_action SET restore_outcome = 'PENDING', restore_barrier_at = now(),
-                      check_after = now() + interval '1 hour' WHERE id = ?
-                    """, id);
+            holdForRestore(id);
             var before = jdbc.queryForMap("SELECT * FROM agent_action WHERE id = ?", id);
 
             join(claimed, unclaimed);

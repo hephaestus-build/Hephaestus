@@ -75,7 +75,7 @@ a nullness contract.
 | `unit` | no Spring context | `vp run test:server:unit` |
 | `architecture` | ArchUnit + Modulith verification | `vp run test:server:architecture` |
 | `integration` | full context + Testcontainers | `vp run test:server:integration` |
-| `database` | contract tests against a running PostgreSQL | the _Database migrations_ CI job: from `server/`, `./gradlew :application:databaseTest` with `SPRING_DATASOURCE_URL`, `_USERNAME` and `_PASSWORD` set |
+| `database` | migrations and schema contracts + Testcontainers | from `server/`, `./gradlew :application:databaseTest` |
 | `live` | real provider APIs, LLMs and sandbox containers | from `server/`, `./gradlew :application:liveTest` |
 
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
@@ -200,7 +200,7 @@ Procedure: `docs/contributor/database-migration.mdx`. What the drift gate reads 
 The verifier refuses each path that its provider does not use. It reads no database.
 
 The `Verified` result carries the delivery key and a `VerifiedEvent`.
-The event has the subject, the sender and the headers to store. It says whether it ends our access.
+The event has the subject, the sender and the headers to store. It says whether it only removes.
 `ConnectionLookup` compares the sender with the connections.
 
 Each tool names its paths in its `ConnectableTool`. `SecurityConfig` opens those paths without a sign-in, and no other webhook path.

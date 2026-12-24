@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.workspaces.authorization;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.access.WorkspaceElevationContext;
 import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
+import de.tum.cit.aet.hephaestus.workspaces.WorkspaceAdmission;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContext;
 import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceContextHolder;
 import java.util.Set;
@@ -34,17 +35,7 @@ public class WorkspaceAccessService {
             return false;
         }
 
-        for (WorkspaceRole userRole : userRoles) {
-            if (userRole.isAtLeast(requiredRole)) {
-                return true;
-            }
-        }
-
-        if (requiredRole != WorkspaceRole.OWNER && SecurityUtils.isSuperAdmin()) {
-            log.debug(
-                    "Granted role check: reason=superAdminElevation, requiredRole={}," + " workspaceId={}",
-                    requiredRole,
-                    context.id());
+        if (WorkspaceAdmission.grants(userRoles, SecurityUtils.isSuperAdmin(), requiredRole)) {
             return true;
         }
 

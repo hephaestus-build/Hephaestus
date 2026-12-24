@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.workspaces.project;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.project.dto.HostPairingApprovalRequestDTO;
@@ -39,6 +41,7 @@ public class UserHostPairingController {
 
     private final HostPairingService pairings;
 
+    @RateLimited(RateLimit.HOST_CODE_ENTRY)
     @GetMapping("/{pairingId}")
     @Operation(
             operationId = "getHostPairing",
@@ -61,6 +64,7 @@ public class UserHostPairingController {
         return pairings.read(pairingId);
     }
 
+    @RateLimited(RateLimit.HOST_CODE_ENTRY)
     @PostMapping("/{pairingId}/approval")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(
@@ -92,6 +96,7 @@ public class UserHostPairingController {
         pairings.approve(pairingId, request.userCode(), accountId, CurrentAccount.requireJti());
     }
 
+    @RateLimited(RateLimit.HOST_CODE_ENTRY)
     @PostMapping("/{pairingId}/refusal")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     @Operation(

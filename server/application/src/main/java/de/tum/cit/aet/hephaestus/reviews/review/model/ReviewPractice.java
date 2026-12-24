@@ -122,6 +122,15 @@ public class ReviewPractice {
     }
 
     /**
+     * The reason a reader shows. A done practice stores none; for one whose run produced only candidates that
+     * admission refused, the reason of such a refusal stands in its place ({@code ReviewClosure.closeMembers}). The
+     * caller reads that reason from the membership, so an erasure that removes the membership removes it too.
+     */
+    public @Nullable String shownReason(@Nullable String candidateRefusal) {
+        return status == ReviewPracticeStatus.DONE ? candidateRefusal : reason;
+    }
+
+    /**
      * A move to the state the practice is in changes nothing and keeps its first reason: closure and capture may both
      * reach a practice that an earlier stage already decided. A review job's move refuses that instead.
      */

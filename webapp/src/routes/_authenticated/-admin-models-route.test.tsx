@@ -272,6 +272,95 @@ describe("instance AI models route", () => {
 		);
 	});
 
+	it("fills the missing cache rate of a past price", async () => {
+		const past = {
+			id: 31,
+			pricingMode: "PRICED",
+			per1mInputUsd: 3,
+			per1mOutputUsd: 15,
+			per1mCacheReadUsd: 0.3,
+			currency: "USD",
+			effectiveFrom: "2026-05-01T10:00:00Z",
+			effectiveTo: "2026-07-01T10:00:00Z",
+		};
+		let incomplete = [past];
+		const saved: unknown[] = [];
+		mockPage([connection(1, "Shared OpenAI")], [model(7, 1, "GPT Test")]);
+		server.use(
+			http.get("*/admin/llm/models/7/prices/incomplete", () =>
+				HttpResponse.json({
+					content: incomplete,
+					page: 0,
+					size: 100,
+					totalElements: incomplete.length,
+					totalPages: incomplete.length,
+				}),
+			),
+			http.put("*/admin/llm/models/7/prices/31/cache-rates", async ({ request }) => {
+				saved.push(await request.json());
+				incomplete = [];
+				return HttpResponse.json({ ...past, per1mCacheWriteUsd: 3.75 });
+			}),
+		);
+
+		await renderModelsRoute();
+		fireEvent.click(
+			await screen.findByRole("button", { name: "Cache rates for GPT Test" }, ROUTE_RENDER_WAIT),
+		);
+		const dialog = await screen.findByRole("dialog", { name: "Missing cache rates of GPT Test" });
+		const rate = await within(dialog).findByLabelText("Cache write (USD)");
+		expect(within(dialog).queryByLabelText("Cache read (USD)")).toBeNull();
+		fireEvent.change(rate, { target: { value: "3.75" } });
+		fireEvent.click(within(dialog).getByRole("button", { name: "Save rates" }));
+
+		await within(dialog).findByText("No price of this model lacks a cache rate.");
+		expect(saved).toStrictEqual([{ per1mCacheWriteUsd: 3.75 }]);
+	});
+
+	it("reads the prices again at each opening of the cache rates", async () => {
+		let incomplete: object[] = [];
+		mockPage([connection(1, "Shared OpenAI")], [model(7, 1, "GPT Test")]);
+		server.use(
+			http.get("*/admin/llm/models/7/prices/incomplete", () =>
+				HttpResponse.json({
+					content: incomplete,
+					page: 0,
+					size: 100,
+					totalElements: incomplete.length,
+					totalPages: incomplete.length,
+				}),
+			),
+		);
+
+		await renderModelsRoute();
+		// The app keeps a read for a while; without this, the test client reads again by itself.
+		queryClient?.setDefaultOptions({ queries: { retry: false, staleTime: 30_000 } });
+		const open = await screen.findByRole(
+			"button",
+			{ name: "Cache rates for GPT Test" },
+			ROUTE_RENDER_WAIT,
+		);
+		fireEvent.click(open);
+		const first = await screen.findByRole("dialog");
+		await within(first).findByText("No price of this model lacks a cache rate.");
+		fireEvent.click(within(first).getByRole("button", { name: "Close" }));
+		await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+
+		incomplete = [
+			{
+				id: 32,
+				pricingMode: "PRICED",
+				per1mInputUsd: 3,
+				per1mOutputUsd: 15,
+				currency: "USD",
+				effectiveFrom: "2026-07-01T10:00:00Z",
+			},
+		];
+		fireEvent.click(open);
+		const second = await screen.findByRole("dialog");
+		await within(second).findByLabelText("Cache read (USD)");
+	});
+
 	it("asks for a fresh sign-in and says the refused connection was not saved", async () => {
 		mockPage();
 		server.use(

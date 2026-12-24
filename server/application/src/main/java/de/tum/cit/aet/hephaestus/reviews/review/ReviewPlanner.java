@@ -112,12 +112,9 @@ class ReviewPlanner {
                     .filter(p -> {
                         var d = json.convertValue(p.current().definition(), PracticeDefinition.class);
                         if (d.reviewedBy().by() != ReviewedByKind.HEPHAESTUS) return false;
-                        // A practice of the repository itself joins a scan only when a setup names it. A scan from the
-                        // Scans page reviews the files, as before (ADR 0167 decision 5).
-                        return d.scan() != null
-                                || (request.setupId() != null
-                                        && items.isScanScope(p.kind())
-                                        && request.practiceIds().contains(p.id()));
+                        // A practice reviews the files that its scan lists, or the repository itself (ADR 0167 decision
+                        // 5).
+                        return d.scan() != null || items.isScanScope(p.kind());
                     })
                     .filter(p -> request.practiceIds().isEmpty()
                             || request.practiceIds().contains(p.id()))
@@ -195,7 +192,9 @@ class ReviewPlanner {
         // A scan lists the files of its commit for its file practices; without one it has nothing to list.
         if (request.kind() == ReviewKind.SCAN && planned.stream().noneMatch(p -> p.level() == PracticeLevel.MEMBER))
             throw new ReviewRequestRejected(
-                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE, ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE);
+                    ReviewRequestRejected.Reason.ITEM_INELIGIBLE,
+                    ReviewRefusal.SCAN_NEEDS_FILE_PRACTICE,
+                    ReviewRequestReason.NO_ACTIVE_PRACTICE);
         // A trial with nothing to try would end at once; it is refused instead, with the reason it could not run.
         if (request.origin() == ReviewOrigin.TRIAL && planned.getFirst().reason() != null) {
             var refusal =

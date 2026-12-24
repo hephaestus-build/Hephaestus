@@ -5,7 +5,15 @@ import { test } from "node:test";
 import { minimatch } from "minimatch";
 import { isSeq } from "yaml";
 
-import { jobsOf, parseDocument, render, runScript, runStep, step } from "./ci-contract-support.ts";
+import {
+	OUTPUTS_BY_STAGE,
+	jobsOf,
+	parseDocument,
+	render,
+	runScript,
+	runStep,
+	step,
+} from "./ci-contract-support.ts";
 import { asArray, asRecord, asString } from "./lib/json.ts";
 
 // docs/contributor/ci-cd.mdx § Release checks on the change owns the reasons for these tests.
@@ -118,66 +126,86 @@ void test("a selected check runs on the change's own run and feeds the gate", as
 	assert.equal(drill.getIn(["on", "pull_request"]), undefined);
 });
 
-void test("a selected release check that did not pass fails the gate, a skipped one only where intended", async () => {
+/** Whether the gate fails for these stage results, every other stage green, and these `detect-changes` outputs. */
+async function gateFails(
+	results: Record<string, string>,
+	selected: Record<string, string>,
+	mergeGroup = false,
+) {
 	const gate = ["jobs", "all-ci-passed"];
 	const needed = cicd.getIn([...gate, "needs"]);
 	assert.ok(isSeq(needed));
 	const green = Object.fromEntries(needed.items.map((item) => [String(item), "success"]));
 	const evaluate = runScript(cicd, gate, "Evaluate CI results");
-	const verdict = async (
-		results: Record<string, string>,
-		selected: Record<string, string>,
-		mergeGroup = false,
-	) => {
-		const all = { ...green, ...results };
-		const run = await runStep(
-			render(evaluate, all, {
-				"release-candidate": "false",
-				"seeded-upgrade": "false",
-				"queue-server-image": "false",
-				"rename-only": "false",
-				"release-preflight": "false",
-				"chart-upgrade": "false",
-				"sandbox-qualification": "false",
-				"advisory-snapshot": "false",
-				images: "true",
-				draft: "false",
-				publishable: "true",
-				should_skip: "false",
-				...selected,
-			}),
-			{ NEEDS: JSON.stringify(jobsOf(all)), MERGE_GROUP: String(mergeGroup) },
-		);
-		return run.failed;
-	};
+	const all = { ...green, ...results };
+	const run = await runStep(
+		render(evaluate, all, {
+			"release-candidate": "false",
+			"seeded-upgrade": "false",
+			"queue-server-image": "false",
+			"rename-only": "false",
+			"release-preflight": "false",
+			"chart-upgrade": "false",
+			"sandbox-qualification": "false",
+			"advisory-snapshot": "false",
+			images: "true",
+			draft: "false",
+			publishable: "true",
+			should_skip: "false",
+			...Object.fromEntries(
+				Object.values(OUTPUTS_BY_STAGE)
+					.flat()
+					.map((output) => [output, "false"]),
+			),
+			...selected,
+		}),
+		{ NEEDS: JSON.stringify(jobsOf(all)), MERGE_GROUP: String(mergeGroup) },
+	);
+	return run.failed;
+}
+
+void test("a merge group fails when a stage that its change selects was skipped", async () => {
+	for (const [stage, outputs] of Object.entries(OUTPUTS_BY_STAGE)) {
+		const skipped = { [stage]: "skipped" };
+		assert.equal(await gateFails(skipped, {}, true), false, `${stage}: nothing selects it`);
+		for (const output of outputs) {
+			const label = `${output}: ${stage}`;
+			assert.equal(await gateFails(skipped, { [output]: "true" }, true), true, label);
+			// A pull request may leave the stage to its merge group.
+			assert.equal(await gateFails(skipped, { [output]: "true" }), false, label);
+		}
+	}
+});
+
+void test("a selected release check that did not pass fails the gate, a skipped one only where intended", async () => {
 	for (const result of ["skipped", "failure", "cancelled"]) {
 		assert.ok(
-			await verdict({ "Database-upgrade": result }, { "seeded-upgrade": "true" }),
+			await gateFails({ "Database-upgrade": result }, { "seeded-upgrade": "true" }),
 			`main seeded upgrade ${result}`,
 		);
 		assert.ok(
-			await verdict({ "Chart-upgrade": result }, { "chart-upgrade": "true" }),
+			await gateFails({ "Chart-upgrade": result }, { "chart-upgrade": "true" }),
 			`chart ${result}`,
 		);
 		assert.ok(
-			await verdict({ "Sandbox-qualification": result }, { "sandbox-qualification": "true" }),
+			await gateFails({ "Sandbox-qualification": result }, { "sandbox-qualification": "true" }),
 			`qualification ${result}`,
 		);
 		assert.ok(
-			await verdict({ "Release-preflight": result }, { "release-preflight": "true" }, true),
+			await gateFails({ "Release-preflight": result }, { "release-preflight": "true" }, true),
 			`merge-group preflight ${result}`,
 		);
 	}
 	// A run that published no image, such as a draft or a fork, skips them on purpose.
 	assert.equal(
-		await verdict(
+		await gateFails(
 			{ Docker: "skipped", "Chart-upgrade": "skipped", "Sandbox-qualification": "skipped" },
 			{ "chart-upgrade": "true", "sandbox-qualification": "true" },
 		),
 		false,
 	);
 	assert.equal(
-		await verdict(
+		await gateFails(
 			{ "Chart-upgrade": "skipped" },
 			{ "chart-upgrade": "true", publishable: "false" },
 		),
@@ -185,7 +213,7 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 	);
 	// An unrelated change skips all three and passes.
 	assert.equal(
-		await verdict(
+		await gateFails(
 			{
 				"Chart-upgrade": "skipped",
 				"Sandbox-qualification": "skipped",
@@ -197,7 +225,7 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 	);
 	// A run that generates release evidence qualifies the sandbox on the same images.
 	assert.ok(
-		await verdict({ "Sandbox-qualification": "skipped" }, { "release-preflight": "true" }, true),
+		await gateFails({ "Sandbox-qualification": "skipped" }, { "release-preflight": "true" }, true),
 	);
 });
 

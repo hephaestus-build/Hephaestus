@@ -94,7 +94,13 @@ public class ClientSessionService {
 
     /** The tokens a client holds after a sign-in or a rotation; they travel only in a response body. */
     public record ClientTokens(
-            String accessToken, Instant accessTokenExpiresAt, String refreshToken, Instant sessionExpiresAt) {}
+            String accessToken, Instant accessTokenExpiresAt, String refreshToken, Instant sessionExpiresAt) {
+        @Override
+        public String toString() {
+            return "ClientTokens[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                    + ", refreshToken=***, sessionExpiresAt=" + sessionExpiresAt + "]";
+        }
+    }
 
     /**
      * Stores a single-use handoff for a sign-in that just completed and returns the code the callback
@@ -259,7 +265,13 @@ public class ClientSessionService {
          * It gets an access token of the session and no refresh secret, so the newest secret stays the only one.
          */
         record AccessOnly(String accessToken, Instant accessTokenExpiresAt, Instant sessionExpiresAt)
-                implements Refresh {}
+                implements Refresh {
+            @Override
+            public String toString() {
+                return "AccessOnly[accessToken=***, accessTokenExpiresAt=" + accessTokenExpiresAt
+                        + ", sessionExpiresAt=" + sessionExpiresAt + "]";
+            }
+        }
 
         /** The session has ended or never was this door's. Sign in again. */
         record Refused() implements Refresh {}

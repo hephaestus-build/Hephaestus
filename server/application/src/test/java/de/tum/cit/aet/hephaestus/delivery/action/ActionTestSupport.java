@@ -11,9 +11,11 @@ import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.stream.Stream;
+import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationContext;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.util.AopTestUtils;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
 /** Runs the outbox in a test. */
@@ -198,12 +200,12 @@ public final class ActionTestSupport {
     /** Records proof for a restore check whose token the test installed on this action. */
     public static boolean recordRestoreFound(
             ApplicationContext context, ActionAttempt attempt, UUID token, String readbackRef) {
-        return recordRestoreFound(context, attempt, token, new CheckResult.Found(readbackRef));
+        return recordRestoreDecision(context, attempt, token, new CheckResult.Found(readbackRef));
     }
 
-    /** Settles a restore check of the attempt with this finding, as a restore check worker would. */
-    public static boolean recordRestoreFound(
-            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Found found) {
+    /** Settles a restore check of the attempt with this decision, as a restore check worker would. */
+    public static boolean recordRestoreDecision(
+            ApplicationContext context, ActionAttempt attempt, UUID token, CheckResult.Decision decision) {
         var claim = new RestoreCheckStore.CheckClaim(
                 attempt.id(),
                 attempt.workspaceId(),
@@ -218,7 +220,7 @@ public final class ActionTestSupport {
                 1);
         var adapters = context.getBeansOfType(ActionAdapter.class).values();
         return context.getBean(RestoreCheckStore.class)
-                .settle(claim, found, () -> {}, ended -> {
+                .settle(claim, decision, () -> {}, ended -> {
                     for (ActionAdapter adapter : adapters) if (adapter.kind() == ended.kind()) adapter.ended(ended);
                 })
                 .isPresent();
@@ -238,6 +240,11 @@ public final class ActionTestSupport {
             @Override
             public ActionVariants variants() {
                 return ActionVariants.one(Untyped.class);
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
             }
 
             @Override

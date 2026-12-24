@@ -355,8 +355,7 @@ class PracticeScriptLiveLlmTest extends AbstractWorkspaceIntegrationTest {
                     assignment,
                     objectMapper.readTree(workDir.resolve(SandboxLayout.CONTEXT_PREFIX + "metadata.json")
                             .toFile()),
-                    Objects.requireNonNull(job.getStartedAt()),
-                    null));
+                    Objects.requireNonNull(job.getStartedAt())));
         for (var entry : staged.entrySet()) {
             Path target = workDir.resolve(entry.getKey());
             Files.createDirectories(target.getParent());

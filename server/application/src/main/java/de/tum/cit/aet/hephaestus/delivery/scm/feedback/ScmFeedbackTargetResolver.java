@@ -75,7 +75,8 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
         var work = work(target.item());
         var repository = monitored(work, target.item().workspaceId());
         var instance = provider(repository);
-        if (instance.kind() != provider) throw new FeedbackNotSentException("Workspace cannot access feedback target");
+        if (IntegrationKind.of(instance.type()) != provider)
+            throw new FeedbackNotSentException("Workspace cannot access feedback target");
         var connection = connections
                 .findActive(item.workspaceId(), provider)
                 .orElseThrow(() -> new FeedbackNotSentException("SCM connection is unavailable"));
@@ -107,7 +108,8 @@ public class ScmFeedbackTargetResolver implements WorkRestoreTarget, WorkDeliver
             if (item == null) return Optional.empty();
             var work = work(item);
             var repository = monitored(work, workspaceId);
-            String prefix = switch (Objects.requireNonNull(provider(repository).kind())) {
+            String prefix = switch (Objects.requireNonNull(
+                    IntegrationKind.of(provider(repository).type()))) {
                 case GITHUB -> "github:";
                 case GITLAB -> "gitlab:";
                 default -> throw new FeedbackNotSentException("The provider has no work copies");

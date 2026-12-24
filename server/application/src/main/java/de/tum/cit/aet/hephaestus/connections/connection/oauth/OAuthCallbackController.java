@@ -1,5 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.connection.oauth;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectAttempt;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
@@ -140,6 +142,7 @@ public class OAuthCallbackController {
         this.properties = properties;
     }
 
+    @RateLimited(RateLimit.OPEN_REQUEST)
     @GetMapping("/{kind}")
     @PreAuthorize("permitAll()")
     public ResponseEntity<?> callbackGet(
@@ -189,15 +192,11 @@ public class OAuthCallbackController {
                     HttpStatus.BAD_REQUEST,
                     wantsJson);
             // Cancellation needs no state; only a verified binding can supply workspace return context.
-            if (strategy.returnsToWorkspace()
-                    && !wantsJson
-                    && state != null
-                    && !state.isBlank()
-                    && OAuthBrowserBinding.startedHere(request, state)) {
+            if (!wantsJson && state != null && !state.isBlank() && OAuthBrowserBinding.startedHere(request, state)) {
                 try {
                     var binding = oauthStateService.consume(state);
                     if (binding.kind() == kind) {
-                        return workspaceRedirect(strategy, cancelled, binding);
+                        return workspaceRedirect(cancelled, binding);
                     }
                 } catch (IllegalArgumentException | ConcurrencyFailureException ignored) {
                     return cancelled;
@@ -282,7 +281,6 @@ public class OAuthCallbackController {
             // The provider's code is not used yet, so the person starts again after the update.
             log.info("OAuth callback for kind={} arrived during a database migration", kind);
             return workspaceRedirect(
-                    strategy,
                     failure(
                             kind.name(),
                             ConnectFailure.MAINTENANCE,
@@ -296,7 +294,7 @@ public class OAuthCallbackController {
         } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
-            return busy(strategy, binding, e, wantsJson);
+            return busy(binding, e, wantsJson);
         } catch (IllegalStateException superseded) {
             return failure(
                     kind.name(),
@@ -310,7 +308,7 @@ public class OAuthCallbackController {
         } catch (IllegalStateException
                 | ConnectionCompletion.InstanceConnectedElsewhereException
                 | ConnectionDataKeptException refused) {
-            return workspaceRedirect(strategy, refusedTarget(kind, refused, wantsJson), binding);
+            return workspaceRedirect(refusedTarget(kind, refused, wantsJson), binding);
         }
         ConnectionTarget target = connection == null
                 ? new ConnectionTarget(kind, binding.workspaceId(), null)
@@ -324,7 +322,6 @@ public class OAuthCallbackController {
         } catch (PublicAddressNotConfirmedException refused) {
             log.info("OAuth callback for kind={} waits for the confirmation of the public address", kind);
             return workspaceRedirect(
-                    strategy,
                     failure(
                             kind.name(),
                             ConnectFailure.PUBLIC_ADDRESS_NOT_CONFIRMED,
@@ -340,7 +337,6 @@ public class OAuthCallbackController {
                     binding.workspaceId(),
                     e.getClass().getSimpleName());
             return workspaceRedirect(
-                    strategy,
                     failure(
                             kind.name(),
                             ConnectFailure.STRATEGY_ERROR,
@@ -352,7 +348,6 @@ public class OAuthCallbackController {
 
         try {
             return workspaceRedirect(
-                    strategy,
                     switch (result) {
                         case ConnectFinalization.Completed c ->
                             handleCompleted(connection, c, binding, kind, wantsJson);
@@ -364,7 +359,7 @@ public class OAuthCallbackController {
         } catch (AccessForbiddenException e) {
             return notAllowed(binding, wantsJson);
         } catch (ConcurrencyFailureException e) {
-            return busy(strategy, binding, e, wantsJson);
+            return busy(binding, e, wantsJson);
         }
     }
 
@@ -395,7 +390,10 @@ public class OAuthCallbackController {
                     e.getClass().getSimpleName());
             return refusedTarget(kind, e, wantsJson);
         }
-        return redirect(properties.successRedirect());
+        return redirect(UriComponentsBuilder.fromUriString(properties.successRedirect())
+                .queryParam("kind", kind.name())
+                .build(true)
+                .toUriString());
     }
 
     private ResponseEntity<?> workspaceGone(IntegrationKind kind, boolean wantsJson) {
@@ -423,18 +421,13 @@ public class OAuthCallbackController {
     }
 
     /** Another change held the workspace, the account or the connection too long, so the completion rolled back. */
-    private ResponseEntity<?> busy(
-            RedirectConnectionStrategy strategy,
-            ConnectAttempt binding,
-            ConcurrencyFailureException failure,
-            boolean wantsJson) {
+    private ResponseEntity<?> busy(ConnectAttempt binding, ConcurrencyFailureException failure, boolean wantsJson) {
         log.warn(
                 "OAuth callback rejected: reason=busy, workspace={}, kind={}, error={}",
                 binding.workspaceId(),
                 binding.kind(),
                 failure.getClass().getSimpleName());
         return workspaceRedirect(
-                strategy,
                 failure(
                         binding.kind().name(),
                         ConnectFailure.BUSY,
@@ -507,10 +500,10 @@ public class OAuthCallbackController {
         return sb.toString();
     }
 
-    private ResponseEntity<?> workspaceRedirect(
-            RedirectConnectionStrategy strategy, ResponseEntity<?> response, ConnectAttempt binding) {
+    /** Adds the workspace that started the connect, so the application can open the page of the tool there. */
+    private ResponseEntity<?> workspaceRedirect(ResponseEntity<?> response, ConnectAttempt binding) {
         var location = response.getHeaders().getLocation();
-        if (location == null || !strategy.returnsToWorkspace()) {
+        if (location == null) {
             return response;
         }
         String slug;

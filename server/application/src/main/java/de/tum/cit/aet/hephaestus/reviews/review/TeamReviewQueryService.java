@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.web.CursorPageDTO;
+import de.tum.cit.aet.hephaestus.platform.web.CursorTime;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamReviewHistoryRepository.HistoryRow;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewDetailDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.dto.ReviewSummaryDTO;
@@ -98,8 +99,6 @@ public class TeamReviewQueryService {
 
     /** A position in the history; clients hand it back and never read it. */
     record HistoryCursor(int bucket, Instant orderedBy, UUID reviewId) {
-        private static final Instant LATEST = Instant.parse("9999-12-31T23:59:59Z");
-
         static HistoryCursor of(HistoryRow row) {
             return new HistoryCursor(row.getBucket(), row.getOrderedBy(), row.getReviewId());
         }
@@ -118,10 +117,7 @@ public class TeamReviewQueryService {
                 int bucket = Integer.parseInt(parts[0]);
                 if (bucket != TeamReviewHistoryRepository.OPEN && bucket != TeamReviewHistoryRepository.CEILED)
                     throw invalid(null);
-                var orderedBy = Instant.parse(parts[1]);
-                // A time that PostgreSQL cannot hold is no position in the history.
-                if (orderedBy.isBefore(Instant.EPOCH) || orderedBy.isAfter(LATEST)) throw invalid(null);
-                return new HistoryCursor(bucket, orderedBy, UUID.fromString(parts[2]));
+                return new HistoryCursor(bucket, CursorTime.parse(parts[1]), UUID.fromString(parts[2]));
             } catch (IllegalArgumentException | DateTimeException e) {
                 throw invalid(e);
             }

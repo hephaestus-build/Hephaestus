@@ -2,10 +2,10 @@ package de.tum.cit.aet.hephaestus.workspaces;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.platform.counts.ShownCount;
 import de.tum.cit.aet.hephaestus.platform.counts.SmallCounts;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
-import de.tum.cit.aet.hephaestus.workspaces.Membership.WorkspaceRole;
 import de.tum.cit.aet.hephaestus.workspaces.dto.AdminWorkspaceViewDTO;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSourceConnection;
 import java.util.List;
@@ -42,8 +42,8 @@ public class WorkspaceAdminService {
     }
 
     /**
-     * The members the workspace's member list shows, from 5. An instance admin cannot open that list in a workspace
-     * that is not active, so a small count there would name nobody yet tell about few people.
+     * The members the workspace's member list shows, from 5. An instance admin cannot open that list in most workspaces
+     * that are not active, so a small count there would tell about few people whom the admin cannot see.
      */
     private @Nullable ShownCount memberCount(Workspace ws) {
         return SmallCounts.count(Math.toIntExact(membershipRepository.countViewableMembers(ws.getId())));
@@ -52,15 +52,16 @@ public class WorkspaceAdminService {
     private AdminWorkspaceViewDTO toView(Workspace ws) {
         IdentityProviderType providerType = sourceConnection
                 .activeKind(ws.getId())
-                .map(IdentityProviderType::from)
+                .map(IntegrationKind::scmProviderType)
                 .orElse(null);
-        var ownerIds = membershipRepository.findAccountIdsByWorkspaceIdAndRole(ws.getId(), WorkspaceRole.OWNER);
+        var ownerIds = membershipRepository.findOwnerAccountIds(ws.getId());
         var owner = ownerIds.stream().findFirst().flatMap(accounts::find).orElse(null);
         return new AdminWorkspaceViewDTO(
                 ws.getId(),
                 ws.getWorkspaceSlug(),
                 ws.getDisplayName(),
                 ws.getStatus(),
+                ws.getClosingAt(),
                 ws.getAccountLogin(),
                 providerType,
                 owner != null ? owner.displayName() : null,

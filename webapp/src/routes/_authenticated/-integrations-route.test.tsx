@@ -16,7 +16,13 @@ import {
 } from "@/test/router-harness";
 
 beforeAll(
-	async () => loadRouteCode("/integrations", "/w/intro-course/admin/integrations/slack"),
+	async () =>
+		loadRouteCode(
+			"/integrations",
+			"/w/intro-course/admin/integrations",
+			"/w/intro-course/admin/integrations/slack",
+			"/w/intro-course/admin/integrations/scm",
+		),
 	ROUTE_RENDER_WAIT.timeout,
 );
 
@@ -60,10 +66,19 @@ const CONNECTED_SLACK: Wire<IntegrationCatalogEntry> = {
 	connectionEtag: '"4"',
 };
 
-function mockSlackPage(entry = SLACK) {
+const CONNECTED_GITHUB: Wire<IntegrationCatalogEntry> = {
+	...CONNECTED_SLACK,
+	kind: "GITHUB",
+	displayName: "GitHub",
+	managedAtProvider: true,
+	credentialsStored: false,
+};
+
+function mockIntegrationPage(entry = SLACK) {
 	const listed = workspaceListItem("intro-course");
 	const workspace = {
 		...listed,
+		kind: entry.kind === "SLACK" ? undefined : entry.kind,
 		publicActivityEnabled: false,
 		practiceReviewEventEnabled: false,
 		practiceReviewRequestEnabled: false,
@@ -77,6 +92,7 @@ function mockSlackPage(entry = SLACK) {
 			HttpResponse.json(ownMembership("ADMIN")),
 		),
 		http.get("*/workspaces/:workspaceSlug/connections/catalog", () => HttpResponse.json([entry])),
+		http.get("*/workspaces/:workspaceSlug/repositories", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/channels/candidates", () => HttpResponse.json([])),
 		http.get("*/workspaces/:workspaceSlug/slack/scopes", () =>
@@ -86,7 +102,7 @@ function mockSlackPage(entry = SLACK) {
 			HttpResponse.json({
 				connectionId: 7,
 				connectionState: "ACTIVE",
-				kind: "SLACK",
+				kind: entry.kind,
 				health: "HEALTHY",
 				resourceCounts: { total: 0, errored: 0, pending: 0, stale: 0 },
 				backfillSupported: true,
@@ -109,11 +125,11 @@ describe("integration connection outcome", () => {
 	});
 
 	it("announces no connection for a success link when Slack is not connected", async () => {
-		mockSlackPage();
+		mockIntegrationPage();
 		const announced = vi.spyOn(toast, "success");
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
 		);
 
 		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
@@ -122,25 +138,38 @@ describe("integration connection outcome", () => {
 	});
 
 	it("announces the connection that the workspace stores", async () => {
-		mockSlackPage(CONNECTED_SLACK);
+		mockIntegrationPage(CONNECTED_SLACK);
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
 		);
 
 		await screen.findByText("Slack connected", undefined, ROUTE_RENDER_WAIT);
 		await waitFor(() => expect(router.state.location.search).not.toHaveProperty("status"));
 	});
 
+	it("returns a GitHub admin to the GitHub page of their workspace", async () => {
+		mockIntegrationPage(CONNECTED_GITHUB);
+
+		const { router } = renderRouteAtWithRouter(
+			"/integrations?status=success&kind=GITHUB&workspaceSlug=intro-course",
+		);
+
+		await screen.findByText("GitHub connected", undefined, ROUTE_RENDER_WAIT);
+		await waitFor(() =>
+			expect(router.state.location.href).toBe("/w/intro-course/admin/integrations/scm"),
+		);
+	});
+
 	it("announces the connection when the menu has read the connections before the page opens", async () => {
-		mockSlackPage(CONNECTED_SLACK);
+		mockIntegrationPage(CONNECTED_SLACK);
 		const queryClient = testQueryClient({ staleTime: 60_000 });
 		await queryClient.query(
 			getIntegrationCatalogOptions({ path: { workspaceSlug: "intro-course" } }),
 		);
 
 		const { router } = renderRouteAtWithRouter(
-			"/integrations?status=success&workspaceSlug=intro-course",
+			"/integrations?status=success&kind=SLACK&workspaceSlug=intro-course",
 			queryClient,
 		);
 
@@ -163,7 +192,7 @@ describe("integration connection outcome", () => {
 	});
 
 	it("tells a Slack admin in their workspace why the Slack workspace could not be connected", async () => {
-		mockSlackPage();
+		mockIntegrationPage();
 
 		const { router } = renderRouteAtWithRouter(`${failureRedirect()}&workspaceSlug=intro-course`);
 
@@ -171,6 +200,29 @@ describe("integration connection outcome", () => {
 		screen.getByText("We could not connect Slack");
 		expect(screen.queryByText(ADDRESS_TEXT)).toBeNull();
 		expect(router.state.location.pathname).toBe("/w/intro-course/admin/integrations/slack");
+	});
+
+	it("says that the admin cancelled, and the integrations show the tool as not connected", async () => {
+		mockIntegrationPage();
+
+		const { router } = renderRouteAtWithRouter(
+			`${failureRedirect("access_denied")}&workspaceSlug=intro-course`,
+		);
+
+		await screen.findByText(
+			"You cancelled the connection. Start it again to connect.",
+			undefined,
+			ROUTE_RENDER_WAIT,
+		);
+		await screen.findByRole("button", { name: "Connect Slack workspace" }, ROUTE_RENDER_WAIT);
+
+		await router.navigate({
+			to: "/w/$workspaceSlug/admin/integrations",
+			params: { workspaceSlug: "intro-course" },
+		});
+
+		await screen.findByText("Not connected", undefined, ROUTE_RENDER_WAIT);
+		screen.getByRole("link", { name: "Connect Slack" });
 	});
 
 	it("shows its own sentence for a reason code, not the text of the address", async () => {
@@ -203,7 +255,7 @@ describe("integration connection outcome", () => {
 	);
 
 	it("opens the integrations of the workspace the app shows when the provider sent none back", async () => {
-		mockSlackPage();
+		mockIntegrationPage();
 
 		renderRouteAtWithRouter(failureRedirect());
 

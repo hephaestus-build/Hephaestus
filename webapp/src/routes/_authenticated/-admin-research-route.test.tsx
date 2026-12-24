@@ -9,6 +9,7 @@ import type {
 	InstanceSettings,
 	PasskeyStatus,
 	ResearchRemovalDisclosure,
+	ResearchReservedDays,
 } from "@/api/types.gen";
 import { WORDING_VERSION } from "@/areas/accounts/auth/consent-wording";
 import type { Wire } from "@/lib/dates";
@@ -245,7 +246,7 @@ describe("research datasets route", () => {
 			reason: "overlap",
 			type: problemType("research-window-overlap"),
 			detail: "An earlier export includes one or more of these days.",
-			message: /Choose days that no earlier export/u,
+			message: /Choose other days for this workspace/u,
 		},
 		{
 			reason: "a change in consent",
@@ -486,6 +487,98 @@ describe("research datasets route", () => {
 		await screen.findByText("We could not check the open datasets");
 		expect(screen.queryByText("No open datasets")).toBeNull();
 		expect(screen.queryByRole("button", { name: "Close dataset…" })).toBeNull();
+	});
+
+	it("lists reserved days on request, narrows an undated period and reserves days again", async () => {
+		serveResearch({ organization: "TUM AET", open: [] });
+		// Suspended after its export: its days are still listed, so a change to them can be undone.
+		server.use(
+			http.get("*/admin/workspaces", () => HttpResponse.json([{ ...course, status: "SUSPENDED" }])),
+		);
+		const undated: Wire<ResearchReservedDays> = {
+			workspaceId: "2",
+			days: { lastDay: "2026-05-08" },
+		};
+		let reserved: Wire<ResearchReservedDays>[] = [
+			undated,
+			{
+				workspaceId: "2",
+				datasetId: DATASET,
+				days: { firstDay: "2026-06-01", lastDay: "2026-06-07" },
+			},
+		];
+		let reads = 0;
+		const narrowed: unknown[] = [];
+		const added: unknown[] = [];
+		server.use(
+			http.get("*/admin/research-disclosures/reserved-days", () => {
+				reads += 1;
+				return HttpResponse.json(reserved);
+			}),
+			http.post("*/admin/research-disclosures/reserved-days/narrowing", async ({ request }) => {
+				narrowed.push(await request.json());
+				reserved = [{ workspaceId: "2", days: { firstDay: "2026-05-01", lastDay: "2026-05-07" } }];
+				return new HttpResponse(null, { status: 204 });
+			}),
+			http.post("*/admin/research-disclosures/reserved-days", async ({ request }) => {
+				added.push(await request.json());
+				return HttpResponse.json(
+					{ status: 400, detail: "Choose a first day on or before the last day." },
+					{ status: 400 },
+				);
+			}),
+		);
+		const user = userEvent.setup();
+		renderRouteAt("/admin/research");
+
+		const check = await screen.findByRole(
+			"button",
+			{ name: "Check reserved days" },
+			ROUTE_RENDER_WAIT,
+		);
+		expect(reads).toBe(0);
+		await user.click(check);
+		await screen.findByRole("cell", { name: /^1\s*–\s*7 June 2026$/u });
+		await user.click(
+			screen.getByRole("button", { name: "Change Every day through 8 May 2026 of Intro Course" }),
+		);
+		const change = within(await screen.findByRole("dialog", { name: "Change reserved days" }));
+		await user.click(change.getByRole("radio", { name: "Only the days of missing exports" }));
+		await user.click(change.getByRole("checkbox", { name: "I do not know the first day" }));
+		await user.click(change.getByText("First day (UTC)"));
+		await user.keyboard("05012026");
+		await user.click(change.getByText("Last day (UTC)"));
+		await user.keyboard("05072026");
+		await user.click(change.getByRole("checkbox", { name: /No missing export/u }));
+		await user.click(change.getByRole("button", { name: "Change days" }));
+
+		await screen.findByRole("cell", { name: /^1\s*–\s*7 May 2026$/u });
+		// The changed row left with its button, so focus goes to the heading, not to the page.
+		expect(document.activeElement).toBe(screen.getByRole("heading", { name: "Reserved days" }));
+		expect(reads).toBe(2);
+		expect(narrowed).toStrictEqual([
+			{
+				workspaceId: "2",
+				reserved: { lastDay: "2026-05-08" },
+				keep: [{ firstDay: "2026-05-01", lastDay: "2026-05-07" }],
+			},
+		]);
+
+		await user.click(await screen.findByRole("button", { name: "Reserve days…" }));
+		const reserve = within(await screen.findByRole("dialog", { name: "Reserve days" }));
+		await user.click(reserve.getByRole("combobox", { name: "Workspace" }));
+		await user.click(await screen.findByRole("option", { name: "Intro Course (intro-course)" }));
+		await user.click(reserve.getByText("First day (UTC)"));
+		await user.keyboard("04012026");
+		await user.click(reserve.getByText("Last day (UTC)"));
+		await user.keyboard("04022026");
+		await user.click(reserve.getByRole("button", { name: "Reserve days" }));
+
+		await screen.findByText("Your change was not saved");
+		expect(added).toStrictEqual([
+			{ workspaceId: "2", days: { firstDay: "2026-04-01", lastDay: "2026-04-02" } },
+		]);
+		await waitFor(() => expect(reads).toBe(3));
 	});
 
 	it("does not offer a passkey confirmation without a usable passkey", async () => {

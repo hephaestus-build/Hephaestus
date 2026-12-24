@@ -337,8 +337,9 @@ public class GitLabCommitMergeRequestLinker {
             errorAborted = true;
         }
 
+        // An author of a page that a renewal refused is stored too: this write only fills an author that is missing.
         int attributed = whileActive(
-                read,
+                admission.renewed(read),
                 () -> reconcileCommitContributorUsers(authorEmails, providerId, scopeId, repository, safeProjectPath));
 
         SyncResult result;
