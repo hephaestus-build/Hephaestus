@@ -13,6 +13,7 @@ import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /** What GitHub's settings add when Connection connects a workspace to an installation of the GitHub App. */
@@ -33,6 +34,12 @@ public class InstallationConnector {
             long workspaceId, long appId, long installationId, @Nullable String accountLogin, String correlationId) {
         connect.withInstallation(
                 workspaceId, new GitHubAppConfig(installationId, appId, null), accountLogin, correlationId);
+    }
+
+    /** The workspace is bound to an erased person's account, as {@link ConnectionProvisioning#leaveLoginToPurge} says. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void leaveLoginToPurge(long workspaceId) {
+        connect.leaveLoginToPurge(workspaceId, IntegrationKind.GITHUB);
     }
 
     /**
