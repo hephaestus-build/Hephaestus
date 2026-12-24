@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.fail;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import java.io.IOException;
 import java.net.URISyntaxException;
 import java.nio.charset.StandardCharsets;
@@ -26,6 +27,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
+import tools.jackson.databind.node.ArrayNode;
 import tools.jackson.databind.node.ObjectNode;
 
 /**
@@ -242,6 +244,41 @@ class ComposerTurnsTest {
         assertThat(marked.privateTurn())
                 .contains(marked.body())
                 .containsPattern("\"quotesHephaestusMarker\"\\s*:\\s*true");
+    }
+
+    @Test
+    void shouldSayThatAMessageMayNotBeReadAndNeverOfferItAsAnEarlierStatement() throws Exception {
+        Path scenario = scenario("pull-request");
+        JsonNode index = json(scenario.resolve("workspace/INDEX.json"));
+        var framing = new CapturedWork.Framing(null, null);
+        var inputs = workspace(scenario.resolve("workspace"));
+        var readable = new CapturedWork(new ComposerFiles(inputs), MAPPER);
+        assertThat(readable.publicReviewHistory(index, framing).toString()).doesNotContain("may not read");
+        assertThat(readable.sameWorkContext(index, framing)).doesNotContain("may not be read");
+
+        var comments = (ArrayNode) MAPPER.readTree(Objects.requireNonNull(inputs.get("context/comments.json")));
+        comments.insertObject(0).put("body", LeftOutWords.MARKER);
+        inputs.put("context/comments.json", MAPPER.writeValueAsBytes(comments));
+        JsonNode linked = MAPPER.readTree(Objects.requireNonNull(inputs.get("context/linked_work_items.json")));
+        ((ObjectNode) linked.path("workItems").get(0))
+                .put("title", LeftOutWords.MARKER)
+                .put("body", LeftOutWords.MARKER)
+                .remove("url");
+        inputs.put("context/linked_work_items.json", MAPPER.writeValueAsBytes(linked));
+        var record = (ObjectNode) MAPPER.readTree(Objects.requireNonNull(inputs.get("context/metadata.json")));
+        record.put("title", LeftOutWords.MARKER).put("body", LeftOutWords.MARKER);
+        inputs.put("context/metadata.json", MAPPER.writeValueAsBytes(record));
+        var captured = new CapturedWork(new ComposerFiles(inputs), MAPPER);
+        var history = captured.publicReviewHistory(index, framing);
+
+        JsonNode statement = history.path("statements").get(0);
+        assertThat(statement.path("body").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(statement.path("eligibleForPriorAdvice").asBoolean()).isFalse();
+        assertThat(history.path("sources").get(0).path("qualifications").toString())
+                .contains("1 that Hephaestus may not read", "never say that nobody answered");
+        assertThat(captured.sameWorkContext(index, framing))
+                .contains("never say that it states nothing", "may not read its title and description")
+                .doesNotContain("as written");
     }
 
     /** The pull-request scenario with a first comment that quotes a Hephaestus marker it did not write. */

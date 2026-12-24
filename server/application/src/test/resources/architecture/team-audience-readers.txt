@@ -24,6 +24,8 @@ FeedbackBasisRepository#findReadRows CHECKED_IN_JAVA the basis of pieces that a 
 FeedbackBasisRepository#findAnsweredProblems ALL_ROWS NEVER_SERVED the composition query returns only IDs of excluded problems for the scoped developer
 FeedbackBasisRepository#findStatedProblems ONE_REVIEW FeedbackCardService reads the problems of the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)
 FeedbackBasisRepository#incorrectFeedbackIds CHECKED_IN_JAVA callers pass pieces they already hold: history the rows it read under TeamFeedbackAudience.feedbackShown, the gate and readback the pieces they write; ids only
+FeedbackCopyLocationRepository#copyIds ALL_ROWS NEVER_SERVED retention and source erasure find the copy ids of the feedback they delete
+FeedbackCopyLocationRepository#places ALL_ROWS NEVER_SERVED retention and erasure keep the external copy references to request removal after deleting feedback
 FeedbackCopyRepository#chatCopiesOf ALL_ROWS NEVER_SERVED erasure finds the conversation copies of feedback it erases
 FeedbackCopyRepository#copyCounts CHECKED_IN_JAVA the admin feedback list counts copies of the rows its FEEDBACK_READABLE query returned; counts only
 FeedbackCopyRepository#findById ALL_ROWS NEVER_SERVED the thread steps writer reads the copy it writes
@@ -133,7 +135,6 @@ ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previo
 ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findOfTeamVersion CHECKED_IN_JAVA TeamObservationReads passes only the ids that ContentAudienceGuard.readableObservations admitted for the reader, without results that an active erasure froze
-ResultRepository#findOutsideTeamReviews ONE_REVIEW the item trace's results; its SQL excludes TEAM reviews inline (source.audience IS DISTINCT FROM 'TEAM')
 ResultRepository#findPreviousComparable ONE_REVIEW the problem-lineage writer and the member comparison read one result's predecessor in its own lineage; reuse never crosses a team boundary
 ResultRepository#findReuseCandidate ONE_REVIEW reuse for the review being written, inside its lineage and its team (the review_item_team trigger)
 ResultRepository#findStoredIds ALL_ROWS NEVER_SERVED source authorization checks which result ids are still stored; it returns ids only
@@ -155,7 +156,7 @@ ReviewItemCopiedIdentityRepository#findPeopleOfResults ALL_ROWS NEVER_SERVED fee
 ReviewItemRepository#candidateRefusals ONE_REVIEW the refusal reason of each done practice of the reviews that the summary page or trace history already selected for the reader; reason codes only
 ReviewItemRepository#countByWorkspaceIdAndReviewIdAndPracticeId ALL_ROWS NEVER_SERVED the scan store counts the pairs of the review it writes; a count, no text
 ReviewItemRepository#countEndedPracticesByJob ALL_ROWS NEVER_SERVED the assignment store counts ended practices of a job it writes; a count, no text
-ReviewItemRepository#coveragePairs ONE_REVIEW the file coverage of one review whose audience its route checked; pair states and paths of that review only
+ReviewItemRepository#coveragePairs ONE_REVIEW the file coverage of one review whose audience its route checked; pair states and paths of that review, whose result ids the guard (TEAM) or ResultFactsQuery.readableByStaff (any other) admits first
 ReviewItemRepository#endStates ALL_ROWS AGGREGATE_NO_TEXT review outcome meters: counts by state for metrics, no text and no outcome per review
 ReviewItemRepository#executablePracticeIds ALL_ROWS NEVER_SERVED the planner reads which practices of the review it runs can execute; ids only
 ReviewItemRepository#existsByWorkspaceIdAndReviewIdAndJobIdAndState ALL_ROWS NEVER_SERVED the assignment store checks for staged pairs of the review it writes
@@ -188,22 +189,19 @@ ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check
-ReviewRepository#itemResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#items ONE_REVIEW ScanReportItemsService.items reads the pairs of one scan after ScanReportService.requireShown
 ReviewRepository#problems ONE_REVIEW ScanReportItemsService.problemRows reads one scan's problems for the SARIF export after requireShown
 ReviewRepository#proofIds CHECKED_IN_JAVA ScanReportService counts open proofs of scans whose summaries show counts only for a SHOWN content state, and reads one scan's proofs after requireShown or while it writes its report
-ReviewRepository#scanResultCounts CHECKED_IN_JAVA ReviewSummaryQueryService shows outcome counts only for a review whose content state is SHOWN for the reader
 ReviewRepository#workspacesWithExpiredProof ALL_ROWS NEVER_SERVED retention finds the workspaces that hold expired proof
 ReviewFeedbackCountQuery#ofResults CHECKED_IN_JAVA ReviewResultQueryService passes, through ReviewFeedbackCounts.byResult, results it read with ResultQueryFilter.forStaff or that the guard admitted; the feedback_basis trigger keeps their feedback on their side
 ReviewResultListRepository#problemCounts CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted
 ReviewResultListRepository#problemSummaries CHECKED_IN_JAVA ReviewResultQueryService passes results it read with ResultQueryFilter.forStaff or that the guard admitted, and whose sources are permitted
 ReviewStagedPayloadRepository#findByWorkspaceIdAndReviewIdAndPracticeIdAndItemId ALL_ROWS NEVER_SERVED the staging job reads the payload it staged for the review being run
 ScanReportRepository#affectedReviewCounts ALL_ROWS NEVER_SERVED retention and erasure count the reviews that hold results being erased
-ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)
-ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)
+ScanReportRepository#childCount CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
+ScanReportRepository#counts CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
 ScanReportRepository#markedCounts CHECKED_IN_JAVA the scan export reads them after requireShown
-ScanReportRepository#openCounts CHECKED_IN_JAVA counts of scans, shown only when the scan's content state is SHOWN for the reader (ScanQueryService)
-ScanReportRepository#problemCount CHECKED_IN_JAVA counts of one scan, shown only when the scan's content state is SHOWN for the reader (ScanQueryService, requireShown)
+ScanReportRepository#problemCount CHECKED_IN_JAVA counts of one scan, shown only after ScanReportService#requireShown admitted the reader
 ScanReportRepository#reasons CHECKED_IN_JAVA reason counts of one scan, shown only when the scan's content state is SHOWN for the reader
 TeamAdviceSourceRepository#findObserved ALL_ROWS NEVER_SERVED TeamGuidanceWriter checks that its source results exist, are sealed and belong to the writing team before it writes; ids, times and team ids
 TeamAdviceSourceRepository#findReviewSeals CHECKED_IN_JAVA TeamGuidanceReader reads the seal times of a revision's sources only after ContentAudienceGuard.mayReadTeam admitted the reader to the team; times only

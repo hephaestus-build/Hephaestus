@@ -173,12 +173,12 @@ export const Default = meta.story({
 
 		// The range belongs to the whole page: the practices' sentence follows it.
 		canvas.getByText(
-			"How the reviews judged each practice in the last 30 days, the ones that need a look first.",
+			"How the reviews judged each practice in the last 30 days, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 		await userEvent.click(canvas.getByRole("radio", { name: "90 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("90d");
 		canvas.getByText(
-			"How the reviews judged each practice in the last 90 days, the ones that need a look first.",
+			"How the reviews judged each practice in the last 90 days, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 	},
 });
@@ -201,12 +201,12 @@ export const Today = meta.story({
 			"true",
 		);
 		canvas.getByText(
-			"How the reviews judged each practice today, the ones that need a look first.",
+			"How the reviews judged each practice today, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 		await userEvent.click(canvas.getByRole("radio", { name: "7 days" }));
 		await expect(args.onRangeChange).toHaveBeenCalledWith("7d");
 		canvas.getByText(
-			"How the reviews judged each practice in the last 7 days, the ones that need a look first.",
+			"How the reviews judged each practice in the last 7 days, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 	},
 });
@@ -224,7 +224,7 @@ export const LastTwelveMonths = meta.story({
 		);
 		await expect(canvas.getAllByText(/the previous 12 months/u).length).toBeGreaterThan(0);
 		canvas.getByText(
-			"How the reviews judged each practice in the last 12 months, the ones that need a look first.",
+			"How the reviews judged each practice in the last 12 months, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 	},
 });
@@ -246,7 +246,7 @@ export const AllTime = meta.story({
 		);
 		await expect(canvas.queryByText(/previous/u)).not.toBeInTheDocument();
 		canvas.getByText(
-			"How the reviews judged each practice over all time, the ones that need a look first.",
+			"How the reviews judged each practice over all time, the ones that need a look first. The practice rows leave out personal reviews.",
 		);
 		const delivered = new URL(
 			canvas.getByRole<HTMLAnchorElement>("link", { name: "14 delivered" }).href,
@@ -372,9 +372,7 @@ export const Loading = meta.story({
 		await expect(canvas.getByRole("table")).toHaveAttribute("aria-busy", "true");
 		// Nothing is claimed before it is read.
 		await expect(canvas.queryByText(/^Nothing/u)).not.toBeInTheDocument();
-		await expect(
-			canvas.queryByText("No practice was checked in this range"),
-		).not.toBeInTheDocument();
+		await expect(canvas.queryByText("No practice figures in this range")).not.toBeInTheDocument();
 	},
 });
 
@@ -427,7 +425,7 @@ export const Empty = meta.story({
 			"No measured review time in the last 30 days.",
 			"Nothing delivered in the last 30 days",
 			"Nothing withheld in the last 30 days",
-			"No practice was checked in this range",
+			"No practice figures in this range",
 		]) {
 			await expect(canvas.getByText(said)).toBeVisible();
 		}

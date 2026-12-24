@@ -57,6 +57,7 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEvent;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventRepository;
 import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
@@ -212,44 +213,67 @@ class ThreadItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldRespectAnAccountWideNoAiChoiceForTheOtherAuthorsCapturedContext() {
+    void shouldLeaveOutOnlyTheTurnOfAnAuthorWhoChoseNoAi() {
         var fixture = fixture();
+        var before = source.pin(fixture.item(), null);
+        chooseNoAi(fixture.secondAccountId());
+
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
                 .isTrue();
+        // The version that a review pinned before the choice holds the words, so no capture reads it any more.
+        assertThatThrownBy(() -> source.capture(before, request()))
+                .isInstanceOfSatisfying(
+                        ItemCaptureException.class,
+                        failure -> assertThat(failure.code()).isEqualTo(ItemCaptureCode.VERSION_UNAVAILABLE));
         var pinned = source.pin(fixture.item(), null);
-        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
-        contextualAuthor.setAiChoice(AiChoice.NO_AI);
-        contextualAuthor.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(contextualAuthor);
-        assertThat(source.permits(fixture.item(), SourceUsePurpose.CONVERSATIONAL_MENTORING))
-                .isFalse();
+        assertThat(pinned.roles())
+                .as("the author who refuses is not reviewed")
+                .singleElement()
+                .satisfies(role -> assertThat(role.identity().subject()).isEqualTo("U1"));
         var capture = source.capture(pinned, request());
-        assertThat(capture.files()).isEmpty();
-        assertThat(capture.stateOverrides())
-                .containsEntry(
-                        ThreadCaptureSource.SOURCE,
-                        new SourceCaptureState.Redacted(SourceAbsenceReason.CONSENT_NOT_ACTIVE));
+        for (var file : capture.files().values())
+            assertThat(new String(file, StandardCharsets.UTF_8)).doesNotContain("Second turn", "U2", "1700000001");
+        assertThat(new String(
+                        Objects.requireNonNull(capture.files().get(ThreadCaptureSource.OUTPUT_KEY)),
+                        StandardCharsets.UTF_8))
+                .contains("First turn", LeftOutWords.MARKER);
+        assertThat(capture.captureLimitations())
+                .containsEntry(ThreadCaptureSource.SOURCE, List.of(LeftOutWords.LIMITATION));
+    }
+
+    @Test
+    void shouldWithholdAThreadWhoseAuthorsAllChoseNoAi() {
+        var fixture = fixture();
+        jdbc.update(
+                "UPDATE account SET ai_choice='NO_AI', ai_choice_at=now() WHERE id IN (SELECT author_account_id FROM"
+                        + " slack_message WHERE workspace_id=?)",
+                fixture.item().workspaceId());
+
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
+    }
+
+    private void chooseNoAi(long accountId) {
+        var account = accounts.findById(accountId).orElseThrow();
+        account.setAiChoice(AiChoice.NO_AI);
+        account.setAiChoiceAt(Instant.now());
+        accounts.saveAndFlush(account);
     }
 
     @Test
     void shouldCountAHumanStandingOverANoAiAuthorUntilAVisibilityControlHidesTheThread() {
         var fixture = fixture();
         var human = SourceReadAudience.HUMAN_RECORDED_STANDING;
-        var contextualAuthor = accounts.findById(fixture.secondAccountId()).orElseThrow();
-        contextualAuthor.setAiChoice(AiChoice.NO_AI);
-        contextualAuthor.setAiChoiceAt(Instant.now());
-        accounts.saveAndFlush(contextualAuthor);
+        chooseNoAi(fixture.secondAccountId());
 
-        for (var purpose : SourceUsePurpose.values()) {
-            assertThat(source.permits(fixture.item(), purpose)).isFalse();
-            assertThat(source.permits(fixture.item(), purpose, SourceReadAudience.PROCESSING))
-                    .isFalse();
-        }
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isTrue();
-        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
 
         consent.decide(fixture.item().workspaceId(), "U2", true, Instant.now());
+        assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY))
+                .isFalse();
+        assertUnavailable(fixture.item(), ItemCaptureCode.CONSENT_WITHHELD);
         assertThat(source.permits(fixture.item(), SourceUsePurpose.PRACTICE_FEEDBACK_DELIVERY, human))
                 .isFalse();
     }

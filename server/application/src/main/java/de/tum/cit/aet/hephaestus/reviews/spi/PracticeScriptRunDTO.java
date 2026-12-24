@@ -31,4 +31,21 @@ public record PracticeScriptRunDTO(
                         + " the proxy billed: those are counted for the whole review. Absent when the runner did not"
                         + " record them.")
         @Nullable
-        Integer reviewModelCalls) {}
+        Integer reviewModelCalls) {
+
+    public PracticeScriptRunDTO withoutError() {
+        return new PracticeScriptRunDTO(
+                jobId,
+                attempt,
+                practiceId,
+                practiceVersionId,
+                status,
+                scriptKind,
+                stopReason,
+                noResultCause,
+                finishedAt,
+                durationMs,
+                null,
+                reviewModelCalls);
+    }
+}

@@ -408,7 +408,7 @@ export type PracticeFileProblem = {
 };
 
 export type ProblemDetail = {
-	activeScanId?: string;
+	activeReviewId?: string;
 	by?: string;
 	/**
 	 * Extensible enum: a client accepts a value that the examples do not name. Why a connection did not finish.
@@ -448,7 +448,7 @@ export type ProblemDetail = {
 	 */
 	requestId?: string;
 	retryAfterSeconds?: number;
-	scanId?: string;
+	reviewId?: string;
 	slackError?: string;
 	state?: string;
 	status: number;

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.spi;
 
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.util.List;
 import java.util.Set;
 import java.util.stream.Stream;
@@ -129,6 +130,17 @@ public final class ReviewWithholdings {
      */
     public static @Nullable String shownToStaff(@Nullable String stored) {
         return CONSENT_WITHHELD.equals(stored) ? ROLE_UNAVAILABLE : stored;
+    }
+
+    /**
+     * The reason as staff read it on a review with this audience. Staff do not read the observations of a personal
+     * review (ADR 0125). A candidate refusal can name the outcome that the review tried to record, so there it says only
+     * that the result was withheld.
+     */
+    public static @Nullable String shownToStaff(ReviewAudience audience, @Nullable String stored) {
+        return audience == ReviewAudience.PERSONAL && CandidateRefusal.isWireValue(stored)
+                ? ReviewStopReason.RESULT_WITHHELD.name()
+                : shownToStaff(stored);
     }
 
     private ReviewWithholdings() {}

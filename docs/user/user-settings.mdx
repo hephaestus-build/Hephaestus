@@ -68,7 +68,7 @@ Your feedback still reaches your Practice profile and your conversation with Hep
 ## Time zone
 
 **Time zone** sets how Hephaestus writes the dates in your conversation with Hephaestus.
-It also sets the time in an email about a change to your role.
+It also sets the time in an email about a change to your role or about a closed workspace.
 Until you choose one, Hephaestus uses UTC.
 Hephaestus never saves your browser's time zone for you.
 When your browser reports another zone, the page offers it as a button.
@@ -108,8 +108,14 @@ A new answer does not recall requests already sent to a provider.
 With **No AI**, your feedback and your conversation stay readable, but you cannot send Hephaestus a message.
 **No AI** does not stop source sync, remove stored work, or change who can read your data.
 Your AI choice covers your own work: your changes, your items and your messages, and the feedback about you.
-With No AI, reviews do not read your comments, the reviews you wrote or your Slack messages.
+With **No AI**, reviews do not read your comments, the reviews you wrote or your Slack messages.
+On GitHub, GitLab and Slack, a short note takes the place of your words in a review of a teammate's work.
+The note does not name you.
+
 A teammate's review can read the repository's files and Git history, including commits with your name.
+It can also read your words where someone else quotes them.
+Your name can still appear where a record only names you, for example as the person who merged.
+When a teammate asks Hephaestus about shared work, it can read your comments there.
 
 Research participation is a separate choice.
 [Your data in Hephaestus](./privacy#your-ai-choice) explains what a provider receives.
@@ -172,7 +178,7 @@ You cannot enter another address.
 
 Turn each email on or off in this section.
 You can also unsubscribe with the link in an email, without sign-in.
-Emails about account security and deletion are not optional.
+Emails about account security, role changes and closed workspaces are not optional.
 
 ## Slack
 
@@ -248,8 +254,8 @@ Your history there stays recorded.
 Sync with GitHub or GitLab does not bring you back.
 To come back, ask a workspace admin to add you back under **Members**.
 
-The last owner of a workspace cannot leave it.
-First make another member an owner, or delete the workspace under **Workspace settings → Danger zone**.
+The last owner of a workspace who can sign in cannot leave it.
+First make another member who has signed in an owner, or delete the workspace under **Workspace settings → Danger zone**.
 
 ## Support shares
 
@@ -325,6 +331,10 @@ Nobody can undo it, also not your instance operator.
 To [leave one workspace](#workspaces) or [sign out a device](#active-sessions), do not delete your account.
 
 :::
+
+If nobody else who can sign in owns one of your workspaces, the dialog names that workspace.
+For an active workspace, it links to the **Members** page, where you can first make another member who has signed in an owner.
+You can also delete your account without a handover. An instance admin can then make another member who has signed in the owner.
 
 1. Under **Delete account**, select **Delete account**.
 2. In the dialog, enter the confirmation phrase that it shows.

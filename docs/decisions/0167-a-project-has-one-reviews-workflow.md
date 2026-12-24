@@ -234,6 +234,22 @@ Nothing is deleted. When team mentoring is on again, each reader reads as before
 
 **Confirmation:** `TeamContentCanarySweepIntegrationTest` reads every GET route as five readers with team mentoring on, off and on again. While off, no route serves the team's content, except a member's own data. Each route answers a team member as it answers a reader of the same role outside the team. `TeamAudienceReadersArchTest` checks that only the withdrawal asks the audience of a person's own words.
 
+## Update — 2026-12-22: personal observations leave the practice review figures
+
+Staff do not read the observations of a `PERSONAL` review ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md#amendment-of-2026-12-06-ordinary-roles-validate-and-staff-reads-follow-decision-3), amendment of 2026-12-06, item 5).
+The [practice review figures update](#update--2026-12-12-practice-review-figures) permits overlapping windows because the reader can open each review that contributes.
+For the outcome of a personal review, that reason no longer holds.
+Two windows that differ by one personal review would show its outcome.
+
+- The observation, marked incorrect and practice figures of the overview count only observations that the same reader can open. [`ReviewOverviewRepository`](https://github.com/hephaestus-build/Hephaestus/blob/main/server/application/src/main/java/de/tum/cit/aet/hephaestus/reviews/review/ReviewOverviewRepository.java) applies `TeamAudience.STAFF_RESULT`.
+- A practice row also leaves out feedback that rests on a personal observation, because that observation gives the feedback its practice.
+- Personal reviews still count in the review statuses, the feedback totals and the timing. The reader can open each of these reviews and pieces of feedback, and sees the same status and times there.
+- If a later change hides feedback or times of a personal review from staff, the same change takes them out of these figures.
+- A workspace with only personal reviews shows no observations and no practice rows in its overview.
+- We declined to keep these outcomes for fixed periods that never overlap (decision 14 of ADR 0125). The 2026-12-12 update of ADR 0125 already declined a form of it, and adopting it needs a new decision.
+
+**Confirmation:** `ReviewFiguresFloorIntegrationTest.shouldKeepAPersonalObservationOutOfEveryFigureThatCouldGiveItsOutcomeAway`.
+
 ## Amendment of 2026-12-19: the recurring check is the one scheduler
 
 **Status of this amendment:** Accepted (the coordinator, 2026-12-19).
@@ -259,10 +275,10 @@ It would also put their new observations in another setup lineage, and the last 
 - In decision 1: the `SCHEDULE` origin of a setup's review, and the key that the scheduler derives from a setup and a due time.
 - In decision 4: "The schedule of a setup extends `ReviewScheduleDTO`", and the sentence that keeps the scan routes until the cutover.
 - In § Consequences: the line on a scheduled and a requested review of one setup, and the line on the proofs of the cutover.
-- In § Confirmation: the proof of the cutover, and "with other CI evidence" in the parity proof.
+- In § Confirmation: the proof of the cutover, and "of one setup" and "with other CI evidence" in the parity proof. A repository review outside a team has no setup, and no source pins evidence from outside the commit.
 
-**Order of the work.** The first change deletes the setup scheduler. Later changes of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) build decisions 4, 5 and 6 as this amendment states them.
-Until then, the scan routes answer, a practice of the repository waits for a setup, and the comparison shows the unknown evidence.
+**Order of the work.** The first change deletes the setup scheduler. The second builds decisions 4, 5 and 6 as this amendment states them.
+The last change of [#5464](https://github.com/hephaestus-build/Hephaestus/issues/5464) lets a team request the review of its repository from its project page.
 
 **Confirmation of this amendment:** `RepositoryReviewHistoryIntegrationTest`.
 The recurring check and a request review one commit. Both judge it alike and share one history.

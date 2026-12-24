@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.work.sync.push;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.web.CurrentAccount;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.authorization.RequireAtLeastWorkspaceAdmin;
 import de.tum.cit.aet.hephaestus.workspaces.context.TeamOnly;
@@ -40,6 +41,6 @@ public class SyncEventsController {
     public SseEmitter events(WorkspaceContext workspace, HttpServletResponse response) {
         response.setHeader("Cache-Control", "no-cache");
         response.setHeader("X-Accel-Buffering", "no");
-        return hub.subscribe(workspace.id());
+        return hub.subscribe(workspace.id(), CurrentAccount.requireId());
     }
 }

@@ -88,18 +88,18 @@ de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.pull x3
 de/tum/cit/aet/hephaestus/work/evidence/SourceFingerprint.java scm.repository x1
 de/tum/cit/aet/hephaestus/work/evidence/SourceKind.java scm.pull x1
 de/tum/cit/aet/hephaestus/accounts/identity/IdentityProvider.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x2 | Map the persisted identity type to its submission kind.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x2
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x2
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java FIGMA x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITHUB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java GITLAB x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java OUTLINE x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IdentityProviderType.java SLACK x1
 de/tum/cit/aet/hephaestus/integration/core/connection/OutlineOriginBackfillChange.java OUTLINE x2
 de/tum/cit/aet/hephaestus/work/itemevent/ItemEventLedgerProperties.java scm.pull_request x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x1 | Declare the submission provider and restrict it to reading stored rows until an adapter is available.
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x1
-de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x1
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java FIGMA x2 | Declare the submission provider with its provider type.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITHUB x2 | Names the provider type of GitHub sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java GITLAB x2 | Names the provider type of GitLab sign-ins, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java OUTLINE x2 | Names the provider type of Outline links, which no longer names its kind.
+de/tum/cit/aet/hephaestus/accounts/identity/spi/IntegrationKind.java SLACK x2 | Names the provider type of Slack sign-ins, which no longer names its kind.
 de/tum/cit/aet/hephaestus/mentor/adapter/LocalMentorAuthorization.java SLACK x4
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorAttempts.java SLACK x2
 de/tum/cit/aet/hephaestus/mentor/runtime/MentorEffectKeys.java SLACK x4

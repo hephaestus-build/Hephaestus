@@ -11,6 +11,7 @@ import type {
 	AccountAiChoiceRequest,
 	CheckIn,
 	Contributor,
+	EmailStatus,
 	FeatureFlags,
 	OffsetPageDtoFeedbackItem,
 	PasskeyStatus,
@@ -70,6 +71,9 @@ export const reviewCoverageHandler = http.get(
 );
 
 export const handlers = [
+	http.get("*/admin/email/status", () =>
+		HttpResponse.json({ configured: true, waitingForRetry: 0 } satisfies EmailStatus),
+	),
 	http.get("*/admin/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/workspaces/:workspaceSlug/failed-events", () => HttpResponse.json({ content: [] })),
 	http.get("*/admin/provider-resource-cleanup", () =>

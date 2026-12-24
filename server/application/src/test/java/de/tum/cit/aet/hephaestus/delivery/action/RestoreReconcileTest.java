@@ -52,6 +52,7 @@ import org.springframework.context.ApplicationContext;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
+import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 import tools.jackson.databind.node.JsonNodeFactory;
 import tools.jackson.databind.node.ObjectNode;
@@ -125,6 +126,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
         @Override
         public ActionVariants variants() {
             return ActionVariants.keySuffix(List.of(Variant.KNOWN));
+        }
+
+        @Override
+        public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+            return true;
         }
 
         @Override
@@ -705,6 +711,11 @@ class RestoreReconcileTest extends BaseIntegrationTest {
             @Override
             public ActionVariants variants() {
                 return scripted.variants();
+            }
+
+            @Override
+            public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
+                return true;
             }
 
             @Override

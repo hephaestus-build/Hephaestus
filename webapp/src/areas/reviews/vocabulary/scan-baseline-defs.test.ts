@@ -41,7 +41,7 @@ describe("scan baseline vocabulary", () => {
 
 	it("says a method change cannot show fixes, in the exact words", () => {
 		expect(SCAN_COMPARISON_DEFS.METHOD_CHANGED.description).toBe(
-			"The review method changed. This scan cannot show which problems were fixed.",
+			"The review method changed. This review cannot show which problems were fixed.",
 		);
 		expect(METHOD_CHANGED_SENTENCE).toBe(SCAN_COMPARISON_DEFS.METHOD_CHANGED.description);
 	});

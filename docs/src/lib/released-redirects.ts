@@ -14,7 +14,8 @@ export const RELEASED_REDIRECTS = {
 	// Workspace-admin tasks moved to the user guide.
 	"/admin/integrations": "/user/integrations",
 	"/admin/practice-review": "/user/practice-reviews",
-	"/admin/practice-scans": "/user/scans",
+	"/admin/practice-scans": "/user/repository-reviews",
+	"/user/scans": "/user/repository-reviews",
 	"/admin/writing-practices": "/user/practices",
 	// Redirect pages that rc.8 published; released files still link to them.
 	"/admin/install": "/admin/kubernetes",

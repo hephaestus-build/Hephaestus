@@ -61,6 +61,12 @@ public record WorkspaceListItemDTO(
 
         @NonNull
         @Schema(
+                description = "Whether you are the workspace's only owner whose account is active, so it has no such"
+                        + " owner after you delete your account")
+        Boolean onlyOwner,
+
+        @NonNull
+        @Schema(
                 description = "Hosts that a link in model-written text may point to in this workspace: Hephaestus and"
                         + " the workspace's providers. A host that starts with a dot also allows its subdomains."
                         + " Any other link shows as text.")
@@ -70,6 +76,7 @@ public record WorkspaceListItemDTO(
             @Nullable IdentityProviderType providerType,
             String workspaceAddress,
             boolean instanceAllowsPublicActivity,
+            boolean onlyOwner,
             Set<String> linkHosts) {
         return new WorkspaceListItemDTO(
                 workspace.id(),
@@ -86,6 +93,7 @@ public record WorkspaceListItemDTO(
                 instanceAllowsPublicActivity
                         && workspace.status() == WorkspaceStatus.ACTIVE
                         && Boolean.TRUE.equals(workspace.publicActivityEnabled()),
+                onlyOwner,
                 linkHosts);
     }
 }

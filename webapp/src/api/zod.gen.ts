@@ -372,10 +372,6 @@ export const zBrowserFaultsKind = z.enum([
 	"REQUEST_FAILED",
 ]);
 
-export const zCancelScanRequest = z.object({
-	status: z.enum(["CANCELLED"]),
-});
-
 /**
  * An open code: accept a value that the client does not know.
  */
@@ -1077,10 +1073,6 @@ export const zEmailDeliveryResultOutcome = z.enum([
 	"UNCONFIRMED",
 ]);
 
-export const zEmailStatus = z.object({
-	configured: z.boolean(),
-});
-
 export const zEmailTestRequest = z.object({
 	to: z.email().min(0).max(254).optional(),
 });
@@ -1277,7 +1269,7 @@ export const zFeedbackLocation = z.enum([
 	"PRACTICE_PAGES",
 ]);
 
-export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "APPROVE_FIRST", "AUTOMATIC"]);
+export const zFeedbackMode = z.enum(["OFF", "ON_REQUEST", "AUTOMATIC"]);
 
 export const zFeedbackModeEvidence = z.object({
 	practicesInUse: z.int(),
@@ -2371,6 +2363,19 @@ export const zDeliveredWorkFeedbackItem = z.object({
 export const zDeliveredWorkFeedback = z.object({
 	feedback: z.array(zDeliveredWorkFeedbackItem),
 	item: zItemRef.optional(),
+});
+
+export const zLastEmailResult = z.enum(["SENT", "UNCONFIRMED", "NOT_SENT"]);
+
+export const zLastEmail = z.object({
+	at: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	result: zLastEmailResult,
+});
+
+export const zEmailStatus = z.object({
+	configured: z.boolean(),
+	lastEmail: zLastEmail.optional(),
+	waitingForRetry: z.int(),
 });
 
 /**
@@ -3622,7 +3627,7 @@ export const zProblemChanges = z.object({
 export const zProblemType = z.string();
 
 export const zProblemDetail = z.object({
-	activeScanId: z.uuid().optional(),
+	activeReviewId: z.uuid().optional(),
 	by: z.string().optional(),
 	callbackError: z.string().optional(),
 	connectionId: z.int().optional(),
@@ -3645,7 +3650,7 @@ export const zProblemDetail = z.object({
 		.regex(/^[0-9a-f]{32}$/)
 		.optional(),
 	retryAfterSeconds: z.int().optional(),
-	scanId: z.uuid().optional(),
+	reviewId: z.uuid().optional(),
 	slackError: z.string().optional(),
 	state: z.string().optional(),
 	status: z
@@ -4553,6 +4558,11 @@ export const zRepositoryCommitVersion = z.object({
 	ref: z.string(),
 });
 
+export const zRepositoryReviewRequest = z.object({
+	budgetUsd: z.string(),
+	repositoryItemId: z.string().regex(/[1-9][0-9]*/),
+});
+
 export const zRepositorySelection = z.enum(["ALL", "SELECTED"]);
 
 /**
@@ -4899,7 +4909,7 @@ export const zReviewBoundFeedback = z.object({
 });
 
 /**
- * One UTC day, week or month. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
+ * One UTC day, week or month. Its results leave out personal reviews. A count read from 1 to 4 reviews is null. A total can be null when a part is withheld in this response. 0 is shown when its group is shown. When the whole bucket is withheld, every count is null, including 0.
  */
 export const zReviewBucket = z.object({
 	feedback: z
@@ -4940,35 +4950,19 @@ export const zReviewContext = z.object({
 export const zReviewDecision = z.enum(["APPROVED", "CHANGES_REQUESTED", "REVIEW_REQUIRED"]);
 
 /**
- * Whether one side of a review differs from its baseline. Only the evidence can be unknown.
+ * Whether one side of a review differs from its baseline.
  */
-export const zReviewDifference = z.enum(["SAME", "CHANGED", "UNKNOWN"]);
+export const zReviewDifference = z.enum(["SAME", "CHANGED"]);
 
 /**
  * How a review differs from its baseline, the newest earlier closed review of the same setup and item (ADR 0167
- * decision 6). The three sides are independent: one commit with other pinned evidence is the same version with changed
- * evidence. Only the evidence can be unknown; the constructor refuses an unknown version or setup.
+ * decision 6). The two sides are independent: one commit that other practices review is the same version with a changed
+ * setup.
  */
 export const zReviewChange = z.object({
 	baselineReviewId: z.uuid(),
-	evidence: zReviewDifference,
 	setup: zReviewDifference,
 	version: zReviewDifference,
-});
-
-/**
- * What the server read for one evidence source when it created the review. A missing or incomplete source leaves its criteria Could not determine.
- */
-export const zReviewEvidenceState = z.enum(["PRESENT", "INCOMPLETE", "MISSING"]);
-
-/**
- * One source of evidence from outside the reviewed version, pinned when the review was created, such as the CI runs of
- * a commit. Its slot names the source, for example <code>ci.observed</code>.
- */
-export const zReviewEvidence = z.object({
-	readAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).nullable(),
-	slot: z.string(),
-	state: zReviewEvidenceState,
 });
 
 /**
@@ -5283,7 +5277,7 @@ export const zOffsetPageDtoReviewFeedback = z.object({
 });
 
 /**
- * One practice's counts. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
+ * One practice's counts, without personal reviews. A row read from 1 to 4 reviews is withheld. A breakdown that could reveal a withheld bucket is also null. Rows with both breakdowns withheld come after the shown rows.
  */
 export const zReviewPracticeCounts = z.object({
 	feedback: zReviewOverviewFeedbackCounts.nullable(),
@@ -5360,6 +5354,13 @@ export const zReviewRequestOutcome = z.object({
 	statusLabel: zLabel.optional(),
 });
 
+/**
+ * The review that this request started, or the one that already answered it.
+ */
+export const zReviewRequested = z.object({
+	reviewId: z.uuid(),
+});
+
 export const zReviewResultCounts = z.object({
 	couldNotDetermine: z
 		.int()
@@ -5398,7 +5399,6 @@ export const zReviewSchedule = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
 		.nullable(),
 	nextRunAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	setupId: z.uuid().nullable(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	version: z.string(),
 });
@@ -5549,7 +5549,7 @@ export const zPracticeTraceEntry = z.object({
 	about: zAboutRole.nullable(),
 	feedbackMode: zFeedbackMode,
 	practiceSlug: z.string(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	review: zReviewRef.nullable(),
 	reviewOn: zReviewOn,
 	withheldReasons: z.array(zReasonCount),
@@ -6014,18 +6014,6 @@ export const zScanExcludedFile = z.object({
 	sizeBytes: z.int(),
 });
 
-export const zScanPracticeRef = z.object({
-	number: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	practiceId: z.string().regex(/^[1-9][0-9]*$/),
-	practiceName: z.string(),
-	practiceSlug: z.string(),
-	practiceVersionId: z.string().regex(/^[1-9][0-9]*$/),
-	reviewDigest: z.string(),
-});
-
 export const zScanPracticeReport = z.object({
 	comparison: zComparison,
 	counts: zScanCounts,
@@ -6044,51 +6032,6 @@ export const zScanPracticeReport = z.object({
 	status: zReviewPracticeStatus,
 });
 
-export const zScanProgress = z.object({
-	activeJobs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	listedPairs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" })
-		.nullable(),
-	queuedJobs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	terminalPairs: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
-export const zScanDetail = z.object({
-	baselineScanId: z.uuid().optional(),
-	budgetUsd: z.string(),
-	chargedCostUsd: z.string().nullable(),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	contentState: zReviewContentState,
-	counts: zScanCounts.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	itemVersion: z.string().optional(),
-	origin: zReviewOrigin,
-	practiceCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	practices: z.array(zScanPracticeRef),
-	progress: zScanProgress,
-	ref: z.string().optional(),
-	repository: zItemRef,
-	requestedBy: zAccountRef.optional(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	status: zReviewStatus,
-	stopReason: zReviewStopReason.optional(),
-});
-
 export const zScanRepositoryVisibility = z.enum(["PUBLIC", "NOT_PUBLIC", "UNCONFIRMED"]);
 
 export const zScanAvailability = z.object({
@@ -6105,52 +6048,11 @@ export const zScanAvailability = z.object({
 		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
 });
 
-export const zScanSummary = z.object({
-	baselineScanId: z.uuid().optional(),
-	completedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	contentState: zReviewContentState,
-	counts: zScanCounts.optional(),
-	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	id: z.uuid(),
-	itemVersion: z.string().optional(),
-	origin: zReviewOrigin,
-	practiceCount: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	ref: z.string().optional(),
-	repository: zItemRef,
-	requestedBy: zAccountRef.optional(),
-	startedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
-	status: zReviewStatus,
-	stopReason: zReviewStopReason.optional(),
-});
-
-/**
- * One numbered page of a list
- */
-export const zOffsetPageDtoScanSummary = z.object({
-	content: z.array(zScanSummary),
-	page: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	size: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-	totalElements: z.int(),
-	totalPages: z
-		.int()
-		.min(-2147483648, { error: "Invalid value: Expected int32 to be >= -2147483648" })
-		.max(2147483647, { error: "Invalid value: Expected int32 to be <= 2147483647" }),
-});
-
 export const zScanReport = z.object({
 	availability: zScanAvailability,
 	baselineScanId: z.uuid().nullable(),
+	budgetUsd: z.string(),
 	comparison: zComparison,
-	complete: z.boolean(),
 	counts: zScanCounts,
 	exclusions: z.array(zScanExcludedFile).nullable(),
 	listingComplete: z.boolean(),
@@ -6158,8 +6060,11 @@ export const zScanReport = z.object({
 	practices: z.array(zScanPracticeReport),
 	problemChanges: zProblemChanges,
 	recordedCounts: zScanCounts.nullable(),
+	ref: z.string(),
 	removalGuard: zRemovalGuard,
-	scan: zScanSummary,
+	requestedBy: zAccountRef.nullable(),
+	reviewId: z.uuid(),
+	status: zReviewStatus,
 	withheldReasons: z.array(zReasonCount),
 });
 
@@ -6255,7 +6160,7 @@ export const zReviewPractice = z.object({
 		.regex(/^[1-9][0-9]*$/)
 		.nullable(),
 	reason: z.string().nullable(),
-	results: zReviewResultCounts,
+	results: zReviewResultCounts.nullable(),
 	script: zPracticeScriptRun.nullable(),
 	status: zReviewPracticeStatus,
 });
@@ -6512,15 +6417,6 @@ export const zStandingBasis = z.enum([
 	"EARLIER_REVIEWS",
 	"EARLIER_REVIEWS_CRITERIA_UNKNOWN",
 ]);
-
-export const zStartScanRequest = z.object({
-	budgetUsd: z.string(),
-	expectedVersion: z.string().min(1).max(1024).nullable(),
-	practiceSlugs: z.array(z.string().min(0).max(128)).min(1).max(1000).nullable(),
-	ref: z.string().min(1).max(1024).nullable(),
-	repositoryItemId: z.string().regex(/[1-9][0-9]*/),
-	reuse: z.boolean().nullable(),
-});
 
 /**
  * A request to try one practice on one item: name the item by its id or by its address, not both. A team's submitted
@@ -7206,13 +7102,6 @@ export const zTeamReviewRequest = z.object({
 });
 
 /**
- * The team's review of the version: the one this request started, or the one the version already had.
- */
-export const zTeamReviewRequested = z.object({
-	reviewId: z.uuid(),
-});
-
-/**
  * The review setup that a team project is offered and the practices it contains at the time of the offer.
  */
 export const zTeamReviewSetup = z.object({
@@ -7347,7 +7236,7 @@ export const zTeamWorkRetention = z.object({
 export const zTimeBucketSize = z.enum(["DAY", "WEEK", "MONTH"]);
 
 /**
- * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact.
+ * Counts for one window. 0 is shown when its group is shown. Every count in a withheld group is null, including 0. Queued and running counts are exact. Results leave out personal reviews.
  */
 export const zReviewOverview = z.object({
 	bucket: zTimeBucketSize,
@@ -8333,7 +8222,6 @@ export const zReviewDetail = z.object({
 	contentState: zReviewContentState,
 	coverage: z.array(zReviewCoverage),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
-	evidence: z.array(zReviewEvidence),
 	feedback: zReviewFeedbackCounts,
 	generatedPaths: zGeneratedPathReview.nullable(),
 	id: z.uuid(),
@@ -9093,6 +8981,7 @@ export const zWorkspaceStatus = z.string();
  */
 export const zAdminWorkspaceView = z.object({
 	accountLogin: z.string(),
+	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
 	displayName: z.string(),
 	hasOwner: z.boolean(),
@@ -9150,6 +9039,7 @@ export const zWorkspaceListItem = z.object({
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
 	linkHosts: z.array(z.string()),
+	onlyOwner: z.boolean(),
 	practicesEnabled: z.boolean(),
 	providerType: zIdentityProviderType.optional(),
 	publishesPublicActivity: z.boolean(),

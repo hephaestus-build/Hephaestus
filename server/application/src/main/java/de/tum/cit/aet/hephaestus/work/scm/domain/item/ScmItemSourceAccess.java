@@ -10,8 +10,11 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonProcessingSuppressio
 import de.tum.cit.aet.hephaestus.platform.cache.SnapshotMemo;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.api.ItemIndexService;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
 import de.tum.cit.aet.hephaestus.work.scm.ScmPersonSourceIdentityContributor;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.PullRequestContentSource;
+import de.tum.cit.aet.hephaestus.work.scm.domain.capture.RepositoryTreeContentSource;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreview.PullRequestReviewRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository;
@@ -41,7 +44,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Reads current access and consent only; historical content remains in retained custody. */
+/**
+ * Reads current access and consent only; historical content remains in retained custody. Only the subjects of the work
+ * decide whether AI may read it: its author, or the reviewer of a submitted review. The authors of a pull request's
+ * change decide only whether AI may read the change. Capture leaves out the words of anyone else who refuses (ADR 0178
+ * § Update — 2026-12-22).
+ */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -107,12 +115,75 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         return checks;
     }
 
-    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
-        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts));
+    @Override
+    public boolean checksParents() {
+        return true;
     }
 
-    // The audience reaches every parent, and changes only whether a contributor's AI choice applies.
-    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts) {
+    /** The part is the change: its authors decide about it, and they need not be a subject of the item. */
+    @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyWithheld(Collection<ItemRef> refs, SourceReadAudience audience) {
+        Map<ItemKind, List<ItemRef>> byKind =
+                refs.stream().filter(ref -> ref.sourceId() != null).collect(Collectors.groupingBy(ItemRef::kind));
+        if (byKind.isEmpty()) return Set.of();
+        long workspaceId = refs.iterator().next().workspaceId();
+        // Each person is read once, however many of the items they contributed to.
+        var facts = new Read(workspaceId, List.of());
+        Set<ItemRef> withheld = new HashSet<>();
+        byKind.forEach((kind, ofKind) -> {
+            var people = contributors.changeSubjects(
+                    workspaceId,
+                    kind.value(),
+                    ofKind.stream()
+                            .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                            .collect(Collectors.toSet()));
+            for (var ref : ofKind)
+                if (people.getOrDefault(Objects.requireNonNull(ref.sourceId()), List.of()).stream()
+                        .anyMatch(identity -> refusesOrConflicts(identity, audience, facts))) withheld.add(ref);
+        });
+        return withheld;
+    }
+
+    @Override
+    public boolean readsWithholdablePart(Set<SourceKind> consulted, Collection<String> citedPaths) {
+        return consulted.contains(PullRequestContentSource.DIFF)
+                || consulted.contains(RepositoryTreeContentSource.KIND)
+                || citedPaths.stream().anyMatch(path -> path.startsWith(PullRequestContentSource.COMMITS_FILE));
+    }
+
+    private static boolean refusesOrConflicts(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
+        try {
+            return refuses(identity, audience, facts);
+        } catch (ResponseStatusException conflict) {
+            if (conflict.getStatusCode().value() == HttpStatus.CONFLICT.value()) return true;
+            throw conflict;
+        }
+    }
+
+    private boolean verdict(ItemRef item, SourceReadAudience audience, Facts facts) {
+        return verdicts.get(new Permit(item, audience), () -> permitsItem(item, audience, facts, true));
+    }
+
+    private static boolean refuses(PersonIdentity identity, SourceReadAudience audience, Facts facts) {
+        if (facts.personSuppressed(identity)) return true;
+        var accountId = facts.accountFor(identity);
+        if (accountId.isEmpty()) return false;
+        var account = facts.account(accountId.orElseThrow());
+        if (account.isEmpty()) return true;
+        var person = account.orElseThrow();
+        return facts.accountSuppressed(person.id())
+                || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
+                || (person.status() != Account.Status.ACTIVE && person.status() != Account.Status.UNCLAIMED);
+    }
+
+    /**
+     * The audience reaches every parent, and changes only whether a subject's AI choice applies.
+     *
+     * @param withSubjects false for the pull request of a submitted review: it must be readable, but the words of its
+     *     author are not the work under review
+     */
+    private boolean permitsItem(ItemRef item, SourceReadAudience audience, Facts facts, boolean withSubjects) {
         if (!kinds().contains(item.kind())) return false;
         try {
             facts.require(item);
@@ -129,19 +200,19 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
             }
             if (item.kind().equals(ScmItemEvents.FILE)) {
                 if (source != null || item.path() == null) return false;
-                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts);
+                return permitsItem(facts.parent(item, ScmItemEvents.REPOSITORY), audience, facts, true);
             }
             if (source == null || item.path() != null) return false;
             if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW)) {
                 var parent = facts.parent(item, ScmItemEvents.PULL_REQUEST);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, false)) return false;
                 var review = reviews.findById(source);
                 if (!review.map(row -> row.getPullRequest() != null
                                 && Objects.equals(row.getPullRequest().getId(), parent.sourceId()))
                         .orElse(false)) return false;
             } else {
                 var parent = facts.parent(item, ScmItemEvents.REPOSITORY);
-                if (!permitsItem(parent, audience, facts)) return false;
+                if (!permitsItem(parent, audience, facts, true)) return false;
                 // A transfer can commit between checks of two items in the same read.
                 var work = items.work(item.kind(), source);
                 if (!work.map(row -> !row.getDeleted()
@@ -149,20 +220,9 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                                 && Objects.equals(row.getRepositoryId(), parent.sourceId()))
                         .orElse(false)) return false;
             }
-            for (var identity : facts.contributors(item.workspaceId(), item.kind(), source)) {
-                if (facts.personSuppressed(identity)) return false;
-                var accountId = facts.accountFor(identity);
-                if (accountId.isPresent()) {
-                    var account = facts.account(accountId.orElseThrow());
-                    if (account.isEmpty()) return false;
-                    var person = account.orElseThrow();
-                    if (facts.accountSuppressed(person.id())
-                            || (audience == SourceReadAudience.PROCESSING && person.aiChoice() == AiChoice.NO_AI)
-                            || (person.status() != Account.Status.ACTIVE
-                                    && person.status() != Account.Status.UNCLAIMED)) return false;
-                }
-            }
-            return true;
+            return !withSubjects
+                    || facts.subjects(item.workspaceId(), item.kind(), source).stream()
+                            .noneMatch(identity -> refuses(identity, audience, facts));
         } catch (ItemCaptureException unavailable) {
             return false;
         } catch (ResponseStatusException conflict) {
@@ -183,7 +243,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
 
         abstract IdentityProviderLookup.Provider provider(Repository repository);
 
-        abstract List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source);
+        abstract List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source);
 
         abstract boolean personSuppressed(PersonIdentity identity);
 
@@ -222,8 +282,8 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
-            return contributors.identitiesForSource(workspaceId, kind.value(), source);
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
+            return contributors.subjectsForSource(workspaceId, kind.value(), source);
         }
 
         @Override
@@ -248,7 +308,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
     }
 
     /**
-     * The same lookups for many items of one workspace. Items, their parents, source suppression and contributors
+     * The same lookups for many items of one workspace. Items, their parents, source suppression and subjects
      * are each read for all items of a kind at once; a repository, its provider, a person and an account are each read
      * once, however many items share them. A lookup that fails fails again for each item that asks, as it would alone.
      */
@@ -273,7 +333,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
                 ids.forEach(id -> answers.put(id, suppressed.contains(id)));
                 return answers;
             });
-            people = new BySource<>((kind, ids) -> contributors.identitiesForSources(workspaceId, kind.value(), ids));
+            people = new BySource<>((kind, ids) -> contributors.subjectsForSources(workspaceId, kind.value(), ids));
             // An item, its parent and a review's pull request's repository: at most three levels.
             Set<Long> wanted = refs.stream().map(ItemRef::itemId).collect(Collectors.toSet());
             for (int level = 0; level < 3 && !wanted.isEmpty(); level++) {
@@ -333,7 +393,7 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
         }
 
         @Override
-        public List<PersonIdentity> contributors(long workspaceId, ItemKind kind, long source) {
+        public List<PersonIdentity> subjects(long workspaceId, ItemKind kind, long source) {
             checkWorkspace(workspaceId);
             return people.get(kind, source);
         }

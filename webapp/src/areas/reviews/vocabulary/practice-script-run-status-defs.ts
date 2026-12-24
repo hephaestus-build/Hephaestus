@@ -109,8 +109,10 @@ export const PRACTICE_SCRIPT_RUN_STATUS_DEFS = {
 		result: () => "Not reached",
 	},
 	NOT_FINISHED: {
-		sentence: (run) => `${scriptName(run)} did not finish.`,
-		result: () => "Did not finish",
+		// A lost report leaves this status too, so the words claim nothing about the script itself.
+		sentence: (run) =>
+			`The review has no record of how the ${scriptName(run).toLowerCase()} ended.`,
+		result: () => "Not recorded",
 	},
 } satisfies Record<PracticeScriptRunStatus, PracticeScriptRunStatusDef>;
 
@@ -130,7 +132,7 @@ interface PracticeScriptGuideDef {
 }
 
 export const PRACTICE_SCRIPT_GUIDE_DEFS = {
-	/** Why a program ran out of time or budget, or did not finish, and what to raise or speed up. */
+	/** Why a program ran out of time or budget, or left no record of its end, and what to raise or speed up. */
 	STOPPED_EARLY: { label: "Why scripts stop early", doc: "practiceScriptTraceLine" },
 } satisfies Record<string, PracticeScriptGuideDef>;
 

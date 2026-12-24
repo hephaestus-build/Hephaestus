@@ -6,6 +6,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
@@ -139,7 +140,8 @@ class PracticeReviewItemFactsIntegrationTest extends BaseIntegrationTest {
         ConnectionConfig config = type == IdentityProviderType.GITHUB
                 ? new GitHubAppConfig(123L, null)
                 : new GitLabConfig(origin, 42L, null);
-        var connection = new Connection(scenario.workspace().getId(), provider.kind(), config);
+        var connection = new Connection(
+                scenario.workspace().getId(), Objects.requireNonNull(IntegrationKind.of(provider.getType())), config);
 
         ReflectionTestUtils.setField(connection, "state", ConnectionState.ACTIVE);
         connections.saveAndFlush(connection);

@@ -14,8 +14,16 @@ import type { ScopeRecordFilter } from "./ReviewScopeFilters";
 
 const STATUS_OPTIONS = statusFacetOptions(REVIEW_STATUS_DEFS);
 
+/** The review kind has no control in the row: a link sets it, and its pill clears it. */
+const REVIEW_KIND_LABELS: Record<NonNullable<ReviewsSearch["kind"]>, string> = {
+	ITEM: "Reviews of work",
+	SCAN: "Repository reviews",
+};
+
 function hasReviewFacet(search: ReviewsSearch): boolean {
-	return (search.status?.length ?? 0) > 0 || search.queueState !== undefined;
+	return (
+		(search.status?.length ?? 0) > 0 || search.queueState !== undefined || search.kind !== undefined
+	);
 }
 
 export function hasReviewFilter(search: ReviewsSearch): boolean {
@@ -23,7 +31,7 @@ export function hasReviewFilter(search: ReviewsSearch): boolean {
 }
 
 export function clearedReviewFacets(): Partial<ReviewsSearch> {
-	return { status: undefined, queueState: undefined };
+	return { status: undefined, queueState: undefined, kind: undefined };
 }
 
 export function clearedReviewFilters(): Partial<ReviewsSearch> {
@@ -67,13 +75,22 @@ export function ReviewFilters({
 			facets={status.control}
 			pills={status.pills}
 			referencePills={
-				search.queueState !== undefined && (
-					<ReferenceFilterPill
-						label="Queue now"
-						value={QUEUE_STATE_LABELS[search.queueState]}
-						onClear={() => onPatch({ queueState: undefined })}
-					/>
-				)
+				<>
+					{search.kind !== undefined && (
+						<ReferenceFilterPill
+							label="Kind"
+							value={REVIEW_KIND_LABELS[search.kind]}
+							onClear={() => onPatch({ kind: undefined })}
+						/>
+					)}
+					{search.queueState !== undefined && (
+						<ReferenceFilterPill
+							label="Queue now"
+							value={QUEUE_STATE_LABELS[search.queueState]}
+							onClear={() => onPatch({ queueState: undefined })}
+						/>
+					)}
+				</>
 			}
 			hasFacet={hasReviewFacet(search)}
 			onReset={onReset}
