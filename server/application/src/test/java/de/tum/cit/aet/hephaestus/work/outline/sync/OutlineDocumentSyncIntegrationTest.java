@@ -52,7 +52,6 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.webhook.OutlineWeb
 import de.tum.cit.aet.hephaestus.platform.security.OutlineOriginPolicy;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
-import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
 import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
@@ -74,7 +73,6 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobStatus;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.Instant;
@@ -202,9 +200,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService lifecycle;
-
-    @Autowired
-    private SharedEventRecorder events;
 
     private long workspaceId;
     private long connectionId;
@@ -335,8 +330,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
 
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("new body");
         assertThat(onlyCollection().getLastSyncError()).isNull();
-        assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
-                .isEmpty();
         verifyNoInteractions(outlineApiClient, outlineWebhookClient);
     }
 
@@ -360,8 +353,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(grant().connection().credentialGeneration())
                 .isGreaterThan(queued.connection().credentialGeneration());
         assertThat(documentById(DOC_ONE).getBodyMarkdown()).isEqualTo("keep this body");
-        assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
-                .isEmpty();
 
         // The current grant can still apply the dated deletion.
         scheduler.refreshDocumentNow(grant(), "documents.delete", DOC_ONE, docOneUpdate(), EventAttempt.none());
@@ -684,8 +675,6 @@ class OutlineDocumentSyncIntegrationTest extends BaseIntegrationTest {
         assertThat(documentRepository.findById(second.getId()))
                 .map(OutlineDocument::getBodyMarkdown)
                 .contains("new body");
-        assertThat(events.of(OutlineDocumentsErasedEvent.class, OutlineDocumentsErasedEvent::workspaceId, workspaceId))
-                .containsExactly(new OutlineDocumentsErasedEvent(workspaceId, List.of(first), true));
         verifyNoInteractions(outlineApiClient, outlineWebhookClient);
     }
 

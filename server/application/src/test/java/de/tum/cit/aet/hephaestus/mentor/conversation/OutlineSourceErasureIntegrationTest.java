@@ -17,6 +17,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.Outline
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
 import de.tum.cit.aet.hephaestus.testconfig.TestAuthUtils;
 import de.tum.cit.aet.hephaestus.testconfig.WithAdminUser;
+import de.tum.cit.aet.hephaestus.work.docs.item.DocumentEvents;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
@@ -24,6 +25,8 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorRetentionService;
 import de.tum.cit.aet.hephaestus.work.outline.sync.OutlineMirrorWriter;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
@@ -56,8 +59,8 @@ import tools.jackson.databind.node.ObjectNode;
 
 /**
  * #5277: an Outline document that loses its words takes back what the attempts that opened its archive file wrote, and
- * what derives from those ({@code ConversationSourceErasure}). Each case enters through the real path that erases the
- * document: the tombstone, the collection removal and the disconnect.
+ * what derives from those ({@code ConversationSourceErasure}). Each case erases the document on a real path: the
+ * tombstone, the collection removal or the disconnect. Three cases ask the modules directly.
  */
 @TestPropertySource(properties = "hephaestus.integration.outline.enabled=true")
 class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTest {
@@ -116,6 +119,9 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
 
     @Autowired
     private RestoredDisconnects disconnects;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -320,6 +326,46 @@ class OutlineSourceErasureIntegrationTest extends AbstractWorkspaceIntegrationTe
             }
             reader.get(10, TimeUnit.SECONDS);
         }
+    }
+
+    /** O2b: the modules are asked again for a document whose row is gone. */
+    @Test
+    void shouldChangeNothingWhenTheSameDocumentsAreErasedAgain() {
+        OutlineDocument document = document("twice");
+        OutlineDocument other = document("other-twice");
+        Answered kept = answerReadingArchive(List.of(other), readCall(FILE), "From the other document.");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the erased document.");
+        assertThat(recovery.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                .isTrue();
+
+        transactions.executeWithoutResult(status -> modules.forEach(module ->
+                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.REMOVED_HERE)));
+
+        assertThat(redacted(read.answer(), kept.answer())).containsExactly(true, false);
+        assertThat(redacted(read.question(), kept.question())).containsExactly(false, false);
+        assertThat(documents.existsById(other.getId())).isTrue();
+    }
+
+    /** An answer that read an item that is now too old has its own retention. */
+    @Test
+    void shouldKeepTheAnswersThatReadADocumentThatIsTooOld() {
+        OutlineDocument document = document("too-old");
+        Answered read = answerReadingArchive(List.of(document), readCall(FILE), "From the old document.");
+        Result result = resultOn(document);
+
+        transactions.executeWithoutResult(status -> modules.forEach(module ->
+                module.erase(ws, DocumentEvents.DOCUMENT, List.of(document.getId()), ItemErasure.Reason.TOO_OLD)));
+
+        assertThat(redacted(read.answer(), read.toolResult())).containsExactly(false, false);
+        assertThat(exists(result)).isFalse();
+    }
+
+    /** A silent skip would keep the words of the items. */
+    @Test
+    void shouldRefuseAKindOfItemWhoseReadersTheMentorCannotFind() {
+        assertThatThrownBy(() -> transactions.executeWithoutResult(status -> modules.forEach(module ->
+                        module.erase(ws, new ItemKind("chat.thread"), List.of(1L), ItemErasure.Reason.REMOVED_HERE))))
+                .isInstanceOf(IllegalArgumentException.class);
     }
 
     /** O3: an admin disconnects Outline, and every answer that read a document of the workspace loses its words. */

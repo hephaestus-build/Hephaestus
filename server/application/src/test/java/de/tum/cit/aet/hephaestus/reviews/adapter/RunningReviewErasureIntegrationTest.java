@@ -62,9 +62,9 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
 import java.sql.SQLException;
@@ -90,7 +90,6 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -136,7 +135,7 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private ConversationContextLocks context;
 
     @Autowired
-    private ApplicationEventPublisher events;
+    private List<ItemErasure> modules;
 
     @Autowired
     private RestoredCollectionErasures collections;
@@ -515,13 +514,13 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     /** Work that its tool deleted ends its reviews by its own event. This erasure stops none. */
     @ParameterizedTest
-    @CsvSource({"false, false", "true, true"})
-    void shouldStopTheOpenReviewOfADocumentOnlyWhenItIsRemovedHere(boolean removed, boolean stopped) {
+    @CsvSource({"DELETED_AT_TOOL, false", "REMOVED_HERE, true"})
+    void shouldStopTheOpenReviewOfADocumentOnlyWhenItIsRemovedHere(ItemErasure.Reason reason, boolean stopped) {
         var erased = running("docs.document");
         var kept = running("docs.document");
 
-        transactions.executeWithoutResult(status ->
-                events.publishEvent(new OutlineDocumentsErasedEvent(workspace, List.of(source(erased)), removed)));
+        transactions.executeWithoutResult(status -> modules.forEach(
+                module -> module.erase(workspace, new ItemKind("docs.document"), List.of(source(erased)), reason)));
 
         assertThat(state(erased)).isEqualTo(tuple("RUNNING", stopped));
         assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));

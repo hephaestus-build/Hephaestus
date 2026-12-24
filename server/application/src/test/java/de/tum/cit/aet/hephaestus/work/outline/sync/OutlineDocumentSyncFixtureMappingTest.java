@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.MirrorSta
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollection.SyncStatus;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineCollectionRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.identity.OutlineRosterIdentityResolver;
 import de.tum.cit.aet.hephaestus.work.outline.item.OutlineDocumentEventRecorder;
@@ -50,7 +51,6 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.mockito.Mock;
-import org.springframework.context.ApplicationEventPublisher;
 import tools.jackson.core.type.TypeReference;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
@@ -115,12 +115,7 @@ class OutlineDocumentSyncFixtureMappingTest extends BaseUnitTest {
                 new OutlineOriginPolicy(Set.of(SERVER_URL)),
                 mock(ConnectionProblemRecorder.class));
         OutlineMirrorWriter mirrorWriter = new OutlineMirrorWriter(new OutlineMirrorTransactions(
-                access,
-                locks,
-                documentRepository,
-                collectionRepository,
-                people,
-                mock(ApplicationEventPublisher.class)));
+                access, locks, documentRepository, collectionRepository, people, mock(OutlineDocumentErasure.class)));
         return new OutlineDocumentSyncService(
                 access,
                 OutlineClientFixture.content(access, outlineApiClient),

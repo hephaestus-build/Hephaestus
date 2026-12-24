@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.adapter;
 
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.Collection;
 import org.jspecify.annotations.Nullable;
 
@@ -18,6 +19,10 @@ record ErasedWork(
     static final ErasedWork CODE = new ErasedWork("scm.%", null, null);
     static final ErasedWork DOCUMENTS = new ErasedWork("docs.%", null, null);
     static final ErasedWork THREADS = new ErasedWork("chat.%", null, null);
+
+    static ErasedWork of(ItemKind kind, Collection<Long> sources) {
+        return new ErasedWork(kind.value(), sources, null);
+    }
 
     ErasedWork from(Collection<Long> sources) {
         return new ErasedWork(kinds, sources, person);

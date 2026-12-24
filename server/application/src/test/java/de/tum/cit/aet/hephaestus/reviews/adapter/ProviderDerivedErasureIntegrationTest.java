@@ -16,10 +16,11 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -32,8 +33,8 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.springframework.aop.support.AopUtils;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -59,7 +60,10 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private RestoredCollectionErasures collections;
 
     @Autowired
-    private ApplicationEventPublisher events;
+    private OutlineDocumentErasure erasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     @Autowired
     private JdbcClient jdbc;
@@ -155,8 +159,7 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         long ws = scenario.workspace().getId();
         switch (end) {
             case DOCUMENT_DELETED_IN_OUTLINE ->
-                transactions.executeWithoutResult(
-                        status -> events.publishEvent(new OutlineDocumentsErasedEvent(ws, List.of(source), false)));
+                transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
             case COLLECTION_REMOVED ->
                 assertThat(collections.eraseAgain(ws, connection.getId(), document.getCollectionId()))
                         .isTrue();
@@ -170,6 +173,31 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
                 .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    }
+
+    /** Results that are too old need no context fence, because the answers that read them stay. A second call finds none. */
+    @Test
+    void shouldEraseTheResultsOfAnItemThatIsTooOld() {
+        long ws = scenario.workspace().getId();
+        long source = aSource();
+        Derived old = derive(data.onOtherWork(scenario, THREAD, source));
+
+        for (int call = 0; call < 2; call++)
+            transactions.executeWithoutResult(status ->
+                    modules.forEach(module -> module.erase(ws, THREAD, List.of(source), ItemErasure.Reason.TOO_OLD)));
+
+        assertThat(exists("result", old.result())).isFalse();
+        assertThat(exists("feedback", old.feedback())).isFalse();
+        derived.values()
+                .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
+    }
+
+    /** Reviews takes the reviews and the results, which come before the Mentor's conversation rows in the lock order. */
+    @Test
+    void shouldAskReviewsBeforeTheMentor() {
+        assertThat(modules)
+                .extracting(module -> AopUtils.getTargetClass(module).getSimpleName())
+                .containsExactly("ItemResultErasure", "ConversationSourceErasure");
     }
 
     /**

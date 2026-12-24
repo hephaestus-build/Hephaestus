@@ -64,7 +64,6 @@
             "workspaces::authority",
             "workspaces::authorization",
             "workspaces::context",
-            "workspaces::event",
             "workspaces::review",
             "workspaces::settings",
             "workspaces::spi",

@@ -36,14 +36,16 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.testconfig.ConversationReceipts;
 import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.TestUserFactory;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentErasure;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
 import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
+import de.tum.cit.aet.hephaestus.work.spi.ItemErasure;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
-import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
@@ -60,7 +62,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.support.TransactionTemplate;
 import tools.jackson.databind.JsonNode;
@@ -143,7 +144,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
     private OutlineDocumentRepository documents;
 
     @Autowired
-    private ApplicationEventPublisher events;
+    private OutlineDocumentErasure erasure;
+
+    @Autowired
+    private List<ItemErasure> modules;
 
     private record ClaimedInAChannel(String channel, ConversationTurn turn, UUID feedback) {}
 
@@ -225,7 +229,8 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
         SLACK_CHANNEL_ERASURE("chat.thread", true, true),
         SLACK_RETENTION("chat.thread", true, false),
         OUTLINE_COLLECTION_REMOVAL("docs.document", true, true),
-        OUTLINE_DELETION("docs.document", false, false);
+        OUTLINE_DELETION("docs.document", false, false),
+        ITEM_TOO_OLD("docs.document", true, false);
 
         final String kind;
         final boolean takesResult;
@@ -333,9 +338,10 @@ class ClaimedFeedbackAnswerErasureIntegrationTest extends AbstractWorkspaceInteg
                 assertThat(collections.eraseAgain(ws, document.getConnectionId(), document.getCollectionId()))
                         .isTrue();
             }
-            case OUTLINE_DELETION ->
-                transactions.executeWithoutResult(
-                        status -> events.publishEvent(new OutlineDocumentsErasedEvent(ws, List.of(source), false)));
+            case OUTLINE_DELETION -> transactions.executeWithoutResult(status -> erasure.deletedInOutline(ws, source));
+            case ITEM_TOO_OLD ->
+                transactions.executeWithoutResult(status -> modules.forEach(module ->
+                        module.erase(ws, new ItemKind(withdrawal.kind), List.of(source), ItemErasure.Reason.TOO_OLD)));
         }
     }
 
