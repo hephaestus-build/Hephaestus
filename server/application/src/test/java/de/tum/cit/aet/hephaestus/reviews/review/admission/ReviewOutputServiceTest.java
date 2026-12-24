@@ -2463,7 +2463,7 @@ class ReviewOutputServiceTest extends BaseUnitTest {
         when(verifier.verifyCandidate(eq(attemptEvidence), any(), any(), any(), any()))
                 .thenAnswer(invocation -> ((NotMetCandidate) invocation.getArgument(3)).withoutExample());
         var request = pr50ErrorHandling(List.of(), candidate -> {
-            worded("A negative page makes from negative.").apply(candidate);
+            var _ = worded("A negative page makes from negative.").apply(candidate);
             candidate
                     .putObject("example")
                     .put("note", "No other file handles a negative page.")
