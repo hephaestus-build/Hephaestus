@@ -2397,7 +2397,7 @@ describe("Get started", () => {
 				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
 			);
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
-		const firstAnswer = deferred();
+		const answer = deferred();
 		const asked: boolean[] = [];
 		server.use(
 			http.get("*/workspaces/acme/onboarding/me", () =>
@@ -2408,9 +2408,7 @@ describe("Get started", () => {
 				async ({ request }) => {
 					const { hidden } = await request.json();
 					asked.push(hidden);
-					if (asked.length === 1) {
-						await firstAnswer.promise;
-					}
+					await answer.promise;
 					return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: hidden });
 				},
 			),
@@ -2422,10 +2420,10 @@ describe("Get started", () => {
 		await waitFor(() => expect(asked).toHaveLength(1));
 		expect(queryClient.isMutating()).toBe(2);
 		await nextFrame();
-		expect(asked).toEqual([true]);
-		firstAnswer.resolve();
+		expect(asked).toStrictEqual([true]);
+		answer.resolve();
 		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
-		expect(asked).toEqual([true, true]);
+		expect(asked).toStrictEqual([true, true]);
 	});
 
 	it("shows again from the Get started page on a device where the reader never hid it", async () => {
