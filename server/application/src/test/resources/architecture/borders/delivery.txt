@@ -17,8 +17,6 @@ Mentor SummaryHandle x4
 Mentor SummaryWriter x2
 Mentor ThreadChange x3
 Work CitationSide x6
-Work GitHubGraphQlClientProvider x7
-Work GitLabGraphQlClientProvider x6
 Work GitLabSyncConstants x2
 Work ItemCaptureCode x1
 Work ItemCaptureException x1

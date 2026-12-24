@@ -20,20 +20,20 @@ void test("a list can lose lines and uses, and follow a rename", () => {
 
 void test("the uses of one module by another cannot grow", () => {
 	assert.match(
-		problems("Mentor Told x4").join(),
+		problems("Mentor Told x4").join(","),
 		/reviews\.txt: the uses of Mentor grew from 3 to 4/u,
 	);
-	assert.match(problems(`${list}Mentor New x1`).join(), /from 3 to 4/u);
-	assert.match(problems("Practices Practice x1").join(), /Practices grew from 0 to 1/u);
+	assert.match(problems(`${list}Mentor New x1`).join(","), /from 3 to 4/u);
+	assert.match(problems("Practices Practice x1").join(","), /Practices grew from 0 to 1/u);
 });
 
 void test("only the change that closes a module lists the uses of it", () => {
 	const closed = map.replace("Practices\topen", "Practices\tclosed");
 	const uses = `${list}Practices Practice x7`;
 	assert.deepEqual(problems(uses, closed), []);
-	assert.match(problems(uses, closed, closed).join(), /Practices grew from 0 to 7/u);
-	assert.match(problems(`${uses}\nMentor New x1`, closed).join(), /Mentor grew from 3 to 4/u);
-	assert.match(problems(list, map, closed).join(), /Practices is closed and cannot open again/u);
+	assert.match(problems(uses, closed, closed).join(","), /Practices grew from 0 to 7/u);
+	assert.match(problems(`${uses}\nMentor New x1`, closed).join(","), /Mentor grew from 3 to 4/u);
+	assert.match(problems(list, map, closed).join(","), /Practices is closed and cannot open again/u);
 });
 
 void test("a line that gives code to another module shows the uses that were inside one", () => {

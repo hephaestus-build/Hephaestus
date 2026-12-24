@@ -14,6 +14,9 @@ Instance	open
 # The module of each package. The longest name wins, so a class or a package with a line of its own leaves the module
 # of the package around it. Every module can use the platform.
 accounts	Accounts
+accounts.identity.spi.CapabilityImplementation	Workspaces
+accounts.identity.spi.IntegrationFamily	Workspaces
+accounts.identity.spi.IntegrationKind	Workspaces
 accounts.privacy.spi.RestoredPersonalContextGrants	Mentor
 agentruns	AI
 aimodels	AI
@@ -124,7 +127,6 @@ workspaces.WorkspaceStoppedRepositories	Work
 workspaces.adapter.WorkspaceSyncContextProvider	Work
 workspaces.adapter.WorkspaceSyncTargetProvider	Work
 workspaces.authority.spi.PersonalContextGrants	Mentor
-workspaces.practices	Practices
 workspaces.project.TeamDecision	Mentor
 workspaces.project.TeamDecisionController	Mentor
 workspaces.project.TeamDecisionRepository	Mentor
