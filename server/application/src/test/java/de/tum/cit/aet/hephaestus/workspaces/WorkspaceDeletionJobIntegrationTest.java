@@ -53,7 +53,7 @@ class WorkspaceDeletionJobIntegrationTest extends AbstractWorkspaceIntegrationTe
         meter.measure();
 
         assertThat(registry.get("workspace.erasure.overdue.seconds").gauge().value())
-                .isGreaterThanOrEqualTo(Duration.ofDays(3).toSeconds());
+                .isGreaterThanOrEqualTo((double) Duration.ofDays(3).toSeconds());
     }
 
     private long workspace(@Nullable Instant deletedAt) {

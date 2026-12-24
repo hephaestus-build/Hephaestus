@@ -431,11 +431,8 @@ public class WorkspaceLifecycleService {
      * through the admin-level status endpoint would bypass the owner requirement.
      */
     @Transactional
-    public Workspace updateStatus(String workspaceSlug, WorkspaceStatus targetStatus) {
-        return updateStatusInTransaction(workspaceSlug, targetStatus);
-    }
-
-    private Workspace updateStatusInTransaction(String workspaceSlug, WorkspaceStatus targetStatus) {
+    public Workspace updateStatus(WorkspaceContext workspaceContext, WorkspaceStatus targetStatus) {
+        String workspaceSlug = requireSlug(workspaceContext);
         return switch (targetStatus) {
             case ACTIVE -> resumeWorkspaceInTransaction(workspaceSlug);
             case SUSPENDED -> suspendWorkspaceInTransaction(workspaceSlug);
@@ -487,11 +484,6 @@ public class WorkspaceLifecycleService {
                 saved.getId(),
                 saved.getEraseAfter());
         return saved;
-    }
-
-    @Transactional
-    public Workspace updateStatus(WorkspaceContext workspaceContext, WorkspaceStatus targetStatus) {
-        return updateStatusInTransaction(requireSlug(workspaceContext), targetStatus);
     }
 
     private String requireSlug(WorkspaceContext workspaceContext) {
