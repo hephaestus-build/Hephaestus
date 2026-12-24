@@ -24,7 +24,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
-import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -61,9 +60,6 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
     @Autowired
     private TransactionTemplate transactions;
-
-    @Autowired
-    private ConnectionProblemRecorder problems;
 
     @BeforeEach
     void setUpAdminIdentity() {
@@ -118,28 +114,6 @@ class ConnectionTokenReplacementIntegrationTest extends AbstractWorkspaceIntegra
 
         assertThat(credentialReader.credentialsOf(scmConnection(workspace)))
                 .contains(new BearerToken("ghp_replacement_token", null));
-    }
-
-    /** The last sync failed with the old token, so without a new one the page says so until the next scheduled sync. */
-    @Test
-    @WithAdminUser
-    void shouldStartASyncOnlyWhenTheReplacedTokenWasRefused() {
-        Workspace workspace = patWorkspace("pat-token-restores", "ghp_original_token");
-        long connectionId = scmConnection(workspace).getId();
-
-        replaceToken(workspace, "ghp_second_token").expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(syncsOfTheServer(connectionId)).isEmpty();
-
-        problems.report(connectionId, workspace.getId(), ConnectionProblemType.CREDENTIAL_REFUSED, false);
-        replaceToken(workspace, "ghp_third_token").expectStatus().isNoContent().expectBody(Void.class);
-        assertThat(syncsOfTheServer(connectionId)).containsExactly("RECONCILIATION");
-    }
-
-    private List<@Nullable String> syncsOfTheServer(long connectionId) {
-        return jdbc.queryForList(
-                "SELECT type FROM sync_job WHERE connection_id = ? AND trigger_source = 'SYSTEM'",
-                String.class,
-                connectionId);
     }
 
     /** The stored token is lost once it is replaced, so a token that GitHub refuses must never take its place. */

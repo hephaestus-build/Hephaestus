@@ -94,9 +94,8 @@ A 403 refuses one call, not the token, and an installation token has no stored c
 `ConnectionProblemService.observeCredential` ignores a refusal of a token that was already replaced.
 `ConnectionProblemService` logs the change once, and `workspace.sync.paused` counts each paused sync.
 
-A replaced credential clears the problem.
-For each tool, a new credential in place of a refused or unreadable one also starts a `RECONCILIATION` job (`ConnectionAccessRestoredEvent`, `WebhookGapSync`).
-For GitLab, a later accepted call also clears the problem. While the problem is open, `ConnectionUpkeep` asks GitLab about the token every 5 minutes.
+A replaced credential clears the problem, and the next sync runs.
+For GitLab, a later accepted call also clears it. While the problem is open, `ConnectionUpkeep` asks GitLab about the token every 5 minutes.
 
 Webhook events that need the refused credential [wait in the inbox](./ingest-durability.mdx#an-event-that-waits-for-a-credential).
 

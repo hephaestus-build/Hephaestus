@@ -15,7 +15,6 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionAccessRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionState;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionWebhooksRestoredEvent;
 import de.tum.cit.aet.hephaestus.connections.connection.SyncConnections;
@@ -547,10 +546,7 @@ class SyncStatusServiceTest extends BaseUnitTest {
         var gaps = new WebhookGapSync(service);
         var restored = new ConnectionWebhooksRestoredEvent(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB);
 
-        var newKey = new ConnectionAccessRestoredEvent(CONNECTION_ID, WORKSPACE_ID, IntegrationKind.GITHUB);
-
         assertThatThrownBy(() -> gaps.on(restored)).isInstanceOf(SyncJobConflictException.class);
-        assertThatThrownBy(() -> gaps.on(newKey)).isInstanceOf(SyncJobConflictException.class);
     }
 
     @Test

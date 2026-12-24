@@ -243,8 +243,8 @@ public class SyncStatusService {
     }
 
     /**
-     * Starts a sync that reads what changed while no webhook of the connection delivered, or while its credential did
-     * not work. A connection that ended, or that no sync serves, has nothing to read.
+     * Starts a sync that reads what changed while no webhook of the connection delivered. A connection that ended, or
+     * that no sync serves, has nothing to read.
      *
      * @throws SyncJobConflictException while another job of the connection runs. It can have read a change before the
      *                                  gap ended, so its end does not replace this sync
