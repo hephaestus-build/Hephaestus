@@ -555,7 +555,7 @@ export const MoveWithoutDragging = meta.story({
 
 /**
  * The confirmation was dismissed while the delete ran, so focus is back on the group's actions. The
- * button keeps it until the group leaves. Then the page's heading takes it.
+ * button keeps it, and opens no menu, until the group leaves. Then the page's heading takes it.
  */
 export const GroupLeavesWithItsFocusedActions = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
@@ -589,6 +589,8 @@ export const GroupLeavesWithItsFocusedActions = meta.story({
 		await userEvent.click(actions);
 		await userEvent.click(await screen.findByRole("menuitem", { name: "Delete group" }));
 		await waitFor(async () => expect(actions).toHaveFocus());
+		await userEvent.keyboard("{ArrowDown}");
+		await expect(actions).toHaveAttribute("aria-expanded", "false");
 		await expectPendingKeepsFocus(canvasElement, name);
 
 		await waitFor(async () =>

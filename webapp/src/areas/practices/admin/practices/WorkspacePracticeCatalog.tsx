@@ -452,14 +452,15 @@ function GroupActions({
 			/>
 			<DropdownMenu>
 				<DropdownMenuTrigger
+					disabled={pending}
+					focusableWhenDisabled
 					render={
 						<Button
 							ref={actionTriggerRef}
 							variant="ghost"
 							size="icon-sm"
+							className="aria-disabled:opacity-50"
 							aria-label={`More actions for ${group.name}`}
-							disabled={pending}
-							focusableWhenDisabled
 						>
 							<MoreHorizontal className="size-4" />
 						</Button>
