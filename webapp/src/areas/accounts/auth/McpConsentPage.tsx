@@ -5,6 +5,7 @@ import {
 	type ConfirmAccessDialogProps,
 } from "@/areas/accounts/auth/ConfirmAccessDialog";
 import { HephaestusLogo } from "@/components/brand/HephaestusLogo";
+import { useFocusOnLeave } from "@/components/common/use-focus-on-leave";
 import { PageLayout } from "@/components/layout/PageLayout";
 import { Alert, AlertDescription, AlertRegion, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -88,7 +89,7 @@ const INVALID: Record<McpAuthorizationError, string> = {
 export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 	const id = useId();
 	return (
-		<PageLayout className="max-w-xl py-10">
+		<PageLayout className="max-w-xl px-6 py-10">
 			<HephaestusLogo className="h-8 w-auto" />
 			<section
 				aria-labelledby={`${id}-heading`}
@@ -107,6 +108,7 @@ export function McpConsentPage({ state, confirmAccess }: McpConsentPageProps) {
 }
 
 function Body({ state }: Pick<McpConsentPageProps, "state">) {
+	const keepFocusOnPage = useFocusOnLeave("main-content");
 	switch (state.status) {
 		case "loading": {
 			return <Skeleton className="h-48 w-full" />;
@@ -117,7 +119,12 @@ function Body({ state }: Pick<McpConsentPageProps, "state">) {
 					<AlertTitle>We could not load this request</AlertTitle>
 					<AlertDescription>
 						<p>{state.message}</p>
-						<Button variant="outline" className="mt-2" onClick={state.onRetry}>
+						<Button
+							ref={keepFocusOnPage}
+							variant="outline"
+							className="mt-2"
+							onClick={state.onRetry}
+						>
 							Retry
 						</Button>
 					</AlertDescription>
@@ -157,9 +164,10 @@ function Request({
 	onRefuse,
 }: Extract<McpConsentState, { status: "ready" }>) {
 	const { refusal } = request;
+	const keepFocusOnPage = useFocusOnLeave("main-content");
 	const canAllow = refusal === undefined && (passkey === undefined || passkey.status === "confirm");
 	return (
-		<div className="space-y-4">
+		<div className="space-y-4 wrap-anywhere">
 			<div>
 				<p className="text-lg font-medium">{request.clientHost}</p>
 				<p className="text-sm text-muted-foreground">
@@ -205,11 +213,15 @@ function Request({
 			)}
 			<div className="flex flex-wrap gap-2">
 				{passkey?.status === "add" && (
-					<Button onClick={passkey.onAdd} disabled={pending !== undefined}>
+					<Button ref={keepFocusOnPage} onClick={passkey.onAdd} disabled={pending !== undefined}>
 						Add a passkey
 					</Button>
 				)}
+				{/* A refusal can arrive after a press on Allow. A native `disabled` would drop the focus of that press. */}
 				<Button
+					ref={keepFocusOnPage}
+					className={refusal === undefined ? undefined : "opacity-50"}
+					focusableWhenDisabled={refusal !== undefined}
 					onClick={onApprove}
 					pending={pending === "passkey" || pending === "approve"}
 					disabled={pending !== undefined || !canAllow}
@@ -217,6 +229,7 @@ function Request({
 					{passkey === undefined ? "Allow" : "Confirm with passkey and allow"}
 				</Button>
 				<Button
+					ref={keepFocusOnPage}
 					variant="outline"
 					onClick={onRefuse}
 					pending={pending === "refuse"}

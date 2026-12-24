@@ -4549,6 +4549,16 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
+/**
+ * The accounts that depend on a login provider.
+ */
+export type LoginProviderDependentAccounts = {
+	/**
+	 * active accounts with no other sign-in; absent for 1 to 4
+	 */
+	count?: number;
+};
+
 export type LoginProviderProviderType =
 	| "GITHUB"
 	| "GITLAB"
@@ -13497,6 +13507,39 @@ export type AdminUpdateLoginProviderResponses = {
 
 export type AdminUpdateLoginProviderResponse =
 	AdminUpdateLoginProviderResponses[keyof AdminUpdateLoginProviderResponses];
+
+export type AdminCountLoginProviderDependentAccountsData = {
+	body?: never;
+	path: {
+		registrationId: string;
+	};
+	query?: never;
+	url: "/admin/login-providers/{registrationId}/dependent-accounts";
+};
+
+export type AdminCountLoginProviderDependentAccountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCountLoginProviderDependentAccountsError =
+	AdminCountLoginProviderDependentAccountsErrors[keyof AdminCountLoginProviderDependentAccountsErrors];
+
+export type AdminCountLoginProviderDependentAccountsResponses = {
+	/**
+	 * OK
+	 */
+	200: LoginProviderDependentAccounts;
+};
+
+export type AdminCountLoginProviderDependentAccountsResponse =
+	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
 
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
