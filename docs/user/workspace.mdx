@@ -314,7 +314,8 @@ Data still goes when its [retention period](/admin/data-retention) ends, or when
 An admin's suspension does not keep a repository that someone removes from the GitHub App installation.
 It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-repository).
 
-If someone deletes a message or a channel in Slack, Hephaestus still erases what it stored of it.
+If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
+If someone deletes a channel in Slack, it erases what it stored of the channel.
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 
