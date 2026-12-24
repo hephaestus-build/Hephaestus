@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798118083000-1" author="hephaestus">
+    <changeSet id="1798118153000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT">
             <columnExists tableName="git_commit" columnName="authored_text_erased"/>
             <columnExists tableName="git_commit" columnName="author_erased"/>
