@@ -13835,12 +13835,16 @@ export const PublicActivityPersonWeekSchema = {
 
 export const PublicActivityPolicySchema = {
 	type: "object",
+	description: "The policy with the revision that a change must name in <code>If-Match</code>.",
 	properties: {
 		allowed: {
 			type: "boolean",
 		},
+		etag: {
+			type: "string",
+		},
 	},
-	required: ["allowed"],
+	required: ["allowed", "etag"],
 } as const;
 
 export const PublicActivityRepositorySchema = {
@@ -22813,6 +22817,16 @@ export const UpdateProductFeedbackSharingSchema = {
 		},
 	},
 	required: ["allowPublic", "mention"],
+} as const;
+
+export const UpdatePublicActivityPolicySchema = {
+	type: "object",
+	properties: {
+		allowed: {
+			type: "boolean",
+		},
+	},
+	required: ["allowed"],
 } as const;
 
 export const UpdatePublicUsagePolicySchema = {

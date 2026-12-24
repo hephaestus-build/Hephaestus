@@ -4052,8 +4052,12 @@ export const zPublicActivityPersonIdentity = z.object({
 	name: z.string(),
 });
 
+/**
+ * The policy with the revision that a change must name in <code>If-Match</code>.
+ */
 export const zPublicActivityPolicy = z.object({
 	allowed: z.boolean(),
+	etag: z.string(),
 });
 
 export const zPublicActivityRepository = z.object({
@@ -8056,6 +8060,10 @@ export const zUpdateProductFeedbackDestinations = z.object({
 export const zUpdateProductFeedbackSharing = z.object({
 	allowPublic: z.boolean(),
 	mention: z.boolean(),
+});
+
+export const zUpdatePublicActivityPolicy = z.object({
+	allowed: z.boolean(),
 });
 
 export const zUpdatePublicUsagePolicy = z.object({
