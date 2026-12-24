@@ -48,12 +48,13 @@ import org.springframework.web.server.ResponseStatusException;
 @RequireAtLeastWorkspaceAdmin
 class MentoringPlanController {
     private final MentoringPlans plans;
+    private final MentoringPlanReads reads;
 
     @GetMapping
     @Operation(operationId = "listMentoringPlans", summary = "List the Mentoring Plans of the workspace")
     @ApiResponse(responseCode = "200", description = "The plans, the one changed last first")
     List<MentoringPlanSummaryDTO> listMentoringPlans(WorkspaceContext workspace) {
-        return plans.list(workspace.id());
+        return reads.list(workspace.id());
     }
 
     @PostMapping
@@ -82,7 +83,7 @@ class MentoringPlanController {
             description = "The workspace has no such plan",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     MentoringPlanDTO getMentoringPlan(WorkspaceContext workspace, @PathVariable UUID planId) {
-        return plans.get(workspace.id(), planId);
+        return reads.get(workspace.id(), planId);
     }
 
     @PutMapping("/{planId}/draft")
@@ -124,7 +125,7 @@ class MentoringPlanController {
             description = "The workspace has no such plan",
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     MentoringPlanPreviewDTO previewMentoringPlan(WorkspaceContext workspace, @PathVariable UUID planId) {
-        return plans.preview(workspace.id(), planId);
+        return reads.preview(workspace.id(), planId);
     }
 
     @PatchMapping("/{planId}/status")
@@ -259,7 +260,7 @@ class MentoringPlanController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     List<MentoringPlanVersionSummaryDTO> listMentoringPlanVersions(
             WorkspaceContext workspace, @PathVariable UUID planId) {
-        return plans.versions(workspace.id(), planId);
+        return reads.versions(workspace.id(), planId);
     }
 
     @GetMapping("/{planId}/versions/{number}")
@@ -271,7 +272,7 @@ class MentoringPlanController {
             content = @Content(schema = @Schema(implementation = ProblemDetail.class)))
     MentoringPlanVersionDTO getMentoringPlanVersion(
             WorkspaceContext workspace, @PathVariable UUID planId, @PathVariable int number) {
-        return plans.version(workspace.id(), planId, number);
+        return reads.version(workspace.id(), planId, number);
     }
 
     @DeleteMapping("/{planId}")

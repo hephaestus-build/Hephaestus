@@ -3,29 +3,21 @@ package de.tum.cit.aet.hephaestus.mentor.plan;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntityType;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditEntry;
 import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
-import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountSummaryQuery;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
-import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanDTO.PlanPersonDTO;
 import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPerson.Role;
-import de.tum.cit.aet.hephaestus.mentor.plan.MentoringPlanPersonRepository.Named;
 import de.tum.cit.aet.hephaestus.platform.errors.MentoringProblems;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
-import java.util.Collection;
-import java.util.Comparator;
 import java.util.HashSet;
-import java.util.List;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.UUID;
 import java.util.function.Predicate;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
-import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -52,59 +44,12 @@ class MentoringPlans {
     private final MentoringPlanPersonRepository people;
     private final PlanDocuments documents;
     private final PlanCheck check;
-    private final AccountSummaryQuery accounts;
+    private final MentoringPlanReads reads;
     private final OwnerScope owners;
     private final WorkspaceLocks workspaceLocks;
     private final PersonDataWriteFence personData;
     private final ConfigAuditPort audit;
     private final Clock clock;
-
-    /** The plans, the one changed last first. */
-    @Transactional(readOnly = true)
-    public List<MentoringPlanSummaryDTO> list(long workspaceId) {
-        owners.ofWorkspaceJob(workspaceId);
-        var publishedOnce = Set.copyOf(versions.findPlansWithAVersion(workspaceId));
-        return plans.findByWorkspaceIdOrderByUpdatedAtDescIdAsc(workspaceId).stream()
-                .map(plan -> new MentoringPlanSummaryDTO(
-                        plan.getId(),
-                        documents.read(plan.getDraft()).name(),
-                        status(plan, publishedOnce.contains(plan.getId())),
-                        plan.getAudience(),
-                        plan.getUpdatedAt()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public MentoringPlanDTO get(long workspaceId, UUID planId) {
-        return describe(find(workspaceId, planId));
-    }
-
-    @Transactional(readOnly = true)
-    public MentoringPlanPreviewDTO preview(long workspaceId, UUID planId) {
-        var plan = find(workspaceId, planId);
-        var draft = documents.read(plan.getDraft());
-        var problems = check.problems(draft);
-        return new MentoringPlanPreviewDTO(
-                plan.getRevision(), problems, problems.isEmpty() ? PlanPreview.of(draft) : List.of());
-    }
-
-    /** The published versions, the newest first. */
-    @Transactional(readOnly = true)
-    public List<MentoringPlanVersionSummaryDTO> versions(long workspaceId, UUID planId) {
-        find(workspaceId, planId);
-        return versions.findPublished(workspaceId, planId).stream()
-                .map(version -> new MentoringPlanVersionSummaryDTO(version.number(), version.publishedAt()))
-                .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public MentoringPlanVersionDTO version(long workspaceId, UUID planId, int number) {
-        owners.ofWorkspaceJob(workspaceId);
-        return versions.findByWorkspaceIdAndIdPlanIdAndIdNumber(workspaceId, planId, number)
-                .map(version -> new MentoringPlanVersionDTO(
-                        version.getId().number(), version.getPublishedAt(), documents.read(version.getDocument())))
-                .orElseThrow(MentoringPlans::notFound);
-    }
 
     /** A new plan for the workspace. Only admins see it until one of them publishes it. */
     public MentoringPlanDTO create(long workspaceId, PlanDocument draft) {
@@ -115,7 +60,7 @@ class MentoringPlans {
         var plan = plans.save(new MentoringPlan(workspaceId, documents.write(draft), now()));
         audit.record(ConfigAuditEntry.created(
                 ConfigAuditEntityType.MENTORING_PLAN, plan.getId(), workspaceId, snapshot(plan)));
-        return describe(plan);
+        return reads.describe(plan);
     }
 
     /** Saves the draft, also with problems. People keep the published version. */
@@ -149,7 +94,8 @@ class MentoringPlans {
                     && named(plan, Role.AUDIENCE).isEmpty()) {
                 throw refused("This plan is for named people, and it names nobody. Name at least one person first.");
             }
-            var newest = newestVersion(plan);
+            var newest = versions.findFirstByWorkspaceIdAndIdPlanIdOrderByIdNumberDesc(workspaceId, planId)
+                    .orElse(null);
             int number;
             if (newest != null && documents.read(newest.getDocument()).equals(draft)) {
                 number = newest.getId().number();
@@ -224,21 +170,16 @@ class MentoringPlans {
             audit.record(ConfigAuditEntry.updated(
                     ConfigAuditEntityType.MENTORING_PLAN, planId, workspaceId, before, snapshot(plan)));
         }
-        return describe(plan);
+        return reads.describe(plan);
     }
 
     private void hold(long workspaceId) {
-        if (!workspaceLocks.holdActive(workspaceId)) throw notFound();
+        if (!workspaceLocks.holdActive(workspaceId)) throw MentoringPlanReads.notFound();
         owners.ofWorkspaceJob(workspaceId);
-    }
-
-    private MentoringPlan find(long workspaceId, UUID planId) {
-        owners.ofWorkspaceJob(workspaceId);
-        return plans.findByWorkspaceIdAndId(workspaceId, planId).orElseThrow(MentoringPlans::notFound);
     }
 
     private MentoringPlan lock(long workspaceId, UUID planId, long revision) {
-        var plan = plans.lock(workspaceId, planId).orElseThrow(MentoringPlans::notFound);
+        var plan = plans.lock(workspaceId, planId).orElseThrow(MentoringPlanReads::notFound);
         if (plan.getRevision() != revision) throw changedSinceShown();
         return plan;
     }
@@ -249,9 +190,9 @@ class MentoringPlans {
      * asks only whether the plan exists: an entity read here would hide a change that {@link #lock} waits for.
      */
     private Set<Long> admit(long workspaceId, UUID planId, Role role, Set<Long> wanted) {
-        if (!plans.existsByWorkspaceIdAndId(workspaceId, planId)) throw notFound();
+        if (!plans.existsByWorkspaceIdAndId(workspaceId, planId)) throw MentoringPlanReads.notFound();
         var added = new TreeSet<>(wanted);
-        added.removeAll(named(people.findOfPlan(workspaceId, planId), role));
+        added.removeAll(MentoringPlanReads.named(people.findOfPlan(workspaceId, planId), role));
         personData.holdAccountsBeforeAdmission(added);
         for (long account : added) {
             if (!holdAccount(role, account) || !workspaceLocks.holdMember(workspaceId, account)) {
@@ -283,61 +224,11 @@ class MentoringPlans {
     }
 
     private Set<Long> named(MentoringPlan plan, Role role) {
-        return named(people.findOfPlan(plan.getWorkspaceId(), plan.getId()), role);
-    }
-
-    private static Set<Long> named(Collection<Named> rows, Role role) {
-        return rows.stream()
-                .filter(row -> row.role() == role)
-                .map(Named::accountId)
-                .collect(Collectors.toSet());
+        return MentoringPlanReads.named(people.findOfPlan(plan.getWorkspaceId(), plan.getId()), role);
     }
 
     private static Long[] array(Set<Long> accountIds) {
         return accountIds.toArray(Long[]::new);
-    }
-
-    private @Nullable MentoringPlanVersion newestVersion(MentoringPlan plan) {
-        return versions.findFirstByWorkspaceIdAndIdPlanIdOrderByIdNumberDesc(plan.getWorkspaceId(), plan.getId())
-                .orElse(null);
-    }
-
-    private MentoringPlanDTO describe(MentoringPlan plan) {
-        var draft = documents.read(plan.getDraft());
-        var newest = newestVersion(plan);
-        var rows = people.findOfPlan(plan.getWorkspaceId(), plan.getId());
-        var published = versions.findPublished(plan.getWorkspaceId(), plan.getId()).stream()
-                .filter(version -> Integer.valueOf(version.number()).equals(plan.getPublishedVersion()))
-                .findFirst();
-        return new MentoringPlanDTO(
-                plan.getId(),
-                plan.getRevision(),
-                draft,
-                check.problems(draft),
-                status(plan, newest != null),
-                plan.getPublishedVersion(),
-                published
-                        .map(MentoringPlanVersionRepository.Published::publishedAt)
-                        .orElse(null),
-                persons(rows, Role.PUBLISHER).stream().findFirst().orElse(null),
-                newest == null || !documents.read(newest.getDocument()).equals(draft),
-                plan.getAudience(),
-                persons(rows, Role.AUDIENCE),
-                persons(rows, Role.CONTACT).stream().findFirst().orElse(null));
-    }
-
-    /** By name. A person whose erasure runs is left out: nobody may name them. */
-    private List<PlanPersonDTO> persons(List<Named> rows, Role role) {
-        return accounts.findAllByIds(named(rows, role)).values().stream()
-                .sorted(Comparator.comparing(AccountSummaryQuery.AccountSummary::displayName)
-                        .thenComparingLong(AccountSummaryQuery.AccountSummary::id))
-                .map(account -> new PlanPersonDTO(Long.toString(account.id()), account.displayName()))
-                .toList();
-    }
-
-    private static MentoringPlanStatus status(MentoringPlan plan, boolean hasVersion) {
-        if (plan.getPublishedVersion() != null) return MentoringPlanStatus.PUBLISHED;
-        return hasVersion ? MentoringPlanStatus.WITHDRAWN : MentoringPlanStatus.DRAFT;
     }
 
     private PlanAuditSnapshot snapshot(MentoringPlan plan) {
@@ -346,8 +237,8 @@ class MentoringPlans {
                 documents.read(plan.getDraft()).name(),
                 plan.getRevision(),
                 plan.getAudience(),
-                named(rows, Role.AUDIENCE).size(),
-                !named(rows, Role.CONTACT).isEmpty(),
+                MentoringPlanReads.named(rows, Role.AUDIENCE).size(),
+                !MentoringPlanReads.named(rows, Role.CONTACT).isEmpty(),
                 plan.getPublishedVersion());
     }
 
@@ -362,9 +253,5 @@ class MentoringPlans {
 
     private static ResponseStatusException refused(String reason) {
         return new ResponseStatusException(HttpStatus.BAD_REQUEST, reason);
-    }
-
-    private static ResponseStatusException notFound() {
-        return new ResponseStatusException(HttpStatus.NOT_FOUND, "This plan does not exist.");
     }
 }
