@@ -192,7 +192,7 @@ export function SlackPreferencesSection({
 				</div>
 				<p className="text-sm text-muted-foreground">
 					Connect your Slack account, and choose whether Hephaestus can use your messages in
-					monitored channels to record practice observations and to answer you.
+					monitored channels.
 				</p>
 			</div>
 
@@ -345,9 +345,10 @@ function WorkspacePreferenceRow({
 				<FieldContent>
 					<FieldLabel>Use your channel messages</FieldLabel>
 					<FieldDescription>
-						When this is on, messages you send in monitored Slack channels can be used as context
-						for your private conversations with Hephaestus. Turning it off deletes the
-						channel-message data already collected from you in this workspace.
+						When this is on, Hephaestus reviews the messages you send in monitored Slack channels.
+						It also uses them in its answers to you, and in its reviews and answers for other people
+						who wrote in the same thread. Turning it off deletes the messages already collected from
+						you in this workspace, and the observations and feedback about you that came from them.
 					</FieldDescription>
 					{refusalId !== undefined && (
 						<FieldDescription id={refusalId}>{refusalText(workspace)}</FieldDescription>
@@ -384,9 +385,10 @@ function WorkspacePreferenceRow({
 							Hephaestus will stop reading your messages in monitored channels of{" "}
 							{workspace.workspaceName} and{" "}
 							<strong>
-								permanently delete the channel-message data already collected from you
-							</strong>{" "}
-							in this workspace. Your messages in Slack itself are untouched. You cannot undo this.
+								permanently delete the messages already collected from you in this workspace, and
+								the observations and feedback about you that came from them
+							</strong>
+							. Your messages in Slack itself are untouched. You cannot undo this.
 						</AlertDialogDescription>
 					</AlertDialogHeader>
 					<AlertDialogFooter>

@@ -186,11 +186,13 @@ Emails about account security, role changes and closed workspaces are not option
 ## Slack
 
 For each connected Slack workspace, **Use your channel messages** decides if Hephaestus uses your messages in monitored channels.
-It uses them as context for your conversation in that workspace.
+It reviews your messages, and uses them in its answers to you.
+It also uses them in its reviews and answers for other people who wrote in the same thread.
 
 :::caution[Stopping deletes collected data]
 
-Turning off **Use your channel messages** permanently deletes the channel-message data already collected from you in that workspace.
+Turning off **Use your channel messages** permanently deletes the messages already collected from you in that workspace.
+It also deletes the observations and feedback about you that came from them.
 Observations and feedback about other people, and answers, can still quote your messages.
 Your messages in Slack stay.
 To keep the collected data, select **Cancel** in the dialog.
