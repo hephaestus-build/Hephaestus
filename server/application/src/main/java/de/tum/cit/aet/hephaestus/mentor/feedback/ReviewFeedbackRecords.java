@@ -174,7 +174,8 @@ public class ReviewFeedbackRecords implements ReviewEnded, ReviewSilences, TeamF
                     PROVIDER_UNAVAILABLE,
                     EVIDENCE_TOO_LARGE,
                     NOT_RUN,
-                    AUTHORITY_CHANGED -> SilenceReason.REVIEW_NOT_FINISHED;
+                    AUTHORITY_CHANGED,
+                    PRACTICES_DISABLED -> SilenceReason.REVIEW_NOT_FINISHED;
         };
     }
 

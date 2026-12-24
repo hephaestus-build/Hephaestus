@@ -108,6 +108,7 @@ class ReviewFeedbackIntegrationTest extends AbstractFeedbackDeliveryIntegrationT
         "LEGACY,       PARTIAL,   COMPOSITION_UNCONFIRMED, SILENT:NOT_WRITTEN,     SILENT:NOT_WRITTEN",
         ",             CANCELLED, TEAM_AI_NOT_PERMITTED, SILENT:NO_FEEDBACK,    SILENT:NO_FEEDBACK",
         ",             CANCELLED, STALE_ROLLOUT_REVISION, SILENT:NO_FEEDBACK,   SILENT:NO_FEEDBACK",
+        ",             CANCELLED, PRACTICES_DISABLED,   SILENT:REVIEW_NOT_FINISHED, SILENT:REVIEW_NOT_FINISHED",
         ",             CANCELLED, PERSON_DATA_ERASED,   SILENT:NO_FEEDBACK,     SILENT:NO_FEEDBACK"
     })
     void shouldRecordOnceHowAReviewWithoutFeedbackEnded(
