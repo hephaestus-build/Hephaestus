@@ -1,8 +1,8 @@
-package de.tum.cit.aet.hephaestus.delivery.scm.feedback;
+package de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread;
 
-import de.tum.cit.aet.hephaestus.delivery.spi.WorkFeedbackThreadChangedEvent;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewThreadChangedEvent;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.context.ApplicationEventPublisher;
@@ -11,16 +11,12 @@ import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
-/**
- * Announces a resolved or reopened thread with the provider account that changed it. The event's sender says who; a
- * resolution the provider reports without a sender, such as one a GitLab sync reads, names the thread's resolver. A
- * reopening without a sender names nobody.
- */
+/** Announces a resolved or reopened thread to each workspace that indexes its work, in the transaction of the change. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
-public class ScmFeedbackThreadStateListener {
-    private final ScmFeedbackThreadStateRepository rows;
+public class ReviewThreadStateListener {
+    private final ReviewThreadStateRepository rows;
     private final ApplicationEventPublisher events;
 
     @EventListener
@@ -28,9 +24,8 @@ public class ScmFeedbackThreadStateListener {
     public void changed(ScmDomainEvent.ReviewThreadEvent event) {
         boolean resolved = event instanceof ScmDomainEvent.ReviewThreadResolved;
         for (var thread : rows.find(event.thread().id(), event.context().actorUserId())) {
-            Long sender = thread.getSender();
-            Long changedBy = sender != null ? sender : resolved ? thread.getResolvedBy() : null;
-            events.publishEvent(new WorkFeedbackThreadChangedEvent(
+            Long changedBy = ReviewThreadStates.changedBy(resolved, thread.getSender(), thread.getResolvedBy());
+            events.publishEvent(new ReviewThreadChangedEvent(
                     thread.getWorkspaceId(), thread.getItemId(), thread.getThreadRef(), resolved, text(changedBy)));
         }
     }

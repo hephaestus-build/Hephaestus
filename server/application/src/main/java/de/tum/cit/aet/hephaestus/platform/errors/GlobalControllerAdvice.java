@@ -113,19 +113,6 @@ public class GlobalControllerAdvice extends ResponseEntityExceptionHandler {
                 "This page is past the end of the list. Ask for a lower page.");
     }
 
-    /** As for {@link IllegalArgumentException}: the message stays on the server. */
-    @ExceptionHandler(IllegalStateException.class)
-    ProblemDetail handleIllegalState(IllegalStateException exception) {
-        log.atWarn()
-                .addKeyValue("event.name", "request.state_conflict")
-                .addKeyValue("error.type", exception.getClass().getName())
-                .log("Refused a request that a state check rejected");
-        return problem(
-                HttpStatus.CONFLICT,
-                "Invalid state",
-                "This request does not fit the current data. Reload and try again.");
-    }
-
     @ExceptionHandler(ConfigAuditUnavailableException.class)
     ProblemDetail handleConfigAuditUnavailable(ConfigAuditUnavailableException exception) {
         // 500, not 4xx: the caller did nothing wrong, and a 4xx would keep this out of the error budget

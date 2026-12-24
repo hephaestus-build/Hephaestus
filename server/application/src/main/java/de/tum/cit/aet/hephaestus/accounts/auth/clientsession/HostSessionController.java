@@ -1,6 +1,8 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.clientsession;
 
 import com.fasterxml.jackson.annotation.JsonInclude;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimit;
+import de.tum.cit.aet.hephaestus.accounts.access.RateLimited;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionController.ClientRefreshRequestDTO;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -64,6 +66,7 @@ public class HostSessionController {
         this.sessions = sessions;
     }
 
+    @RateLimited(RateLimit.HOST_SESSION)
     @PostMapping("/refresh")
     @Operation(
             operationId = "refreshHostSession",
@@ -111,6 +114,7 @@ public class HostSessionController {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(body);
     }
 
+    @RateLimited(RateLimit.HOST_SESSION)
     @PostMapping("/logout")
     @Operation(
             operationId = "logoutHostSession",

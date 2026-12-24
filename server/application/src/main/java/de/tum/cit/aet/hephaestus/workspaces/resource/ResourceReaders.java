@@ -23,8 +23,8 @@ import org.jspecify.annotations.Nullable;
  * applied answer moves the generation on. So a slow or overlapping read never undoes a newer answer, whatever the
  * replicas' clocks say. The caller holds the resource's row lock while it applies an answer.
  *
- * <p>Readers read the class only through {@link #trustedClass(Instant, Duration)}, so a proof that no provider answer
- * renewed for too long stops counting.
+ * <p>A proof that no provider answer renewed for too long stops counting. {@code ResourceReaderRepository} applies this
+ * rule in SQL, and {@link #trustedClass(Instant, Duration)} states the same rule in Java, so a change goes into both.
  */
 @Embeddable
 @Getter

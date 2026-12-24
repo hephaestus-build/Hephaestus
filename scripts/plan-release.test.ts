@@ -674,6 +674,10 @@ void test("finds the commit that set the version through a tip with newer change
 	assert.deepEqual(history?.historyChanges, ["M\tCHANGELOG.md"]);
 	// A history shorter than the walk never reaches another version, so it names no source.
 	assert.equal(await findVersionSource(tip, repo, 2), undefined);
+	// A manifest that cannot be read, as when a clone without old files fails to fetch it, is not another version.
+	const blob = git("rev-parse", `${tip}~3:package.json`);
+	rmSync(path.join(repo, ".git/objects", blob.slice(0, 2), blob.slice(2)));
+	await assert.rejects(findVersionSource(tip, repo));
 });
 
 void test("a merge group refuses a Version PR that left changesets unconsumed ahead of it", async () => {

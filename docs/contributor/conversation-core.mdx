@@ -25,7 +25,7 @@ Earlier versions of this page described the thread inbox of ADR 0120.
 ADR 0158 owns the records of the mentor runtime and the order of commitments.
 It also owns the event kinds, the check of each commit and the cutover from the current producer.
 [ADR 0160](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0160-a-sealed-review-hands-off-to-the-mentor.md) owns how a sealed review reaches that runtime.
-The server holds part of the runtime, and it is turned off.
+The server holds part of the runtime, off unless an operator turns on mentor feedback for project teams (`config.mentorReviewEnabled`).
 
 ## Two rules
 

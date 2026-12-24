@@ -29,7 +29,7 @@ import org.springframework.web.util.UriUtils;
 
 /**
  * Serves the built web app (ADR 0100). Controllers come first, then {@code index.html} for each client route, then
- * the files. A path under a root that the server owns is never a client route, so an unknown API path stays a 404.
+ * the files. A path under a root that the server owns is never a client route, so an unknown API path does not get the page.
  *
  * <p>Vite names each asset by its content, so assets are cached for a year and never revalidated. Every other file
  * is revalidated, and {@code index.html} is never stored: a page that the back button brings back from the

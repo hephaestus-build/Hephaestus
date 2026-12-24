@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAdapter;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionCheck;
+import de.tum.cit.aet.hephaestus.delivery.action.ActionExecutor;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
@@ -31,7 +32,7 @@ import org.springframework.stereotype.Component;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.ObjectMapper;
 
-/** A command has one answer even if the event, the attempt or the provider's response is lost. */
+/** After a write that may have reached the provider, an attempt only reads. A restore check can allow a new write. */
 @Component
 @ConditionalOnServerRole
 @RequiredArgsConstructor
@@ -128,6 +129,8 @@ class ReviewCommandReplyAdapter implements ReviewCommandReplies, ActionAdapter {
         // Even a new admission can follow a restore or the expiry of a previous receipt.
         var target = sink.read(workspaceId, payload.address(), payload.command(), marker);
         if (target.receipt() != null) return new ActionResult.Done(target.receipt());
+        // Somebody can have deleted the answer of an earlier write. Not found is no proof that nothing was posted.
+        if (attempt.writeStarted()) return new ActionResult.Reread(ActionExecutor.backoff(attempt.attempt()));
         if (!target.commandPresent()) return new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         // The executor retries exceptions before the fence and schedules a readback for exceptions after it.
         if (!attempt.fence().beginWrite()) return new ActionResult.Abandoned();

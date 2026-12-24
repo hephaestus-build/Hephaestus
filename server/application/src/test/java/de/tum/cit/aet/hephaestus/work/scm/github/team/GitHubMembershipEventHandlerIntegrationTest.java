@@ -209,7 +209,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
         testTeam.setName(name);
         testTeam.setSlug(name);
         testTeam.setHtmlUrl("https://github.com/orgs/HephaestusTest/teams/" + name);
-        testTeam.setOrganization(testOrganization.getLogin());
+        testTeam.setOrganization(testOrganization);
         testTeam = teamRepository.save(testTeam);
     }
 
@@ -401,11 +401,11 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldStoreAConfirmedMembershipWhenTheTeamKeepsTheFormerOrganizationLogin() throws Exception {
+    void shouldStoreAConfirmedMembershipWhenTheOrganizationKeepsItsFormerLogin() throws Exception {
         var added = loadPayload("membership.added");
         createTestTeam(required(added.team().id()), added.team().slug());
-        testTeam.setOrganization("FormerOrganization");
-        teamRepository.saveAndFlush(testTeam);
+        testOrganization.setLogin("FormerOrganization");
+        organizationRepository.saveAndFlush(testOrganization);
 
         handle(added);
 
@@ -522,8 +522,7 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     /** Neither a membership in a team of the organization nor the person. */
     private void assertNoMemberIsStored(GitHubMembershipEventDTO event) {
         long providerId = required(gitProvider.getId());
-        assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(
-                        required(testTeam.getOrganization()), providerId))
+        assertThat(teamMembershipRepository.findDistinctUserIdsOfTeams(required(testOrganization.getId())))
                 .isEmpty();
         assertThat(userRepository.findByNativeIdAndProviderId(
                         required(event.member().id()), providerId))

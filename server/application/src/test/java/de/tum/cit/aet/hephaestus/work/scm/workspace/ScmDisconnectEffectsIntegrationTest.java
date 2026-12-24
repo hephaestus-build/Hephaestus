@@ -340,7 +340,7 @@ class ScmDisconnectEffectsIntegrationTest extends AbstractWorkspaceIntegrationTe
         team.setProviderId(Objects.requireNonNull(provider.getId()));
         team.setName("backend");
         team.setSlug("backend");
-        team.setOrganization("acme");
+        team.setOrganization(organization);
         team.setHtmlUrl(provider.getServerUrl() + "/orgs/acme/teams/backend");
         team.setCreatedAt(Instant.now());
         team.setUpdatedAt(Instant.now());

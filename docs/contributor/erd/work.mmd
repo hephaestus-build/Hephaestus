@@ -502,13 +502,14 @@ erDiagram
         TEXT description
         VARCHAR(512) html_url
         TIMESTAMPTZ last_sync_at
-        VARCHAR(255) organization UK
         BIGINT parent_id
         VARCHAR(32) privacy
         TIMESTAMPTZ updated_at
         BIGINT native_id UK "NOT NULL"
         BIGINT provider_id FK,UK "NOT NULL"
         VARCHAR(512) slug UK
+        BIGINT organization_id FK,UK
+        TIMESTAMPTZ organization_missing_since
     }
 
     TeamContext {
@@ -708,6 +709,7 @@ erDiagram
     Connection ||--o{ SyncJob : connection_id
     Connection ||--o{ SyncJob : connection_id
     Workspace ||--o{ SyncJob : has
+    Organization ||--o{ Team : has
     IdentityProvider ||--o{ Team : references
     TeamElement ||--o{ TeamElement : references
     TeamSnapshot ||--o{ TeamElement : has

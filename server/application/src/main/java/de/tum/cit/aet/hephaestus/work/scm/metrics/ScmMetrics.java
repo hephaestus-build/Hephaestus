@@ -20,5 +20,8 @@ public final class ScmMetrics {
     public static final String PERSON_DATA_RESTRICTED_SWEEP_LAST_SUCCESS =
             "person.data.restricted.sweep.last.success.seconds";
 
+    /** Deletion sweeps that deleted nothing because the provider's listing or the right to write was not proven. */
+    public static final String DELETION_SWEEPS_SKIPPED = "scm.deletion_sweep.skipped";
+
     private ScmMetrics() {}
 }

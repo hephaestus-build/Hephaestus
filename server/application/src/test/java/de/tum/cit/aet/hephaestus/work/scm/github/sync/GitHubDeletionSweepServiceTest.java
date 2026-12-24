@@ -36,9 +36,11 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayDeque;
@@ -78,6 +80,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
     private static final Long REPO_ID = 7L;
     private static final Long NATIVE_ID = 4242L;
     private static final String NAME_WITH_OWNER = "acme/widgets";
+
+    private final SimpleMeterRegistry meters = new SimpleMeterRegistry();
 
     @Mock
     private IssueRepository issueRepository;
@@ -137,7 +141,8 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                 graphQlSyncHelper,
                 syncProperties,
                 syncTargets,
-                SourceWritesFixture.over(new PassThroughTransactionTemplate()));
+                SourceWritesFixture.over(new PassThroughTransactionTemplate()),
+                meters);
     }
 
     private static Repository repository() {
@@ -604,6 +609,10 @@ class GitHubDeletionSweepServiceTest extends BaseUnitTest implements ListingCont
                                             .orElseThrow()
                                             .value))
                     .containsExactly("INFO featureDisabled", "WARN emptyUpstreamWithLiveMirror");
+            assertThat(meters.counter(ScmMetrics.DELETION_SWEEPS_SKIPPED, "provider", "github")
+                            .count())
+                    .as("only the doubtful listing is a skipped sweep")
+                    .isEqualTo(1);
             assertThat(appender.list)
                     .as("the skip is the one record of a disabled feature")
                     .filteredOn(event -> event.getLevel() == Level.WARN)

@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.scm.domain.organization.OrganizationRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThread;
 import de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository;
@@ -27,6 +28,9 @@ class ActivityScmFactsAdapterTest extends BaseUnitTest {
     private ScmMemberRepository members;
 
     @Mock
+    private OrganizationRepository organizations;
+
+    @Mock
     private TeamRepository teams;
 
     @Mock
@@ -36,7 +40,7 @@ class ActivityScmFactsAdapterTest extends BaseUnitTest {
 
     @BeforeEach
     void setUp() {
-        facts = new ActivityScmFactsAdapter(users, members, teams, threads);
+        facts = new ActivityScmFactsAdapter(users, members, organizations, teams, threads);
     }
 
     @Test

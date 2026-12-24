@@ -52,6 +52,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider.SyncContext;
 import java.util.List;
 import java.util.Optional;
+import java.util.OptionalInt;
 import java.util.Set;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Consumer;
@@ -382,12 +383,28 @@ class GitHubDataSyncSchedulerTest extends BaseUnitTest {
             verify(handle, atLeastOnce()).reportCancelled();
         }
 
+        /** A list that is not whole can miss the teams of the workspace, so the sync does not count as finished. */
+        @Test
+        void shouldRecordTheTeamSyncOnlyWhenGitHubListedEveryTeam() {
+            stubSession("acme", List.of());
+            when(deletionSweepService.sweepScope(WORKSPACE_ID, handle))
+                    .thenReturn(new GitHubDeletionSweepService.SweepOutcome(0, 0, false, 0));
+            when(teamSyncService.syncTeamsForOrganization(WORKSPACE_ID, "acme"))
+                    .thenReturn(OptionalInt.empty(), OptionalInt.of(0));
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+            verify(syncTargetProvider, never()).updateTeamsSyncTimestamp(anyLong(), any());
+
+            scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);
+            verify(syncTargetProvider).updateTeamsSyncTimestamp(eq(WORKSPACE_ID), any());
+        }
+
         @Test
         void shouldRecordTheCancelAndSkipTheSweepWhenItArrivesDuringTheTeams() {
             stubSession("acme", List.of());
             when(teamSyncService.syncTeamsForOrganization(WORKSPACE_ID, "acme")).thenAnswer(ignored -> {
                 requested.set(true);
-                return 0;
+                return OptionalInt.of(0);
             });
 
             scopeSync.syncWorkspaceNow(WORKSPACE_ID, handle, SyncJobType.RECONCILIATION);

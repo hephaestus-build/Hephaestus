@@ -137,7 +137,7 @@ public class ScmPersonDataCatalog implements PersonDataCatalog {
                         "team",
                         "team",
                         "FALSE",
-                        "id,name,created_at,description,html_url,last_sync_at,organization,parent_id,privacy,updated_at,native_id,provider_id,slug",
+                        "id,name,created_at,description,html_url,last_sync_at,organization_id,parent_id,privacy,updated_at,native_id,provider_id,slug",
                         "id",
                         "",
                         0),

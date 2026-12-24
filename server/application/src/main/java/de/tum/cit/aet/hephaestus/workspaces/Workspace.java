@@ -411,7 +411,7 @@ public class Workspace {
         ACTIVE,
         /** Workspace is temporarily disabled (billing, maintenance, etc.) */
         SUSPENDED,
-        /** Workspace is soft-deleted and pending permanent removal */
+        /** The workspace has lost its data. */
         PURGED;
 
         private static final Map<WorkspaceStatus, Set<WorkspaceStatus>> LEGAL = Map.of(

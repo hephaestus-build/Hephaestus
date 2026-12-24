@@ -408,6 +408,7 @@ de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedel
 de.tum.cit.aet.hephaestus.connections.provider.github.webhook.GitHubWebhookRedeliveryPositionRepository
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationAdoptionService
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationRepository
+de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubMissedUninstalls
 de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubPendingInstallationJob.decidePending()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.catchUp()
 de.tum.cit.aet.hephaestus.work.outline.sync.OutlineDocumentSyncScheduler.syncAll()
@@ -507,6 +508,7 @@ de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestRev
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.completeRootComment(long, de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewcomment.PullRequestReviewComment)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.deleteEmptyReconciled(long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.PullRequestReviewThreadRepository.lockByNativeIdAndProviderId(long, long)
+de.tum.cit.aet.hephaestus.work.scm.domain.pullrequestreviewthread.ReviewThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.clearReadersListed(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
@@ -520,10 +522,12 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.update
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findCollaboratingUsersByOrganizationAndPermissions(java.lang.String, long, long, java.util.List)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.collaborator.RepositoryCollaboratorRepository.findReadByAll(java.util.Collection, long, java.util.Collection, java.util.Collection, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findAllByOrganizationMissingSinceBefore(java.time.Instant)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findIdsWithoutOrganizationLinkedTo(long, [Ljava.lang.Long;)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.TeamRepository.findWorkspaceIdsWithSettings(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findByTeam_IdAndUser_Id(java.lang.Long, java.lang.Long)
-de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(java.lang.String, java.lang.Long)
+de.tum.cit.aet.hephaestus.work.scm.domain.team.membership.TeamMembershipRepository.findDistinctUserIdsOfTeams(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitMirrorRetention
-de.tum.cit.aet.hephaestus.delivery.scm.feedback.ScmFeedbackThreadStateRepository.find(long, java.lang.Long)
 de.tum.cit.aet.hephaestus.work.scm.github.installation.InstallationRepositoryListing
 de.tum.cit.aet.hephaestus.work.scm.github.lifecycle.GitHubClosedWorkspaceErasure
 de.tum.cit.aet.hephaestus.connections.provider.gitlab.connection.GitLabTokenValidationService
@@ -622,6 +626,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweepe
 de.tum.cit.aet.hephaestus.practices.model.ResultSourceKindsChange
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findByIdForUpdate(java.util.UUID)
+de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findExportedDays()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.findOpen()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureRepository.unlinkCreator(long)
 de.tum.cit.aet.hephaestus.operations.research.ResearchDisclosureService
