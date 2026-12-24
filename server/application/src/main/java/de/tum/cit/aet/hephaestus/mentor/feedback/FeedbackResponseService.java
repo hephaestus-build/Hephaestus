@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponseReposi
 import de.tum.cit.aet.hephaestus.mentor.feedback.response.FeedbackResponses;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallbacks;
+import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.feedback.dto.FeedbackResponseDTO;
 import de.tum.cit.aet.hephaestus.reviews.metrics.PracticeTrustMeters;
 import de.tum.cit.aet.hephaestus.reviews.spi.CurrentDeveloperLookup;
@@ -17,13 +18,13 @@ import java.util.Objects;
 import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
-import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
 
 @Service
+@ConditionalOnServerRole
 @RequiredArgsConstructor
 @Transactional
 public class FeedbackResponseService {
@@ -34,7 +35,7 @@ public class FeedbackResponseService {
     private final CurrentDeveloperLookup currentDeveloperLookup;
     private final PersonDataWriteFence privacy;
     private final PracticeTrustMeters trust;
-    private final ObjectProvider<CommentRemoval> removals;
+    private final CommentRemoval removal;
 
     public FeedbackResponseDTO replaceResponse(
             WorkspaceContext workspace, UUID feedbackId, FeedbackResponseRequestDTO request) {
@@ -52,7 +53,6 @@ public class FeedbackResponseService {
                     HttpStatus.BAD_REQUEST, "Hephaestus removes its comment only when you disagree.");
         requireWritable(developerId);
         requireShown(workspace.id(), feedbackId, developerId, false);
-        var removal = removals.getObject();
         removal.lock(workspace.id(), feedbackId, developerId);
         var response = respond(
                 workspace.id(), feedbackId, developerId, request.resolution(), request.usefulness(), request.comment());
