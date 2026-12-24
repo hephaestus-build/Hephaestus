@@ -1466,6 +1466,9 @@ const workspaceListItemSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}
@@ -1484,6 +1487,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}

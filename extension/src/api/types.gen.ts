@@ -11168,6 +11168,10 @@ export type Workspace = {
 	 */
 	createdAt: string;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: string;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11300,6 +11304,10 @@ export type WorkspaceListItem = {
 	 * Timestamp when the workspace was created
 	 */
 	createdAt: string;
+	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: string;
 	/**
 	 * Human-readable name of the workspace
 	 */
@@ -19338,6 +19346,10 @@ export type PurgeWorkspaceErrors = {
 export type PurgeWorkspaceError = PurgeWorkspaceErrors[keyof PurgeWorkspaceErrors];
 
 export type PurgeWorkspaceResponses = {
+	/**
+	 * The deletion started and could not finish yet. The server finishes it by itself
+	 */
+	202: unknown;
 	/**
 	 * Workspace purged
 	 */
@@ -29638,6 +29650,10 @@ export type CancelErasureData = {
 
 export type CancelErasureErrors = {
 	/**
+	 * The deletion of the workspace is running
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29676,7 +29692,7 @@ export type ScheduleErasureErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace is not closed
+	 * The workspace is not closed, or its deletion is running
 	 */
 	409: ProblemDetail;
 	/**

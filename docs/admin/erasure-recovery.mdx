@@ -98,6 +98,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `CONNECTION_KEPT` | `workspaceId`, `connectionId` | the journal event |
 | `CONNECTION_ERASED` | `workspaceId`, `connectionId` | `connection.erased` |
 | `WORKSPACE_PURGED` | `workspaceId` | `workspace.purged` |
+| `WORKSPACE_DELETION_REQUESTED` | `workspaceId` | the journal event |
 | `COLLECTION_ERASED` | `workspaceId`, `connectionId`, `collectionId` | `outline.collection_erased` |
 | `ENTRY_DELETED` | `workspaceId`, `entryId` for a conversation message. A team question that its author took back also has `accountId`. An edit in a Slack direct message has both `accountId` and `beforeRevision` | `conversation.message_deleted` for a deletion, `privacy.journal.recorded` for an edit |
 | `CONVERSATION_DELETED` | `workspaceId`, `accountId`, `through`, and `entryIds` when you have the fact's object: a developer's whole conversation in a workspace. With `entryIds`, recovery erases those entries. Without them, it erases every entry of the conversation created at or before `through` | the fact's object in the journal bucket, or `conversation.deleted`: it gives `through` as `conversation.deleted_through`, and does not carry `entryIds` |
@@ -140,6 +141,9 @@ Rules for these kinds:
   Recovery does not repeat a removal that a later `CONNECTION_KEPT` of the connection undid.
   If the backup holds the connection as ended, recovery keeps its data for 7 more days. An admin must connect it again in that time.
 - `CONNECTION_ERASED`: include each erasure that followed the end of a connection.
+- `WORKSPACE_DELETION_REQUESTED`: an owner deleted the workspace. Recovery erases the workspace at once, as for `WORKSPACE_PURGED`.
+  What Hephaestus installed at a provider can remain there. See **Provider resource cleanup** after the recovery.
+  A `WORKSPACE_PURGED` fact of the same workspace also covers this fact.
 - `CONVERSATION_DELETED`: for a fact without `entryIds`, recovery erases messages by time, up to `through`.
   A fact that you build from the log events has no `entryIds`.
   A replay by time can leave two kinds of message in place:
