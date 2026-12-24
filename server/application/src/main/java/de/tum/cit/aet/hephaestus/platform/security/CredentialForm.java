@@ -30,8 +30,11 @@ public enum CredentialForm {
             "$1 ***",
             // Encoded ASCII text has a slash only for a question mark, so a path after "Basic" is no value. In a
             // sentence "basic" is an ordinary word, so only the capital letter of the header counts.
-            // A name in code, such as OAuth2ResourceServerConfigurer, often has one digit, so a value has two.
-            "(?U)" + Text.START + "(?:(?i:Bearer)\\s+(?=(?:[A-Za-z._~+/=-]{0,200}[0-9]){2})[A-Za-z0-9._~+/=-]{16,}"
+            // A name in code, such as OAuth2ResourceServerConfigurer, often has one digit, so a value has two. After
+            // the capital letter of the header, one digit is enough for a bearer token.
+            "(?U)" + Text.START
+                    + "(?:(?:Bearer\\s+(?=[A-Za-z._~+/=-]{0,200}[0-9])"
+                    + "|(?i:Bearer)\\s+(?=(?:[A-Za-z._~+/=-]{0,200}[0-9]){2}))[A-Za-z0-9._~+/=-]{16,}"
                     + "|Basic\\s+(?=(?:[A-Za-z+]{0,200}[0-9]){2})[A-Za-z0-9+]{16,}+={0,2}(?![/.]?[A-Za-z0-9/=]))"),
     GITLAB_TOKEN(
             "GitLab token",

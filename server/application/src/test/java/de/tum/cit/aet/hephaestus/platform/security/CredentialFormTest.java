@@ -106,6 +106,8 @@ class CredentialFormTest {
         String key = "a1B2c3D4e5F6g7H8i9J0";
         return Stream.of(
                 arguments(CredentialForm.AUTHORIZATION_HEADER, "Authorization: Bearer " + key),
+                arguments(CredentialForm.AUTHORIZATION_HEADER, "Authorization: Bearer " + "abcdefGhijklmnop7Qrstuvwx"),
+                arguments(CredentialForm.AUTHORIZATION_HEADER, "authorization: bearer " + key),
                 arguments(CredentialForm.GITLAB_TOKEN, "glpat" + "-" + key),
                 arguments(CredentialForm.GITHUB_TOKEN, "ghp" + "_" + key),
                 arguments(CredentialForm.GITHUB_TOKEN, "github" + "_pat_" + key),
@@ -147,7 +149,12 @@ class CredentialFormTest {
         assertEquals(Optional.of(form), CredentialForm.in(text));
         String masked = CredentialForm.mask(text);
         assertEquals(Optional.empty(), CredentialForm.in(masked), masked);
-        assertFalse(masked.contains("a1B2c3D4") || masked.contains("hunter") || masked.contains("12345678"), masked);
+        assertFalse(
+                masked.contains("a1B2c3D4")
+                        || masked.contains("hunter")
+                        || masked.contains("mnop7")
+                        || masked.contains("12345678"),
+                masked);
     }
 
     /** The words around the value stay: they are the reviewer's sentence. */
@@ -157,7 +164,12 @@ class CredentialFormTest {
         String text = "Use basic validation: the config holds " + value + " today.";
         String shown = CredentialForm.withoutValues(text);
         assertEquals(Optional.empty(), CredentialForm.in(shown), shown);
-        assertFalse(shown.contains("a1B2c3D4") || shown.contains("hunter") || shown.contains("12345678"), shown);
+        assertFalse(
+                shown.contains("a1B2c3D4")
+                        || shown.contains("hunter")
+                        || shown.contains("mnop7")
+                        || shown.contains("12345678"),
+                shown);
         assertTrue(shown.startsWith("Use basic validation: the config holds "), shown);
         assertTrue(shown.contains("***") && shown.length() <= text.length(), shown);
         // A private key without its last line has no end, so everything after it goes too.
