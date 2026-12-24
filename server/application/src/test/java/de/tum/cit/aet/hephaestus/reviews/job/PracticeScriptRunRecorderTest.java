@@ -124,7 +124,7 @@ class PracticeScriptRunRecorderTest extends BaseUnitTest {
         // Joined here, so that no scanner reads it as a committed key.
         byte[] report = """
             {"schemaVersion":3,"truncated":false,"practices":[
-             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"failed","stopReason":null,
+             {"practiceSlug":"clear-names","program":{"kind":"builtin","digest":null},"status":"failed","stopReason":"error",
               "error":"Error: found key %s in App.java","calls":{"review":1},
               "coverageReached":{"reads":0,"truncatedReads":0,"failedReads":0},"durationMs":1}]}
             """.formatted("glpat" + "-" + "a1B2c3D4e5F6g7H8i9J0").getBytes(StandardCharsets.UTF_8);
