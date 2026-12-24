@@ -145,6 +145,7 @@ If the person finishes, their workspace gets the installation, and Hephaestus cr
 If the person stops, the wait ends without an action, about 17 minutes after they started.
 Hephaestus then creates the workspace.
 Each person who starts to connect in the meantime makes the wait longer.
+An installation that [reopens a closed workspace](#undo) does not wait.
 
 Under both values, a new installation waits if an admin disconnected GitHub from the workspace of the same GitHub account.
 An admin of that workspace can connect GitHub again there, but [only to its own GitHub account](/user/integrations#disconnect-an-integration).
@@ -238,10 +239,12 @@ Thus, Hephaestus reads them as deleted and erases the workspace at its date.
 An installation of the App on the same organization or personal account reopens a closed workspace.
 Under both values of `config.workspaceCreationPolicy`, this needs no approval.
 
-For a personal account, these cases are different:
+An installation on a personal account does not reopen the workspace in these cases:
 
-- While someone connects a workspace to GitHub, the installation first waits, as [Who creates the workspace of an installation](#who-creates-the-workspace-of-an-installation) describes.
-- If the person left the workspace, or their person data was erased, the installation does not reopen it.
+- The person is no longer a member of the workspace, or their person data was erased.
+- The account was connected to another workspace since.
+- The workspace has records of the installations of two accounts. An earlier version let an admin connect it to another account.
+- An instance admin declined the installation. If the admin adopts it after all, it reopens the workspace.
 
 A workspace whose GitHub connection ended before does not change.
 A workspace that reads its work through another connection now does not change.

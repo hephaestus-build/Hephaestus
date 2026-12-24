@@ -496,45 +496,36 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     }
 
     @Test
-    void shouldLetAPersonWhoIsConnectingAnotherWorkspaceDecideBeforeTheClosedOneReopens() {
+    void shouldLeaveTheClosedWorkspaceWhenThePersonConnectedTheAccountToAnotherOne() {
         var person = admin();
         var account = account("User", person);
         var closed = connectedWorkspace(person, account);
         binding.end(installationOf(closed));
-        String slug = "other-" + newId();
-        var other = createWorkspace(slug, slug, slug, AccountType.USER, person);
+        var other = neverConnectedWorkspace(person);
         long next = newId();
-        String state = states.issue(other.getId(), IntegrationKind.GITHUB, accountId(person))
-                .value();
+        callback(
+                states.issue(other.getId(), IntegrationKind.GITHUB, accountId(person))
+                        .value(),
+                next,
+                account);
 
         deliver(created(next, account));
-        assertThat(status(next)).contains(GitHubInstallationStatus.PENDING);
-        callback(state, next, account);
 
         assertThat(installationOf(other)).isEqualTo(next);
         assertThat(reload(closed).getClosingAt()).isNotNull();
-        assertThat(gitHubInstallations.findReopeningPerson(closed.getId()))
-                .as("the account belongs to the other workspace now")
-                .isEmpty();
+        assertThat(gitHubInstallations.findReopeningPerson(closed.getId())).isEmpty();
     }
 
     @Test
-    void shouldReopenTheClosedWorkspaceAfterTheWorkspaceOfAnotherAccountRefusedTheInstallation() {
+    void shouldReopenTheWorkspaceOfAPersonalAccountWhileSomeoneConnectsAnotherWorkspace() {
         var person = admin();
         var account = account("User", person);
         var closed = connectedWorkspace(person, account);
         binding.end(installationOf(closed));
-        var other = disconnectedWorkspace(person, account("Organization", person));
+        var other = neverConnectedWorkspace(admin());
+        states.issue(other.getId(), IntegrationKind.GITHUB, ownerOf(other));
         long next = newId();
-        String state = states.issue(other.getId(), IntegrationKind.GITHUB, accountId(person))
-                .value();
-        deliver(created(next, account));
 
-        assertThat(callback(state, next, account)).hasParameter("reason", "other_account");
-        assertThat(reload(closed).getClosingAt()).isNotNull();
-        jdbc.update(
-                "UPDATE oauth_state_nonce SET issued_at = now() - interval '1 day' WHERE workspace_id = ?",
-                other.getId());
         deliver(created(next, account));
 
         assertThat(reload(closed).getClosingAt()).isNull();
@@ -647,7 +638,7 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
     private void connectWhile(Runnable other, Workspace workspace, long installation, GitHubAccount account)
             throws Exception {
         var verified = new VerifiedInstallation(
-                new InstallationData(
+                new WorkspaceSetup.InstallationData(
                         installation,
                         account.id(),
                         account.login(),
@@ -712,6 +703,11 @@ class GitHubReconnectAfterDisconnectIntegrationTest extends AbstractWorkspaceInt
         return "User".equals(type)
                 ? new GitHubAccount(admin.getNativeId(), admin.getLogin(), type)
                 : new GitHubAccount(newId(), "reconnect-org-" + newId(), type);
+    }
+
+    private Workspace neverConnectedWorkspace(User owner) {
+        String slug = "other-" + newId();
+        return createWorkspace(slug, slug, slug, AccountType.USER, owner);
     }
 
     /** A workspace that its first installation created, and that its admin then disconnected from GitHub. */

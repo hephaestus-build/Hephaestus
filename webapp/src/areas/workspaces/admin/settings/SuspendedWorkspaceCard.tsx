@@ -82,8 +82,10 @@ export function SuspendedWorkspaceCard({
 					{closed && (
 						<p>
 							Someone uninstalled the Hephaestus app in GitHub. To reopen the workspace, install the
-							app again on the same GitHub organization or personal account. To remove its data,
-							delete the workspace, or let an owner have it erased in 30 days.
+							app again on the same GitHub organization or personal account. This does not work if
+							the person of a personal account left the workspace or connected the account to
+							another one since. To remove its data, delete the workspace, or let an owner have it
+							erased in 30 days.
 						</p>
 					)}
 					{closed && eraseAfter !== undefined && (
@@ -140,7 +142,7 @@ export function SuspendedWorkspaceCard({
 				<ConfirmDialog
 					subject={confirming}
 					title={(name) => `Erase ${name} in 30 days?`}
-					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. Installing the app again on the same GitHub organization or personal account also reopens it."
+					description="Hephaestus then erases its memberships, settings, synced content, practice feedback, and conversations. Until that date, you can keep the workspace. Installing the app again on the same GitHub organization or personal account can also reopen it."
 					confirmLabel="Erase in 30 days"
 					onConfirm={erasure.onSchedule}
 					onClose={() => setConfirming(null)}

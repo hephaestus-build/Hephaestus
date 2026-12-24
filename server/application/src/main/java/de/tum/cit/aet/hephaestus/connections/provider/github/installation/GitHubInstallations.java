@@ -153,12 +153,11 @@ public class GitHubInstallations {
      * The workspace that a new installation of the personal account joins, locked. GitHub permits one installation of
      * the App on an account, so the new one replaces the one before it. A workspace that the uninstall closed reopens.
      *
-     * <p>Empty while someone connects a workspace to GitHub, because they can mean this installation. Also empty when
-     * an admin disconnected the earlier installation, which only a person connects again.
+     * <p>Empty when an admin disconnected the earlier installation, which only a person connects again. As for an
+     * organization, someone who connects another workspace to GitHub at that moment holds nothing back.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public Optional<Long> lockWorkspaceOfPerson(long accountId) {
-        if (attempts.exist(IntegrationKind.GITHUB)) return Optional.empty();
         GitHubInstallation earlier = latestOfPerson(accountId).orElse(null);
         if (earlier == null) return Optional.empty();
         long workspaceId = Objects.requireNonNull(earlier.getWorkspaceId());
@@ -174,7 +173,10 @@ public class GitHubInstallations {
         return Optional.of(workspaceId);
     }
 
-    /** The personal account whose new installation {@link #lockWorkspaceOfPerson} gives to this closed workspace. */
+    /**
+     * The personal account whose new installation reopens this closed workspace ({@link #lockWorkspaceOfPerson}). After
+     * an instance admin declined that installation, only its adoption does.
+     */
     @Transactional(readOnly = true)
     public Optional<Long> findReopeningPerson(long workspaceId) {
         return onlyAccount(workspaceId)
@@ -192,7 +194,8 @@ public class GitHubInstallations {
 
     /**
      * The account of the workspace's installations. A workspace keeps its account, but an earlier version let an admin
-     * connect it to another one. Such a workspace can hold the work of both, so it opens to neither by itself.
+     * connect it to another one. If the records name two accounts, the workspace can hold the work of both, so it opens
+     * to neither by itself.
      */
     private Optional<Long> onlyAccount(long workspaceId) {
         List<@Nullable Long> accounts = requests.findAccountIds(workspaceId);
