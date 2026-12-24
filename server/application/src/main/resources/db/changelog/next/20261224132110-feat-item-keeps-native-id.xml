@@ -10,7 +10,7 @@ CREATE OR REPLACE FUNCTION public.guard_item_identity() RETURNS trigger
     AS $$
 BEGIN
  IF TG_OP='UPDATE' AND (to_jsonb(NEW)-'removed_at') IS DISTINCT FROM (to_jsonb(OLD)-'removed_at')
-   AND (OLD.source_native_id IS NOT NULL
+   AND (OLD.source_provider_id IS NOT NULL OR OLD.source_native_id IS NOT NULL
      OR (to_jsonb(NEW)-'{removed_at,source_provider_id,source_native_id}'::text[])
        IS DISTINCT FROM (to_jsonb(OLD)-'{removed_at,source_provider_id,source_native_id}'::text[])) THEN
   RAISE EXCEPTION 'item identity is immutable' USING ERRCODE='55000'; END IF;
