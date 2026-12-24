@@ -428,59 +428,41 @@ export const runnerStepsOnly = { skip: runnerStepsSkipReason() };
 
 /**
  * Substitutes the workflow expressions a step's shell reads, as the runner substitutes them: by
- * text, before bash sees any of it. An expression this cannot evaluate throws rather than rendering
- * empty, so a new one has to be taught here instead of quietly leaving its case untested.
+ * text, before bash sees any of it. GitHub reads an unknown job or output as empty. Here it throws, so a
+ * new one has to be taught instead of quietly leaving its case untested.
  */
 export function render(
 	shell: string,
 	results: Readonly<Record<string, string>>,
 	outputs: Readonly<Record<string, string>>,
-	run: { readonly event?: string; readonly digests?: string } = {},
+	run: {
+		readonly event?: string;
+		readonly digests?: string;
+		readonly inputs?: Readonly<Record<string, boolean>>;
+	} = {},
 ): string {
-	const value = (operand: string): string => {
-		if (operand === "github.event_name") {
-			return run.event ?? "pull_request";
-		}
-		const result = /^needs\.(?<job>[\w-]+)\.result$/u.exec(operand)?.groups?.job;
-		if (result !== undefined) {
-			const conclusion = results[result];
-			assert.ok(conclusion !== undefined, `${operand} is not one of the job's needs`);
-			return conclusion;
-		}
-		// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
-		if (operand === "needs.Image-build.outputs.amd64-digests") {
-			const pushed = results["Image-build"] === "success" && outputs.publishable === "true";
-			return run.digests ?? (pushed ? "digests" : "");
-		}
-		const output = /^needs\.detect-changes\.outputs\.(?<name>[\w-]+)$/u.exec(operand)?.groups?.name;
-		if (output !== undefined) {
-			const declared = outputs[output];
-			assert.ok(declared !== undefined, `${operand} is not a detect-changes output`);
-			return declared;
-		}
-		const contained = /^contains\(needs\.\*\.result, '(?<result>\w+)'\)$/u.exec(operand)?.groups
-			?.result;
-		if (contained !== undefined) {
-			return String(Object.values(results).includes(contained));
-		}
-		throw new Error(`this test cannot evaluate \`${operand}\``);
+	for (const [operand, name] of shell.matchAll(/\bneeds\.(?<name>[\w-]+)\.result\b/gu)) {
+		assert.ok(results[name ?? ""] !== undefined, `${operand} is not one of the job's needs`);
+	}
+	for (const [operand, name] of shell.matchAll(
+		/\bneeds\.detect-changes\.outputs\.(?<name>[\w-]+)/gu,
+	)) {
+		assert.ok(outputs[name ?? ""] !== undefined, `${operand} is not a detect-changes output`);
+	}
+	// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
+	const pushed = results["Image-build"] === "success" && outputs.publishable === "true";
+	const needs = {
+		...jobsOf(results),
+		"detect-changes": { result: results["detect-changes"], outputs },
+		"Image-build": {
+			result: results["Image-build"],
+			outputs: { "amd64-digests": run.digests ?? (pushed ? "digests" : "") },
+		},
 	};
-	return shell.replaceAll(/\$\{\{ (?<expression>.+?) \}\}/gu, (_, expression: string) => {
-		const terms = expression.split(" && ");
-		if (terms.length === 1 && !/ (?:==|!=) /u.test(expression)) {
-			return value(expression);
-		}
-		// A conjunction of comparisons renders as the literal `true` or `false`, which is why the
-		// workflow reduces its conditions to one before a shell ever sees them.
-		return String(
-			terms.every((term) => {
-				const comparison = /^(?<operand>.+) (?<operator>==|!=) '(?<literal>\w*)'$/u.exec(term);
-				assert.ok(comparison, `this test cannot evaluate \`${term}\``);
-				const { operand, operator, literal } = comparison.groups ?? {};
-				const equal = value(operand ?? "") === literal;
-				return operator === "==" ? equal : !equal;
-			}),
-		);
+	return expandExpressions(shell, {
+		needs,
+		github: { event_name: run.event ?? "pull_request" },
+		inputs: run.inputs ?? {},
 	});
 }
 

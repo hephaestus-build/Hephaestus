@@ -743,6 +743,7 @@ const SELECT_CONSUMERS = [
 	"publishable",
 	"should_skip",
 	"kubernetes",
+	"queue-run",
 	"release-preflight",
 	"chart-upgrade",
 	"sandbox-qualification",
@@ -804,19 +805,42 @@ void test(
 		for (const { label, ...judged } of runs.values()) {
 			assert.equal(await fails(judged), false, label);
 			for (const stage of CONSUMERS.filter((name) => judged.results[name] === "success")) {
-				// A push to main runs the drills only when no merge group did, and the gate does not ask for them.
-				if (stage === "Kubernetes" && judged.event === "push") {
-					continue;
-				}
 				demanded.add(`${stage} on ${judged.event}`);
 				const skipped = { ...judged, results: { ...judged.results, [stage]: "skipped" } };
 				assert.equal(await fails(skipped), true, `${stage} skipped on ${label}`);
 			}
 		}
-		// Each of the four stages on a pull request, in a merge group and in a manual run.
-		assert.equal(demanded.size, 12, [...demanded].join(", "));
+		// Each of the four stages on a pull request, in a merge group and in a manual run, and Kubernetes on a
+		// push that no merge group tested.
+		assert.equal(demanded.size, 13, [...demanded].join(", "));
+		assert.ok(demanded.has("Kubernetes on push"));
 	},
 );
+
+// The Kubernetes stage skips itself without a digest of the server image. So the gate may ask a direct push for
+// the stage only if such a push builds that image for every change, also for a change to docs or to another image.
+void test("a push that no merge group tested builds the server image and runs Kubernetes for every change", () => {
+	const pushes = everyRun().filter(
+		({ entry }) => entry.event === "push" && entry.queueImages === "[]" && entry.skip === "",
+	);
+	for (const only of ["docs/user/index.mdx", "docker/agents/pi/Dockerfile"]) {
+		// One case stands for every change with the same filter results.
+		const filtered = JSON.stringify(filterOutputs([only]));
+		assert.ok(
+			pushes.some(({ entry }) => JSON.stringify(entry.filters) === filtered),
+			only,
+		);
+	}
+	for (const { entry, result } of pushes) {
+		assert.equal(result.needs["detect-changes"]?.outputs?.["queue-run"], "", describeCase(entry));
+		assert.match(
+			result.needs["Image-build"]?.outputs?.["amd64-digests"] ?? "",
+			/"server":"sha256:/u,
+			describeCase(entry),
+		);
+		assert.equal(result.consumers.Kubernetes, true, describeCase(entry));
+	}
+});
 
 void test("a new advisory snapshot builds every image on both platforms before it merges, and none after", () => {
 	const paths = ["security/advisory-database.json"];

@@ -132,6 +132,7 @@ async function gateFails(
 	results: Record<string, string>,
 	selected: Record<string, string>,
 	event = "pull_request",
+	inputs: Record<string, boolean> = {},
 ) {
 	const gate = ["jobs", "all-ci-passed"];
 	const needed = cicd.getIn([...gate, "needs"]);
@@ -156,6 +157,7 @@ async function gateFails(
 				draft: "false",
 				publishable: "true",
 				should_skip: "false",
+				"queue-run": "",
 				...Object.fromEntries(
 					Object.values(OUTPUTS_BY_STAGE)
 						.flat()
@@ -163,7 +165,7 @@ async function gateFails(
 				),
 				...selected,
 			},
-			{ event },
+			{ event, inputs },
 		),
 		{ NEEDS: JSON.stringify(jobsOf(all)), MERGE_GROUP: String(event === "merge_group") },
 	);
@@ -248,9 +250,17 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 			);
 		}
 	}
-	// A push that reuses the images of its merge group does not repeat the drills of that group.
-	assert.equal(await gateFails({ Kubernetes: "skipped" }, { kubernetes: "true" }, "push"), false);
-	assert.equal(await gateFails({ Kubernetes: "skipped" }, {}), false);
+	// A push does not repeat the drills of its merge group. Without such a group, it runs them for each change.
+	const withoutKubernetes = { Kubernetes: "skipped" };
+	const tested = { kubernetes: "true", "queue-run": "123" };
+	assert.equal(await gateFails(withoutKubernetes, tested, "push"), false);
+	assert.equal(await gateFails(withoutKubernetes, {}, "push"), true);
+	assert.equal(await gateFails(withoutKubernetes, {}), false);
+	assert.equal(await gateFails(withoutKubernetes, {}, "workflow_dispatch"), false);
+	assert.equal(
+		await gateFails(withoutKubernetes, {}, "workflow_dispatch", { "eviction-drill": true }),
+		true,
+	);
 	// A run that published no image, such as a draft or a fork, skips them on purpose.
 	assert.equal(
 		await gateFails(
@@ -292,6 +302,18 @@ void test("a selected release check that did not pass fails the gate, a skipped 
 			"merge_group",
 		),
 	);
+});
+
+void test("the gate asks for Kubernetes with the selection of the job itself", () => {
+	const evaluate = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+	const selection = /\$\{\{ (?<text>.+) && needs\.Kubernetes\.result != 'success' \}\}/u.exec(
+		evaluate,
+	)?.groups?.text;
+	assert.ok(selection !== undefined && selection.startsWith("("));
+	const condition = String(cicd.getIn(["jobs", "Kubernetes", "if"]))
+		.replaceAll(/\s+/gu, " ")
+		.trim();
+	assert.ok(condition.endsWith(` && ${selection}`), condition);
 });
 
 void test("a failed release evidence preflight names its cause", () => {

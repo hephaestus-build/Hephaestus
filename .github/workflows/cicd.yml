@@ -2376,8 +2376,7 @@ jobs:
 
           # A skipped release check or Kubernetes stage is a missing verdict for a change to what it guards,
           # once this run pushed its images. A run that pushes none (a draft, a light layer, a fork) skips
-          # them on purpose, and a rename-only head skips them through should_skip. A push skips Kubernetes on
-          # purpose when it reuses the images of its merge group.
+          # them on purpose, and a rename-only head skips them through should_skip.
           if [[ "${{ needs.Image-build.result == 'success' && needs.detect-changes.outputs.publishable == 'true' && needs.detect-changes.outputs.should_skip != 'true' }}" == true ]]; then
             if [[ "${{ needs.detect-changes.outputs.chart-upgrade == 'true' && needs.Chart-upgrade.result != 'success' }}" == true ]]; then
               echo "This change touches the chart or its upgrade drill and requires a successful chart upgrade; it was '${{ needs.Chart-upgrade.result }}'."
@@ -2389,8 +2388,10 @@ jobs:
               echo "status=failure" >> $GITHUB_OUTPUT
               exit 1
             fi
-            if [[ "${{ github.event_name != 'push' && needs.detect-changes.outputs.kubernetes == 'true' && needs.Kubernetes.result != 'success' }}" == true ]]; then
-              echo "This change touches the Kubernetes installation and requires a successful Kubernetes stage; it was '${{ needs.Kubernetes.result }}'."
+            # This condition holds the selection from the condition of `Kubernetes`, word for word. A push that finds
+            # the run of its merge group leaves the stage out on purpose.
+            if [[ "${{ (github.event_name == 'push' && needs.detect-changes.outputs.queue-run == '' || github.event_name != 'push' && (needs.detect-changes.outputs.kubernetes == 'true' || github.event_name == 'workflow_dispatch' && inputs.eviction-drill)) && needs.Kubernetes.result != 'success' }}" == true ]]; then
+              echo "This run selects the Kubernetes stage, which must succeed; it was '${{ needs.Kubernetes.result }}'."
               echo "status=failure" >> $GITHUB_OUTPUT
               exit 1
             fi

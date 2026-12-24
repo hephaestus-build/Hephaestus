@@ -1709,8 +1709,10 @@ void describe("ci-contract: merge-queue", () => {
 						draft: "false",
 						publishable: "true",
 						should_skip: "false",
+						"queue-run": "",
 						...releaseChecks,
 					},
+					{ event: releaseChecks.MERGE_GROUP === "true" ? "merge_group" : "pull_request" },
 				),
 				{
 					NEEDS: needs,
@@ -3285,6 +3287,7 @@ void test(
 		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), {
 			needs,
 			github: { event_name: "merge_group" },
+			inputs: {},
 		});
 		for (const [counts, status, verdict] of [
 			["0\n1", "0", "failure"],
