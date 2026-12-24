@@ -781,7 +781,7 @@ public interface ReviewJobRepository extends JpaRepository<ReviewJob, UUID> {
             + " WHERE r.workspaceId = :workspaceId AND r.id = :reviewId AND r.cancelRequested = true")
     boolean isReviewCancelled(@Param("workspaceId") long workspaceId, @Param("reviewId") UUID reviewId);
 
-    /** Settlement reads the capture and output of a job that is not yet DONE or FAILED, so only a settled job loses them. */
+    /** Settlement reads the capture, the outcome and the measurement's end, so only a settled job loses them. */
     @WorkspaceAgnostic("Cross-workspace retention batch; caller is @WorkspaceAgnostic retention service")
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query(

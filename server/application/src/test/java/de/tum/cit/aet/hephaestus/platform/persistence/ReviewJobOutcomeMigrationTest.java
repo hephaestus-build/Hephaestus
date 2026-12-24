@@ -53,7 +53,7 @@ class ReviewJobOutcomeMigrationTest {
             WHERE workspace_id = 975001 AND right(id::text, 2)::int NOT BETWEEN 11 AND 16 ORDER BY id
             """;
 
-    /** The conversion seed runs on each release an upgrade can start from: the starting schema, the last one, and this one. */
+    /** The seed runs on the starting schema, on the schema just before this change, and on the present one. */
     @ParameterizedTest
     @ValueSource(strings = {"baseline", "before", "after"})
     void shouldMoveEachSeededOutcomeAndMeasurementIntoItsColumns(String release) throws Exception {

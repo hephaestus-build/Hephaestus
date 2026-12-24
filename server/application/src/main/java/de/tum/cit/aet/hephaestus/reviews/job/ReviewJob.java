@@ -190,7 +190,7 @@ public class ReviewJob {
     @RawObservationAccess
     private @Nullable JsonNode capture;
 
-    /** What the job's last attempt reported, without what the server decided about it. */
+    /** What the job's last attempt reported, or the details of its refusal. The columns below say how it ended. */
     @Setter(AccessLevel.NONE)
     @JdbcTypeCode(SqlTypes.JSON)
     @ToString.Exclude
@@ -304,12 +304,12 @@ public class ReviewJob {
         replaceOutput(report, null, status, error);
     }
 
-    /** Ends the job for {@code outcome}, in place of everything that an earlier attempt left. */
+    /** Records why the job ends, in place of everything that an earlier attempt left. The caller ends the job. */
     public void dropReport(RefusalOutcome outcome) {
         replaceOutput(null, outcome, null, null);
     }
 
-    /** The guarded updates of {@link ReviewJobRepository} that end a job replace the same four columns together. */
+    /** An update of {@link ReviewJobRepository} that sets an outcome replaces the same four columns together. */
     private void replaceOutput(
             @Nullable JsonNode report,
             @Nullable RefusalOutcome outcome,
