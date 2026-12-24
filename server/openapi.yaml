@@ -33537,8 +33537,8 @@ components:
           type:
           - string
           - "null"
-          description: The commit that this version was read at when it came from a
-            repository; null for every other version and for every new one
+          description: The commit that this version was read at when it came from
+            a repository; null for every other version and for every new one
       required:
       - changed
       - createdAt
