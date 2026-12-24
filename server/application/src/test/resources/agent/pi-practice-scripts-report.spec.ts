@@ -37,6 +37,7 @@ function outcome(changes: Partial<ProgramOutcome> = {}): ProgramOutcome {
 		stopReason: null,
 		calls: { review: 1 },
 		coverageReached: { reads: 4, truncatedReads: 0, failedReads: 0 },
+		startedAt: 0,
 		durationMs: 40,
 		...changes,
 	};
@@ -55,12 +56,18 @@ void test("the report of the shared fixture's practices is the fixture: every st
 	assert.ok(fixture.success, fixture.error?.message);
 	const passed = parseCandidate(sharedFixture("candidate-met-with-example.json"));
 	assert.ok(passed.ok);
-	const outcomes = fixture.data.practices.toReversed().map(({ practiceSlug, ...entry }) => {
-		const ran: ProgramOutcome =
-			entry.status === "ok" ? { ...entry, candidate: passed.candidate } : { ...entry };
-		return [practiceSlug, ran] as const;
-	});
-	assert.deepEqual(parsed(executionReport(outcomes)), fixture.data);
+	const now = 120_000;
+	const outcomes = fixture.data.practices
+		.toReversed()
+		.map(({ practiceSlug, startedAgoMs, ...entry }) => {
+			const startedAt = startedAgoMs === null ? null : now - startedAgoMs;
+			const ran: ProgramOutcome =
+				entry.status === "ok"
+					? { ...entry, startedAt, candidate: passed.candidate }
+					: { ...entry, startedAt };
+			return [practiceSlug, ran] as const;
+		});
+	assert.deepEqual(parsed(executionReport(outcomes, now)), fixture.data);
 });
 
 void test("one entry for each admitted practice, sorted by slug as Java compares strings", () => {
@@ -76,9 +83,10 @@ void test("one entry for each admitted practice, sorted by slug as Java compares
 void test("a custom program is reported with the digest of its staged bytes", () => {
 	const digest = createHash("sha256").update("export default {};\n").digest("hex");
 	const report = parsed(
-		executionReport([
-			["decides", outcome({ program: { kind: "custom", digest }, calls: noCalls })],
-		]),
+		executionReport(
+			[["decides", outcome({ program: { kind: "custom", digest }, calls: noCalls })]],
+			1500.4,
+		),
 	);
 	assert.deepEqual(report.practices, [
 		{
@@ -88,6 +96,7 @@ void test("a custom program is reported with the digest of its staged bytes", ()
 			stopReason: null,
 			calls: noCalls,
 			coverageReached: { reads: 4, truncatedReads: 0, failedReads: 0 },
+			startedAgoMs: 1500,
 			durationMs: 40,
 		},
 	]);
@@ -100,7 +109,13 @@ void test("an error is reported only for a failed practice", () => {
 			["withheld", outcome({ status: "withheld", stopReason: "unavailable", error: "no context" })],
 			[
 				"not-reached",
-				outcome({ status: "not-reached", stopReason: "deadline", durationMs: null, error: "late" }),
+				outcome({
+					status: "not-reached",
+					stopReason: "deadline",
+					startedAt: null,
+					durationMs: null,
+					error: "late",
+				}),
 			],
 			["failed", failed("Cannot read x")],
 		]),
@@ -219,11 +234,12 @@ const large = outcome({
 	calls: { review: 1_000_000 },
 	reviewSessions: { modelCalls: 1_000_000, evidenceRefusals: 1_000_000, formatRefusals: 1_000_000 },
 	coverageReached: { reads: 1_000_000, truncatedReads: 1_000_000, failedReads: 1_000_000 },
+	startedAt: -2_147_483_647,
 	durationMs: 2_147_483_647,
 });
 
 function entryBytes(slug: string): number {
-	const text = executionReport([[slug, large]]);
+	const text = executionReport([[slug, large]], 0);
 	return Buffer.byteLength(text) - Buffer.byteLength(executionReport([]));
 }
 
@@ -243,7 +259,10 @@ void test("the report keeps whole entries within its byte bound, and says it lef
 				return `${slugOf(i)}${"x".repeat(extra)}`;
 			});
 			assert.equal(padding, 0);
-			const text = executionReport(slugs.toReversed().map((slug) => [slug, large]));
+			const text = executionReport(
+				slugs.toReversed().map((slug) => [slug, large]),
+				0,
+			);
 			const report = parsed(text);
 			assert.deepEqual(
 				report.practices.map((item) => item.practiceSlug),
