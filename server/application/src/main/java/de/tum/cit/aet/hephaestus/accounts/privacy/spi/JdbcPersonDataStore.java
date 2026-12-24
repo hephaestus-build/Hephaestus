@@ -81,6 +81,8 @@ public class JdbcPersonDataStore implements PersonDataContributor {
         return Map.of(
                 "derivedJobs",
                 new SqlArrayValue("uuid", scope.derivedJobIds().toArray()),
+                "derivedResults",
+                new SqlArrayValue("uuid", scope.derivedResultIds().toArray()),
                 "users",
                 new SqlArrayValue("bigint", scope.userIds().toArray()),
                 "conversations",

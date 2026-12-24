@@ -4,8 +4,10 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -23,8 +25,22 @@ public class ExactPersonDataCopyRecorder implements PersonDataCopyRecorder {
 
     @Override
     public void recordIdentity(PersonCopyIdentity identity) {
+        // An identity from copied history says whether the person made the change of that copy, not of this one.
+        add(identity.withMadeChange(null));
+    }
+
+    @Override
+    public void recordChangeMaker(PersonCopyIdentity identity) {
+        add(identity.withMadeChange(true));
+    }
+
+    private static void add(PersonCopyIdentity identity) {
         for (var frame = ACTIVE.get(); frame != null; frame = frame.parent) {
-            if (frame.identities.add(identity) && frame.writer != null) frame.writer.run();
+            var known = frame.identities.get(identity.person());
+            var now = known == null ? identity : known.and(identity);
+            if (now.equals(known)) continue;
+            frame.identities.put(identity.person(), now);
+            if (frame.writer != null) frame.writer.run();
         }
     }
 
@@ -52,7 +68,7 @@ public class ExactPersonDataCopyRecorder implements PersonDataCopyRecorder {
 
     private static final class CaptureFrame implements Capture {
         private final @Nullable CaptureFrame parent;
-        private final Set<PersonCopyIdentity> identities = new LinkedHashSet<>();
+        private final Map<PersonCopyIdentity, PersonCopyIdentity> identities = new LinkedHashMap<>();
         private final Set<Long> repositories = new LinkedHashSet<>();
         private final Set<UUID> copiedJobs = new LinkedHashSet<>();
         private @Nullable Runnable writer;
@@ -64,12 +80,11 @@ public class ExactPersonDataCopyRecorder implements PersonDataCopyRecorder {
 
         @Override
         public List<PersonCopyIdentity> identities() {
-            return identities.stream()
+            return identities.values().stream()
                     .sorted(Comparator.comparing(PersonCopyIdentity::providerType)
                             .thenComparing(PersonCopyIdentity::providerOrigin)
                             .thenComparing(PersonCopyIdentity::subject)
-                            .thenComparing(identity -> PersonIdentity.providerTeamId(identity.teamId()))
-                            .thenComparing(PersonCopyIdentity::onlyNamed))
+                            .thenComparing(identity -> PersonIdentity.providerTeamId(identity.teamId())))
                     .toList();
         }
 
