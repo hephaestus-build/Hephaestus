@@ -1631,9 +1631,17 @@ export const getOpenWorkResponseTransformer = async (data: any): Promise<GetOpen
 	return data;
 };
 
+const activityLastWorkSchemaResponseTransformer = (data: any) => {
+	data.occurredAt = new Date(data.occurredAt);
+	return data;
+};
+
 const activityPersonSchemaResponseTransformer = (data: any) => {
 	if (data.firstContributionAt) {
 		data.firstContributionAt = new Date(data.firstContributionAt);
+	}
+	if (data.lastWork) {
+		data.lastWork = activityLastWorkSchemaResponseTransformer(data.lastWork);
 	}
 	data.weeks = data.weeks.map((item: any) => activitySparklineWeekSchemaResponseTransformer(item));
 	return data;
