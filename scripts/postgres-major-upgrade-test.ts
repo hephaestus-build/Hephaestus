@@ -2,14 +2,18 @@
  * The upgrade of a bundled PostgreSQL 18 cluster to 19, and each way back, with the images and scripts of
  * docs/admin/upgrade.mdx § Upgrade the bundled PostgreSQL to 19 (ADR 0189). It runs neither Helm nor pgBackRest. The old release installs and seeds the cluster. In one
  * stopped window, the final archive is taken on 18, the candidate's image upgrades the cluster as the chart's init
- * container does, and the candidate migrates and runs on 19. Each way back ends with the old release running on 18
- * with the data of the final archive:
+ * container does, and the candidate migrates and runs on 19. Each way back ends on 18 with the data of the final
+ * archive:
  *
  * - A link upgrade that failed, or that stopped before its commit: PostgreSQL 18 is unchanged, and the return mode
  *   renames pg_control.old back.
  * - After the commit of a link: the operator moves both clusters aside, the old release's image initializes a new 18
  *   cluster, and the final archive restores into it.
  * - After a copy: the return mode goes back to the unchanged 18 cluster.
+ *
+ * The first and the last keep the cluster that the old release already ran on. There a dump of the whole cluster, its
+ * configuration files and its passwords must equal those from the window, and the release does not start again. The
+ * second builds a new cluster, so there it does.
  *
  * The candidate's image can have another glibc than the old one. It then rebuilds the indexes of each cluster that
  * it starts, and the old image must never run on them. Each way back thus runs on a cluster that no server of the
@@ -536,15 +540,48 @@ function contents(): string {
 	].join("\n");
 }
 
+/**
+ * A dump of every role, grant, object and row of the whole 18 cluster, which also reads each table in full. A dump
+ * leaves out the configuration files of the server, which decide who can connect, so their checksums follow.
+ */
+function wholeCluster(): string {
+	const dump = capture([
+		"exec",
+		postgres,
+		`${TOOLS_18}/pg_dumpall`,
+		"--username=root",
+		// A difference is printed. The checksum below covers the passwords.
+		"--no-role-passwords",
+		// Without a fixed key, each dump has a random one.
+		"--restrict-key=drill",
+	]).toString("utf8");
+	const configuration = sql(
+		"SELECT file || ' ' || md5(pg_read_file(file)) FROM pg_ls_dir('.') file WHERE file LIKE '%.conf' ORDER BY file",
+	);
+	const passwords = sql(
+		"SELECT 'passwords ' || md5(string_agg(rolname || ':' || coalesce(rolpassword, ''), ',' ORDER BY rolname)) FROM pg_authid",
+	);
+	return [dump, configuration, passwords].join("\n");
+}
+
 function assertContents(expected: string, why: string): void {
-	const actual = contents();
+	assertSame(expected, contents(), why);
+}
+
+/** The way back kept the cluster of the window unchanged, and it takes writes. */
+function assertReturned({ cluster }: WindowDump, why: string): void {
+	assertSame(cluster, wholeCluster(), why);
+	write(5);
+}
+
+function assertSame(expected: string, actual: string, why: string): void {
 	if (actual !== expected) {
 		const before = new Set(expected.split("\n"));
 		const after = new Set(actual.split("\n"));
 		const lost = [...before].filter((line) => !after.has(line));
 		const gained = [...after].filter((line) => !before.has(line));
 		throw new Error(
-			`${why}: the data or schema changed.\nLost:\n${lost.join("\n")}\nGained:\n${gained.join("\n")}`,
+			`${why}: the cluster changed.\nLost:\n${lost.join("\n")}\nGained:\n${gained.join("\n")}`,
 		);
 	}
 }
@@ -612,6 +649,8 @@ const sha256 = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex
 interface WindowDump {
 	readonly dump: Buffer;
 	readonly sha256: string;
+	/** What {@link wholeCluster} gave in the same window. */
+	readonly cluster: string;
 }
 
 function dumpWindow(): WindowDump {
@@ -633,7 +672,7 @@ function dumpWindow(): WindowDump {
 		throw new Error(`The window dump is unreadable:\n${listing.stderr}${read.stderr}`);
 	}
 	console.log(`The window dump holds ${dump.length} bytes.`);
-	return { dump, sha256: sha256(dump) };
+	return { dump, sha256: sha256(dump), cluster: wholeCluster() };
 }
 
 /**
@@ -834,8 +873,7 @@ try {
 				throw new Error("The return did not say that it undid the unfinished link upgrade");
 			}
 			await startPostgres(oldPostgres, "18");
-			await assertReleaseRuns(oldApplication, "The old release after way back A");
-			assertContents(before, "The old release after way back A");
+			assertReturned(window, "The 18 cluster after way back A");
 			stopPostgres();
 		},
 	);
@@ -944,9 +982,7 @@ try {
 		stopPostgres();
 		upgrade("return");
 		await startPostgres(oldPostgres, "18");
-		assertContents(before, "The way back after a copy");
-		await assertReleaseRuns(oldApplication, "The old release after way back C");
-		assertContents(before, "The old release after way back C");
+		assertReturned(window, "The 18 cluster after way back C");
 		stopPostgres();
 	});
 

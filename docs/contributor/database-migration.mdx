@@ -527,7 +527,10 @@ The 1.0 cutover dropped every earlier pending contraction.
    A second job of the same workflow runs `scripts/postgres-major-upgrade-test.ts`.
    The latest release seeds a PostgreSQL 18 cluster.
    The candidate's image upgrades it to 19 as an operator does ([ADR 0189](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0189-postgresql-19-is-the-release-baseline-and-the-operator-upgrades-a-bundled-cluster.md)).
-   It checks each way back to 18, and that the latest release runs after each one.
+   It checks each way back to 18.
+   The return from a failed link upgrade and the return after a copy keep the old cluster.
+   Its dump, configuration files and passwords must not change.
+   After a restore into a new cluster, the latest release must run again.
    It measures the space that a link and a copy take on the volume.
    It fails if one takes more than the upgrade reserved.
 
