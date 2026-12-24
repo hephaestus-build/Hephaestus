@@ -68,10 +68,7 @@ export function LandingFaqSection() {
 		<section id="faq" aria-labelledby="landing-faq-heading" className="w-full py-10 sm:py-14">
 			<div className="mx-auto grid w-full max-w-6xl gap-10 px-4 md:px-6 lg:grid-cols-[0.7fr_1.3fr] lg:gap-16">
 				<div>
-					<h2
-						id="landing-faq-heading"
-						className="text-3xl font-bold tracking-tight text-balance sm:text-4xl"
-					>
+					<h2 id="landing-faq-heading" className="type-display text-3xl text-balance sm:text-4xl">
 						Frequently asked questions
 					</h2>
 					<p className="mt-4 max-w-md text-muted-foreground">
