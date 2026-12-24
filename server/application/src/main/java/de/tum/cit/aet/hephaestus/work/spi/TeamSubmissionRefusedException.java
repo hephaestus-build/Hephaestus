@@ -42,11 +42,12 @@ public final class TeamSubmissionRefusedException extends ErrorResponseException
                 HttpStatus.CONFLICT,
                 "You have not chosen yet which AI may work with you, so Hephaestus does not store the board. Choose it"
                         + " under Your AI choice in User settings, then try again."),
-        /** The member's own AI choice allows no model of the workspace, so no review could read the capture. */
+        /** The member's own AI choice allows no ready review model, so no review could read the capture. */
         OWN_AI_CHOICE(
                 ProblemType.OWN_AI_CHOICE,
                 HttpStatus.CONFLICT,
-                "Your AI choice allows no review in this workspace, so Hephaestus does not store the board."),
+                "Your AI choice allows no AI model that is ready for reviews in this workspace, so Hephaestus does not"
+                        + " store the board."),
         /** The member holds as much captured content as one person may. */
         CAPTURE_STORAGE_FULL(
                 ProblemType.CAPTURE_STORAGE_FULL,

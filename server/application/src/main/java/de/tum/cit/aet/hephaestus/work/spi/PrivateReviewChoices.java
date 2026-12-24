@@ -8,10 +8,11 @@ public interface PrivateReviewChoices {
     Answer forReview(long workspaceId, long accountId);
 
     enum Answer {
+        /** Also while no review model is ready at all: that is an outage and not the member's choice. */
         PERMITTED,
         /** The member has not chosen yet which AI may work with them. */
         NOT_CHOSEN,
-        /** The member chose no AI, or allows only in-house AI while the only ready models are others. */
+        /** The member chose no AI, or every ready review model is outside their choice. */
         NOT_PERMITTED
     }
 }

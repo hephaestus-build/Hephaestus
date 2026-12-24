@@ -23,8 +23,8 @@ public interface ReviewModelBindings {
     List<BoundModelSlot> modelsForRequester(long workspaceId, long requesterId);
 
     /**
-     * Why the requester's AI choice starts no private review. Empty when it permits a model, also while none is ready:
-     * {@link #noModelReady} names that outage.
+     * Why the requester's AI choice starts no private review. Empty when it allows a ready model. Also empty when it
+     * allows AI and the workspace has no ready review model at all: {@link #noModelReady} names that outage.
      */
     Optional<RequesterAiRefusal> requesterRefusal(long workspaceId, long requesterId);
 
@@ -33,7 +33,7 @@ public interface ReviewModelBindings {
         NO_CHOICE,
         /** The person chose No AI. */
         NO_AI,
-        /** The person allows only AI that the organization runs, and the workspace has none ready for reviews. */
-        ONLY_IN_HOUSE
+        /** The person chose In-house or Cloud, and every ready review model of the workspace is outside that choice. */
+        NO_ALLOWED_MODEL
     }
 }

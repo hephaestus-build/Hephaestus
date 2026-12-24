@@ -348,7 +348,7 @@ The OpenAPI description of each endpoint lists the codes that it can answer.
   Anyone else's request is accepted, and the review withholds its practices without the cause.
   A trial of that person's work gets `review.refused.cannot-try`, as for other causes.
 - A person who asks for a private review and has not chosen yet gets `review.refused.no-ai-choice`.
-  A person who chose In-house gets `review.refused.no-in-house-ai` when only other models are ready.
+  A person who chose In-house or Cloud gets `review.refused.no-allowed-ai` when every ready review model is outside that choice.
 - `review.refused.cannot-try` carries `withheldReason`.
 - `review.refused.default-branch-only` carries `supportedRef`.
 - A practice version, a practice or an item that another workspace owns answers 404, as one that does not exist.
@@ -376,7 +376,8 @@ The member `reason` is `NO_AI_CHOICE`.
 
 ### own-ai-choice
 
-The caller's own AI choice allows no review in the workspace, so Hephaestus does not store their board.
+The caller chose No AI, or every ready review model of the workspace is outside their AI choice.
+Thus, Hephaestus does not store their board.
 Only the caller gets this answer about their own choice.
 The member `reason` is `OWN_AI_CHOICE`.
 

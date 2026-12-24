@@ -578,8 +578,11 @@ Thus, it obeys the full AI choice of that person, although no result names them.
 `ReviewModelScope` adds the requester to the people that the model route asks.
 No choice, No AI, or a choice that no ready model is within stops the review.
 
-The preview and the submission ask the same question as the request, so they store no board that the choice refuses.
-Like each request, the request for a private review refuses a workspace without a ready review model first.
+The preview, the submission and the request ask the same question about the choice.
+If the choice refuses, Hephaestus stores no board and starts no review.
+This includes a person who chose Cloud when the only ready review model is **Not declared**.
+A workspace without a ready review model is an outage, not a refusal by the choice.
+Then the request answers 503, but the preview and the submission still accept the board.
 
 - Other personal and operational reviews with no team item pass. Member choices, model rules and budgets are separate checks.
 - For team work, the check asks the workspace port `TeamAiPermission`.

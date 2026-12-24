@@ -106,8 +106,8 @@ public class HostPrivateReviewController {
             responseCode = "422",
             description = "Nothing was started. The problem type (review-refused or work-unreadable) and the label code"
                     + " name the cause: review.refused.no-ai-choice when the member has not chosen yet which AI may"
-                    + " work with them, review.refused.no-in-house-ai when they allow only AI that the organization"
-                    + " runs and none is ready, review.refused.own-ai-choice when they chose no AI,"
+                    + " work with them, review.refused.no-allowed-ai when their choice allows none of the review models"
+                    + " that are ready, review.refused.own-ai-choice when they chose no AI,"
                     + " review.refused.team-ai-not-permitted when the workspace lets no AI read shared work,"
                     + " review.refused.version-not-available, review.refused.practices-not-eligible, or another."
                     + " Accept codes that the client does not know",

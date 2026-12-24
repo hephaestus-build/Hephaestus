@@ -33,8 +33,8 @@ public enum ReviewRefusal {
     OWN_AI_CHOICE,
     /** For a private review: the person who asks has not chosen yet which AI may work with them. */
     NO_AI_CHOICE,
-    /** For a private review: the person who asks allows only AI that the organization runs, and none is ready. */
-    NO_IN_HOUSE_AI,
+    /** For a private review: the person who asks allows AI, and every ready review model is outside their choice. */
+    NO_ALLOWED_AI,
     OUT_OF_REVIEW_SCOPE,
     BOT_WORK,
     TEAM_AI_NOT_PERMITTED,

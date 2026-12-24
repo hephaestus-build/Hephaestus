@@ -9,6 +9,8 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonAct;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmConnectionRepository;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmDataOperator;
 import de.tum.cit.aet.hephaestus.aimodels.catalog.LlmModelRepository;
+import de.tum.cit.aet.hephaestus.aimodels.config.ModelPurpose;
+import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignment;
 import de.tum.cit.aet.hephaestus.aimodels.config.WorkspaceModelAssignmentRepository;
 import de.tum.cit.aet.hephaestus.platform.errors.ProblemType;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -22,6 +24,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.PrivateReviewRows;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
 import de.tum.cit.aet.hephaestus.reviews.review.TeamStorageData;
 import de.tum.cit.aet.hephaestus.testconfig.AdmittedReviewJobFixtures;
+import de.tum.cit.aet.hephaestus.testconfig.LlmCatalogTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions;
 import de.tum.cit.aet.hephaestus.testconfig.MeetingTransactions.Tx;
 import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
@@ -467,8 +470,8 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
             nullValues = "none",
             value = {
                 "none, review.refused.no-ai-choice, NO_AI_CHOICE, Choose it under Your AI choice in User settings",
-                "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no review",
-                "IN_HOUSE_ONLY, review.refused.no-in-house-ai, OWN_AI_CHOICE, Your AI choice allows no review"
+                "NO_AI, review.refused.own-ai-choice, OWN_AI_CHOICE, Your AI choice allows no AI model",
+                "IN_HOUSE_ONLY, review.refused.no-allowed-ai, OWN_AI_CHOICE, Your AI choice allows no AI model"
             })
     void shouldStartNothingWhenTheRequestersChoiceAllowsNoModelOfTheWorkspace(
             @Nullable String choice, String reason, ProblemType captureRefusal, String captureText) {
@@ -482,6 +485,34 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
 
         choose(asker, "CLOUD");
         assertThat(started(asker, stored.versionId())).isNotNull();
+    }
+
+    /** The model that runs the team reviews of the workspace is ready, but nobody declared who operates it. */
+    @Test
+    void shouldTakeNoBoardAndStartNoReviewForCloudWhileOnlyAnUndeclaredModelIsReady() {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        turnOffTheReviewModels();
+        undeclaredModel();
+
+        assertTakesNoBoard(ProblemType.OWN_AI_CHOICE, "Your AI choice allows no AI model");
+        assertThat(refusal(ask(asker, stored.versionId(), practice))).isEqualTo("review.refused.no-allowed-ai");
+        assertThat(reviews()).isEmpty();
+    }
+
+    /** An outage says nothing about the choice, so a retry of the request can pass. */
+    @Test
+    void shouldAnswerAnOutageWhenNoReviewModelIsReady() {
+        var stored =
+                submitted(asker, draft(UUID.randomUUID(), "Return the cup"), UUID.randomUUID(), HttpStatus.CREATED);
+        turnOffTheReviewModels();
+
+        problem(ask(asker, stored.versionId(), practice), HttpStatus.SERVICE_UNAVAILABLE);
+        assertThat(reviews()).isEmpty();
+        post(asker, PREVIEWS, draft(UUID.randomUUID(), "Another board"))
+                .expectStatus()
+                .isOk()
+                .expectBody(Void.class);
     }
 
     @Test
@@ -749,6 +780,23 @@ class HostPrivateReviewControllerIntegrationTest extends AbstractHostSessionInte
 
     private void model(LlmDataOperator operator) {
         AdmittedReviewJobFixtures.declaredReviewBinding(course, operator, connections, models, bindings);
+    }
+
+    private void undeclaredModel() {
+        String slug = "review-undeclared-" + workspace();
+        var connection = connections.save(LlmCatalogTestFixtures.connection(slug));
+        var binding = new WorkspaceModelAssignment();
+        binding.setWorkspaceId(workspace());
+        binding.setPurpose(ModelPurpose.PRACTICE_REVIEW);
+        binding.setInstanceModel(models.save(LlmCatalogTestFixtures.model(connection, slug, "test-model")));
+        bindings.saveAndFlush(binding);
+    }
+
+    private void turnOffTheReviewModels() {
+        jdbc.update(
+                "UPDATE workspace_model_assignment SET enabled = false"
+                        + " WHERE workspace_id = ? AND purpose = 'PRACTICE_REVIEW'",
+                workspace());
     }
 
     private long practice(PracticeState state) {

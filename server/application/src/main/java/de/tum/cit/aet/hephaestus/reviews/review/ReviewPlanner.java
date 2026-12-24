@@ -289,7 +289,7 @@ class ReviewPlanner {
                 switch (refused) {
                     case NO_CHOICE -> ReviewRefusal.NO_AI_CHOICE;
                     case NO_AI -> ReviewRefusal.OWN_AI_CHOICE;
-                    case ONLY_IN_HOUSE -> ReviewRefusal.NO_IN_HOUSE_AI;
+                    case NO_ALLOWED_MODEL -> ReviewRefusal.NO_ALLOWED_AI;
                 },
                 ReviewRequestReason.MEMBER_AI_DECLINED);
     }

@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.reviews.job;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelRoutes;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUse;
@@ -43,14 +44,10 @@ public class ReviewModelBindingsAdapter implements ReviewModelBindings, PrivateR
     public Optional<RequesterAiRefusal> requesterRefusal(long workspaceId, long requesterId) {
         var choice = preferences.forDeveloper(requesterId).choice();
         if (choice == null) return Optional.of(RequesterAiRefusal.NO_CHOICE);
-        return switch (choice) {
-            case NO_AI -> Optional.of(RequesterAiRefusal.NO_AI);
-            case CLOUD -> Optional.empty();
-            case IN_HOUSE_ONLY ->
-                ReviewModelScope.ofRequester(requesterId).choiceExcludesEveryReadyModel(routing, workspaceId)
-                        ? Optional.of(RequesterAiRefusal.ONLY_IN_HOUSE)
-                        : Optional.empty();
-        };
+        if (choice == AiChoice.NO_AI) return Optional.of(RequesterAiRefusal.NO_AI);
+        return ReviewModelScope.ofRequester(requesterId).choiceExcludesEveryReadyModel(routing, workspaceId)
+                ? Optional.of(RequesterAiRefusal.NO_ALLOWED_MODEL)
+                : Optional.empty();
     }
 
     @Override
