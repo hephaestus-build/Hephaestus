@@ -1,0 +1,80 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798030800000-1" author="hephaestus">
+        <comment>A repository that the provider shows at a path takes the path from the older copy of another repository. This change edits the current text of the function instead of repeating it, and stops if it finds another text.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $edit$
+DECLARE
+    definition text := pg_get_functiondef('public.store_repository_observation(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, text, jsonb)'::regprocedure);
+    edited text := replace(definition, $from$        candidate := jsonb_populate_record(current_row, p_patch);
+        BEGIN
+$from$, $to$        candidate := jsonb_populate_record(current_row, p_patch);
+        BEGIN
+            IF candidate.name_with_owner IS DISTINCT FROM current_row.name_with_owner
+                    AND (current_row.id IS NOT NULL OR p_workspace <> 0) THEN
+                -- The provider shows this repository at the path, so the older copy there moved or is gone. It gets a
+                -- path that no provider permits, until its own next answer names its present one. A locked copy stays,
+                -- because another transaction writes it or its work, and the next sync asks again.
+                -- Its monitors at the path follow, so none of them reads the repository that is there now. A workspace
+                -- without a connection can hold a monitor of another provider with the same ID, at another path.
+                WITH moved AS (
+                    UPDATE public.repository AS r
+                    SET name_with_owner = left(r.name_with_owner, 129) || '~' || r.native_id
+                    WHERE r.id = (
+                        SELECT held.id FROM public.repository AS held
+                        WHERE held.provider_id = p_provider AND held.name_with_owner = candidate.name_with_owner
+                            AND held.native_id <> p_native
+                            AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
+                        FOR UPDATE SKIP LOCKED)
+                    RETURNING r.native_id, r.name_with_owner
+                )
+                UPDATE public.repository_to_monitor AS m
+                SET name_with_owner = moved.name_with_owner
+                FROM moved CROSS JOIN LATERAL public.monitors_of_repository(p_provider, moved.native_id) AS monitor(id)
+                WHERE m.id = monitor.id AND m.name_with_owner = candidate.name_with_owner;
+            END IF;
+$to$);
+BEGIN
+    IF edited = definition THEN RAISE EXCEPTION 'Unexpected text of store_repository_observation'; END IF;
+    EXECUTE edited;
+END
+$edit$;
+]]></sql>
+        <rollback><sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+DO $edit$
+DECLARE
+    definition text := pg_get_functiondef('public.store_repository_observation(bigint, bigint, bigint, bigint, bigint, bigint, bigint, bigint, timestamptz, text, text, jsonb)'::regprocedure);
+    edited text := replace(definition, $from$            IF candidate.name_with_owner IS DISTINCT FROM current_row.name_with_owner
+                    AND (current_row.id IS NOT NULL OR p_workspace <> 0) THEN
+                -- The provider shows this repository at the path, so the older copy there moved or is gone. It gets a
+                -- path that no provider permits, until its own next answer names its present one. A locked copy stays,
+                -- because another transaction writes it or its work, and the next sync asks again.
+                -- Its monitors at the path follow, so none of them reads the repository that is there now. A workspace
+                -- without a connection can hold a monitor of another provider with the same ID, at another path.
+                WITH moved AS (
+                    UPDATE public.repository AS r
+                    SET name_with_owner = left(r.name_with_owner, 129) || '~' || r.native_id
+                    WHERE r.id = (
+                        SELECT held.id FROM public.repository AS held
+                        WHERE held.provider_id = p_provider AND held.name_with_owner = candidate.name_with_owner
+                            AND held.native_id <> p_native
+                            AND (held.metadata_observed_at IS NULL OR held.metadata_observed_at < p_observed_at)
+                        FOR UPDATE SKIP LOCKED)
+                    RETURNING r.native_id, r.name_with_owner
+                )
+                UPDATE public.repository_to_monitor AS m
+                SET name_with_owner = moved.name_with_owner
+                FROM moved CROSS JOIN LATERAL public.monitors_of_repository(p_provider, moved.native_id) AS monitor(id)
+                WHERE m.id = monitor.id AND m.name_with_owner = candidate.name_with_owner;
+            END IF;
+$from$, $to$$to$);
+BEGIN
+    IF edited = definition THEN RAISE EXCEPTION 'Unexpected text of store_repository_observation'; END IF;
+    EXECUTE edited;
+END
+$edit$;
+]]></sql></rollback>
+    </changeSet>
+</databaseChangeLog>

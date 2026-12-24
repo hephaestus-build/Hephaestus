@@ -9,9 +9,7 @@ import de.tum.cit.aet.hephaestus.work.spi.DeliveredPullRequestCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import java.util.HashSet;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
-import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
@@ -30,19 +28,6 @@ public class DeliveredCommentLookupService implements DeliveredIssueCommentLooku
         return queries.issueReceipts(issueId, kind.value(), FeedbackCopyKind.SUMMARY.name(), CONFIRMED_STATES).stream()
                 .map(DeliveredCommentLookupService::comment)
                 .toList();
-    }
-
-    @Override
-    @WorkspaceAgnostic("Provider-ingest provenance for a repository's issues across its monitoring workspaces;"
-            + " the caller's workspace must monitor the repository")
-    public Map<Long, List<DeliveredComment>> findForRepository(long workspaceId, long repositoryId, ItemKind kind) {
-        return queries
-                .repositoryReceipts(
-                        workspaceId, repositoryId, kind.value(), FeedbackCopyKind.SUMMARY.name(), CONFIRMED_STATES)
-                .stream()
-                .collect(Collectors.groupingBy(
-                        FeedbackQueryRepository.IssueReceipt::getIssueId,
-                        Collectors.mapping(DeliveredCommentLookupService::comment, Collectors.toList())));
     }
 
     @Override

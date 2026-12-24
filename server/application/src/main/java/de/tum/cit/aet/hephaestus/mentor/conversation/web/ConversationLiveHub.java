@@ -16,6 +16,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.OnBusy;
 import de.tum.cit.aet.hephaestus.mentor.spi.MentorAuthorization.Recheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.ScopeStamp;
 import de.tum.cit.aet.hephaestus.mentor.spi.Transport;
+import de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.platform.tenancy.WorkspaceAgnostic;
 import io.micrometer.core.instrument.Counter;
@@ -278,7 +279,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
             }
             own.add(stream);
         }
-        read(() -> snapshot(stream));
+        read(stream.workspaceId, () -> snapshot(stream));
         return emitter;
     }
 
@@ -287,17 +288,19 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long workspaceId = change.workspaceId();
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
-            read(() -> readFor(
-                    new Developer(workspaceId, accountId),
-                    null,
-                    () -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
-                            .map(turn -> new Event(
-                                    event(TURN, turn, turn.scopeEpoch()).data(),
-                                    turn.scopeEpoch(),
-                                    turn.partial() == null
-                                            ? null
-                                            : () -> timeline.keepsPartial(turn, workspaceId, accountId),
-                                    false))));
+            read(
+                    workspaceId,
+                    () -> readFor(
+                            new Developer(workspaceId, accountId),
+                            null,
+                            () -> owned(accountId, () -> timeline.liveTurn(workspaceId, accountId, change.turnId()))
+                                    .map(turn -> new Event(
+                                            event(TURN, turn, turn.scopeEpoch()).data(),
+                                            turn.scopeEpoch(),
+                                            turn.partial() == null
+                                                    ? null
+                                                    : () -> timeline.keepsPartial(turn, workspaceId, accountId),
+                                            false))));
         }
     }
 
@@ -307,14 +310,16 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         long accountId = change.accountId();
         if (isWatched(workspaceId, accountId)) {
             change.entryIds()
-                    .forEach(entryId -> read(() -> readFor(
-                            new Developer(workspaceId, accountId),
-                            null,
-                            () -> owned(accountId, () -> {
-                                long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
-                                return timeline.liveEntry(workspaceId, accountId, entryId)
-                                        .map(entry -> event(ENTRY, entry, scopeEpoch));
-                            }))));
+                    .forEach(entryId -> read(
+                            workspaceId,
+                            () -> readFor(
+                                    new Developer(workspaceId, accountId),
+                                    null,
+                                    () -> owned(accountId, () -> {
+                                        long scopeEpoch = timeline.scopeEpoch(workspaceId, accountId);
+                                        return timeline.liveEntry(workspaceId, accountId, entryId)
+                                                .map(entry -> event(ENTRY, entry, scopeEpoch));
+                                    }))));
         }
     }
 
@@ -322,10 +327,12 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     @Override
     public void readChanged(ConversationLedgerEvents.ReadChanged change) {
         if (isWatched(change.workspaceId(), change.accountId())) {
-            read(() -> readFor(
-                    new Developer(change.workspaceId(), change.accountId()),
-                    null,
-                    () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
+            read(
+                    change.workspaceId(),
+                    () -> readFor(
+                            new Developer(change.workspaceId(), change.accountId()),
+                            null,
+                            () -> Optional.of(event(READ, new ConversationReadDTO(change.lastReadAt()), null))));
         }
     }
 
@@ -333,7 +340,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     public void scopeChanged(ConversationLedgerEvents.ScopeChanged change) {
         Set<Stream> watching = streams.get(new Developer(change.workspaceId(), change.accountId()));
         if (watching != null) {
-            watching.forEach(stream -> read(() -> snapshot(stream)));
+            watching.forEach(stream -> read(stream.workspaceId, () -> snapshot(stream)));
         }
     }
 
@@ -350,7 +357,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 synchronized (stream.queue) {
                     if (!stream.ending) stream.queue.clear();
                 }
-                read(() -> snapshot(stream));
+                read(stream.workspaceId, () -> snapshot(stream));
             });
         });
     }
@@ -358,7 +365,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
     /** Changes made while the notification connection was down were missed: every stream starts over. */
     @Override
     public void resync() {
-        allStreams().forEach(stream -> read(() -> snapshot(stream)));
+        allStreams().forEach(stream -> read(stream.workspaceId, () -> snapshot(stream)));
     }
 
     /**
@@ -389,9 +396,9 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         return streams.values().stream().flatMap(Set::stream).distinct().toList();
     }
 
-    private void read(Runnable read) {
+    private void read(long workspaceId, Runnable read) {
         try {
-            reader.execute(() -> {
+            reader.execute(LoggingUtils.inWorkspace(workspaceId, () -> {
                 try {
                     read.run();
                 } catch (RuntimeException e) {
@@ -399,7 +406,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                             "Could not read a Hephaestus conversation change for its live streams ({})",
                             e.getClass().getSimpleName());
                 }
-            });
+            }));
         } catch (RejectedExecutionException shuttingDown) {
             // The replica stops; its streams close with it.
         }
@@ -471,7 +478,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                 stream.queue.clear();
             } else if (stream.queue.size() >= queueCapacity) {
                 stream.queue.clear();
-                read(() -> snapshot(stream));
+                read(stream.workspaceId, () -> snapshot(stream));
                 return;
             }
             stream.queue.addLast(event);
@@ -480,7 +487,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
         }
         if (drain) {
             try {
-                writers.execute(() -> drain(stream));
+                writers.execute(LoggingUtils.inWorkspace(stream.workspaceId, () -> drain(stream)));
             } catch (RejectedExecutionException shuttingDown) {
                 close(stream);
             }
@@ -519,7 +526,7 @@ public class ConversationLiveHub implements ConversationLedgerNotifications.List
                         synchronized (stream.queue) {
                             if (!stream.ending) stream.queue.clear();
                         }
-                        read(() -> snapshot(stream));
+                        read(stream.workspaceId, () -> snapshot(stream));
                     }
                     case REVOKED, BUSY -> {
                         close(stream);

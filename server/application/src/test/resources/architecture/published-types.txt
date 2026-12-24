@@ -339,7 +339,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.domain.pullrequest.PullRequestWriter is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.github.common.ProcessingContextFactory is a Spring bean
 de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver is a Spring bean
-de.tum.cit.aet.hephaestus.work.scm.identity.AuthenticatedGitProviderUserService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamProjectWorkEndService is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionProperties is a Spring bean
 de.tum.cit.aet.hephaestus.work.submission.TeamWorkRetentionService is a Spring bean

@@ -52,7 +52,6 @@ FeedbackPublicationRepository#itemOf ALL_ROWS NEVER_SERVED the delivery writer r
 FeedbackQueryRepository#contentDigest ALL_ROWS NEVER_SERVED the gate, preparation, repair and decisions compare a piece's content hash before they write; a hash, never shown
 FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
-FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamFeedbackAudience.feedbackShown
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
 FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served

@@ -98,3 +98,20 @@ export function operationClassificationProblems(
 			.map((operation) => `Classified operation is absent from the packaged API: ${operation}`),
 	];
 }
+
+/**
+ * The operation IDs that a source file of the extension imports from its generated client. Any other
+ * way to load that client is refused, because its calls would not be seen.
+ */
+export function importedOperationIds(file: string, source: string): string[] {
+	const imports = [
+		...source.matchAll(/import\s*\{(?<names>[^}]+)\}\s*from\s*["']~\/api\/sdk\.gen["']/gu),
+	];
+	if (imports.length !== source.split("sdk.gen").length - 1) {
+		throw new Error(`${file} must import each operation by name from "~/api/sdk.gen"`);
+	}
+	return imports
+		.flatMap((match) => (match.groups?.names ?? "").split(","))
+		.map((binding) => binding.trim().split(/\s+as\s+/u)[0] ?? "")
+		.filter((name) => name !== "" && !name.startsWith("type "));
+}

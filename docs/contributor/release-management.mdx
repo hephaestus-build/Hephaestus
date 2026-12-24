@@ -279,6 +279,14 @@ It attests the package with the release, signs it, verifies the signature, and u
 The source SBOMs cover the extension's dependencies through the pnpm lockfile.
 Submission to the Chrome Web Store is a manual step: [Releasing to the Chrome Web Store](./browser-extension#releasing-to-the-chrome-web-store).
 
+### First release of another client
+
+Before `v1.0.0`, the [API compatibility check](./ci-cd.mdx#api-compatibility) protects only the operations of the Chrome extension.
+No release has the iOS app, the Android app or the Figma plugin.
+Before you give one of them to people for the first time, add the operations that it calls to that check.
+Read them from its code, as `scripts/check-api-compatibility.ts` does for the extension.
+From `v1.0.0`, the check covers every operation, so this step is not necessary.
+
 ### Platform pins
 
 After a k3s, cert-manager, Traefik or agent-sandbox pin change, run `node scripts/scan-platform-images.ts --policy`.

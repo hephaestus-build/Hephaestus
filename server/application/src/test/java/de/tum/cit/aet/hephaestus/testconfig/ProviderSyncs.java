@@ -42,9 +42,10 @@ public final class ProviderSyncs {
             ProviderSyncLocks locks,
             MembershipService memberships,
             Workspace workspace,
-            Set<Long> scmUserIds) {
-        return Objects.requireNonNull(transactions.execute(
-                status -> memberships.ensureMemberships(hold(locks, workspace, scmUserIds), scmUserIds)));
+            Set<Long> scmUserIds,
+            Set<Long> listedUserIds) {
+        return Objects.requireNonNull(transactions.execute(status ->
+                memberships.ensureMemberships(hold(locks, workspace, scmUserIds), scmUserIds, listedUserIds)));
     }
 
     private static ProviderSync hold(ProviderSyncLocks locks, Workspace workspace, Set<Long> scmUserIds) {

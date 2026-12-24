@@ -9,7 +9,6 @@ import de.tum.cit.aet.hephaestus.work.scm.domain.item.ScmItemEvents;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup;
 import de.tum.cit.aet.hephaestus.work.spi.DeliveredIssueCommentLookup.DeliveredComment;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 import org.junit.jupiter.api.Test;
 
@@ -43,14 +42,5 @@ class IssueCommentProvenanceTest extends BaseUnitTest {
         when(deliveries.findForIssue(42L, ScmItemEvents.ISSUE)).thenReturn(UNUSABLE);
 
         assertThat(provenance.deliveredIds(42L)).isEmpty();
-    }
-
-    @Test
-    void shouldReadEachIssuesIdentitiesOnItsOwnWhenARepositoryIsReadAtOnce() {
-        when(deliveries.findForRepository(5L, 9L, ScmItemEvents.ISSUE))
-                .thenReturn(Map.of(42L, RECORDED, 43L, UNUSABLE));
-
-        assertThat(provenance.deliveredIdsByIssue(5L, 9L))
-                .isEqualTo(Map.of(42L, Set.of(600L, 601L, 602L), 43L, Set.of()));
     }
 }

@@ -738,7 +738,10 @@ public class GitHubDataSyncService {
                 log.debug("Synced organization: scopeId={}", scopeId);
 
                 organizationMembershipListener.onOrganizationMembershipsSynced(new OrganizationSyncedEvent(
-                        synced.organization().getId(), organizationLogin, synced.rosterComplete()));
+                        synced.organization().getId(),
+                        organizationLogin,
+                        synced.rosterComplete(),
+                        synced.listedUserIds()));
                 syncTargetProvider.updateUsersSyncTimestamp(scopeId, Instant.now());
             }
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
