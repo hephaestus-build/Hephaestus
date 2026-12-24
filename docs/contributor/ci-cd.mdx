@@ -928,7 +928,7 @@ The required checks are job names, so a display name does not change them.
 | `scorecard.yml`                       | Push to main, branch-protection change, weekly                                | Publishes the OpenSSF Scorecard                                                                                                                                                                                                  |
 | `semgrep.yml`                         | Pull request, push to main                                                    | Tests and scans the repository's own TLS rule pack                                                                                                                                                                               |
 | `kubernetes-nightly.yml`              | Nightly, manual                                                               | Runs every Kubernetes leg, the chart upgrade, the sandbox qualification and the sandbox footprint benchmark. They use the newest main build that passed CI, with its chart and images. Reports each failed job on its tracking issue |
-| `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart or the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
+| `chart-upgrade.yml` | Nightly through `kubernetes-nightly.yml`, `cicd.yml` for a change to the chart, except its alert rules, or to the drill, manual | Installs the latest published release with its own chart and images, then upgrades it to a candidate with the candidate chart |
 | `feedback-eval-panel.yml` | Manual, and adding `eval:run` to a PR from this repository | Composes the whole [model panel](./feedback-quality-evals.mdx#when-the-panel-runs) of the feedback eval gate against the head at that moment. A later push starts nothing. Never runs on a path change or a schedule, never a required check, and never cancels another panel run. Inactive without the [CI model connection](#ci-model-connection) |
 | `feedback-eval-decision.yml` | Manual, and adding `eval:decide` to a PR from this repository | Composes all 72 cases of the composition set with main's composer and the PR's, one replicate after another, and lets Ichnaea [decide](./feedback-quality-evals.mdx#decision-on-the-composition-set) the change. A later push starts nothing. Never runs on a path change or a schedule, and never a required check. Inactive without the [CI model connection](#ci-model-connection) |
 | `pi-live-review.yml` | Manual, before a Pi upgrade merges, on a branch or tag of this repository | Runs one practice review by the agent image's Pi runner against the [CI model connection](#ci-model-connection) with `PracticeRunnerLiveLlmTest`, on the commit it was dispatched on. Uses the agent image that CI published for the commit, or builds one. Never runs on a path change or a schedule, and never a required check. Has its own concurrency group per ref, so it never replaces a waiting evaluation job. Inactive without the CI model connection |
@@ -1118,8 +1118,11 @@ Database tests, drills and browser suites have their own path conditions.
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
 The `kubernetes` path filter selects the cluster legs for chart, platform, sandbox, gateway and agent-image changes.
-It also selects them for the code that stops and erases a running conversation, because the removal drill proves that erasure.
+It also selects them for the model proxy (`aimodels/proxy`), because each turn of the drills calls the model through it.
+It selects them for `operations/release/kubernetes` too, because the release history drill proves the revisions that this package reads.
+The filter also names the code that stops and erases a running conversation, because the removal drill proves that erasure.
 That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
+
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
 It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
 
@@ -1135,7 +1138,7 @@ The qualification cluster owns chart lint, upgrade checks, adapter probes, recov
 
 If this split increases the measured merge-group verdict median or p90, revert the split or move the roll to nightly.
 A failed roll fails the Kubernetes stage and blocks the merge group through `CI Status Gate`.
-Use `ci:full` to reproduce the queue legs on a PR, including the separate roll job, lowest-minor k3s and Calico.
+Use `ci:full` to reproduce the queue legs on a PR: the separate roll job, and lowest-minor k3s and Calico when the `cluster-variants` filter selects them.
 
 The nightly run adds arm64 and eviction. A failed nightly eviction fails the Kubernetes stage.
 Its existing `Report a failure` job opens or updates the issue "The nightly Kubernetes run failed" and links the run.
@@ -1320,7 +1323,7 @@ Each check has a path filter in `detect-changes`. In a merge group, the filter r
 
 | Check | Job | Runs for a change to | Pull request | Merge group |
 |---|---|---|---|---|
-| Chart upgrade | `Chart upgrade` (`chart-upgrade.yml`) | The chart, the upgrade drill and its libraries | Yes | Yes |
+| Chart upgrade | `Chart upgrade` (`chart-upgrade.yml`) | The chart without its alert rules, the upgrade drill and its libraries | Yes | Yes |
 | Sandbox qualification | `Sandbox qualification` | The agent runtime, the agent images, the server's sandbox and gateway, the qualification and its corpus | Yes | Yes |
 | Release evidence | `Release evidence preflight` | The image build, the SBOM configuration, and the evidence and SBOM scripts | No | Yes |
 
@@ -1868,12 +1871,18 @@ A commit from before an image was renamed or added published nothing under that 
   Thus, `scripts/prepare-image-scan-runner.ts` gives the scans' temporary files the volume with the most free space.
   It removes the same unused SDKs only if that volume has less than 40 GiB free.
 - A pull request that matches the `kubernetes` filter runs the latest k3s on amd64. Its server first lints the chart and validates its schemas.
-  The merge queue also runs the lowest supported minor on amd64 and `kind 1.35 Calico`.
+  The merge queue also runs the drill job.
+  A change that matches the `cluster-variants` filter also runs the lowest supported minor on amd64 and `kind 1.35 Calico`.
+  This filter names what decides the network policies, the sandbox Pods and the start of the two clusters.
+  It also names what decides the port of the sandbox gateway.
+  The isolation gate opens that port, calls no route of it, and replaces the agent's command.
+  Thus the filter leaves out the agent's programs and the routes outside the gateway packages.
+  Each of its paths also selects the `kubernetes` filter. If the selection is missing, both clusters run.
   Only the nightly run adds the lowest supported minor on arm64.
   Runners limit the merge queue, so the queue does not wait for an arm64 runner.
   The kind leg removes kind's bind mounts over `/sys/devices/virtual/dmi/id` on each
   node, because with them no sandbox Pod with `hostUsers: false` can start. It tests the commit that `main` receives, so a pull request does not repeat
-  them. A dispatch runs the same legs as the queue.
+  them. A dispatch that starts this stage runs the drill job and both clusters.
   On the latest minor on amd64, the separate queue/nightly drill job runs `kubernetes-cluster.ts turn-roll`.
   In this drill, a conversation turn runs `bash` in its conversation sandbox while the servers roll.
   The sandbox driver keeps the run lease and uses the gateway of the replacement server.
@@ -2103,7 +2112,7 @@ It preserves the cluster configuration and Secrets. It does not rehearse recover
 ## Release history drill
 
 The latest-minor `amd64` leg runs `scripts/release-history-drill.ts` nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
-The `release-history` path filter owns those inputs: the server template of the chart and the drill.
+The `release-history` path filter owns those inputs: the server template of the chart, the drill, and the server package `operations/release/kubernetes`.
 
 After the install and the upgrade, each recorded revision must be one that the cluster rolled out. The newest must be the running one.
 Then it deletes a server Pod, runs `helm rollback` to the install, and runs `kubectl rollout undo`.
@@ -2111,7 +2120,7 @@ It requires that the restart adds no entry and that each rollback adds its new r
 
 The Helm leg runs before the kubectl leg. `kubectl rollout undo` takes over fields, and a later Helm change to them conflicts.
 The drill is the last step of the leg for the same reason.
-A change to `operations/release` alone does not start the Kubernetes legs. Its integration tests and the nightly run cover it.
+A change elsewhere in `operations/release` does not select the drill. Its integration tests and the nightly run cover it.
 
 ## Workflow validation
 
