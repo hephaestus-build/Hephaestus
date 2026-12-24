@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
-    <changeSet id="1798088514000-1" author="hephaestus">
+    <changeSet id="1798118100000-1" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT" onFailMessage="The practice table does not have the column that says where a practice is edited, or the change log does not have the columns that this change writes. No row changed.">
             <columnExists tableName="practice" columnName="edited_in"/>
             <columnExists tableName="practice" columnName="workspace_id"/>
@@ -22,7 +22,7 @@ FROM public.practice p WHERE p.edited_in = 'REPOSITORY';
             <comment>The change log is append-only, so the entries stay. This change set changed no practice.</comment>
         </rollback>
     </changeSet>
-    <changeSet id="1798088514000-2" author="hephaestus">
+    <changeSet id="1798118100000-2" author="hephaestus">
         <preConditions onFail="HALT" onError="HALT" onFailMessage="The practice table does not have the column that says where a practice is edited. No row changed.">
             <columnExists tableName="practice" columnName="edited_in"/>
         </preConditions>

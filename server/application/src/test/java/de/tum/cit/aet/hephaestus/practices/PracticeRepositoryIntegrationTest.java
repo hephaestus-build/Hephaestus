@@ -196,7 +196,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
         long draftId = draft.getId();
         long firstId = Objects.requireNonNull(first.getId());
