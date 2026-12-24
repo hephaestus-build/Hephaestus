@@ -317,7 +317,7 @@ No feedback mode is `APPROVE_FIRST` any more, in the server, in the API or in th
 
 ## Update — 2026-12-24: the records of approvals and rejections are deleted
 
-This changes the two sentences above that keep past approval decisions as history.
+This changes the sentences above that keep past approval decisions as history.
 Nobody can approve or reject feedback any more, so the records serve no decision.
 
 - The upgrade deletes each `feedback_decision` row with the action `APPROVE` or `REJECT`. The withdrawals and the restorations stay.

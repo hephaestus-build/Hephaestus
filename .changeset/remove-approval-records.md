@@ -8,4 +8,4 @@ The guide of the Chrome extension no longer says that you approve feedback.
 
 **Operators:** The deletion is permanent. Only a backup from before the upgrade can bring the records back. The histogram `practice_review_first_delivery_seconds` loses its label `approval`, so remove the label from your own alert rules and dashboards.
 
-**Integrators:** The API no longer knows the decisions `APPROVE` and `REJECT` on feedback. The history of feedback no longer lists them.
+**Integrators:** The API no longer knows the decisions `APPROVE` and `REJECT` on feedback. The history of feedback no longer lists them, and a new research export no longer contains them.

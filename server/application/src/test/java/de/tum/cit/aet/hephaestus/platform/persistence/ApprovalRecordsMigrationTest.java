@@ -108,15 +108,21 @@ class ApprovalRecordsMigrationTest {
         feedback(database, 1, "ON_WORK", "READY|");
         decision(database, 1, 1, "REJECT", 1);
         send(database, 1, 1, "NULL");
-        // A restore check still has to find out whether the provider holds this send.
+        // A restore check still has to find out whether the provider holds this send, so it stays without a copy to
+        // write.
         send(database, 2, 1, "'PENDING'");
+        copy(database, 1, "'PLANNED', NULL, NULL, NULL, NULL");
         feedback(database, 2, "ON_WORK", "READY|");
         decision(database, 2, 2, "APPROVE", 1);
         send(database, 3, 2, "NULL");
+        copy(database, 2, "'PLANNED', NULL, NULL, NULL, NULL");
 
         upgrade(database);
 
         assertThat(PracticeMigrationFixture.column(database, states(1, 2))).containsExactly("1 REJECTED|", "2 READY|");
+        assertThat(PracticeMigrationFixture.column(
+                        database, "SELECT right(id::text, 1) || ' ' || state FROM feedback_copy ORDER BY id"))
+                .containsExactly("1 WITHHELD", "2 PLANNED");
         assertThat(PracticeMigrationFixture.column(database, """
                 SELECT right(id::text, 1) || ' ' || state || '|' || coalesce(stop_reason, '') || '|' || (payload IS NULL)
                        || '|' || (ended_at IS NOT NULL)
