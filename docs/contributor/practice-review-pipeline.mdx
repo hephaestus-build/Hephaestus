@@ -2639,7 +2639,8 @@ A developer's disagreement does not mark a result automatically.
 ### Draft practices
 
 A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, so a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
-The query leaves out `DRAFT` and does not ask for `ACTIVE`, so a new state cannot hide a practice in use.
+Where a query chooses the state itself, it leaves out `DRAFT` and does not ask for `ACTIVE`, so a new state cannot hide a practice in use.
+`idsBySlug` takes the state from its caller.
 A query that includes drafts has `WithDrafts` in its name. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
 
 Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
