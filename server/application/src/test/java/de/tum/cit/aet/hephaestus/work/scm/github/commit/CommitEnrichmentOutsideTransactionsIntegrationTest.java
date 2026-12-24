@@ -190,7 +190,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
                         List.of(Map.of(
                                 "name", "Gone", "email", "author@example.com", "user", Map.of("databaseId", erased)))));
         answer.put("committer", Map.of("name", "Committer", "email", "committer@example.com"));
-        answer(0, answer);
+        answer(sha, answer);
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
