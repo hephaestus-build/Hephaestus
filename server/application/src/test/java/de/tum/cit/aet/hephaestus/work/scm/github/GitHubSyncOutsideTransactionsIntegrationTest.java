@@ -598,7 +598,7 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         listed.put(neverStored, neverStoredNativeId);
         serve(teamListing(organization, slug, listed, false, List.of(repositoryNativeId), false));
         assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
-                .isEqualTo(1);
+                .hasValue(1);
 
         assertThat(teamMembers(team)).containsExactly(kept);
         assertThat(jdbc.queryForObject(
