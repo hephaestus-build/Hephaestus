@@ -1,7 +1,6 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.mcp;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
-import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEventLogger;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSessionService;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.ClientSignInHandoffRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.clientsession.InstalledClient;
@@ -34,7 +33,6 @@ import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import tools.jackson.databind.json.JsonMapper;
 
 /**
  * The authorization endpoint's decisions and the consent flow (ADR 0110 decisions 6 to 9). The token
@@ -116,8 +114,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
     private final AccountRepository accounts;
     private final IssuedJwtRepository issuedJwts;
     private final ClientSignInHandoffRepository handoffs;
-    private final AuthEventLogger authEvents;
-    private final JsonMapper jsonMapper;
+    private final McpGrantAudit audit;
     private final Clock clock;
 
     McpAuthorizationService(
@@ -131,8 +128,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             AccountRepository accounts,
             IssuedJwtRepository issuedJwts,
             ClientSignInHandoffRepository handoffs,
-            AuthEventLogger authEvents,
-            JsonMapper jsonMapper,
+            McpGrantAudit audit,
             Clock clock) {
         this.clients = clients;
         this.resources = resources;
@@ -144,8 +140,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
         this.accounts = accounts;
         this.issuedJwts = issuedJwts;
         this.handoffs = handoffs;
-        this.authEvents = authEvents;
-        this.jsonMapper = jsonMapper;
+        this.audit = audit;
         this.clock = clock;
     }
 
@@ -330,7 +325,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
         } else {
             grant.approve(now);
         }
-        audit(AuthEvent.EventType.MCP_CLIENT_APPROVED, grant, accountId);
+        audit.record(AuthEvent.EventType.MCP_CLIENT_APPROVED, grant, accountId);
         return new Approval.Approved(clientRedirect(grant.getRedirectUri(), code.get(), null, grant.getState()));
     }
 
@@ -342,7 +337,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
             return Optional.empty();
         }
         grant.refuse(clock.instant());
-        audit(AuthEvent.EventType.MCP_CLIENT_REFUSED, grant, accountId);
+        audit.record(AuthEvent.EventType.MCP_CLIENT_REFUSED, grant, accountId);
         return Optional.of(clientRedirect(grant.getRedirectUri(), null, "access_denied", grant.getState()));
     }
 
@@ -444,7 +439,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
                     == ClientSessionService.GrantRevocation.REVOKED) {
                 String reason =
                         refusal == null ? "passkey_required" : refusal.name().toLowerCase(Locale.ROOT);
-                audit(
+                audit.record(
                         AuthEvent.EventType.MCP_CLIENT_REVOKED,
                         grant.get(),
                         grant.get().getAccountId(),
@@ -508,7 +503,7 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
         if (revocation == ClientSessionService.GrantRevocation.NOT_FOUND) return false;
         // A new administrator request gets an audit receipt even if it confirms the committed revocation.
         grants.findById(grantId)
-                .ifPresent(grant -> audit(
+                .ifPresent(grant -> audit.record(
                         AuthEvent.EventType.MCP_CLIENT_REVOKED,
                         grant,
                         actingAccountId,
@@ -569,31 +564,6 @@ public class McpAuthorizationService implements McpClientGrants, McpGrantUsage {
 
     private static String formEncode(String value) {
         return URLEncoder.encode(value, StandardCharsets.UTF_8);
-    }
-
-    /** Records who decided about which client, for which workspace, with which scopes, and whose grant it is. */
-    private void audit(AuthEvent.EventType type, McpClientGrant grant, Long actingAccountId) {
-        audit(type, grant, actingAccountId, null);
-    }
-
-    private void audit(AuthEvent.EventType type, McpClientGrant grant, Long actingAccountId, @Nullable String reason) {
-        var details = jsonMapper
-                .createObjectNode()
-                .put("grantId", grant.getId().toString())
-                .put("clientId", grant.getClientId())
-                .put("scopes", grant.getScopes())
-                .put("grantAccountId", grant.getAccountId())
-                // The grant row holds the time and the credential; the event says that the approval rested on them.
-                .put("passkey", grant.getPasskeyVerifiedAt() != null);
-        if (reason != null) {
-            details.put("reason", reason);
-        }
-        authEvents
-                .event(type, AuthEvent.Result.SUCCESS)
-                .account(actingAccountId)
-                .workspace(grant.getWorkspaceId())
-                .details(details.toString())
-                .record();
     }
 
     private static List<McpScope> requestedScopes(@Nullable String scope) {
