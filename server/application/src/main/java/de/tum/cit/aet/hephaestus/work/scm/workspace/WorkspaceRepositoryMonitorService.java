@@ -242,23 +242,25 @@ public class WorkspaceRepositoryMonitorService {
     }
 
     /**
-     * Stops a repository that GitHub deleted, also if the workspace is suspended, and erases the words of its work. A
+     * Stops a repository that the tool deleted, also if the workspace is suspended, and erases the words of its work. A
      * workspace that stopped it before has only the words left.
+     *
+     * @param providerId the server of the repository, or null if none is stored, and then no words of it are stored
      */
     @Transactional
-    public void removeDeletedGitHubRepository(long workspaceId, long nativeId) {
+    public void removeDeletedRepository(
+            long workspaceId, IntegrationKind tool, @Nullable Long providerId, long nativeId) {
         // Another tool can have a repository with the same ID.
         if (workspaceLocks.lock(workspaceId).isEmpty()
-                || locks.holdActive(workspaceId, IntegrationKind.GITHUB).isEmpty()) return;
+                || locks.holdActive(workspaceId, tool).isEmpty()) return;
         removeMonitors(
                 workspaceId,
                 monitors.monitorOf(workspaceId, nativeId).stream()
                         .map(monitor -> removalOf(monitor, false))
                         .toList());
-        identityProviders
-                .findId(IdentityProviderType.GITHUB, GITHUB_SERVER_URL)
-                .ifPresent(providerId -> eventPublisher.publishEvent(
-                        new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId)));
+        if (providerId != null) {
+            eventPublisher.publishEvent(new RepositoryDeletedInToolEvent(workspaceId, providerId, nativeId));
+        }
     }
 
     /** A removal keeps the native repository id carried by the payload; null only for a payload that omitted it. */
