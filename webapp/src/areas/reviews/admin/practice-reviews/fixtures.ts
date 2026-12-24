@@ -2106,8 +2106,6 @@ export function feedbackDecisions(feedbackId: string): FeedbackDecision[] {
 }
 
 const ALLOWED_FACTS: FeedbackCheckFacts = {
-	admittedRolloutRevision: "5",
-	evaluatedRolloutRevision: "5",
 	inScope: true,
 	evidenceAllowed: true,
 	incorrectBasis: false,

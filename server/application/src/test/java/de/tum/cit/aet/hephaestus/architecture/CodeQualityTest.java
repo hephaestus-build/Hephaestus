@@ -216,6 +216,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorWorkPlaceRepository.leaseLive",
                     "MentorWorkPlaceRepository.leaseOrSkip",
                     "MentorWorkPlaceRepository.settle",
+                    // A native call of a database function; each column of the record is a distinct @Param.
+                    "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =

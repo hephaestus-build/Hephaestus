@@ -29,7 +29,7 @@ class InstallationAccountPersonDataStoreTest extends BaseUnitTest {
         var workspaces = mock(WorkspaceNamespaceErasure.class);
         var sources = mock(SourceConnections.class);
         var person = new PersonScope(1L, List.of(), List.of(5L));
-        when(people.logins(person.userIds())).thenReturn(List.of(new ProviderLogin(7L, "octocat")));
+        when(people.logins(person.userIds())).thenReturn(List.of(new ProviderLogin(7L, 583L, "octocat")));
         when(providers.findById(7L))
                 .thenReturn(Optional.of(new IdentityProviderLookup.Provider(7L, IdentityProviderType.GITHUB, GITHUB)));
         when(workspaces.findPersonal("octocat")).thenReturn(List.of(3L, 20L));

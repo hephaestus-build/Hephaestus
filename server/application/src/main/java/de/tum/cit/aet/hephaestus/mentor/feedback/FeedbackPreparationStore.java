@@ -249,6 +249,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }
+        // Last, after every feedback row and after the delivery policy, which can withhold a new row.
+        ledger.recordForReview(workspaceId, reviewId, drafts);
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,

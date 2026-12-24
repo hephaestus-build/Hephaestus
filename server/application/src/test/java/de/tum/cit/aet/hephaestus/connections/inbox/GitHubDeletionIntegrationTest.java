@@ -296,7 +296,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         long repositoryId = repository().getId();
 
         // First GitHub does not say it, so the issue only gets a mark and keeps its words.
-        var unproven = deletedIssues.find(repositoryId, Set.of(), tool(false), () -> false);
+        var unproven = deletedIssues.findIssues(repositoryId, Set.of(), tool(false), () -> false);
         assertThat(unproven.issues()).isEmpty();
         mark(number);
         assertThat(storedWords()).isEqualTo(2);
@@ -306,7 +306,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
                 """);
         jdbc.update("UPDATE issue SET issue_type_id = (SELECT id FROM issue_type WHERE native_id = 'IT_1')");
 
-        var found = deletedIssues.find(repositoryId, Set.of(), tool(true), () -> false);
+        var found = deletedIssues.findIssues(repositoryId, Set.of(), tool(true), () -> false);
         transactions.executeWithoutResult(
                 status -> deletedIssues.erase(workspaceId, repository(), IdentityProviderType.GITHUB, found));
 
@@ -330,7 +330,7 @@ class GitHubDeletionIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE issue SET author_id = NULL, issue_type_id = NULL");
 
         assertThat(deletedIssues
-                        .find(repository().getId(), Set.of(), tool(true), () -> false)
+                        .findIssues(repository().getId(), Set.of(), tool(true), () -> false)
                         .numbers())
                 .containsExactly(number);
     }

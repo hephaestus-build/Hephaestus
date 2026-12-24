@@ -315,7 +315,7 @@ export const WithheldAfterTheWorkChanged = meta.story({
 	play: async () => {
 		const events = history(await settledDrawerPanel());
 		await expect(
-			events.getAllByText("The work changed before this feedback could be posted."),
+			events.getAllByText("The work or the practice changed before this feedback could be posted."),
 		).toHaveLength(1);
 		events.getByText("Summary withheld");
 	},

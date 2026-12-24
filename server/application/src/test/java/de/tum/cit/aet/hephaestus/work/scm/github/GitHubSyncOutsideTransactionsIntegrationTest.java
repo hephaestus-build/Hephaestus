@@ -19,6 +19,8 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderLookup;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
+import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubTokenAccounts;
+import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -378,6 +380,24 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                                 repositoryNativeId))))
                 .as("the older copy and its monitor leave the path together")
                 .containsOnly(path + "~" + repositoryNativeId);
+    }
+
+    /** A connection from before the ID was stored gets it while it works, so a reconnect finds it after a rename. */
+    @Test
+    void shouldRecordTheAccountOfATokenConnectionOnce() {
+        long connectionId = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT id FROM connection WHERE workspace_id = ?", Long.class, workspaceId));
+        var connection = connections.findById(connectionId).orElseThrow();
+        connection.setConfig(new GitHubPatConfig(null));
+        connections.saveAndFlush(connection);
+        var accounts = context.getBean(GitHubTokenAccounts.class);
+
+        accounts.recordAccount(workspaceId, 42L);
+        accounts.recordAccount(workspaceId, 43L);
+
+        assertThat(jdbc.queryForObject(
+                        "SELECT config->>'accountId' FROM connection WHERE id = ?", String.class, connectionId))
+                .isEqualTo("42");
     }
 
     private void serveRepositoryMetadata(Repository repository, Repository.Visibility visibility) {

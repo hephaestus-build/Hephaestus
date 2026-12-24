@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.operations.settings;
 
+import de.tum.cit.aet.hephaestus.accounts.access.RequireInstanceAdmin;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.access.SecurityUtils;
 import de.tum.cit.aet.hephaestus.accounts.auth.audit.AuthEvent;
@@ -73,8 +74,13 @@ public class InstanceSettingsService implements SilentModeQuery, OperatorStateme
         return repository.readSilentModeEngaged();
     }
 
-    /** An admin turns silent mode off: every workspace can write to people again, so a stale session cannot do it. */
+    /**
+     * An admin turns silent mode off: every workspace can write to people again, so a stale session cannot do it. The
+     * handler accepts an earlier passkey check, because it also turns silent mode on. The role requirement here asks for
+     * a new one.
+     */
     @Transactional
+    @RequireInstanceAdmin
     @RequiresRecentSignIn(refusal = "SILENT_MODE_CHANGED")
     public InstanceSettings releaseSilentMode(long actor, @Nullable EntityTagPrecondition precondition) {
         return changeSilentMode(false, null, actor, precondition);
