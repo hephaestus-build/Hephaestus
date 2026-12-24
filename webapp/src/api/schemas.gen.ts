@@ -926,6 +926,45 @@ export const AppointOwnerRequestSchema = {
 	required: ["accountId"],
 } as const;
 
+export const AroundMilestonePlanMomentSchema = {
+	allOf: [
+		{
+			$ref: "#/components/schemas/PlanMoment",
+		},
+		{
+			type: "object",
+			properties: {
+				days: {
+					type: "number",
+					format: "decimal",
+					description: "Days from the milestone. A negative number is before it",
+					maximum: 60,
+					minimum: -60,
+				},
+				help: {
+					type: "string",
+					maxLength: 500,
+					minLength: 0,
+				},
+				key: {
+					type: "string",
+					maxLength: 64,
+					minLength: 0,
+					pattern: "[a-z0-9]+(-[a-z0-9]+)*",
+				},
+				milestone: {
+					type: "string",
+					description: "The key of the milestone",
+				},
+				time: {
+					type: "string",
+					example: "09:00",
+				},
+			},
+		},
+	],
+} as const;
+
 export const AskTeamQuestionRequestSchema = {
 	type: "object",
 	description:
@@ -2168,6 +2207,7 @@ export const ConfigAuditEntityTypeSchema = {
 		"WORKSPACE_ROLE",
 		"ACTIVITY_AUTOMATION",
 		"WORKSPACE_FEATURES",
+		"MENTORING_PLAN",
 		"TEAM_PROJECT",
 		"TEAM_WORK_RETENTION",
 		"TEAM_PROJECT_WORK_END",
@@ -3771,6 +3811,16 @@ export const CreateLoginProviderRequestSchema = {
 		},
 	},
 	required: ["clientId", "clientSecret", "registrationId", "type"],
+} as const;
+
+export const CreateMentoringPlanRequestSchema = {
+	type: "object",
+	properties: {
+		draft: {
+			$ref: "#/components/schemas/MentoringPlanDocument",
+		},
+	},
+	required: ["draft"],
 } as const;
 
 export const CreatePracticeGroupRequestSchema = {
@@ -9063,6 +9113,249 @@ export const MembershipWorkspaceRoleSchema = {
 	enum: ["OWNER", "ADMIN", "MEMBER"],
 } as const;
 
+export const MentoringPlanSchema = {
+	type: "object",
+	description: "A Mentoring Plan as the admins of its workspace see it.",
+	properties: {
+		audience: {
+			$ref: "#/components/schemas/PlanAudience",
+		},
+		contact: {
+			$ref: "#/components/schemas/MentoringPlanPerson",
+			description: "The person whom people can ask about the plan",
+		},
+		draft: {
+			$ref: "#/components/schemas/MentoringPlanDocument",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		people: {
+			type: "array",
+			description: "The people whom the plan is for. Empty when it is for the workspace",
+			items: {
+				$ref: "#/components/schemas/MentoringPlanPerson",
+			},
+		},
+		problems: {
+			type: "array",
+			description: "What must change in the draft before it can be published",
+			items: {
+				$ref: "#/components/schemas/MentoringPlanProblem",
+			},
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When that version was published for the first time",
+		},
+		publishedBy: {
+			$ref: "#/components/schemas/MentoringPlanPerson",
+			description: "The admin who published the plan last. Absent after that person is erased",
+		},
+		publishedVersion: {
+			type: "integer",
+			format: "int32",
+			description: "The version that people see. Absent while the plan is not published",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+			description: "Send it with each change of the plan",
+		},
+		status: {
+			$ref: "#/components/schemas/MentoringPlanStatus",
+		},
+		unpublishedChanges: {
+			type: "boolean",
+			description:
+				"True when the draft differs from the newest version, and when there is no version",
+		},
+	},
+	required: [
+		"audience",
+		"draft",
+		"id",
+		"people",
+		"problems",
+		"revision",
+		"status",
+		"unpublishedChanges",
+	],
+} as const;
+
+export const MentoringPlanDocumentSchema = {
+	type: "object",
+	description:
+		"What a Mentoring Plan says. A draft can leave out each field. A published version has no problems",
+	properties: {
+		endsOn: {
+			type: "string",
+			example: {},
+		},
+		goal: {
+			type: "string",
+			maxLength: 2000,
+			minLength: 0,
+		},
+		milestones: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PlanMilestone",
+			},
+			maxItems: 30,
+			minItems: 1,
+		},
+		moments: {
+			type: "array",
+			items: {
+				oneOf: [
+					{
+						$ref: "#/components/schemas/AroundMilestonePlanMoment",
+					},
+					{
+						$ref: "#/components/schemas/WeeklyPlanMoment",
+					},
+				],
+			},
+			maxItems: 20,
+			minItems: 0,
+		},
+		name: {
+			type: "string",
+			maxLength: 120,
+			minLength: 0,
+		},
+		startsOn: {
+			type: "string",
+			example: {},
+		},
+		timeZone: {
+			type: "string",
+			example: "Europe/Berlin",
+		},
+	},
+} as const;
+
+export const MentoringPlanPersonSchema = {
+	type: "object",
+	properties: {
+		accountId: {
+			type: "string",
+		},
+		name: {
+			type: "string",
+		},
+	},
+	required: ["accountId", "name"],
+} as const;
+
+export const MentoringPlanPreviewSchema = {
+	type: "object",
+	properties: {
+		problems: {
+			type: "array",
+			description: "What must change before the draft can be previewed",
+			items: {
+				$ref: "#/components/schemas/MentoringPlanProblem",
+			},
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+			description: "The revision of the draft that this shows",
+		},
+		timelines: {
+			type: "array",
+			description: "What the plan would do for invented people. Empty while the draft has problems",
+			items: {
+				$ref: "#/components/schemas/PlanPreviewTimeline",
+			},
+		},
+	},
+	required: ["problems", "revision", "timelines"],
+} as const;
+
+export const MentoringPlanProblemSchema = {
+	type: "object",
+	properties: {
+		field: {
+			type: "string",
+			description: "the place in the document, such as <code>milestones[1].date</code>",
+		},
+		message: {
+			type: "string",
+		},
+	},
+	required: ["field", "message"],
+} as const;
+
+export const MentoringPlanStatusSchema = {
+	type: "string",
+	enum: ["DRAFT", "PUBLISHED", "WITHDRAWN"],
+} as const;
+
+export const MentoringPlanSummarySchema = {
+	type: "object",
+	properties: {
+		audience: {
+			$ref: "#/components/schemas/PlanAudience",
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		name: {
+			type: "string",
+			description: "The name in the draft. Absent while the draft has none",
+		},
+		status: {
+			$ref: "#/components/schemas/MentoringPlanStatus",
+		},
+		updatedAt: {
+			type: "string",
+			format: "date-time",
+		},
+	},
+	required: ["audience", "id", "status", "updatedAt"],
+} as const;
+
+export const MentoringPlanVersionSchema = {
+	type: "object",
+	properties: {
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		plan: {
+			$ref: "#/components/schemas/MentoringPlanDocument",
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When this version was published for the first time",
+		},
+	},
+	required: ["number", "plan", "publishedAt"],
+} as const;
+
+export const MentoringPlanVersionSummarySchema = {
+	type: "object",
+	properties: {
+		number: {
+			type: "integer",
+			format: "int32",
+		},
+		publishedAt: {
+			type: "string",
+			format: "date-time",
+			description: "When this version was published for the first time",
+		},
+	},
+	required: ["number", "publishedAt"],
+} as const;
+
 export const ModelAssignmentSchema = {
 	type: "object",
 	description: "A workspace's model assignment for one purpose",
@@ -10386,6 +10679,51 @@ export const OwnItemTraceSchema = {
 	required: ["events", "item", "results", "review"],
 } as const;
 
+export const OwnMentoringPlanSchema = {
+	type: "object",
+	description: "A published plan as a person sees it. It does not say who the plan is for.",
+	properties: {
+		contactName: {
+			type: "string",
+			description: "The person whom you can ask about the plan",
+		},
+		dates: {
+			type: "array",
+			description: "Your date for each milestone of the plan, in the order of the plan",
+			items: {
+				$ref: "#/components/schemas/OwnMilestoneDate",
+			},
+		},
+		id: {
+			type: "string",
+			format: "uuid",
+		},
+		plan: {
+			$ref: "#/components/schemas/MentoringPlanDocument",
+		},
+		youAreContact: {
+			type: "boolean",
+			description: "True when you are that person",
+		},
+	},
+	required: ["dates", "id", "plan", "youAreContact"],
+} as const;
+
+export const OwnMilestoneDateSchema = {
+	type: "object",
+	properties: {
+		date: {
+			type: "string",
+			example: {},
+		},
+		milestone: {
+			type: "string",
+			description: "The key of the milestone",
+		},
+	},
+	required: ["date", "milestone"],
+} as const;
+
 export const OwnerSchema = {
 	type: "object",
 	properties: {
@@ -10750,6 +11088,108 @@ export const PersonalGoalSchema = {
 export const PersonalModelProblemSchema = {
 	type: "string",
 	enum: ["DISABLED", "PRICE_INCOMPLETE", "LIMITS_UNKNOWN"],
+} as const;
+
+export const PlanAudienceSchema = {
+	type: "string",
+	enum: ["WORKSPACE", "NAMED_PEOPLE"],
+} as const;
+
+export const PlanInventedPersonSchema = {
+	type: "string",
+	enum: ["ON_TIME", "DONE_EARLY", "NEEDS_MORE_TIME", "ONLY_WHEN_ASKED"],
+} as const;
+
+export const PlanMilestoneSchema = {
+	type: "object",
+	description: "Something to reach, on a date or some days after a person joined.",
+	properties: {
+		date: {
+			type: "string",
+			example: {},
+		},
+		daysAfterJoining: {
+			type: "number",
+			format: "decimal",
+			maximum: 730,
+			minimum: 0,
+		},
+		key: {
+			type: "string",
+			maxLength: 64,
+			minLength: 0,
+			pattern: "[a-z0-9]+(-[a-z0-9]+)*",
+		},
+		name: {
+			type: "string",
+			maxLength: 120,
+			minLength: 0,
+		},
+	},
+} as const;
+
+export const PlanMomentSchema = {
+	discriminator: {
+		propertyName: "type",
+	},
+	properties: {
+		type: {
+			type: "string",
+		},
+	},
+	required: ["type"],
+} as const;
+
+export const PlanPreviewStepSchema = {
+	type: "object",
+	properties: {
+		at: {
+			type: "string",
+			format: "date-time",
+		},
+		milestone: {
+			type: "string",
+			description: "The key of the milestone that the moment belongs to",
+		},
+		moment: {
+			type: "string",
+			description: "The key of the moment",
+		},
+		silence: {
+			$ref: "#/components/schemas/PlanSilence",
+			description: "Why Hephaestus stays silent. Absent when it writes",
+		},
+	},
+	required: ["at", "moment"],
+} as const;
+
+export const PlanPreviewTimelineSchema = {
+	type: "object",
+	properties: {
+		person: {
+			$ref: "#/components/schemas/PlanInventedPerson",
+		},
+		steps: {
+			type: "array",
+			items: {
+				$ref: "#/components/schemas/PlanPreviewStep",
+			},
+		},
+	},
+	required: ["person", "steps"],
+} as const;
+
+export const PlanSilenceSchema = {
+	type: "string",
+	enum: [
+		"NO_YES",
+		"PAUSED",
+		"MILESTONE_LEFT_OUT",
+		"MILESTONE_DONE",
+		"MISSED",
+		"UNREAD_MESSAGE",
+		"WROTE_TODAY",
+	],
 } as const;
 
 export const PostedCardSchema = {
@@ -19882,6 +20322,20 @@ export const RuntimeRoleSchema = {
 	examples: ["SERVER"],
 } as const;
 
+export const SaveMentoringPlanDraftRequestSchema = {
+	type: "object",
+	properties: {
+		draft: {
+			$ref: "#/components/schemas/MentoringPlanDocument",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["draft", "revision"],
+} as const;
+
 export const SavePersonalGoalSchema = {
 	type: "object",
 	properties: {
@@ -20471,6 +20925,60 @@ export const SetMemberHiddenRequestSchema = {
 		},
 	},
 	required: ["hidden"],
+} as const;
+
+export const SetMentoringPlanAudienceRequestSchema = {
+	type: "object",
+	properties: {
+		accountIds: {
+			type: "array",
+			description: "Everybody whom the plan is for. Leave it empty for the whole workspace",
+			items: {
+				type: "string",
+				pattern: "[1-9][0-9]{0,17}",
+			},
+			maxItems: 500,
+			minItems: 0,
+		},
+		audience: {
+			$ref: "#/components/schemas/PlanAudience",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["accountIds", "audience", "revision"],
+} as const;
+
+export const SetMentoringPlanContactRequestSchema = {
+	type: "object",
+	properties: {
+		accountId: {
+			type: "string",
+			pattern: "[1-9][0-9]{0,17}",
+		},
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+	},
+	required: ["accountId", "revision"],
+} as const;
+
+export const SetMentoringPlanStatusRequestSchema = {
+	type: "object",
+	properties: {
+		revision: {
+			type: "integer",
+			format: "int64",
+		},
+		status: {
+			$ref: "#/components/schemas/MentoringPlanStatus",
+			description: "PUBLISHED or WITHDRAWN",
+		},
+	},
+	required: ["revision", "status"],
 } as const;
 
 export const SetPracticeRepositoryRequestSchema = {
@@ -23728,6 +24236,38 @@ export const WeeklyDigestFeedbackSchema = {
 		"practiceSlug",
 		"replaced",
 		"withdrawn",
+	],
+} as const;
+
+export const WeeklyPlanMomentSchema = {
+	allOf: [
+		{
+			$ref: "#/components/schemas/PlanMoment",
+		},
+		{
+			type: "object",
+			properties: {
+				day: {
+					type: "string",
+					enum: ["MONDAY", "TUESDAY", "WEDNESDAY", "THURSDAY", "FRIDAY", "SATURDAY", "SUNDAY"],
+				},
+				help: {
+					type: "string",
+					maxLength: 500,
+					minLength: 0,
+				},
+				key: {
+					type: "string",
+					maxLength: 64,
+					minLength: 0,
+					pattern: "[a-z0-9]+(-[a-z0-9]+)*",
+				},
+				time: {
+					type: "string",
+					example: "09:00",
+				},
+			},
+		},
 	],
 } as const;
 

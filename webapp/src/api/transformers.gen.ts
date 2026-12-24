@@ -53,6 +53,7 @@ import type {
 	CreateConnectionResponse,
 	CreateFeedbackDecisionResponse,
 	CreateHostPairingResponse,
+	CreateMentoringPlanResponse,
 	CreatePracticeGroupResponse,
 	CreatePracticeResponse,
 	CreateResultMarkResponse,
@@ -91,6 +92,8 @@ import type {
 	GetItemFactsResponse,
 	GetItemTraceResponse,
 	GetLlmUsageReportResponse,
+	GetMentoringPlanResponse,
+	GetMentoringPlanVersionResponse,
 	GetOpenWorkResponse,
 	GetOutlineApiKeyStatusResponse,
 	GetOwnActivityResponse,
@@ -155,6 +158,8 @@ import type {
 	ListLinkedIdentitiesResponse,
 	ListMcpClientGrantsResponse,
 	ListMembershipsResponse,
+	ListMentoringPlansResponse,
+	ListMentoringPlanVersionsResponse,
 	ListMyProductFeedbackResponse,
 	ListOutlineCollectionsResponse,
 	ListOwnGroupReviewsResponse,
@@ -197,6 +202,7 @@ import type {
 	PostedCard,
 	PracticePageCopyOnly,
 	PracticePageFeedback,
+	PreviewMentoringPlanResponse,
 	ReadResponse,
 	RecheckFeedbackDeliveryResponse,
 	RecordTeamDecisionResponse,
@@ -206,6 +212,7 @@ import type {
 	RegisterOutlineCollectionResponse,
 	RegisterSlackChannelResponse,
 	RemoveLabelFromTeamResponse,
+	RemoveMentoringPlanContactResponse,
 	RemoveResultMarkResponse,
 	ReorderPracticeGroupsResponse,
 	ReplaceOwnFeedbackResponseResponse,
@@ -218,11 +225,15 @@ import type {
 	ResolveWorkAcrossWorkspacesResponse,
 	RetryFeedbackResponse,
 	ReusedScanReportItem,
+	SaveMentoringPlanDraftResponse,
 	ScheduleErasureResponse,
 	SendCardCommandResponse,
 	SetConversationVoteResponse,
 	SetGroupFeedbackModeResponse,
 	SetMemberHiddenResponse,
+	SetMentoringPlanAudienceResponse,
+	SetMentoringPlanContactResponse,
+	SetMentoringPlanStatusResponse,
 	SetPracticeFeedbackModeResponse,
 	SetPracticeRepositoryResponse,
 	SetReviewScheduleEnabledResponse,
@@ -1676,6 +1687,122 @@ export const getActivityWorkListResponseTransformer = async (
 	data: any,
 ): Promise<GetActivityWorkListResponse> => {
 	data = activityWorkListSchemaResponseTransformer(data);
+	return data;
+};
+
+const mentoringPlanSummarySchemaResponseTransformer = (data: any) => {
+	data.updatedAt = new Date(data.updatedAt);
+	return data;
+};
+
+export const listMentoringPlansResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringPlansResponse> => {
+	data = data.map((item: any) => mentoringPlanSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanSchemaResponseTransformer = (data: any) => {
+	if (data.publishedAt) {
+		data.publishedAt = new Date(data.publishedAt);
+	}
+	return data;
+};
+
+export const createMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<CreateMentoringPlanResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const getMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringPlanResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanAudienceResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanAudienceResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const removeMentoringPlanContactResponseTransformer = async (
+	data: any,
+): Promise<RemoveMentoringPlanContactResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanContactResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanContactResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+export const saveMentoringPlanDraftResponseTransformer = async (
+	data: any,
+): Promise<SaveMentoringPlanDraftResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+const planPreviewStepSchemaResponseTransformer = (data: any) => {
+	data.at = new Date(data.at);
+	return data;
+};
+
+const planPreviewTimelineSchemaResponseTransformer = (data: any) => {
+	data.steps = data.steps.map((item: any) => planPreviewStepSchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanPreviewSchemaResponseTransformer = (data: any) => {
+	data.timelines = data.timelines.map((item: any) =>
+		planPreviewTimelineSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+export const previewMentoringPlanResponseTransformer = async (
+	data: any,
+): Promise<PreviewMentoringPlanResponse> => {
+	data = mentoringPlanPreviewSchemaResponseTransformer(data);
+	return data;
+};
+
+export const setMentoringPlanStatusResponseTransformer = async (
+	data: any,
+): Promise<SetMentoringPlanStatusResponse> => {
+	data = mentoringPlanSchemaResponseTransformer(data);
+	return data;
+};
+
+const mentoringPlanVersionSummarySchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const listMentoringPlanVersionsResponseTransformer = async (
+	data: any,
+): Promise<ListMentoringPlanVersionsResponse> => {
+	data = data.map((item: any) => mentoringPlanVersionSummarySchemaResponseTransformer(item));
+	return data;
+};
+
+const mentoringPlanVersionSchemaResponseTransformer = (data: any) => {
+	data.publishedAt = new Date(data.publishedAt);
+	return data;
+};
+
+export const getMentoringPlanVersionResponseTransformer = async (
+	data: any,
+): Promise<GetMentoringPlanVersionResponse> => {
+	data = mentoringPlanVersionSchemaResponseTransformer(data);
 	return data;
 };
 
