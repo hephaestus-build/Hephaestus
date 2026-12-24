@@ -352,7 +352,8 @@ A mandatory trial invites empty runs.
 
 Decision 7 said that the entity carries a framework filter on the state.
 Hibernate does not keep the plan of a query while a filter is enabled in the session, whatever the query reads.
-The filter was enabled in every session, so the server translated each HQL read into SQL again on every call.
+The filter was enabled in every session, so the server translated each JPQL read into SQL again on every call.
+Without a filter, Hibernate can keep the plan of a read, but not of a read with a list parameter or an entity graph.
 
 - The filter is gone. Each query of the practice repository names the state, or has `WithDrafts` in its name.
 - What a draft reaches does not change.

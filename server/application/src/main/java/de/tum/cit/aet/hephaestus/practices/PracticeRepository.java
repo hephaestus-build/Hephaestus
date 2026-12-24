@@ -19,7 +19,7 @@ import org.springframework.data.repository.query.Param;
 /**
  * Each query here names the state, so a draft never reaches selection, a member or a review (ADR 0118 decision 7). A
  * query that includes drafts has {@code WithDrafts} in its name. A Hibernate filter must not hide them: while one is
- * enabled in a session, Hibernate keeps the plan of no query and translates each one again on every call.
+ * enabled in a session, Hibernate keeps no query plan and translates each JPQL query again on every call.
  */
 @WorkspaceAgnostic("Reads carry workspaceId; primary-key locks and writes run after tenant validation")
 public interface PracticeRepository extends JpaRepository<Practice, Long> {

@@ -2641,7 +2641,8 @@ A developer's disagreement does not mark a result automatically.
 A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, so a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
 A query that includes drafts has `WithDrafts` in its name. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
 
-Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate does not keep the plan of a query, and it translates each query again on every call.
+Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate keeps the plan of no query, and it translates each JPQL query again on every call.
+Without a filter it can keep the plan of a query, but not of a query with a list parameter or an entity graph.
 
 `DraftPracticeFilterArchTest` fails on a method of `PracticeRepository` that names neither the state nor drafts, on a read of practices in another repository or through the entity manager, on an inherited read such as `findAll`, on a new association that leads to practices, and on an enabled Hibernate filter.
 It also fails on a native read of `practice` that does not say `state = 'ACTIVE'`.
