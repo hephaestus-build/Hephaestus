@@ -676,10 +676,15 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     Map.of("nodes", List.of(actor(coAuthor, "co-author")))));
             when(authorResolver.resolveByLogin(null, 2L)).thenReturn(null);
             lenient().when(authorResolver.resolveByLogin("co-author", 2L)).thenReturn(9L);
+            lenient()
+                    .when(contributorRepository.backfillUserIdByEmail(coAuthor, 1L, 9L))
+                    .thenReturn(1);
             when(erasure.removeIfErased(eq(2L), any(), eq(coAuthor)))
                     .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked rows")
+                    .isZero();
 
             verify(erasure).removeIfErased(2L, 5L, coAuthor);
             verify(contributorRepository, never()).backfillUserIdByEmail(anyString(), anyLong(), any());
@@ -693,7 +698,9 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of(new CommitContributorRepository.UnlinkedCoAuthor(coAuthor, SHA)));
             when(erasure.removeIfErased(2L, null, coAuthor)).thenReturn(true);
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked rows")
+                    .isZero();
 
             verify(graphQlClientProvider, never()).forScope(anyLong(), any());
         }
@@ -704,10 +711,15 @@ class CommitAuthorEnrichmentServiceTest extends BaseUnitTest {
                     .thenReturn(List.of(EMAIL));
             gitHubReturns(
                     Map.of("author", actor(EMAIL, "author"), "committer", actor("committer@example.com", "committer")));
+            lenient()
+                    .when(commitRepository.bulkUpdateAuthorIdByEmail(EMAIL, 1L, 7L))
+                    .thenReturn(1);
             when(erasure.removeIfErased(eq(2L), any(), eq(EMAIL)))
                     .thenAnswer(call -> Objects.equals(call.getArgument(1), 5L));
 
-            service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null);
+            assertThat(service.enrichCommitAuthors(1L, "owner/repo", 1L, 2L, null))
+                    .as("linked commits")
+                    .isZero();
 
             verify(erasure).removeIfErased(2L, 5L, EMAIL);
             verify(commitRepository, never()).bulkUpdateAuthorIdByEmail(anyString(), anyLong(), any());
