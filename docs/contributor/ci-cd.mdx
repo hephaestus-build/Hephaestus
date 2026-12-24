@@ -1106,6 +1106,8 @@ Database tests, drills and browser suites have their own path conditions.
 Kubernetes qualification stays on same-repository pull requests, because it boots this run's own images. A draft does not select it.
 
 The `kubernetes` path filter selects the cluster legs for chart, platform, sandbox, gateway and agent-image changes.
+It also selects them for the code that stops and erases a running conversation, because the removal drill proves that erasure.
+That code is `mentor/conversation`, `mentor/runtime`, the cancellation of a run in `agentruns/run` and the agent's `turn.ts`.
 A selected ordinary PR runs the latest-minor `amd64` install, upgrade, isolation probes and adapter qualification.
 It also runs the [replacement-storage recovery drill](#recovery-tests) when its inputs change.
 
@@ -1474,7 +1476,7 @@ Thus, it builds no image and runs no cluster leg unless the pull request carries
 
 If `Changes` passed, **Re-run failed jobs** keeps its result, so it keeps the draft tier.
 The merge group runs the suites and the images that a draft skips.
-It skips the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill), which run only on pull requests and nightly.
+It also runs the [recovery drill](#recovery-tests) and the [release history drill](#release-history-drill) when their inputs change.
 A pull request that goes back to draft (`converted_to_draft`) starts no run. Its next push runs the draft tier.
 
 ### Reuse of the draft run
@@ -2081,9 +2083,9 @@ To repeat a failure locally, run its class with `--tests`, or run the shard with
 
 ## Recovery tests
 
-The latest-minor `amd64` leg runs the replacement-storage recovery drill nightly and on pull requests that change its inputs.
+The latest-minor `amd64` leg runs the replacement-storage recovery drill nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
 The `kubernetes-recovery` path filter owns those inputs: the chart, PostgreSQL image, drill script and qualification workflows.
-Merge groups skip this destructive drill.
+A layer of a stack can reach the queue from the light tier, which runs no cluster. Thus, the merge group repeats the drill.
 
 The drill backs PostgreSQL up to a disposable S3-compatible server and archives a later WAL-only row.
 It removes the disposable source claim, provisions a fresh claim and volume on a replacement k3d node, and restores through the chart.
@@ -2093,14 +2095,15 @@ It preserves the cluster configuration and Secrets. It does not rehearse recover
 
 ## Release history drill
 
-The latest-minor `amd64` leg runs `scripts/release-history-drill.ts` nightly and on pull requests that change the server template of the chart or the drill.
-The `release-history` path filter owns those inputs.
+The latest-minor `amd64` leg runs `scripts/release-history-drill.ts` nightly. A merge group that changes the drill's inputs runs it too, and so does such a pull request if it [runs the cluster](#two-verification-tiers).
+The `release-history` path filter owns those inputs: the server template of the chart and the drill.
+
 After the install and the upgrade, each recorded revision must be one that the cluster rolled out. The newest must be the running one.
 Then it deletes a server Pod, runs `helm rollback` to the install, and runs `kubectl rollout undo`.
 It requires that the restart adds no entry and that each rollback adds its new revision as the newest entry.
 
 The Helm leg runs before the kubectl leg. `kubectl rollout undo` takes over fields, and a later Helm change to them conflicts.
-The drill is the last step of the leg for the same reason. It rolls the release back twice, so merge groups skip it.
+The drill is the last step of the leg for the same reason.
 A change to `operations/release` alone does not start the Kubernetes legs. Its integration tests and the nightly run cover it.
 
 ## Workflow validation
@@ -2540,6 +2543,8 @@ The required docs build still runs in the tooling leg, and `vp run docs:dev` ser
 
 **Webapp stories** checks the built components without a preview service.
 It follows imports in the current build and opens up to 150 affected stories.
+In a merge group, the changed files of the entries ahead of it count too.
+
 The plain frame check uses the viewport that the story names, or 1440 × 900 pixels if it names none.
 A render or interaction error fails this required job.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.

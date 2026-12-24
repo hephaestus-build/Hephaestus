@@ -712,9 +712,10 @@ jobs:
       - name: Check affected story renders
         if: inputs.light_tier != 'true' && inputs.draft_tier != 'true'
         env:
+          # A merge group diffs from where it leaves main: a group that passes also merges the entries ahead of it.
           # A pull request has no value here and diffs from HEAD^1, the base its merge commit merged into. Its
           # base.sha stays where the base stood at the last base update, and its `before` is the previous head.
-          BASE_SHA: ${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}
+          BASE_SHA: ${{ inputs.merge_group_base || github.event_name == 'push' && github.event.before || '' }}
         run: |
           set -euo pipefail
           mkdir -p .context

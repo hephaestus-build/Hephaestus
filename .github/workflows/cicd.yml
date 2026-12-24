@@ -86,8 +86,8 @@ jobs:
       # Only a merge group starts the server image it builds, when the image or the chart's JVM options change.
       queue-server-image: ${{ (github.event_name == 'merge_group' && (steps.filter.outputs.server-image == 'true' || steps.filter.outputs.build-config == 'true' || steps.filter.outputs.kubernetes == 'true')) }}
       kubernetes: ${{ steps.filter.outputs.kubernetes }}
-      kubernetes-recovery: ${{ github.event_name == 'pull_request' && steps.filter.outputs.kubernetes-recovery == 'true' }}
-      release-history: ${{ github.event_name == 'pull_request' && steps.filter.outputs.release-history == 'true' }}
+      kubernetes-recovery: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.kubernetes-recovery == 'true' }}
+      release-history: ${{ (github.event_name == 'pull_request' || github.event_name == 'merge_group') && steps.filter.outputs.release-history == 'true' }}
       # Checks that a release runs, selected when a change touches what they guard, so the change
       # that would break one fails on its own CI: ci-cd.mdx § Release checks on the change.
       # A push to main runs neither: its merge group did, and the nightly run on main repeats them.
@@ -591,6 +591,10 @@ jobs:
               # Lint and typecheck of the scripts below server/ and of the webapp's tools run on this leg.
               - 'server/**/*.{js,ts}'
               - 'webapp/tools/**'
+              # Node runs these files of the two apps, and only the Windows leg shows that they run there too.
+              - '{webapp,extension}/*.{ts,json,jsonc}'
+              - '{webapp,extension}/.storybook/**'
+              - 'webapp/scripts/**'
               # The docs use these colors.
               - 'webapp/src/styles/theme-tokens.css'
               - 'docs/**'
@@ -913,6 +917,13 @@ jobs:
               - 'server/application/src/main/java/**/agentruns/sandbox/**'
               - 'server/application/src/main/java/**/agentruns/gateway/**'
               - 'server/application/src/main/java/**/mentor/gateway/**'
+              # The removal drill proves on a cluster that a deleted question stops the reply that runs on it,
+              # and that no later model request holds the removed text.
+              - 'server/application/src/main/java/**/mentor/conversation/**'
+              - 'server/application/src/main/java/**/mentor/runtime/**'
+              - 'server/application/src/main/java/**/agentruns/run/{AgentRuns,AgentRunRepository}.java'
+              - 'server/application/src/main/resources/agent/turn.ts'
+              - 'server/application/src/main/resources/agent/conversation-host-protocol.ts'
               - 'server/application/src/main/resources/application*.yml'
               - 'docker/agents/**'
               - 'docker/postgres/**'

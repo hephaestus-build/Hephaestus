@@ -411,14 +411,15 @@ void describe("ci-contract: tooling", () => {
 			contents: "read",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
-		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
-		// the previous head of the branch.
+		// A group that passes also merges the entries ahead of it, whose own group may have failed, so the
+		// affected story check diffs from where the group leaves main. It diffs a pull request from HEAD^1. Its
+		// base.sha can be older, and its `before` is the previous head of the branch.
 		assert.equal(
 			namedStep(quality, ["jobs", "webapp-stories"], "Check affected story renders").getIn([
 				"env",
 				"BASE_SHA",
 			]),
-			`\${{ github.event_name == 'merge_group' && github.event.merge_group.base_sha || github.event_name == 'push' && github.event.before || '' }}`,
+			`\${{ inputs.merge_group_base || github.event_name == 'push' && github.event.before || '' }}`,
 		);
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
