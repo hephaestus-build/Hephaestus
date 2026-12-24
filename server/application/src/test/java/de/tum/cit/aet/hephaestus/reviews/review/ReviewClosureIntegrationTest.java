@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 
+import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
@@ -22,6 +23,7 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStart;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
+import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
@@ -138,7 +140,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
     @Test
     void shouldEndAQueuedEventReviewBeforeItsSandboxWhenANewerReviewTakesOverEveryPractice() {
         var scenario = data.scenario();
-        long account = Objects.requireNonNull(scenario.account().getId());
+        long account = known(scenario.account());
         var older = data.activeReview(
                 scenario, account, ReviewStatus.QUEUED, Instant.now().minusSeconds(120), null);
         var newer = data.activeReview(
@@ -168,6 +170,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         older.getId()))
                 .containsExactly("WITHHELD/REPLACED");
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
+        assertThat(recorded(older.getId()))
+                .as("the review took the person up, though every practice ended before the review did")
+                .containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
         var again = transactions.execute(ignored -> starts.endBeforeStart(workspace, older.getId()));
         assertThat(again).as("an ended review is never ended twice").isNull();
         assertThat(ended("cancelled", "replaced")).isEqualTo(before + 1);
@@ -422,6 +427,9 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         id))
                 .containsExactly("WITHHELD/ROLE_UNAVAILABLE");
         assertThat(ended("partial", "readiness_refused")).isEqualTo(before + 1);
+        assertThat(recorded(id))
+                .as("a review that never took a person up has no record of them")
+                .containsExactly("WORK SILENT NO_FEEDBACK");
     }
 
     @Test
@@ -463,7 +471,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     @Test
     void shouldWithholdAQueuedPracticeWhenAReviewWithoutAJobIsCancelled() {
-        var pending = admissions.pending(data.scenario(), Instant.now(), null);
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         jdbc.update(
                 "UPDATE review_item SET job_id=NULL WHERE review_id=?",
                 pending.review().getId());
@@ -479,6 +488,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
         assertClosedWithheld(pending, "CANCELLED");
         assertThat(ended("cancelled", "cancelled")).isEqualTo(before + 1);
+        assertThat(recorded(pending.review().getId()))
+                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
     }
 
     /**
@@ -491,7 +502,8 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
         "PERSON_DATA_ERASED, CANCELLED/CANCELLED"
     })
     void shouldSettleAReviewFromItsJobsRecordedPersonDataCancellation(String cause, String ended) {
-        var pending = admissions.pending(data.scenario(), Instant.now(), null);
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
         RuntimeJobTestData.updateJobs(
                 jdbc,
                 "UPDATE review_job SET status='CANCELLED',started_at=NULL,completed_at=now(),cancellation_reason=?"
@@ -511,6 +523,63 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
                         pending.review().getWorkspaceId(),
                         pending.review().getId()))
                 .isEqualTo(ended);
+        assertThat(recorded(pending.review().getId()))
+                .as("the review does not read as cancelled when nobody cancelled it")
+                .containsExactly("PERSON SILENT NO_FEEDBACK", "WORK SILENT NO_FEEDBACK");
+    }
+
+    /** No mentor writes to a person whose practices selection left out, so nothing would end a record of them. */
+    @Test
+    void shouldOpenARecordOnlyForThePersonThatTheReviewTookUp() {
+        var scenario = data.scenario();
+        var pending = admissions.pending(scenario, Instant.now(), known(scenario.account()));
+        var review = pending.review();
+        jdbc.update("UPDATE review SET feedback_producer='MENTOR' WHERE id=?", review.getId());
+        data.withheldAtCreation(scenario, review);
+        jdbc.update(
+                "UPDATE review_item SET detail=jsonb_build_object('developerId',?::bigint)"
+                        + " WHERE review_id=? AND state='WITHHELD'",
+                known(data.member(review.getWorkspaceId())),
+                review.getId());
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status='COMPLETED',processing_status='DONE',completed_at=now() WHERE id=?",
+                pending.jobId());
+        var now = Instant.now();
+
+        reviews.complete(
+                review.getWorkspaceId(), review.getId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now));
+
+        assertThat(recorded(review.getId())).containsExactly("PERSON OPEN", "WORK OPEN");
+        assertThat(PostgreSQLTestContainer.ownerJdbc()
+                        .queryForObject(
+                                "SELECT account_id FROM review_feedback WHERE review_id=? AND audience='PERSON'",
+                                Long.class,
+                                review.getId()))
+                .isEqualTo(scenario.account().getId());
+    }
+
+    /** Links an identity, without which an account gets no record. */
+    private long known(Account account) {
+        long id = Objects.requireNonNull(account.getId());
+        jdbc.update(
+                "WITH provider AS (INSERT INTO identity_provider(type,server_url) VALUES ('GITLAB',?) RETURNING id)"
+                        + " INSERT INTO identity(account_id,provider_id,provider_user_key,linked_via)"
+                        + " SELECT ?,id,?,'MANUAL' FROM provider",
+                "https://" + UUID.randomUUID() + ".example.test",
+                id,
+                Long.toString(id));
+        return id;
+    }
+
+    /** What the review left as records of its feedback: the audience, the state and the reason. */
+    private static List<@Nullable String> recorded(UUID review) {
+        return PostgreSQLTestContainer.ownerJdbc()
+                .queryForList(
+                        "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id=?"
+                                + " ORDER BY audience",
+                        String.class,
+                        review);
     }
 
     /**

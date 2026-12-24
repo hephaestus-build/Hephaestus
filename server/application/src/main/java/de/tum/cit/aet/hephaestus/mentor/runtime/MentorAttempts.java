@@ -67,6 +67,7 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private final List<MentorRequestKindRules> kinds;
     private final MentorReviewSignals signals;
     private final ExhaustedClaims exhausted;
+    private final ReviewEndings endings;
 
     /**
      * Leases up to {@code limit} due attempts of the class for one account. A claim never waits: a held owner row, request
@@ -239,13 +240,14 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 case PROVIDER_UNAVAILABLE -> MentorAttempt.EndReason.PROVIDER_UNAVAILABLE;
                 default -> throw new IllegalStateException("The control pass never ends a request as " + reason);
             };
+            var row = attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
+            if (!endings.tryHold(row)) continue;
             int live = attempts.liveAttempts(account, request);
             if (attempts.endLiveOrSkip(account, request, end.name()) < live) continue;
             if (!writable && kind == MentorRequest.Kind.MESSAGE) reason = MentorRequest.EndReason.OWNER_UNAVAILABLE;
             var state = reason == MentorRequest.EndReason.DEADLINE_PASSED
                     ? MentorRequest.State.EXPIRED
                     : MentorRequest.State.FAILED;
-            var row = attempts.requestOf(account, OwnerKind.PERSONAL, request).orElseThrow();
             var settlement = Settlement.of(row, state, reason, null);
             if (!settle(account, row, settlement)) continue;
             settled++;
@@ -403,19 +405,22 @@ public class MentorAttempts implements PersonalAttemptLeases {
                         reason == null ? null : reason.name(),
                         to.decision())
                 != 1) return false;
-        if (request.getKind() == MentorRequest.Kind.REVIEW)
+        if (request.getKind() == MentorRequest.Kind.REVIEW) {
+            endings.requestEnded(request, to.cause(), to.decision());
             signals.requestEnded(account, request.getId(), to.state(), reason, to.decision());
+        }
         return true;
     }
 
     /**
      * How a request settles. A review whose work's part is stored has its answer, so whatever ended the attempt later
      * ended only the person's page: the request is answered, the stored work outcome stands, and an undecided page is
-     * {@code NOT_RUN}. The attempt keeps its own end reason, which says why.
+     * {@code NOT_RUN}. The attempt keeps its own end reason, {@code cause}, which says why.
      */
     private record Settlement(
             MentorRequest.State state,
             MentorRequest.@Nullable EndReason reason,
+            MentorRequest.@Nullable EndReason cause,
             @Nullable ReviewDecision decision) {
         static Settlement of(
                 MentorRequest request,
@@ -423,10 +428,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
                 MentorRequest.@Nullable EndReason reason,
                 @Nullable ReviewDecision decision) {
             @Nullable ReviewOutcome work = request.getWorkOutcome();
-            if (work == null) return new Settlement(state, reason, decision);
+            if (work == null) return new Settlement(state, reason, reason, decision);
             return new Settlement(
                     MentorRequest.State.ANSWERED,
                     MentorRequest.EndReason.REVIEWED,
+                    reason,
                     new ReviewDecision(
                             work,
                             decision == null ? null : decision.advice(),
@@ -474,6 +480,8 @@ public class MentorAttempts implements PersonalAttemptLeases {
     /** A prepare refusal always fails the request, so {@code end} names its state and reason. */
     private PrepareResult refuse(
             AttemptLease lease, End end, MentorRequest request, @Nullable MentorRequestKindRules rules) {
+        // The next claim refuses it again.
+        if (!endings.tryHold(request)) return new PrepareResult.Lost();
         var state = Objects.requireNonNull(end.request());
         var reason = Objects.requireNonNull(end.reason());
         var settlement = Settlement.of(request, state, reason, null);

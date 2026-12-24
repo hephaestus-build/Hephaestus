@@ -4,6 +4,7 @@ import static de.tum.cit.aet.hephaestus.platform.persistence.TransactionCallback
 
 import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackStopReason;
+import de.tum.cit.aet.hephaestus.mentor.spi.SilenceReason;
 import de.tum.cit.aet.hephaestus.platform.logging.StructuredLogKeys;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.review.FeedbackReviews;
@@ -26,8 +27,8 @@ import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Component;
 
 /**
- * The one writer of a feedback's delivery state. It counts each settled state that feedback reaches, and the time from
- * a review's occasion to its first posted copy, once the transaction commits.
+ * The one writer of a feedback's delivery state. It counts each settled state that feedback reaches, feedback that could
+ * not be written, and the time from a review's occasion to its first posted copy, once the transaction commits.
  */
 @Component
 @ConditionalOnServerRole
@@ -73,6 +74,7 @@ public class FeedbackOutcomes {
             for (FeedbackStopReason reason : FeedbackStopReason.values()) {
                 settled(destination, FeedbackState.WITHHELD, reason);
             }
+            notWrittenTo(destination);
         }
         for (ReviewOrigin trigger : ReviewOrigin.values()) {
             firstDelivery(trigger);
@@ -88,6 +90,14 @@ public class FeedbackOutcomes {
             counter.increment();
             logSettled(row, row.getState(), row.getStopReason());
         });
+    }
+
+    /**
+     * Counts feedback that could not be written, so it has no row. It writes no log line: a failed text for one person
+     * says that there was something private to say.
+     */
+    void notWritten(FeedbackDestination destination) {
+        afterCommit(notWrittenTo(destination)::increment);
     }
 
     /** Writes the delivery state of {@code row}, which holds the state that it replaces. */
@@ -165,6 +175,14 @@ public class FeedbackOutcomes {
     }
 
     private Counter settled(FeedbackDestination destination, FeedbackState state, @Nullable FeedbackStopReason reason) {
+        return counter(destination, state, reasonLabel(reason));
+    }
+
+    private Counter notWrittenTo(FeedbackDestination destination) {
+        return counter(destination, FeedbackState.WITHHELD, label(SilenceReason.NOT_WRITTEN.name()));
+    }
+
+    private Counter counter(FeedbackDestination destination, FeedbackState state, String reason) {
         return registry.counter(
                 FeedbackMetrics.FEEDBACK_SETTLED,
                 "destination",
@@ -172,7 +190,7 @@ public class FeedbackOutcomes {
                 "state",
                 label(state.name()),
                 "reason",
-                reasonLabel(reason));
+                reason);
     }
 
     /**

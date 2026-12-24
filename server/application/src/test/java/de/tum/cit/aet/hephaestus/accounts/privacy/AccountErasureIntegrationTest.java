@@ -2628,6 +2628,15 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                     firstWorkspace,
                     "erasure-test:" + holder.getId(),
                     holder.getId());
+        // What Hephaestus said to each person after one review: the erasure deletes only the target's record.
+        for (Account reader : List.of(targetAccount, otherAccount))
+            PostgreSQLTestContainer.ownerJdbc()
+                    .update(
+                            "INSERT INTO review_feedback(id,workspace_id,review_id,audience,account_id,state)"
+                                    + " VALUES (gen_random_uuid(),?,?,'PERSON',?,'FEEDBACK')",
+                            firstWorkspace,
+                            firstResult.getReviewId(),
+                            reader.getId());
         PersonScope otherScope = resolver.resolve(Objects.requireNonNull(otherAccount.getId()), List.of());
         // Shared source aggregates change; compare the other person's own rows.
         PersonScope otherPrimaryScope =
