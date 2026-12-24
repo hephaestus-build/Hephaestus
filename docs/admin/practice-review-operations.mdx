@@ -114,6 +114,7 @@ An event starts no review of a stopped practice.
 A queued review that starts after the stop leaves the practice out with the reason `PRACTICE_STOPPED`. Its other practices continue.
 
 Feedback that was not sent before the stop is refused with the same reason.
+A send that is already in progress at the time of the stop can still arrive.
 If only a part of the feedback was posted, the rest is not sent. A retry of a copy that failed before the stop is refused.
 A resume does not send that feedback and does not start those reviews. The next event or request on the work reviews the practice again.
 
