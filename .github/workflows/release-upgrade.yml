@@ -1,4 +1,6 @@
 name: Release / Seeded upgrade
+# The main status issue reads this title: a manual run with other inputs says nothing about main.
+run-name: Release / Seeded upgrade${{ (inputs.candidate-sha || inputs.previous-tag) && ' with other inputs' || '' }}
 
 on:
   workflow_call:

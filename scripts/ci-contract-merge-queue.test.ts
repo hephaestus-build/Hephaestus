@@ -2478,11 +2478,8 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		nightly.getIn(["jobs", "Kubernetes", "with", "ref"]),
 		nightly.getIn(["jobs", "Kubernetes", "with", "commit"]),
 	);
-	// A failed scheduled run fails no pull request, so it reports on a tracking issue.
-	assert.equal(nightly.getIn(["jobs", "report", "if"]), "failure()");
-	assert.equal(nightly.getIn(["jobs", "report", "permissions", "issues"]), "write");
 	// The sandbox footprint benchmark: on the tested main build only, read-only, and it yields to the
-	// merge queue by skipping instead of failing; its failure has a tracking issue of its own.
+	// merge queue by skipping instead of failing.
 	const triggers = nightly.get("on");
 	assert.ok(isMap(triggers));
 	assert.deepEqual(
@@ -2510,14 +2507,6 @@ void test("a pull request runs the chart and the latest k3s on amd64; the queue 
 		/^always\(\) && /u,
 		"the logs survive a failure",
 	);
-	const reportNeeds = nightly.getIn(["jobs", "report", "needs"]);
-	assert.ok(isSeq(reportNeeds));
-	assert.ok(reportNeeds.items.some((item) => isScalar(item) && item.value === "footprint"));
-	assert.match(
-		String(nightly.getIn(["jobs", "report", "steps", 0, "run"])),
-		/The nightly sandbox footprint run failed/u,
-	);
-
 	const minors = ["1.35", "1.37"];
 	assert.deepEqual(clusterLegs(false), ["k3d 1.37 amd64"]);
 	assert.deepEqual(clusterLegs(false, true), ["k3d 1.37 amd64"]);

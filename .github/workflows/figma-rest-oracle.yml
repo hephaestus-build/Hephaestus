@@ -3,7 +3,7 @@ name: CI / Figma plugin REST oracle
 # Figma can change what its plugin API gives without any change here, so this run compares the plugin's recorded
 # captures with Figma's REST API for the same fixture file (figma-plugin/test-fixtures/README.md). Only a person starts
 # it, and only on main: no pull request ref, fork commit or other branch runs with the token. The pull request that
-# commits the first recordings adds the weekly schedule and the scheduled-failures entry.
+# commits the first recordings adds the weekly schedule and the main-status entry.
 on:
   workflow_dispatch:
 
