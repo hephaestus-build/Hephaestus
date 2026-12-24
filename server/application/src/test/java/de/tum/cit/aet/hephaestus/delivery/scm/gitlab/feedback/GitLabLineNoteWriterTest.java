@@ -140,6 +140,29 @@ class GitLabLineNoteWriterTest extends BaseUnitTest {
         });
     }
 
+    /** Only the read of a started write still has the credential. */
+    @Test
+    void shouldReadACopyBackWhileTheWorkspaceIsSuspended() {
+        var connections = GitLabCallsFixture.connected(1L, SERVER, "glpat-test");
+        connections.suspend(1L);
+        channel = new GitLabLineNoteWriter(
+                GitLabCallsFixture.withGraphQlOf(graphQl, GitLabCallsFixture.answeredBy(connections, rest)),
+                new GitLabNotesApi(egressGuard),
+                egressGuard,
+                ScmFeedbackFixtures.resolver(),
+                diffVersions,
+                ScmFeedbackFixtures.formatter());
+        when(graphQl.graphQl(any())).thenReturn(client);
+        LineNote wanted = item("fix", "result:a:0");
+        stubDiscussions(
+                List.of(discussion("gid://Disc/A", List.of(note("gid://gitlab/Note/A", located(wanted), BOT)))), BOT);
+        noDrafts();
+
+        assertThat(channel.findPosted(target(), new OnWorkPackage(null, List.of(wanted))))
+                .extracting(CopyReceipt::externalRef)
+                .containsExactly("gid://gitlab/Note/A");
+    }
+
     @Test
     void shouldChooseTheAuthoredOriginalOverAHumanReplyCopyingItsMarker() {
         when(graphQl.graphQl(any())).thenReturn(client);

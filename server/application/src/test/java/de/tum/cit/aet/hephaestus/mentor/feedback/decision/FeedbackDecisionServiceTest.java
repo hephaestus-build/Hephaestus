@@ -9,7 +9,6 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionRequest;
@@ -77,7 +76,6 @@ class FeedbackDecisionServiceTest {
                     feedback,
                     copies,
                     mock(FeedbackVisibilityService.class),
-                    mock(ConfigAuditPort.class),
                     Optional.empty(),
                     deliveryTargets,
                     basis,

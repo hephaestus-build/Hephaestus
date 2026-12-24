@@ -5,10 +5,21 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyUnresolved;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyState;
+import de.tum.cit.aet.hephaestus.work.registry.RegisteredItemLabels;
+import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.util.Collection;
 import java.util.Comparator;
+import java.util.HashMap;
+import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.stereotype.Service;
@@ -21,23 +32,47 @@ public class FeedbackCopyCleanupCustody {
     private final FeedbackRepository feedback;
     private final FeedbackCopyRepository copies;
     private final AgentActions actions;
+    private final FeedbackBasisRepository basis;
+    private final RegisteredItemLabels labels;
+    private final Optional<UnresolvedCopyChecks> checks;
 
     /**
-     * Refuses while a copy of one of these feedback may still be written: its write started, it never posted, and no
-     * readback proved it absent. A conversation copy whose receipt settled it passes, also unconfirmed, as a posted one
-     * does: its turn ended, so nothing writes it any more. Each caller then treats it as a posted conversation copy. The
-     * person erasure redacts the answers of its turn and its admission decides whether a Slack reply needs an
+     * Refuses a person's erasure while a copy of one of these feedback may still be written: its write started, it
+     * never posted, and no readback proved it absent. A conversation copy whose receipt settled it passes, also
+     * unconfirmed, as a posted one does: its turn ended, so nothing writes it any more. Each caller then treats it as a
+     * posted conversation copy. The person erasure redacts the answers of its turn and its admission decides whether a Slack reply needs an
      * administrator's removal first (#5440). A claim that no receipt settled yet still refuses (#5449). An edit of a
      * comment that Hephaestus posted passes too, also when no read can prove the edit: the copy names that comment,
      * which holds the old or the new words, so the caller treats it as a posted copy.
-     * {@link FeedbackCopyRepository#UNRESOLVED} is the same rule in SQL.
+     * A refusal starts the check of every copy that it met ({@link #check}).
+     *
+     * <p>A copy that a readback could not settle ({@link #unansweredWork}) passes here only. The erasure lists it, and an
+     * administrator decided about it before the erasure started. {@link #release} still refuses it, because nobody
+     * decides about a copy in a purge or in retention.
      */
     @Transactional
     public void requireAcknowledged(long workspaceId, Collection<UUID> feedbackIds) {
-        refuseUnacknowledged(workspaceId, feedbackIds);
+        refuseUnacknowledged(workspaceId, feedbackIds, true);
     }
 
-    private void refuseUnacknowledged(long workspaceId, Collection<UUID> feedbackIds) {
+    /** Refuses a purge of the workspace as {@link #release} would, before the purge ends the workspace's connections. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void requireSettled(long workspaceId) {
+        var all = feedback.idsOfWorkspace(workspaceId).toArray(UUID[]::new);
+        refuseUnacknowledged(workspaceId, copies.writeFencedFeedbackIds(workspaceId, all), false);
+    }
+
+    /**
+     * Asks the provider about the unresolved copies of these feedback, once the caller's transaction has ended. It does
+     * nothing where no server role runs, and nothing for an answer in a conversation, which settles with its turn.
+     */
+    public void check(long workspaceId, Collection<UUID> feedbackIds) {
+        checks.ifPresent(started -> started.start(workspaceId, List.copyOf(feedbackIds)));
+    }
+
+    private void refuseUnacknowledged(long workspaceId, Collection<UUID> feedbackIds, boolean passUnanswered) {
+        var waiting = new LinkedHashSet<UUID>();
+        @Nullable PersonDataCopyUnresolved refusal = null;
         for (UUID id : feedbackIds.stream()
                 .sorted(Comparator.comparing(UUID::toString))
                 .toList()) {
@@ -55,15 +90,59 @@ public class FeedbackCopyCleanupCustody {
                         && !settledConversationCopy
                         && copy.getPostedAt() == null
                         && copy.getEditedRef() == null
-                        && (copy.getWriteStartedAt() != null || copy.getState() == FeedbackCopyState.WRITE_STARTED))
-                    throw unresolvedCopy(
-                            workspaceId,
-                            String.valueOf(row.get().getReviewId()),
-                            id.toString(),
-                            String.valueOf(copy.getId()),
-                            copy.getKind());
+                        && (copy.getWriteStartedAt() != null || copy.getState() == FeedbackCopyState.WRITE_STARTED)
+                        && !(passUnanswered && UnresolvedCopyChecks.unanswered(actions, workspaceId, id))) {
+                    waiting.add(id);
+                    if (refusal == null)
+                        refusal = unresolvedCopy(
+                                workspaceId,
+                                String.valueOf(row.get().getReviewId()),
+                                id.toString(),
+                                String.valueOf(copy.getId()),
+                                copy.getKind());
+                }
             }
         }
+        if (refusal == null) return;
+        check(workspaceId, waiting);
+        throw refusal;
+    }
+
+    /**
+     * Those of these feedback whose last readback ended without an answer, each with the address of its work. The
+     * address is empty when Hephaestus no longer knows one. A new check of such a feedback removes it from here while
+     * it runs.
+     */
+    @Transactional
+    public Map<UUID, String> unansweredWork(long workspaceId, Collection<UUID> feedbackIds) {
+        var unanswered = new HashSet<UUID>();
+        for (UUID id : feedbackIds) if (UnresolvedCopyChecks.unanswered(actions, workspaceId, id)) unanswered.add(id);
+        if (unanswered.isEmpty()) return Map.of();
+        var rows = feedback.findByWorkspaceIdAndIdIn(workspaceId, unanswered);
+        var urls = urls(
+                workspaceId,
+                rows.stream().map(Feedback::getItemId).filter(Objects::nonNull).collect(Collectors.toSet()));
+        return rows.stream()
+                .collect(Collectors.toMap(
+                        Feedback::getId, row -> row.getItemId() == null ? "" : urls.getOrDefault(row.getItemId(), "")));
+    }
+
+    private Map<Long, String> urls(long workspaceId, Set<Long> itemIds) {
+        if (itemIds.isEmpty()) return Map.of();
+        var items = basis.findItems(workspaceId, itemIds).stream()
+                .map(row -> new ItemRef(
+                        workspaceId,
+                        row.getId(),
+                        new ItemKind(row.getKind()),
+                        row.getSourceId(),
+                        row.getParentId(),
+                        row.getPath()))
+                .toList();
+        var urls = new HashMap<Long, String>();
+        labels.labels(workspaceId, items).forEach((id, label) -> {
+            if (label.url() != null) urls.put(id, label.url());
+        });
+        return urls;
     }
 
     /**
@@ -72,7 +151,7 @@ public class FeedbackCopyCleanupCustody {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void release(long workspaceId, Collection<UUID> feedbackIds) {
-        refuseUnacknowledged(workspaceId, feedbackIds);
+        refuseUnacknowledged(workspaceId, feedbackIds, false);
         ErasedFeedbackWrites.release(actions, workspaceId, feedbackIds);
     }
 
@@ -94,8 +173,9 @@ public class FeedbackCopyCleanupCustody {
                         ? copy + " is in an answer of Hephaestus that has no receipt yet."
                                 + " Try again when the answer's turn has ended and its receipt settled the copy."
                         : copy + " has an unresolved provider write."
-                                + " Open that feedback and select Check delivery."
-                                + " Try again when the check has confirmed the copy or proved it absent.",
+                                + " Hephaestus checks the work for the comment one time by itself, which can take more than"
+                                + " one hour. Try again after that. If the write is still unresolved then, open that"
+                                + " feedback and select Check delivery.",
                 List.of(new ExternalDelivery(workspaceId, unresolvedLocator(feedbackId, copyId, kind))));
     }
 
@@ -104,6 +184,14 @@ public class FeedbackCopyCleanupCustody {
         return "Feedback copy " + copyId + " of feedback " + feedbackId
                 + (kind == FeedbackCopyKind.CHAT_TURN
                         ? ": an answer without a receipt. Wait until its turn has ended."
-                        : ": unresolved provider write. Open that feedback and select Check delivery.");
+                        : ": unresolved provider write. Hephaestus checks it after the erasure starts.");
+    }
+
+    /**
+     * How the person data request page lists a copy that a readback could not settle. The page reads this form: it says
+     * that a comment may be on the work, and links it.
+     */
+    static String unansweredLocator(UUID copyId, String work) {
+        return "feedback-copy:" + copyId + (work.isEmpty() ? "" : "?on=" + work);
     }
 }

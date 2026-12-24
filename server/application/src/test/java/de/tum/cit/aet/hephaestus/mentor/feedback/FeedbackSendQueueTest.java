@@ -7,7 +7,6 @@ import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-import de.tum.cit.aet.hephaestus.accounts.audit.spi.ConfigAuditPort;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.AgentActions;
@@ -34,7 +33,6 @@ class FeedbackSendQueueTest {
             mock(FeedbackRepository.class),
             mock(FeedbackCopyRepository.class),
             mock(FeedbackVisibilityService.class),
-            mock(ConfigAuditPort.class),
             Optional.empty(),
             mock(WorkDeliveryTarget.class),
             mock(FeedbackBasisRepository.class),
