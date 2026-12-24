@@ -2,6 +2,7 @@ package de.tum.cit.aet.hephaestus.mentor.slack.item;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowableOfType;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.clearInvocations;
@@ -16,6 +17,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.GitProviderRegistry;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyRecorder;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionQueries;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConnections;
@@ -218,6 +220,33 @@ class ThreadItemSourceTest extends BaseUnitTest {
         when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
                 .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U2", 56L)));
         assertThat(source.pin(item, null).roles()).hasSize(2);
+    }
+
+    @Test
+    void shouldLeaveAThreadToTheOtherPersonWhoWroteInItWhenOnePersonRefuses() {
+        readyThread();
+        when(messages.findThreadMessages(anyLong(), any(), any(), any(), any()))
+                .thenReturn(List.of(turn("First", "U1", 55L), turn("Second", "U2", 56L)));
+        assertThat(source.hasOtherWriters(source.pin(item, null), Set.of(slackPerson("U1"))))
+                .isTrue();
+    }
+
+    @Test
+    void shouldAnswerAsForConsentThatIsNotActiveWhenOnlyTheRefusingPersonWroteInTheThread() {
+        readyThread();
+        var pinned = source.pin(item, null);
+        when(messages.countReadableTurns(7L, "T1", "C1", "1700000000.000000")).thenReturn(0L);
+        var withoutConsent = catchThrowableOfType(ItemCaptureException.class, () -> source.pin(item, null));
+
+        assertThat(catchThrowableOfType(
+                        ItemCaptureException.class, () -> source.hasOtherWriters(pinned, Set.of(slackPerson("U1")))))
+                .hasMessage(withoutConsent.getMessage())
+                .returns(ItemCaptureCode.CONSENT_WITHHELD, ItemCaptureException::code)
+                .returns(withoutConsent.code(), ItemCaptureException::code);
+    }
+
+    private static PersonIdentity slackPerson(String user) {
+        return new PersonIdentity(3L, user, "T1");
     }
 
     @Test

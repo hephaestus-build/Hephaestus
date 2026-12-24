@@ -485,7 +485,7 @@ It named no law and no consent that a person had refused.
 
 1. **Who qualifies.** An account qualifies for `MENTOR` when its AI choice is not `NO_AI`. A missing choice qualifies. The other conditions stay: a linked, active account, a current, visible membership, and a write fence that admits the person.
 2. **Which model.** The mentor's work on a review follows the rule of the review. It uses the model of the review itself, and asks the same method for it with the same people.
-   - This amendment decides nothing about what **In-house** or **Cloud** permits in a review. [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) decides that, for the review and its feedback together.
+   - This amendment decides nothing about what **In-house** or **Cloud** permits in a review. [ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md) decides that, for the review and its feedback together. Since its [amendment of 2026-12-24](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-24-in-house-limits-team-reviews), **In-house** permits only a model that is declared In-house.
    - A person who gets no review because of their choice gets no feedback from one.
    - If the workspace changed its assignment after the review, the mentor has no model for that review and writes nothing, as `REVIEW_COMPOSE` does.
 3. **No AI stops all of it.** The seal, the intake, each model call and each delivery check the choice again. For a `WORK_PLACE` review, the intake, the call and the commit check the choice of each person that the review is about.
@@ -498,7 +498,7 @@ It named no law and no consent that a person had refused.
 5. **Where a choice is still necessary.** A review in a personal workspace and the person's own conversations with Hephaestus stay within the person's choice. Without a choice, no model serves them. A question in the discussion of a team review keeps the rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md). So a person who never chose gets the private result of a review of team work, and nothing else from the mentor: no answer in a conversation of their own, no goal, no plan and no message that Hephaestus starts.
 
 One rule decides the model of the review job and of the mentor's work on it (`MemberAiRoutingAdapter`).
-A later decision that a choice also limits practice reviews thus changes both together.
+The amendment of ADR 0178 of 2026-12-24, that In-house also limits practice reviews, thus changed both together.
 
 This amendment replaces the update "the AI choice must be explicit" and the condition on the AI choice in the update of 2026-12-10.
 
@@ -510,7 +510,8 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 - `MentorRequestKindsWithoutAChoiceTest` and `MemberAiRoutingAdapterTest`: without a choice, no other kind of request and no other purpose gets a model. A new kind does not compile there until somebody decides it.
 - `ReviewToDeliveryContractIntegrationTest`: marked text in the goal, the memory and the conversation of an author without a choice is not in the request for their practice page. `PracticePageCompositionsAdapterTest`: no note for a conversation is in this request.
 - `PracticePageCompositionsAdapterTest`: a review that is also about somebody else reads nothing private when its model is not within the person's choice.
-- `MemberAiRoutingAdapterTest`: that route is the workspace's model whatever the person chose, and none for No AI.
+- `MemberAiRoutingAdapterTest`: that route is the workspace's model for a person who chose Cloud or nothing, only an In-house model for In-house, and none for No AI.
+- `MentorReviewAiChoiceTest`: with only a Cloud model, a person who chose In-house gets no private text from the mentor, also if they chose it after the review.
 
 ## Amendment of 2026-12-23: one result can become a note for the conversation
 

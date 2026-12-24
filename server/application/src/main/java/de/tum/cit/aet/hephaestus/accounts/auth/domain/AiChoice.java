@@ -17,10 +17,10 @@ public enum AiChoice {
     public static final String WORDING_VERSION = "\\d{4}-\\d{2}-\\d{2}";
 
     /**
-     * Whether this choice permits less than the answer before it. An account without an answer permits no more
-     * than {@link #IN_HOUSE_ONLY} ({@code AiModelScope}), so of the first answers only {@link #NO_AI} permits less.
+     * Whether this choice permits less than the answer before it. A missing answer does not limit team
+     * reviews ({@code AiModelScope}), so every first answer except {@link #CLOUD} permits less.
      */
     public boolean permitsLessThan(@Nullable AiChoice before) {
-        return before == null ? this == NO_AI : compareTo(before) < 0;
+        return before == null ? this != CLOUD : compareTo(before) < 0;
     }
 }
