@@ -3068,7 +3068,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, later, later))
                 .containsExactly("41");
 
-        var head = commit(fixture, "e", person(fixture, "author"), null);
+        var head = commit(fixture, "c", person(fixture, "author"), null);
         jdbc.update("INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)", head.getId(), pullId);
         assertThat(commits.findMergeRequestsWithUnlinkedAuthors(repositoryId, updated, later))
                 .isEmpty();
