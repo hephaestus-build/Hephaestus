@@ -100,7 +100,7 @@ function AuthorMark({ kind }: Pick<ShownMessage, "kind">) {
 		return <CalendarDays aria-hidden className="size-5" />;
 	}
 	if (kind === "ANSWER") {
-		return <HephaestusMark size={24} pad={2} />;
+		return <HephaestusMark size={24} />;
 	}
 	const UnknownIcon = UNKNOWN_STATUS_DEF.icon;
 	return <UnknownIcon aria-hidden className="size-5" />;

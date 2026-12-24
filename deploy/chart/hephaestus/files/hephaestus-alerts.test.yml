@@ -4239,9 +4239,9 @@ tests:
   - name: reviews whose first feedback mostly came after 30 minutes fire
     interval: 1m
     input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",approval="none",le="1800.0"}'
+      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",le="1800.0"}'
         values: "0 1 2 3x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event",approval="none"}'
+      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event"}'
         values: "0 1 2 3 4 5x60"
     alert_rule_test:
       - eval_time: 10m
@@ -4256,18 +4256,14 @@ tests:
               summary: More than 30 % of the reviews of the last six hours posted their first feedback later than 30 minutes after their occasion
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
-  - name: approved, scheduled, timely and too few reviews do not fire
+  - name: scheduled, timely and too few reviews do not fire
     interval: 1m
     input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="request",approval="none",le="1800.0"}'
+      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="request",le="1800.0"}'
         values: "0 1 2 3 4 4x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="request",approval="none"}'
+      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="request"}'
         values: "0 1 2 3 4 5x60"
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",approval="approved",le="1800.0"}'
-        values: "0x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event",approval="approved"}'
-        values: "0+1x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="schedule",approval="none"}'
+      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="schedule"}'
         values: "0+1x60"
     alert_rule_test:
       - eval_time: 40m
@@ -4277,9 +4273,9 @@ tests:
   - name: three late reviews stay below the floor of four
     interval: 1m
     input_series:
-      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",approval="none",le="1800.0"}'
+      - series: 'practice_review_first_delivery_seconds_bucket{job="hephaestus",instance="server:9090",trigger="event",le="1800.0"}'
         values: "0x60"
-      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event",approval="none"}'
+      - series: 'practice_review_first_delivery_seconds_count{job="hephaestus",instance="server:9090",trigger="event"}'
         values: "0 1 2 3x60"
     alert_rule_test:
       - eval_time: 40m
@@ -6289,7 +6285,7 @@ tests:
           - exp_labels:
               severity: warning
             exp_annotations:
-              summary: A closed workspace has waited more than two days past its erasure date
+              summary: A closed or deleted workspace has waited more than two days for its erasure
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       - eval_time: 45m
         alertname: HephaestusClosedWorkspaceErasureOverdue

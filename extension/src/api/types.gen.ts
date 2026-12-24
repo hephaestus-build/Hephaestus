@@ -25,6 +25,11 @@ export type AccountAiChoice = {
 
 export type AccountAiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AccountAppRole = "USER" | "APP_ADMIN";
@@ -365,6 +370,11 @@ export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AiModelBrand =
@@ -2824,7 +2834,7 @@ export type FeedbackDecision = {
 	reasonCode: FeedbackDecisionReason | null;
 };
 
-export type FeedbackDecisionAction = "APPROVE" | "REJECT" | "WITHDRAW" | "RESTORE";
+export type FeedbackDecisionAction = "WITHDRAW" | "RESTORE";
 
 export type FeedbackDecisionReason =
 	| "INCORRECT"
@@ -4267,6 +4277,10 @@ export type LlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: string;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
@@ -11194,6 +11208,10 @@ export type Workspace = {
 	 */
 	createdAt: string;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: string;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11327,6 +11345,10 @@ export type WorkspaceListItem = {
 	 */
 	createdAt: string;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: string;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11416,6 +11438,10 @@ export type WorkspaceLlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: string;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
@@ -19364,6 +19390,10 @@ export type PurgeWorkspaceErrors = {
 export type PurgeWorkspaceError = PurgeWorkspaceErrors[keyof PurgeWorkspaceErrors];
 
 export type PurgeWorkspaceResponses = {
+	/**
+	 * The deletion started and could not finish yet. The server finishes it by itself
+	 */
+	202: unknown;
 	/**
 	 * Workspace purged
 	 */
@@ -29847,6 +29877,10 @@ export type CancelErasureData = {
 
 export type CancelErasureErrors = {
 	/**
+	 * The deletion of the workspace is running
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29885,7 +29919,7 @@ export type ScheduleErasureErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace is not closed
+	 * The workspace is not closed, or its deletion is running
 	 */
 	409: ProblemDetail;
 	/**

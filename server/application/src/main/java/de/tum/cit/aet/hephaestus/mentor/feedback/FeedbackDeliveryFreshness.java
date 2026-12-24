@@ -19,8 +19,8 @@ import org.springframework.stereotype.Component;
 /**
  * The age of the oldest feedback on the work that may be sent and has no posted copy, as the gauge
  * {@code practice.feedback.oldest.waiting}, from one read each 30 seconds, never one read per scrape. It sees the
- * feedback that never arrives, which the first-delivery histogram cannot. Feedback that waits for a person's approval,
- * or for the developer to open a conversation, does not count: it waits for a person, not for the pipeline.
+ * feedback that never arrives, which the first-delivery histogram cannot. Feedback that waits
+ * for the developer to open a conversation does not count: it waits for a person, not for the pipeline.
  *
  * <p>No reading, no claim: the gauge is NaN before the first read and after a read that failed.
  */

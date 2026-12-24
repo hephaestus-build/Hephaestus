@@ -9,6 +9,8 @@ public enum PrivacyJournalKind {
     /** A person's erasure passed its Slack reply gate: each frozen reply was deleted or an administrator resolved it. */
     SLACK_REPLIES_SETTLED("identities", "replyDigests"),
     WORKSPACE_PURGED("workspaceId"),
+    /** An owner asked for the workspace's deletion. {@code WORKSPACE_PURGED} follows when it ends. */
+    WORKSPACE_DELETION_REQUESTED("workspaceId"),
     /**
      * The connection ended. Its data stays until {@code eraseAfter}, which is now for a disconnect.
      * {@code providerResourceCleanupOwed} says whether what it installed at the provider still has to go: false when the provider
@@ -41,6 +43,8 @@ public enum PrivacyJournalKind {
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
+    /** A person chose less AI than before, at {@code decidedAt}. A choice that permits more is no privacy fact. */
+    AI_CHOICE_NARROWED("accountId", "choice", "decidedAt"),
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),
     RESEARCH_REMOVAL_RECORDED("datasetId", "rowKeys", "removedAt"),

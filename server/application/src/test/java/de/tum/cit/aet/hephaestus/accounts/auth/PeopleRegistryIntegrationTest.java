@@ -142,6 +142,7 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(source.isPublicActivityVisible()).isFalse();
         source.setAiChoice(AiChoice.NO_AI);
         source.setAiChoiceAt(Instant.parse("2026-02-01T00:00:00Z"));
+        source.setAiChoiceWording("2026-12-23");
         source.setFeedbackDeliveryEnabled(false);
         accounts.saveAndFlush(source);
         var workspace = new Workspace();
@@ -180,6 +181,15 @@ class PeopleRegistryIntegrationTest extends BaseIntegrationTest {
         assertThat(accounts.findById(sourceId)).isEmpty();
         var mergedAccount = accounts.findById(targetId).orElseThrow();
         assertThat(mergedAccount.getAiChoice()).isEqualTo(AiChoice.NO_AI);
+        assertThat(mergedAccount.getAiChoiceWording()).isEqualTo("2026-12-23");
+        assertThat(jdbc.queryForList("""
+                SELECT refs FROM privacy_journal
+                WHERE kind = 'AI_CHOICE_NARROWED'
+                  AND refs = jsonb_build_object('accountId', ?, 'choice', 'NO_AI', 'decidedAt', '2026-02-01T00:00:00Z',
+                      'wording', '2026-12-23')
+                """, targetId))
+                .as("a restore repeats the choice that the join brought to the claimed account")
+                .hasSize(1);
         assertThat(mergedAccount.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(mergedAccount.isPublicActivityVisible()).isTrue();
         assertThat(identities.findByAccount_Id(targetId)).hasSize(2);

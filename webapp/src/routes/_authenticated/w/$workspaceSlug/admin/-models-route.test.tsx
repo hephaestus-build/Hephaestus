@@ -1015,6 +1015,22 @@ describe("the workspace's own models", () => {
 		await waitFor(() => expect(usageReads()).toBe(2));
 	});
 
+	it("no longer says that the key is refused after a model test succeeds", async () => {
+		const { connections } = mockOwnProviders([ownModel(10, "Own chat")]);
+		connections.answer = ok([{ ...OWN_CONNECTION, keyRefusedAt: "2026-07-02T00:00:00Z" }]);
+		serve("put", `${OWN_MODELS}/10/capabilities`, () => {
+			connections.answer = ok([OWN_CONNECTION]);
+			return HttpResponse.json({ forcedToolChoice: true });
+		});
+		renderRouteAt("/w/acme/admin/models");
+		await screen.findByText(/First refused/u, undefined, ROUTE_RENDER_WAIT);
+
+		fireEvent.click(screen.getByRole("button", { name: "Edit Own chat" }));
+		fireEvent.click(await screen.findByRole("button", { name: "Test tool choice" }));
+
+		await waitFor(() => expect(screen.queryByText(/First refused/u)).toBeNull());
+	});
+
 	it("keep a model's edit open and savable while another write finishes, and wait each on its own row", async () => {
 		const user = userEvent.setup();
 		// A model without metered cost must say why, or its form refuses to save it unchanged.

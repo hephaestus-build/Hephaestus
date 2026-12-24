@@ -186,6 +186,44 @@ class FeedbackReviewControllerIntegrationTest extends AbstractFeedbackIntegratio
                 .isEqualTo("Evidence no longer available");
     }
 
+    /** The upgrade marks feedback that an admin approved with an entry that has no check, because no check ran. */
+    @Test
+    @WithAdminUser
+    void shouldShowNoCheckForAStoredApprovalThatHasNone() {
+        var parent = piece(FeedbackDestination.ON_WORK, FeedbackState.DELIVERED, AT);
+        summary(parent, FeedbackCopyState.POSTED);
+        var composed = new FeedbackCheck(
+                FeedbackCheckStage.COMPOSITION,
+                true,
+                null,
+                AT,
+                new FeedbackCheckFacts(0, 0, true, true, true, true, false, true, true, false));
+        parent.setChecks(Map.of(FeedbackCheckStage.COMPOSITION, new FeedbackChecks(List.of(composed), AT)));
+        feedback.saveAndFlush(parent);
+        jdbcClient
+                .sql("UPDATE feedback SET checks = checks ||"
+                        + " '{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}'::jsonb"
+                        + " WHERE id = ?")
+                .param(parent.getId())
+                .update();
+
+        assertThat(feedback.findById(parent.getId()).orElseThrow().getChecks())
+                .containsOnlyKeys(FeedbackCheckStage.COMPOSITION, FeedbackCheckStage.APPROVED)
+                .containsEntry(
+                        FeedbackCheckStage.APPROVED,
+                        new FeedbackChecks(List.of(), Instant.parse("2026-10-01T00:01:00Z")));
+        detail(parent).jsonPath("$.checks[*].stage").isEqualTo("COMPOSITION");
+        client.get()
+                .uri(checks(reviewId))
+                .headers(TestAuthUtils.withCurrentUser())
+                .exchange()
+                .expectStatus()
+                .isOk()
+                .expectBody()
+                .jsonPath("$[*].stage")
+                .isEqualTo("COMPOSITION");
+    }
+
     private String checks(UUID review) {
         return "/workspaces/" + workspace.getWorkspaceSlug() + "/practices/reviews/" + review + "/feedback-checks";
     }

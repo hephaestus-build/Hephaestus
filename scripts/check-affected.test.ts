@@ -123,7 +123,7 @@ const extensionInputs = [
 
 await test("finds the webapp files the extension imports", () => {
 	for (const file of [
-		"webapp/brand/hephaestus-mark.svg",
+		"webapp/brand/hephaestus-mark.webp",
 		"webapp/src/components/ui/spinner.tsx",
 		"webapp/src/components/common/FacetMultiSelect.tsx",
 	]) {
