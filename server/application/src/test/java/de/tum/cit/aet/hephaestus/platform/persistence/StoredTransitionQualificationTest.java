@@ -37,7 +37,7 @@ class StoredTransitionQualificationTest {
             INSERT INTO identity_provider(id,type,server_url) VALUES(997120,'GITHUB','https://github-997120.test');
             INSERT INTO "user"(id,native_id,provider_id,login,name,email,avatar_url,html_url,type)
                 VALUES(997120,997120,997120,'real-login','Real Name','real@example.com','a','h','USER');
-            INSERT INTO identity_restriction(id,provider_id,provider_user_key,team_key,kind)
+            INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)
                 VALUES(gen_random_uuid(),997120,'997120','','ERASED');
             """;
 

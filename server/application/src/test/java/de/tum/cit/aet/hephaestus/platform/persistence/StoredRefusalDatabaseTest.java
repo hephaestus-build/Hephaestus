@@ -310,11 +310,11 @@ class StoredRefusalDatabaseTest {
     void shouldRefuseOnlyTheStatusChangesThatLeaveAFinalStatus() {
         var refused = new ArrayList<Refusal>();
         var allowed = new ArrayList<Refusal>();
-        for (var status : StatusColumn.values()) {
+        for (var status : STATUS_COLUMNS) {
             for (String before : status.values) {
                 for (String after : status.values) {
                     var change = new Refusal(
-                            status + " " + before + " -> " + after,
+                            status.name + " " + before + " -> " + after,
                             status.insert.replace(":status", before),
                             status.update.replace(":status", after),
                             "55000");
@@ -329,58 +329,55 @@ class StoredRefusalDatabaseTest {
     }
 
     /** The columns whose last status is final, and which change leaves it. */
-    private enum StatusColumn {
-        WORKSPACE(
-                names(WorkspaceStatus.values()),
-                """
+    private static final List<StatusColumn> STATUS_COLUMNS = List.of(
+            new StatusColumn(
+                    "workspace",
+                    names(WorkspaceStatus.values()),
+                    """
                 INSERT INTO workspace(id,slug,display_name,account_login,account_type,status)
                 VALUES(978190,'w978190','W978190','w978190','ORG',':status')""",
-                "UPDATE workspace SET status=':status' WHERE id=978190",
-                (before, after) -> before.equals("PURGED") && !after.equals("PURGED")),
-        ACCOUNT(
-                names(Account.Status.values()),
-                "INSERT INTO account(id,display_name,status) VALUES(978191,'Person',':status')",
-                "UPDATE account SET status=':status' WHERE id=978191",
-                (before, after) -> before.equals("DELETED") && !after.equals("DELETED")
-                        || before.equals("DELETING") && !after.equals("DELETING") && !after.equals("DELETED")),
-        PERSON_DATA_REQUEST(
-                names(PersonDataRequest.State.values()),
-                """
+                    "UPDATE workspace SET status=':status' WHERE id=978190",
+                    (before, after) -> before.equals("PURGED") && !after.equals("PURGED")),
+            new StatusColumn(
+                    "account",
+                    names(Account.Status.values()),
+                    "INSERT INTO account(id,display_name,status) VALUES(978191,'Person',':status')",
+                    "UPDATE account SET status=':status' WHERE id=978191",
+                    (before, after) -> (before.equals("DELETED") && !after.equals("DELETED"))
+                            || (before.equals("DELETING") && !after.equals("DELETING") && !after.equals("DELETED"))),
+            new StatusColumn(
+                    "person_data_request",
+                    names(PersonDataRequest.State.values()),
+                    """
                 INSERT INTO person_data_request(id,state,counts_json,completed_json,created_at,expires_at,version)
                 VALUES('00000000-0000-0000-0000-000000978192',':status','{}','{}',now(),now() + interval '2 days',0)""",
-                "UPDATE person_data_request SET state=':status' WHERE id='00000000-0000-0000-0000-000000978192'",
-                (before, after) -> before.equals("COMPLETE") && !after.equals("COMPLETE")),
-        REVIEW(
-                names(ReviewStatus.values()),
-                """
+                    "UPDATE person_data_request SET state=':status' WHERE id='00000000-0000-0000-0000-000000978192'",
+                    (before, after) -> before.equals("COMPLETE") && !after.equals("COMPLETE")),
+            new StatusColumn(
+                    "review",
+                    names(ReviewStatus.values()),
+                    """
                 INSERT INTO review(id,workspace_id,item_id,kind,item_version,origin,ordered_at,version_kind,audience,
                     status,completed_at,stop_reason)
                 SELECT '00000000-0000-0000-0000-000000978193',978001,978006,'ITEM','v1','REQUEST',now(),'ITEM_REVISION',
                     'PERSONAL',':status',CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END""",
-                """
+                    """
                 UPDATE review SET status=':status',
                     completed_at=CASE WHEN ':status' NOT IN ('QUEUED','RUNNING') THEN now() END,
                     stop_reason=CASE WHEN ':status' NOT IN ('QUEUED','RUNNING','COMPLETE') THEN 'EXECUTION_INCOMPLETE' END
                 WHERE id='00000000-0000-0000-0000-000000978193'""",
-                (before, after) -> ReviewStatus.valueOf(before).isTerminal() && !before.equals(after));
+                    (before, after) -> ReviewStatus.valueOf(before).isTerminal() && !before.equals(after)));
 
-        private final List<String> values;
-        private final String insert;
-        private final String update;
-        private final BiPredicate<String, String> leavesAFinalStatus;
+    private record StatusColumn(
+            String name,
+            List<String> values,
+            String insert,
+            String update,
+            BiPredicate<String, String> leavesAFinalStatus) {}
 
-        StatusColumn(
-                List<String> values, String insert, String update, BiPredicate<String, String> leavesAFinalStatus) {
-            this.values = values;
-            this.insert = insert;
-            this.update = update;
-            this.leavesAFinalStatus = leavesAFinalStatus;
-        }
-
-        private static List<String> names(Enum<?>[] values) {
-            return Stream.of(values).map(Enum::name).toList();
-        }
+    private static List<String> names(Enum<?>[] values) {
+        return Stream.of(values).map(Enum::name).toList();
     }
 
     private static TestDatabase seeded(String name) {
