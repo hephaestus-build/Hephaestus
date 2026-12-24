@@ -5,6 +5,7 @@ import { afterEach, assert, beforeAll, beforeEach, describe, expect, it, vi } fr
 
 import {
 	getFeedbackCardQueryKey,
+	getMemberOnboardingQueryKey,
 	getOwnPracticeStandingsQueryKey,
 } from "@/api/@tanstack/react-query.gen";
 import type {
@@ -2361,6 +2362,31 @@ describe("Get started", () => {
 		fireEvent.click(undo);
 		await getStartedPill("0 of 1");
 		expect(kept.hidden).toBe(false);
+	});
+
+	it("stays hidden when a read from before the save answers after it", async () => {
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		keepGetStartedChoice(false);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const card = await openGetStarted("0 of 1");
+		const asked = deferred();
+		const answer = deferred();
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", async () => {
+				asked.resolve();
+				await answer.promise;
+				return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: false });
+			}),
+		);
+		const queryKey = getMemberOnboardingQueryKey({ path: { workspaceSlug: "acme" } });
+		const lateRead = queryClient.refetchQueries({ queryKey });
+		await asked.promise;
+		fireEvent.click(within(card).getByRole("button", { name: "Hide" }));
+		await screen.findByRole("button", { name: "Undo" });
+		answer.resolve();
+		await lateRead;
+		expect(queryClient.getQueryData(queryKey)).toMatchObject({ getStartedHidden: true });
+		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 
 	it("shows again from the Get started page on a device where the reader never hid it", async () => {

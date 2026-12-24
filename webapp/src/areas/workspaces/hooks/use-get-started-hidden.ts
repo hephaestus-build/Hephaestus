@@ -15,8 +15,15 @@ import { toast } from "@/lib/toast";
 export function useGetStartedHidden(workspaceSlug: string) {
 	const queryClient = useQueryClient();
 	const path = { workspaceSlug };
-	const updateCache = (data: WorkspaceOnboarding, variables: { path: { workspaceSlug: string } }) =>
-		queryClient.setQueryData(getMemberOnboardingQueryKey({ path: variables.path }), data);
+	const updateCache = async (
+		data: WorkspaceOnboarding,
+		variables: { path: { workspaceSlug: string } },
+	) => {
+		const queryKey = getMemberOnboardingQueryKey({ path: variables.path });
+		// A read that started before the save would put the old answer back.
+		await queryClient.cancelQueries({ queryKey });
+		queryClient.setQueryData(queryKey, data);
+	};
 	const showing = useMutation({
 		...updateGetStartedMutation(),
 		onSuccess: updateCache,
@@ -26,8 +33,8 @@ export function useGetStartedHidden(workspaceSlug: string) {
 	const show = () => showing.mutate({ path, body: { hidden: false } });
 	const hiding = useMutation({
 		...updateGetStartedMutation(),
-		onSuccess: (data, variables) => {
-			updateCache(data, variables);
+		onSuccess: async (data, variables) => {
+			await updateCache(data, variables);
 			toast.info("Get started is hidden. Get started in your account menu shows it again.", {
 				action: { label: "Undo", onAction: show },
 			});

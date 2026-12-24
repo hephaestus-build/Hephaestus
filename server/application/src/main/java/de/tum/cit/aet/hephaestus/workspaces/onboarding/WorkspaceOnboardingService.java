@@ -152,8 +152,9 @@ class WorkspaceOnboardingService {
 
     @Transactional
     public WorkspaceOnboardingDTO setGetStartedHidden(WorkspaceContext context, long accountId, boolean hidden) {
-        requireMember(context.id(), accountId);
+        // The lock is the first read of the row: Hibernate does not refresh a row that the transaction already read.
         members.lockMembership(context.id(), accountId)
+                .filter(member -> member.getLeftAt() == null)
                 .orElseThrow(WorkspaceOnboardingService::notAMember)
                 .setGetStartedHidden(hidden);
         return memberState(context, accountId);

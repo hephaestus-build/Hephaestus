@@ -126,6 +126,7 @@ const signedInTest = base.extend({
 	context: async ({ context }, use) => {
 		await answerGetStarted(context, { hidden: true });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
 /** A reader on their first visit, who did not hide Get started. */
@@ -135,6 +136,7 @@ const firstVisitTest = base.extend({
 	context: async ({ context }, use) => {
 		await answerGetStarted(context, { hidden: false });
 		await use(context);
+		await context.unrouteAll({ behavior: "ignoreErrors" });
 	},
 });
 

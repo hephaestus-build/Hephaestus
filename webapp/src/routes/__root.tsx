@@ -77,7 +77,7 @@ import { isConversationPanelExcludedRoute, isConversationRoute } from "./-conver
 import { showConversationUnavailable } from "./-conversation-unavailable";
 
 const GlobalConversationPanel = lazy(async () => import("./-GlobalConversationPanel"));
-/** Get started loads only for a member whose list can show; a member who hid or finished it never downloads it. */
+/** Get started loads only for a member whose list can show; a member who hid it never downloads it. */
 const GetStartedOfferContainer = lazy(async () => import("./-GetStartedOfferContainer"));
 /** The restore notice loads after the page, only for someone who signed in. */
 const RestoreNoticeContainer = lazy(async () => import("./-RestoreNoticeContainer"));
