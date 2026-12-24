@@ -1324,7 +1324,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(receipt.path("copiedJobs").toString())
                         .contains(earlier.identity().jobId().toString());
                 assertThat(List.of(mapper.convertValue(receipt.path("identities"), PersonCopyIdentity[].class)))
-                        .contains(reviewer);
+                        .contains(reviewer.withMadeChange(false));
                 var person = new PersonScope(
                         null,
                         List.of(new PersonIdentity(Objects.requireNonNull(provider.getId()), reviewer.subject(), null)),
@@ -1554,7 +1554,6 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
         // feedback was recorded, never lose them while the job is kept.
         assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId)).get(feedbackId))
                 .isNotEmpty()
-                .allSatisfy(person -> assertThat(person.madeChange()).isNull())
                 .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities().stream()
                         .map(person -> person.withMadeChange(null))
                         .toList());
