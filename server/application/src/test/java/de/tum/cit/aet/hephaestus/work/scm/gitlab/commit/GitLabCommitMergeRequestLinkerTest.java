@@ -119,16 +119,20 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                 .thenReturn(new HandleResult(HandleResult.Action.CONTINUE, null));
         lenient().when(graphQlClientProvider.getRateLimitRemaining(anyLong())).thenReturn(100);
 
+        var clock = Clock.fixed(Instant.EPOCH, ZoneOffset.UTC);
         linker = new GitLabCommitMergeRequestLinker(
                 commitRepository,
-                commitContributorRepository,
-                userRepository,
-                userService,
-                erased,
+                new GitLabCommitAuthors(
+                        commitRepository,
+                        commitContributorRepository,
+                        userRepository,
+                        userService,
+                        erased,
+                        eventPublisher,
+                        clock),
                 graphQlClientProvider,
                 responseHandler,
                 gitLabProperties,
-                eventPublisher,
                 mock(),
                 new PassThroughTransactionTemplate(),
                 new ItemEventLedgerProperties(
@@ -140,7 +144,7 @@ class GitLabCommitMergeRequestLinkerTest extends BaseUnitTest {
                         Duration.ofMinutes(10),
                         Duration.ZERO,
                         Duration.ofMinutes(60)),
-                Clock.fixed(Instant.EPOCH, ZoneOffset.UTC),
+                clock,
                 projectAdmission);
 
         repository = new Repository();

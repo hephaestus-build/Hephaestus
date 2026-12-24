@@ -2,21 +2,13 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.commit;
 
 import static de.tum.cit.aet.hephaestus.platform.logging.LoggingUtils.sanitizeForLog;
 
-import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.CredentialUnreadableException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
 import de.tum.cit.aet.hephaestus.platform.security.EncryptionException;
 import de.tum.cit.aet.hephaestus.work.itemevent.ItemEventLedgerProperties;
 import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
-import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.ErasedScmPeople;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
-import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
-import de.tum.cit.aet.hephaestus.work.scm.events.EventContext;
-import de.tum.cit.aet.hephaestus.work.scm.events.RepositoryRef;
-import de.tum.cit.aet.hephaestus.work.scm.events.ScmDomainEvent;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
@@ -24,7 +16,6 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncException;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabUserLookup;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.user.GitLabUserService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabEventInterceptor;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabRouteWrites;
@@ -38,14 +29,12 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Optional;
 import java.util.Set;
 import java.util.function.IntSupplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.dao.DataAccessException;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.GraphQlClientException;
@@ -84,14 +73,10 @@ public class GitLabCommitMergeRequestLinker {
     private static final String GET_MR_ALL_COMMITS_DOCUMENT = "GetMergeRequestAllCommits";
 
     private final CommitRepository commitRepository;
-    private final CommitContributorRepository commitContributorRepository;
-    private final UserRepository userRepository;
-    private final GitLabUserService userService;
-    private final ErasedScmPeople erased;
+    private final GitLabCommitAuthors commitAuthors;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
-    private final ApplicationEventPublisher eventPublisher;
     private final GitLabRouteWrites routeWrites;
     private final TransactionTemplate transactions;
     private final ItemEventLedgerProperties ledger;
@@ -100,14 +85,10 @@ public class GitLabCommitMergeRequestLinker {
 
     public GitLabCommitMergeRequestLinker(
             CommitRepository commitRepository,
-            CommitContributorRepository commitContributorRepository,
-            UserRepository userRepository,
-            GitLabUserService userService,
-            ErasedScmPeople erased,
+            GitLabCommitAuthors commitAuthors,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
-            ApplicationEventPublisher eventPublisher,
             GitLabRouteWrites routeWrites,
             TransactionTemplate transactions,
             ItemEventLedgerProperties ledger,
@@ -116,14 +97,10 @@ public class GitLabCommitMergeRequestLinker {
         this.clock = clock;
         this.admission = admission;
         this.commitRepository = commitRepository;
-        this.commitContributorRepository = commitContributorRepository;
-        this.userRepository = userRepository;
-        this.userService = userService;
-        this.erased = erased;
+        this.commitAuthors = commitAuthors;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
-        this.eventPublisher = eventPublisher;
         this.routeWrites = routeWrites;
         this.transactions = transactions;
         this.ledger = ledger;
@@ -390,7 +367,7 @@ public class GitLabCommitMergeRequestLinker {
         Map<Long, GitLabUserLookup> reported = Map.of();
         if (!errorAborted && !rateLimitAborted) {
             try {
-                reported = userService.fetchCanonicalUsers(scopeId, withoutRow(authorEmails.keySet(), providerId));
+                reported = commitAuthors.readMissing(scopeId, authorEmails.keySet(), providerId);
             } catch (GraphQlClientException
                     | GitLabSyncException
                     | ProviderReply.ThrottleException
@@ -403,7 +380,7 @@ public class GitLabCommitMergeRequestLinker {
         var missingAuthors = reported;
         int attributed = whileActive(
                 authorsRead,
-                () -> reconcileCommitContributorUsers(
+                () -> commitAuthors.attribute(
                         authorEmails, missingAuthors, providerId, scopeId, repository, safeProjectPath));
 
         SyncResult result;
@@ -670,7 +647,7 @@ public class GitLabCommitMergeRequestLinker {
         return remaining;
     }
 
-    // Author attribution harvest + backfill
+    // Author attribution harvest
 
     /**
      * Collects the {@code (author ID, email)} pairs that GitLab itself resolved: a commit whose GraphQL {@code author}
@@ -685,132 +662,6 @@ public class GitLabCommitMergeRequestLinker {
             if (email == null || email.isBlank() || author == null) continue;
             sink.computeIfAbsent(author, k -> new HashSet<>()).add(email.toLowerCase(Locale.ROOT));
         }
-    }
-
-    /** The authors whom GitLab named and no row holds. An erased person is not asked for again (#6189). */
-    private List<Long> withoutRow(Set<Long> authors, long providerId) {
-        return authors.stream()
-                .filter(author -> !erased.erased(providerId, author)
-                        && userRepository
-                                .findByNativeIdAndProviderId(author, providerId)
-                                .isEmpty())
-                .toList();
-    }
-
-    /**
-     * Resolves each harvested {@code (author ID → email)} pair to a local {@code User}
-     * row and backfills {@code commit_contributor.user_id} and the denormalized
-     * {@code git_commit.author_id} and {@code git_commit.committer_id} columns, all scoped to
-     * this repository, so that commit-centric queries (activity feeds) see the attributed user. An author without a row
-     * gets one from {@code reported}, for example a former member of the group.
-     */
-    private int reconcileCommitContributorUsers(
-            Map<Long, Set<String>> authorEmails,
-            Map<Long, GitLabUserLookup> reported,
-            long providerId,
-            Long scopeId,
-            Repository repository,
-            String safeProjectPath) {
-        if (authorEmails.isEmpty()) return 0;
-        long repositoryId = repository.getId();
-
-        int contributorRowsUpdated = 0;
-        int commitAuthorRowsUpdated = 0;
-        int commitCommitterRowsUpdated = 0;
-        int userEmailsBackfilled = 0;
-        for (Map.Entry<Long, Set<String>> entry : authorEmails.entrySet()) {
-            long author = entry.getKey();
-            Set<String> emails = entry.getValue();
-            if (emails == null || emails.isEmpty()) continue;
-            // An erased person is linked to no commit again, and their row keeps no email (#6185, #6189).
-            if (erased.erased(providerId, author)) continue;
-
-            Optional<User> user = userRepository
-                    .findByNativeIdAndProviderId(author, providerId)
-                    .or(() -> Optional.ofNullable(reported.get(author))
-                            .map(lookup -> userService.findOrCreateUser(lookup, providerId)));
-            Long userId = user.map(User::getId).orElse(null);
-            if (userId == null) continue;
-
-            for (String email : emails) {
-                contributorRowsUpdated +=
-                        commitContributorRepository.backfillUserIdByEmail(email, repositoryId, userId);
-                commitAuthorRowsUpdated += commitRepository.bulkUpdateAuthorIdByEmail(email, repositoryId, userId);
-                commitCommitterRowsUpdated +=
-                        commitRepository.bulkUpdateCommitterIdByEmail(email, repositoryId, userId);
-            }
-
-            // Enrich user.email when it is currently null, from emails GitLab itself resolved to
-            // this account. We only set an email when a single candidate wins the best-email
-            // selection so the column stays deterministic across sync runs.
-            if (user.isPresent() && user.get().getEmail() == null) {
-                String bestEmail = selectBestEmail(emails);
-                if (bestEmail != null) {
-                    if (userRepository
-                            .backfillEmailIfNull(author, providerId, bestEmail)
-                            .orElse(false)) {
-                        userEmailsBackfilled++;
-                    }
-                }
-            }
-        }
-
-        // ItemEventDefinition downstream consumers (the activity ledger) that commit author
-        // identities
-        // for this repository have been reconciled. The activity module listens for this
-        // event and backfills COMMIT_CREATED rows whose actor_id was NULL at ingest time.
-        if (commitAuthorRowsUpdated > 0) {
-            eventPublisher.publishEvent(new ScmDomainEvent.CommitAuthorsReconciled(
-                    repositoryId,
-                    EventContext.forSync(
-                            scopeId,
-                            Objects.requireNonNull(RepositoryRef.from(repository)),
-                            IdentityProviderType.GITLAB,
-                            clock.instant())));
-        }
-
-        if (contributorRowsUpdated > 0
-                || commitAuthorRowsUpdated > 0
-                || commitCommitterRowsUpdated > 0
-                || userEmailsBackfilled > 0) {
-            log.info(
-                    "Backfilled attribution via GitLab author resolution: projectPath={}, contributorRows={}, commitAuthorRows={}, commitCommitterRows={}, userEmailRows={}, authors={}",
-                    safeProjectPath,
-                    contributorRowsUpdated,
-                    commitAuthorRowsUpdated,
-                    commitCommitterRowsUpdated,
-                    userEmailsBackfilled,
-                    authorEmails.size());
-        }
-
-        return contributorRowsUpdated;
-    }
-
-    /**
-     * Picks a stable, human-readable email from the harvested set. Autogenerated
-     * GitLab/GitHub {@code *.noreply.*} addresses are deprioritised because they
-     * defeat downstream identity matching; everything else is sorted alphabetically
-     * so repeated sync runs pick the same winner.
-     */
-    @Nullable
-    private static String selectBestEmail(Set<String> emails) {
-        String fallback = null;
-        String best = null;
-        for (String email : emails) {
-            if (email == null || email.isBlank()) continue;
-            String normalized = email.trim().toLowerCase(Locale.ROOT);
-            boolean isNoreply = normalized.contains(".noreply.") || normalized.endsWith("@noreply.gitlab.com");
-            if (isNoreply) {
-                if (fallback == null || normalized.compareTo(fallback) < 0) {
-                    fallback = normalized;
-                }
-                continue;
-            }
-            if (best == null || normalized.compareTo(best) < 0) {
-                best = normalized;
-            }
-        }
-        return best != null ? best : fallback;
     }
 
     /**
