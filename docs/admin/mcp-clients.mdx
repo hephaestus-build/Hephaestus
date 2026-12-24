@@ -90,7 +90,9 @@ Instance admin access without a membership does not count.
    The client must identify itself with a client metadata document. Hephaestus does not register clients itself.
 3. Sign in to Hephaestus if you are not signed in.
 4. Read the consent page. It shows the host that publishes the client's metadata, the name that the client gives itself, the workspace, and what the client may read and change.
-5. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
+5. Choose the permissions. Each one that the client asks for has its own checkbox, and all are selected at first.
+   Clear a permission that the client does not need. The client then gets only the ones that stay selected.
+6. Select **Allow** to approve, or **Deny** to refuse. If you signed in more than 5 minutes ago, Hephaestus asks you to confirm access first and then returns you to the same request.
 
 The client keeps its access until an admin disconnects it, or until it goes unused for **90 days**.
 Each time the client renews its sign-in, the 90 days start again, so a client that you use daily never asks again.
@@ -128,9 +130,13 @@ The policy refuses each of its calls, and the client must be approved again.
 | `practices:read` | Read the practice configuration, the team projects with their review setups, review status, review health, the review queue, and review timing. |
 | `practices:write` | Also change it: practices, whether each practice is stopped, feedback modes, the review scope, and whether feedback is paused. Also save a draft practice, put it in use, try a practice on a pull request, merge request, issue or a board of your team, and read what the trial found. Also set and remove a team's review setup. |
 
-The client asks for its scopes, and the consent page lists each one.
-A client that you allowed only to read asks again when it first tries a change.
-Hephaestus then shows the consent page once more, with both scopes.
+The client asks for its scopes, and the consent page lists each one with its own checkbox.
+`practices:write` includes `practices:read`, so the page keeps **Read practices** selected while **Change practices** is.
+You cannot allow a client without a permission: select at least one, or select **Deny**.
+
+A client that you allowed only to read still finds the tools that change practices.
+When it tries one, Hephaestus refuses the call and names the missing scope, so the client can ask you again.
+The consent page then opens once more, with the scopes that the client asks for.
 Each change that a client makes is recorded under your account, as a change in the web app is, and its audit record keeps which client made it.
 When a tool refuses a call, the client gets the reason as text.
 A script or a client of your own can read the same refusal as a problem in the result's `_meta`, under `build.hephaestus/problem`.

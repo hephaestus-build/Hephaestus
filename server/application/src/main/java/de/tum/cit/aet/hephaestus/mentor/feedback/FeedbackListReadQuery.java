@@ -107,8 +107,7 @@ public class FeedbackListReadQuery {
     }
 
     /**
-     * Only feedback on the work names its developer, as the work itself does, and approving it authorizes a comment to
-     * them. No other staff read names a person (ADR 0125).
+     * Only feedback on the work names its developer, as the work itself does. No other staff read names a person (ADR 0125).
      */
     private static boolean named(Feedback row) {
         return row.getDestination() == FeedbackDestination.ON_WORK;

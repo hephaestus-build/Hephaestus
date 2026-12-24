@@ -28,6 +28,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -112,17 +113,158 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
     }
 
+    /** An error that no code catches stands for the end of the server: nothing after it runs. */
+    @Test
+    void shouldFinishTheOwnersDeletionLaterWhenItsServerStoppedInTheMiddle() {
+        var running = new AtomicBoolean();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            if (!running.getAndSet(true)) throw new ServerStopped();
+        }));
+        var started = Instant.now();
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isInstanceOf(ServerStopped.class);
+
+        assertThat(workspace.getStatus())
+                .as("nobody works in a workspace that is about to go")
+                .isEqualTo(WorkspaceStatus.SUSPENDED);
+        assertThat(service.finishStoppedDeletion(7L, started))
+                .as("a deletion that can still run")
+                .isFalse();
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isTrue();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+    }
+
+    @Test
+    void shouldAnswerThatAFailedDeletionIsNotDoneAndThenFinishIt() {
+        var running = new AtomicBoolean();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            if (!running.getAndSet(true)) throw new IllegalStateException("The lock was not free.");
+        }));
+
+        assertThat(service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isFalse();
+        assertThat(journal.facts())
+                .as("a restore before the end of the deletion must not lose the request")
+                .containsExactly(new RecordingPrivacyJournal.Fact(
+                        PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", 7L)));
+
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isTrue();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.PURGED);
+    }
+
+    /** The deletion may have removed connections, so a closed workspace cannot be kept any more. */
+    @Test
+    void shouldRefuseToKeepAClosedWorkspaceWhoseDeletionRuns() {
+        var confirmed = Instant.parse("2026-12-23T00:00:00Z");
+        workspace.close();
+        workspace.scheduleErasure(confirmed);
+        var context = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(context)).isFalse();
+
+        assertThatThrownBy(() -> service.cancelErasure(context))
+                .isInstanceOf(WorkspaceLifecycleViolationException.class)
+                .hasMessageContaining("finishing the deletion");
+        assertThatThrownBy(() -> service.scheduleErasure(context))
+                .isInstanceOf(WorkspaceLifecycleViolationException.class);
+
+        assertThat(workspace.getEraseAfter()).isEqualTo(confirmed.plus(Workspace.ERASURE_GRACE));
+    }
+
+    /** What a member adds after a resume would go with the workspace. */
+    @Test
+    void shouldRefuseToResumeAWorkspaceWhoseDeletionRuns() {
+        workspace.suspendByProvider();
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isFalse();
+
+        assertThat(workspace.resumeByProvider()).isFalse();
+        assertThatThrownBy(() -> service.resumeWorkspace("purged-workspace"))
+                .isInstanceOf(WorkspaceLifecycleViolationException.class)
+                .hasMessageContaining("finishing the deletion");
+
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.SUSPENDED);
+    }
+
+    /** A refusal would say that the workspace stays, but the job erases it. */
+    @Test
+    void shouldNotRefuseARepeatedDeletionWhileWorkRuns() {
+        var context = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var reviewRuns = new AtomicBoolean();
+        WorkspacePurgeGuard guard = workspaceId -> {
+            if (reviewRuns.get()) throw new WorkspaceLifecycleViolationException("A review runs.");
+        };
+        var service = service(List.of(guard), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(context)).isFalse();
+        reviewRuns.set(true);
+
+        assertThat(service.purgeWorkspace(context)).isFalse();
+
+        assertThat(journal.confirmed())
+                .as("the owner gets no answer before the recovery record is safe")
+                .containsExactly(new RecordingPrivacyJournal.Fact(
+                        PrivacyJournalKind.WORKSPACE_DELETION_REQUESTED, Map.of("workspaceId", 7L)));
+    }
+
+    /** The overdue gauge measures from this time, so an owner who tries again must not reset it. */
+    @Test
+    void shouldKeepTheTimeOfTheFirstRequestWhenTheOwnerDeletesAgain() {
+        var context = WorkspaceContext.fromWorkspace(workspace, Set.of(), null);
+        var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
+            throw new IllegalStateException("The provider did not answer.");
+        }));
+        assertThat(service.purgeWorkspace(context)).isFalse();
+        var first = workspace.getDeletionRequestedAt();
+
+        assertThat(service.purgeWorkspace(context)).isFalse();
+
+        assertThat(first).isNotNull();
+        assertThat(workspace.getDeletionRequestedAt()).isSameAs(first);
+        assertThat(journal.facts()).hasSize(1);
+    }
+
+    /** The refusal says that the workspace stays, so nothing may erase it later. */
+    @Test
+    void shouldNotFinishADeletionThatWasRefusedAtTheStart() {
+        WorkspacePurgeGuard refuses = workspaceId -> {
+            throw new WorkspaceLifecycleViolationException("A review runs.");
+        };
+        var service = service(List.of(refuses), List.of());
+
+        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .hasMessage("A review runs.");
+
+        assertThat(service.finishStoppedDeletion(7L, Instant.now().plusSeconds(1)))
+                .isFalse();
+        assertThat(workspace.getStatus()).isEqualTo(WorkspaceStatus.ACTIVE);
+    }
+
+    private static final class ServerStopped extends Error {
+        private static final long serialVersionUID = 1L;
+    }
+
     /** An admin's pause would keep the workspace suspended after a new installation reopens it. */
     @Test
-    void shouldAddNoPauseToAClosedWorkspaceWhenItsRemovalStarts() {
+    void shouldAddNoPauseToAClosedWorkspaceWhenItsErasureStarts() {
         workspace.close();
+        workspace.scheduleErasure(Instant.now().minus(Workspace.ERASURE_GRACE).minusSeconds(1));
         var suspendedAfterReopening = new ArrayList<Boolean>();
         var service = service(List.of(), List.of((workspaceId, stillRemoving) -> {
             workspace.reopen();
             suspendedAfterReopening.add(workspace.getStatus() == WorkspaceStatus.SUSPENDED);
         }));
 
-        service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
+        assertThat(service.eraseClosedWorkspace(7L, Instant.now())).isFalse();
 
         assertThat(suspendedAfterReopening).containsExactly(false);
     }
@@ -161,8 +303,8 @@ class WorkspaceLifecycleServiceTest extends BaseUnitTest {
         var attempts = new AtomicInteger();
         var service = service(List.of(), List.of(failingOnce(attempts, "55P03")), List.of());
 
-        assertThatThrownBy(() -> service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
-                .isInstanceOf(CannotAcquireLockException.class);
+        assertThat(service.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null)))
+                .isFalse();
 
         assertThat(attempts).hasValue(1);
     }

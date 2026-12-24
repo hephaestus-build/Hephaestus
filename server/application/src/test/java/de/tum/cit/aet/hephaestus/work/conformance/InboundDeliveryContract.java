@@ -85,7 +85,7 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         void undo();
     }
 
-    private record Identity(long id, String deliveryKey, Instant receivedAt, String payload) {}
+    private record Identity(long id, String deliveryKey, Instant receivedAt) {}
 
     @Autowired
     protected ConnectionRepository connections;
@@ -344,16 +344,19 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         var connection = connect(ConnectionState.ACTIVE);
         var change = change(connection);
         String before = change.stored();
-        assertThat(post(change.delivery(1, UUID.randomUUID().toString()))).isEqualTo(HttpStatus.ACCEPTED);
+        var delivery = change.delivery(1, UUID.randomUUID().toString());
+        assertThat(post(delivery)).isEqualTo(HttpStatus.ACCEPTED);
         long event = onlyEvent(connection).id();
         handle(event);
         assertThat(change.stored()).isEqualTo(change.expected(1)).isNotEqualTo(before);
 
-        // The change is committed, and the row is as a stopped server leaves it: leased, until the lease expires.
+        // The change is committed, and the row is as a stopped server leaves it: with its payload, and leased until the
+        // lease expires.
         change.undo();
         jdbc.update(
-                "UPDATE provider_event SET state = 'LEASED', ended_at = NULL,"
+                "UPDATE provider_event SET state = 'LEASED', ended_at = NULL, payload = ?,"
                         + " leased_until = clock_timestamp() - interval '1 second' WHERE id = ?",
+                delivery.body().getBytes(StandardCharsets.UTF_8),
                 event);
         consumer.reap();
         handle(event);
@@ -380,6 +383,9 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
         assertThat(onlyEvent(connection))
                 .as("the tool's own second delivery is the same event")
                 .isEqualTo(event);
+        assertThat(storedPayloads(connection))
+                .as("a second delivery brings no content back")
+                .containsExactly("");
         assertThat(consumer.claimAndHandle()).isFalse();
         assertThat(change.stored()).isEqualTo(before);
     }
@@ -433,12 +439,11 @@ abstract class InboundDeliveryContract extends BaseIntegrationTest {
 
     private List<Identity> events(Connection connection) {
         return jdbc.query(
-                "SELECT id, delivery_key, received_at, payload FROM provider_event WHERE workspace_id = ? ORDER BY id",
+                "SELECT id, delivery_key, received_at FROM provider_event WHERE workspace_id = ? ORDER BY id",
                 (row, index) -> new Identity(
                         row.getLong("id"),
                         row.getString("delivery_key"),
-                        row.getTimestamp("received_at").toInstant(),
-                        new String(row.getBytes("payload"), StandardCharsets.UTF_8)),
+                        row.getTimestamp("received_at").toInstant()),
                 connection.getWorkspaceId());
     }
 

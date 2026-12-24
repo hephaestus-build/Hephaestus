@@ -208,10 +208,17 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
 
     @WorkspaceAgnostic("The scan driver discovers active work across workspaces before scoped assignment checks")
     @Query(
-            value = "SELECT * FROM review WHERE kind='SCAN' AND status IN ('QUEUED','RUNNING')"
+            value = "SELECT id AS reviewId,workspace_id AS workspaceId FROM review WHERE kind='SCAN'"
+                    + " AND status IN ('QUEUED','RUNNING')"
                     + " ORDER BY created_at,id::text",
             nativeQuery = true)
-    List<Review> activeScans(Pageable page);
+    List<ActiveScanRow> activeScans(Pageable page);
+
+    interface ActiveScanRow {
+        UUID getReviewId();
+
+        long getWorkspaceId();
+    }
 
     @WorkspaceAgnostic("Selects workspaces with expired proof; each workspace is erased in its own scoped transaction")
     @Query(value = """

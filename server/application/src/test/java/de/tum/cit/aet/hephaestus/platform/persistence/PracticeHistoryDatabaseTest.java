@@ -113,7 +113,8 @@ class PracticeHistoryDatabaseTest {
                         "992111|0|aaa|-",
                         "992113|-|-|{\"observationAdmissionDigest\": \"" + "d".repeat(64) + "\"}",
                         "992602|1|eee|-");
-        // A send that released projection retired keeps its approved text, posted reference and approval history.
+        // A send that released projection retired keeps its approved text and posted reference. The approval is
+        // deleted.
         assertThat(column(database, """
             SELECT f.state || '|' || f.body || '|' || c.state || '|' || (c.body IS NULL) || '|' || c.external_ref
                 || '|' || coalesce(s.state,'no send') || '|' || (h.facts->'dispatch'->>'payloadCleared')
@@ -124,7 +125,7 @@ class PracticeHistoryDatabaseTest {
             CROSS JOIN LATERAL (SELECT r.checks->'MIGRATION'->'feedback'->(f.id::text)->'MIGRATION' AS facts) h
             WHERE f.id='00000000-0000-0000-0000-000000992319'
             """))
-                .containsExactly("DELIVERED|Explain this change.|POSTED|true|provider:retired|no send|true|true|1");
+                .containsExactly("DELIVERED|Explain this change.|POSTED|true|provider:retired|no send|true|true|0");
         // Two comments at one anchor keep their own ids and references; each receipt joins its comment by reference.
         assertThat(column(database, """
             SELECT right(c.id::text, 6) || '|' || c.kind || '|' || c.external_ref || '|' || c.write_key || '|' || c.state
@@ -367,7 +368,7 @@ class PracticeHistoryDatabaseTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"prod", "dev"})
-    void shouldPreserveCompositionApprovalAndResponseHistory(String context) throws Exception {
+    void shouldPreserveCompositionDecisionAndResponseHistory(String context) throws Exception {
         var database = migratedDatabase(context);
         assertThat(column(
                         database,
@@ -376,9 +377,9 @@ class PracticeHistoryDatabaseTest {
                 .containsExactly("0|" + "a".repeat(64) + "|" + "b".repeat(64));
         assertThat(column(
                         database,
-                        "SELECT actor_account_id::text FROM feedback_decision WHERE"
-                                + " id='00000000-0000-0000-0000-000000992261'"))
-                .containsExactly("992106");
+                        "SELECT action || '|' || actor_account_id || '|' || note FROM feedback_decision"
+                                + " WHERE feedback_id='00000000-0000-0000-0000-000000992161' ORDER BY decided_at"))
+                .containsExactly("WITHDRAW|992106|Scope correction", "RESTORE|992106|Scope confirmed");
         assertThat(column(
                         database,
                         "SELECT f.person_account_id::text || '|' || r.resolution || '|' || r.usefulness FROM"

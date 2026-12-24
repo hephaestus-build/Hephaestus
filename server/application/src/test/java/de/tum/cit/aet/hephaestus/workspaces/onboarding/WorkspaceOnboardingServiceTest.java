@@ -123,7 +123,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                     return null;
                 })
                 .when(choices)
-                .setAiChoice(anyLong(), any());
+                .setAiChoice(anyLong(), any(), any());
     }
 
     private Workspace member() {
@@ -202,7 +202,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         assertThat(result.needsSetup()).isTrue();
         assertThat(result.aiChoice()).isNull();
         verify(members, never()).save(any());
-        verify(choices, never()).setAiChoice(anyLong(), any());
+        verify(choices, never()).setAiChoice(anyLong(), any(), any());
     }
 
     @Test
@@ -222,8 +222,8 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var policy = enabledPolicy();
         policy.setRequiredConnectionIds(List.of(9L));
         when(links.options(1L, 10L, List.of(9L))).thenReturn(List.of(UNAVAILABLE_SLACK));
-        var result = service.choose(context, 10L, AiChoice.NO_AI);
-        verify(choices).setAiChoice(10L, AiChoice.NO_AI);
+        var result = service.choose(context, 10L, AiChoice.NO_AI, "2026-12-23");
+        verify(choices).setAiChoice(10L, AiChoice.NO_AI, "2026-12-23");
         var savedAccount = Objects.requireNonNull(savedChoices.get(10L));
         assertThat(savedAccount.getAiChoiceAt()).isEqualTo(NOW);
         // The page reads the answer back the same way every other workspace will.
@@ -236,7 +236,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         var unanswered = service.accountChoice(10L);
         assertThat(unanswered.choice()).isNull();
         assertThat(unanswered.updatedAt()).isNull();
-        var result = service.chooseForAccount(10L, AiChoice.CLOUD);
+        var result = service.chooseForAccount(10L, AiChoice.CLOUD, "2026-12-23");
         assertThat(result.choice()).isEqualTo(AiChoice.CLOUD);
         assertThat(result.updatedAt()).isEqualTo(NOW);
         verifyNoInteractions(availability, settings, members);
@@ -251,7 +251,7 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
         verify(members).save(saved.capture());
         assertThat(saved.getValue().getOnboardingSeenRevision()).isEqualTo(3);
         assertThat(saved.getValue().getWorkspace()).isSameAs(workspace);
-        verify(choices, never()).setAiChoice(anyLong(), any());
+        verify(choices, never()).setAiChoice(anyLong(), any(), any());
         assertThat(result.aiChoice()).isNull();
     }
 
@@ -263,8 +263,8 @@ class WorkspaceOnboardingServiceTest extends BaseUnitTest {
                 .thenReturn(List.of(
                         new WorkspaceAiAvailability.Option(AiChoice.IN_HOUSE_ONLY, false, false, List.of()),
                         new WorkspaceAiAvailability.Option(AiChoice.CLOUD, true, true, List.of())));
-        var result = service.choose(context, 10L, AiChoice.IN_HOUSE_ONLY);
-        verify(choices).setAiChoice(10L, AiChoice.IN_HOUSE_ONLY);
+        var result = service.choose(context, 10L, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        verify(choices).setAiChoice(10L, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         assertThat(result.aiOptions())
                 .filteredOn(option -> option.choice() == AiChoice.IN_HOUSE_ONLY)
                 .allSatisfy(option -> {

@@ -7,10 +7,10 @@ import { strict as assert } from "node:assert";
 import { randomBytes, randomInt, randomUUID } from "node:crypto";
 import { test } from "node:test";
 
-import { inputsOf, OPERATIONS, type Input, type Operation } from "./api-description.ts";
+import { OPERATIONS, type Input, type Operation } from "./api-description.ts";
 import { everyRecord } from "./every-record.ts";
 import { tellsApart, type Pair, type Values } from "./routes.ts";
-import { named, NO_CONTROL } from "./workspace-inputs.ts";
+import { inAWorkspace, inputs, keyOf, NO_CONTROL, unnamedInputs } from "./workspace-inputs.ts";
 
 const HERE = "/workspaces/{workspaceSlug}";
 
@@ -24,24 +24,6 @@ function unknownLike(value: string): string {
 	}
 	return /^[\da-f-]{36}$/u.test(value) ? randomUUID() : `none-${randomUUID().slice(0, 12)}`;
 }
-
-/** The operations of one workspace. An instance admin acts on every workspace, so those below `/admin` are not here. */
-const inAWorkspace = OPERATIONS.filter(
-	({ route }) =>
-		!route.startsWith("/admin/") && /\{workspaceSlug\}|\/workspaces\/\{slug\}/u.test(route),
-);
-const keyOf = (operation: Operation, input: Input) => `${operation.name} ${input.in} ${input.name}`;
-/** Each input that names a thing, with the kind of thing. */
-const inputs = new Map(
-	inAWorkspace.flatMap((operation) =>
-		inputsOf(operation).flatMap((input) => {
-			const { kind } = named(operation, input);
-			return kind === undefined
-				? []
-				: [[keyOf(operation, input), { operation, input, kind }] as const];
-		}),
-	),
-);
 
 /** Refusals that look like one of the form, and still say that the workspace does not have the thing. */
 const REFUSED_BY_THE_THING = [
@@ -91,6 +73,8 @@ const actorOf =
 	};
 
 void test("workspaces cannot see each other", async (t) => {
+	// The test asks nothing about such an input. `vp run gate:promise-inputs` says so sooner.
+	assert.deepEqual(unnamedInputs(inAWorkspace), []);
 	const [other, own] = await Promise.all([everyRecord(), everyRecord()]);
 	const theirs = other.values;
 	const unknown = Object.fromEntries(

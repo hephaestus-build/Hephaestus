@@ -261,7 +261,6 @@ import type {
 	AssignModelResponses,
 	AuthorizeMcpClientData,
 	AuthorizeMcpClientErrors,
-	AuthorizeMcpClientResponses,
 	BindPracticeGroupData,
 	BindPracticeGroupErrors,
 	BindPracticeGroupResponses,
@@ -4564,12 +4563,8 @@ export const listIdentityProviders = <ThrowOnError extends boolean = false>(
  */
 export const authorizeMcpClient = <ThrowOnError extends boolean = false>(
 	options?: Options<AuthorizeMcpClientData, ThrowOnError>,
-): RequestResult<AuthorizeMcpClientResponses, AuthorizeMcpClientErrors, ThrowOnError> =>
-	(options?.client ?? client).get<
-		AuthorizeMcpClientResponses,
-		AuthorizeMcpClientErrors,
-		ThrowOnError
-	>({
+): RequestResult<unknown, AuthorizeMcpClientErrors, ThrowOnError> =>
+	(options?.client ?? client).get<unknown, AuthorizeMcpClientErrors, ThrowOnError>({
 		security: [
 			{
 				key: "bearerAuth",
@@ -4645,6 +4640,10 @@ export const approveMcpConsentRequest = <ThrowOnError extends boolean = false>(
 		],
 		url: "/mcp/oauth/requests/{requestId}/approval",
 		...options,
+		headers: {
+			"Content-Type": "application/json",
+			...options.headers,
+		},
 	});
 
 /**

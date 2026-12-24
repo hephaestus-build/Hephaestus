@@ -791,6 +791,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var tombstone = accounts.findById(accountId).orElseThrow();
         assertThat(tombstone.getStatus()).isEqualTo(Account.Status.DELETED);
         assertThat(tombstone.getAiChoice()).isNull();
+        assertThat(tombstone.getAiChoiceWording()).isNull();
         assertThat(tombstone.getAiChoiceAt()).isNull();
         assertThat(tombstone.isFeedbackDeliveryEnabled()).isFalse();
         assertThat(practiceResultRepository.findById(result.getId())).isEmpty();
@@ -1615,7 +1616,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         jdbc.update("""
             INSERT INTO feedback_decision(id, workspace_id, feedback_id, action, actor_account_id, reason, note,
                 content_digest)
-            VALUES (?, ?, ?, 'REJECT', ?, 'Decider reason words', 'Decider note words', ?)
+            VALUES (?, ?, ?, 'WITHDRAW', ?, 'Decider reason words', 'Decider note words', ?)
             """, decision, result.getWorkspaceId(), feedback.getId(), deciderId, "a".repeat(64));
 
         var preview = personData.preview(operatorId, deciderId, List.of());
@@ -1639,9 +1640,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("actor_account_id", null)
                 .containsEntry("reason", "Erased administrator text")
                 .containsEntry("note", null)
-                .containsEntry("action", "REJECT")
+                .containsEntry("action", "WITHDRAW")
                 .containsEntry("content_digest", "a".repeat(64));
-        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='WITHDRAW' WHERE id=?", decision))
+        assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET action='RESTORE' WHERE id=?", decision))
                 .as("a history row still refuses an edit that is not the privacy redaction")
                 .hasMessageContaining("feedback history is append-only");
         assertThatThrownBy(() -> jdbc.update("UPDATE feedback_decision SET reason='Other words' WHERE id=?", decision))
@@ -2304,6 +2305,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         targetAccount.setTimeZone("Europe/Berlin");
         targetAccount.setAiChoice(AiChoice.CLOUD);
         targetAccount.setAiChoiceAt(Instant.now());
+        targetAccount.setAiChoiceWording("2026-12-23");
         targetAccount.setPublicActivityVisible(true);
         targetAccount.setPasskeyUserHandle(PersonErasureAllStoresFixture.CANARY);
         targetAccount.setPasskeyProtectionEnabled(true);
@@ -2642,6 +2644,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 targetId,
                 administratorId,
                 ADMIN_BROWSER);
+        // An approval that the upgrade marked, without a check.
+        String approved = "{\"APPROVED\":{\"checks\":[],\"evaluatedAt\":\"2026-10-01T00:01:00.000000Z\"}}";
+        jdbc.update("UPDATE feedback SET checks = CAST(? AS jsonb) WHERE id = ?", approved, onWork.getId());
         var preview = personData.preview(administratorId, targetId, List.of());
         UUID requestId = preview.request().getId();
         PersonScope frozen =
@@ -2728,6 +2733,11 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(export.path("stores").path("feedback"))
                 .allSatisfy(row -> assertThat(row.path("body").toString())
                         .contains("Practice guidance for developer " + target.getId()));
+        assertThat(export.path("stores").path("feedback"))
+                .filteredOn(
+                        row -> row.path("id").asString().equals(onWork.getId().toString()))
+                .singleElement()
+                .satisfies(row -> assertThat(row.path("checks")).isEqualTo(mapper.readTree(approved)));
         assertThat(counts.get("result_mark")).isEqualTo(3L);
         assertThat(export.path("stores").path("result_mark"))
                 .allSatisfy(row -> assertThat(row.path("reason").asString())
@@ -2962,7 +2972,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isTrue();
         assertThat(jdbc.queryForObject("""
             SELECT display_name='deleted-account' AND primary_email IS NULL AND primary_email_verified_at IS NULL
-              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL
+              AND time_zone IS NULL AND ai_choice IS NULL AND ai_choice_at IS NULL AND ai_choice_wording IS NULL
               AND NOT feedback_delivery_enabled AND NOT public_activity_visible
               AND passkey_user_handle IS NULL AND NOT passkey_protection_enabled AND NOT passkey_recovery_required
               AND first_agreement_answered_at IS NULL

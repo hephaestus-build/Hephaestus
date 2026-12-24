@@ -46,10 +46,7 @@ public class FeedbackDecisionService {
     private final FeedbackMarkListener marks;
     private final FeedbackDeliveryPolicy policy;
 
-    /**
-     * Records a withdrawal or a restoration. Approve first ended, so an approval or a rejection is refused: the stored
-     * ones stay as history.
-     */
+    /** Records a withdrawal or a restoration. */
     @Transactional
     public FeedbackDecisionOutcome decide(
             long workspaceId, UUID feedbackId, long actorAccountId, FeedbackDecisionInput request) {
@@ -92,8 +89,7 @@ public class FeedbackDecisionService {
         }
         var send = sendQueue.current(workspaceId, feedbackId);
         var lockedCopies = copies.lockByFeedbackId(workspaceId, feedbackId);
-        if ((action == FeedbackDecisionAction.WITHDRAW || action == FeedbackDecisionAction.RESTORE)
-                && feedback.getDestination() == FeedbackDestination.ON_WORK
+        if (feedback.getDestination() == FeedbackDestination.ON_WORK
                 && send.map(row -> row.getState() == FeedbackSendState.DONE).orElse(true)) {
             if (lockedCopies.stream()
                     .anyMatch(copy -> copy.getState() == FeedbackCopyState.POSTED
@@ -121,9 +117,6 @@ public class FeedbackDecisionService {
 
     private static void validate(
             FeedbackDecisionAction action, @Nullable FeedbackDecisionReason reason, @Nullable String note) {
-        if (action == FeedbackDecisionAction.APPROVE || action == FeedbackDecisionAction.REJECT) {
-            throw new InvalidInputException("Approve first has ended. Withdraw or restore the feedback instead.");
-        }
         if (note != null && note.length() > 500) {
             throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Keep your note within 500 characters.");
         }

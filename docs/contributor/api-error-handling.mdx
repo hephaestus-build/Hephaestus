@@ -167,7 +167,7 @@ A null amount alone does not remove a limit.
 The server accepted a privacy change and put the affected data on hold. It returns `503` while
 the recovery record is waiting for the journal bucket. A repeat of an operation with a stable
 target or receipt confirms the same record. A route that addresses a repository by its former
-name can return `404` after the removal. The server still retries the recovery copy.
+name, or a repeated delete of a login provider, can return `404` after the removal. The server still retries the recovery copy.
 If the person erased their own account, send them to the sign-in page.
 
 ### model-assignment-slot-mismatch

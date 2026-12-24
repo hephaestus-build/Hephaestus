@@ -95,18 +95,18 @@ class McpServerConfiguration {
     }
 
     /**
-     * Every request passes its grant check, then the write-scope check, before the MCP server sees it. The filter
+     * Every request passes its grant check, then the check of the called tool's scope, before the MCP server sees it. The filter
      * added last runs first, so the grant guard is added last.
      */
     @Bean
     RouterFunction<ServerResponse> mcpRoutes(
             WebMvcStatelessServerTransport mcpTransport,
             McpRequestGuard grantGuard,
-            List<McpTool> tools,
+            McpToolScopes scopes,
             JsonMapper jsonMapper) {
         return mcpTransport
                 .getRouterFunction()
-                .filter(new McpWriteScopeFilter(tools, jsonMapper, grantGuard))
+                .filter(new McpScopeFilter(scopes, jsonMapper, grantGuard))
                 .filter(grantGuard);
     }
 
@@ -115,6 +115,7 @@ class McpServerConfiguration {
             WebMvcStatelessServerTransport mcpTransport,
             JsonMapper jsonMapper,
             List<McpTool> tools,
+            McpToolScopes scopes,
             ApplicationContext applicationContext,
             MeterRegistry meterRegistry,
             McpGrantUsage grants) {
@@ -124,7 +125,8 @@ class McpServerConfiguration {
                 () -> McpCallGrant.current().ifPresent(grant -> grants.recordUse(grant.workspaceId(), grant.grantId()));
         List<McpStatelessServerFeatures.SyncToolSpecification> specifications = tools.stream()
                 .map(tool -> new McpStatelessServerFeatures.SyncToolSpecification(
-                        tool.definition(), (context, request) -> invoke(tool, request, refusals, metrics, recordUse)))
+                        tool.definition(),
+                        (context, request) -> invoke(tool, scopes, request, refusals, metrics, recordUse)))
                 .toList();
         return McpServer.sync(mcpTransport)
                 .jsonMapper(new JacksonMcpJsonMapper(McpTools.withNulls(jsonMapper)))
@@ -137,6 +139,9 @@ class McpServerConfiguration {
                 // Tools run on the request thread, where the security and workspace contexts live.
                 .immediateExecution(true)
                 .tools(specifications)
+                .addToolFilter((context, tool) -> McpCallGrant.current()
+                        .filter(grant -> scopes.lists(tool.name(), grant.scopes()))
+                        .isPresent())
                 .build();
     }
 
@@ -147,11 +152,23 @@ class McpServerConfiguration {
      */
     static McpSchema.CallToolResult invoke(
             McpTool tool,
+            McpToolScopes scopes,
             McpSchema.CallToolRequest request,
             McpRefusals refusals,
             McpToolMetrics metrics,
             Runnable recordUse) {
         String name = tool.definition().name();
+        // The scope filter answers the challenge; this check is the one that no call passes without the tool's scope.
+        Optional<McpScope> needed = scopes.of(name);
+        if (McpCallGrant.current()
+                .filter(grant -> needed.filter(grant.scopes()::contains).isPresent())
+                .isEmpty()) {
+            metrics.record(name, McpToolMetrics.Outcome.REFUSED);
+            return error(
+                    HttpStatus.FORBIDDEN,
+                    "This client does not have the permission that this tool needs. Ask an admin to connect it"
+                            + " again and to allow it.");
+        }
         Map<String, Object> arguments = request.arguments() == null ? Map.of() : request.arguments();
         McpSchema.CallToolResult mismatch =
                 ToolInputValidator.validate(tool.definition(), arguments, true, McpJsonDefaults.getSchemaValidator());
@@ -159,14 +176,6 @@ class McpServerConfiguration {
             return error(
                     HttpStatus.BAD_REQUEST,
                     ((McpSchema.TextContent) mismatch.content().getFirst()).text());
-        }
-        // The write-scope filter answers the challenge; this check is the one that a write never passes without the
-        // scope.
-        if (tool.writes() && !McpCallGrant.current().map(McpCallGrant::writes).orElse(false)) {
-            metrics.record(name, McpToolMetrics.Outcome.REFUSED);
-            return error(
-                    HttpStatus.FORBIDDEN,
-                    "This client may only read this workspace. Ask an admin to connect it again and allow changes.");
         }
         McpSchema.CallToolResult result;
         try {

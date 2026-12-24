@@ -54,7 +54,7 @@
 	--code: oklch(0.98 0.002 286.3);
 	--code-header: oklch(0.955 0.003 286.3);
 
-	/* The one brand blue: the Hephaestus mark's #315FDC, in both color modes. */
+	/* The one brand blue, #315FDC, in both color modes. */
 	--brand: oklch(0.53 0.198 264.9);
 	--brand-foreground: oklch(0.985 0 0);
 	/* The offset shadow of the mentor's speech bubble, in the brand colour. */

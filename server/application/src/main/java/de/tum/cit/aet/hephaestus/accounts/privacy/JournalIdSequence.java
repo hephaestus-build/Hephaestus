@@ -24,7 +24,8 @@ enum JournalIdSequence {
     REPOSITORY_MONITOR("repository_to_monitor", "monitorId"),
     ITEM("item", "itemId"),
     SLACK_MESSAGE("slack_message", "messageId"),
-    CONSENT_DECISION("consent_decision", "consentId");
+    CONSENT_DECISION("consent_decision", "consentId"),
+    LOGIN_PROVIDER("login_provider", "loginProviderId");
 
     private final String table;
     private final String reference;
@@ -66,6 +67,9 @@ enum JournalIdSequence {
     static void named(Map<String, Object> refs, BiConsumer<JournalIdSequence, Long> ids) {
         for (var sequence : values()) {
             if (refs.get(sequence.reference) instanceof Long id) ids.accept(sequence, id);
+        }
+        if (refs.get("connectionIds") instanceof List<?> connections) {
+            for (var connection : connections) if (connection instanceof Long id) ids.accept(CONNECTION, id);
         }
         if (refs.get("subjectLinks") instanceof List<?> links) {
             for (var link : links) {

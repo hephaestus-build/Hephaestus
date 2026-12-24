@@ -23,6 +23,7 @@ import {
 	scanAbsenceQuestion,
 	uncheckedPart,
 	unreadCheckoutClaim,
+	uncountedSearch,
 	unsearchedClaim,
 } from "../../../main/resources/agent/pi-session-reads.ts";
 
@@ -1256,6 +1257,38 @@ void test("the ask cuts a long search to 120 code points", () => {
 	assert.ok(text.includes(`"${"é".repeat(120)}…"`), text);
 	assert.match(text, /Never add a word that you searched for something else\./u);
 });
+
+void test("the ask says of each search that does not count what is wrong with it", () => {
+	const stored = notMet(PR50_ERROR_HANDLING, ["scm.pull-request.diff", "scm.repository.tree"]);
+	const text =
+		unreadCheckoutClaim(
+			stored,
+			hostCoverage(
+				["exception handler|advice/base", "alpha"].map((pattern) => ({
+					status: "SEARCHED" as const,
+					path: ".",
+					pattern,
+					matches: 0,
+				})),
+			),
+			ASK,
+		)?.text ?? "";
+	assert.match(
+		text,
+		/were "alpha", "exception handler\|advice\/base" \(does not count, because it holds a space and a slash\),/u,
+	);
+	assert.match(text, /Search with single words/u);
+});
+
+const countCases = z
+	.array(z.strictObject({ pattern: z.string(), reason: z.string().nullable() }))
+	.nonempty()
+	.parse(JSON.parse(readFileSync(new URL("search-count-cases.json", import.meta.url), "utf8")));
+for (const { pattern, reason } of countCases) {
+	void test(`whether the search ${pattern} counts, and why not`, () => {
+		assert.equal(uncountedSearch(pattern) ?? null, reason);
+	});
+}
 
 void test("a search for something else has its own ask, once", () => {
 	const stored = notMet(PR50_ERROR_HANDLING, ["scm.pull-request.diff", "scm.repository.tree"]);

@@ -213,6 +213,13 @@ Thus, a reinstall or a cancellation while GitHub answers stops the erasure befor
 `resume` refuses while the provider or the closing still holds the workspace.
 Only `WorkspaceLifecycleService.purgeWorkspace` calls `markPurged`, after every purge contributor erased the workspace's data.
 
+A deletion by an owner sets `deletion_requested_at` and suspends the workspace before it disconnects the first connection.
+From then on, `resume`, `scheduleErasure` and `cancelErasure` refuse, and no provider ends the suspension.
+Only `markPurged` clears it.
+If the deletion fails after that, or the server stops, `WorkspaceDeletionJob` finishes the deletion after 15 minutes at the earliest.
+A first request that is refused at the start, because work still runs, sets no time.
+A repeated request is never refused for that reason, because the job goes on.
+
 `Workspace.create` is the one way to build a workspace.
 `WorkspaceCreationArchTest` refuses a call of the constructor outside `Workspace`.
 

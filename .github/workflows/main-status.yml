@@ -1,0 +1,73 @@
+name: CI / Main status
+
+# Keeps the one issue that says whether main is healthy or broken. docs/contributor/ci-cd.mdx § Main status.
+# scripts/main-status.ts reads each run from GitHub again, so this workflow passes nothing on from the event:
+# an event only says that it is time to look. Host watch runs several times each hour, so it is also the clock.
+on:
+  workflow_run: # zizmor: ignore[dangerous-triggers] It runs only the default branch's script, and reads the runs as text.
+    workflows:
+      - "CI/CD"
+      - "Cache / Gradle"
+      - "Cache / Mirror pinned CI tools"
+      - "Cache / Pinned images"
+      - "CI / Duplicated code report"
+      - "CI / Extension provider slots"
+      - "CI / Flaky test report"
+      - "CI / Kubernetes nightly"
+      - "CI / Profile"
+      - "CI / Server clean-build reference"
+      - "CI / Story plays nightly"
+      - "Docs / Practice guidance links"
+      - "Release / Host watch"
+      - "Release / Promote"
+      - "Release / Publish"
+      - "Release / Seeded upgrade"
+      - "Repo / Delivery metrics"
+      - "Security / Java runtime watch"
+      - "Security / OpenSSF Scorecard"
+      - "Security / Rescan images"
+      - "Security / Scorecard ratchet"
+    types: [completed]
+    branches: ["main"]
+  workflow_dispatch:
+    inputs:
+      drill:
+        description: Show how the issue looks when main is broken, until the next run. It writes no comment.
+        type: boolean
+        default: false
+
+permissions: {}
+
+jobs:
+  write:
+    name: Bring the status issue up to date
+    # A fork can name its branch main, and its pull request run then passes the branch filter.
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event.workflow_run.event != 'pull_request' &&
+          github.event.workflow_run.head_repository.full_name == github.repository))
+    # One writer at a time. GitHub keeps only the newest waiting job, and that job sees what the others would.
+    # The group is on the job, so a run that the condition refuses cannot take the place of a waiting one.
+    concurrency:
+      group: main-status
+      cancel-in-progress: false
+    runs-on: ubuntu-slim
+    timeout-minutes: 15
+    permissions:
+      actions: read
+      contents: read
+      deployments: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup-toolchain
+        with:
+          install: "none"
+      - name: Read the runs and write the issue
+        env:
+          DRILL: ${{ inputs.drill }}
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/main-status.ts

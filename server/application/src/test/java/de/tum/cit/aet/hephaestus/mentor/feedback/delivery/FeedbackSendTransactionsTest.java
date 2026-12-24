@@ -38,7 +38,6 @@ import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackSendQueue;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackStoreService;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackVisibilityService;
-import de.tum.cit.aet.hephaestus.mentor.feedback.decision.FeedbackDecisionRepository;
 import de.tum.cit.aet.hephaestus.mentor.feedback.delivery.CopyCorrectionTransactions.CorrectionAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheck;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCheckFacts;
@@ -79,11 +78,7 @@ class FeedbackSendTransactionsTest {
     final ActionAttempt owner = attempt(1), expired = attempt(2);
     final FeedbackSendTransactions transactions = new FeedbackSendTransactions(
             store,
-            new FeedbackOutcomes(
-                    new SimpleMeterRegistry(),
-                    parents,
-                    mock(FeedbackReviews.class),
-                    mock(FeedbackDecisionRepository.class)),
+            new FeedbackOutcomes(new SimpleMeterRegistry(), parents, mock(FeedbackReviews.class)),
             copies,
             actions,
             visibility,

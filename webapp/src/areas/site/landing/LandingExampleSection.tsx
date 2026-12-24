@@ -7,7 +7,7 @@ import {
 	Signpost,
 	Users,
 } from "lucide-react";
-import { HephaestusLogoMark } from "@/components/brand/HephaestusLogo";
+import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { DocLink } from "@/components/common/DocLink";
 import { OUTCOME_DEFS } from "@/components/practice-vocabulary/outcome-defs";
 import { Card } from "@/components/ui/card";
@@ -85,7 +85,7 @@ export function LandingRevisionIllustration({ className }: { className?: string 
 
 				<div className={styles.followUp}>
 					<div className="flex items-center gap-2.5">
-						<HephaestusLogoMark className="size-9" />
+						<HephaestusMark size={36} />
 						<p className="flex flex-col">
 							<span className="text-base leading-tight font-semibold">Hephaestus</span>
 							<span className="text-sm text-muted-foreground">Looked again</span>

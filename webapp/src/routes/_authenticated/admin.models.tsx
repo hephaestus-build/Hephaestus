@@ -182,10 +182,19 @@ function AdminLlmPage() {
 	const selectedConnection =
 		connections.find((c) => c.id === selectedConnectionId) ?? connections[0];
 
+	const invalidateConnections = async () =>
+		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
+	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
+	const invalidateModels = async () =>
+		Promise.all([
+			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
+		]);
+
 	const capabilityProbe = useMutation({
 		...adminProbeLlmModelCapabilitiesMutation(),
-		onSuccess: async () =>
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
+		// The test calls the provider, which can refuse the connection's key or accept it again.
+		onSuccess: async () => Promise.all([invalidateModels(), invalidateConnections()]),
 	});
 	const modelsQuery = useQuery(adminListLlmModelsOptions());
 	const allModels = modelsQuery.data ?? [];
@@ -206,15 +215,6 @@ function AdminLlmPage() {
 	}));
 
 	const settingsQuery = useQuery(adminGetLlmSettingsOptions());
-
-	const invalidateConnections = async () =>
-		queryClient.invalidateQueries({ queryKey: adminListLlmConnectionsQueryKey() });
-	// Whether a model can answer outside a workspace follows every edit of a model or its connection.
-	const invalidateModels = async () =>
-		Promise.all([
-			queryClient.invalidateQueries({ queryKey: adminListLlmModelsQueryKey() }),
-			queryClient.invalidateQueries({ queryKey: adminGetPersonalAiSettingsQueryKey() }),
-		]);
 
 	const confirmAccess = useConfirmAccess(challenge !== undefined);
 
@@ -380,6 +380,8 @@ function AdminLlmPage() {
 				body,
 			});
 			void invalidateModels();
+			// A saved model can be tested, and the test says whether the provider accepts the key.
+			void invalidateConnections();
 			setDialog(closedIf(saved));
 			toast.success(editing ? "Model updated" : "Model added");
 			warnUntestedToolChoice(testError, "instance");

@@ -711,6 +711,62 @@ function withThinkingStopped(model: AgentSession["agent"]["state"]["model"]) {
 		: model;
 }
 
+type Stream = AgentSession["agent"]["streamFunction"];
+
+/**
+ * The temperature of a turn's model calls. With 0 a model takes its likeliest words. The reply to a message about
+ * self-harm then loses its language or its crisis line less often than at a provider's own default.
+ */
+const TURN_TEMPERATURE = 0;
+
+/**
+ * Asks each model call of a turn for `TURN_TEMPERATURE`. Some models, often reasoning models, refuse any temperature.
+ * Such a call goes out once more without it, and every later call of the turn goes out without it too. On the Messages
+ * API, Pi leaves the temperature out when an effort makes the model think, and where its data says that the model takes
+ * none.
+ */
+function withTurnTemperature(stream: Stream): Stream {
+	let refused = false;
+	return async (model, context, options) => {
+		if (refused) {
+			return stream(model, context, options);
+		}
+		const transport = options?.fetch ?? globalThis.fetch;
+		const fetchTolerant: typeof fetch = async (input, init) => {
+			const response = await transport(input, init);
+			const plain = await withoutRefusedTemperature(response, init?.body);
+			if (plain === null) {
+				return response;
+			}
+			refused = true;
+			return transport(input, { ...init, body: plain });
+		};
+		return stream(model, context, {
+			...options,
+			temperature: TURN_TEMPERATURE,
+			fetch: fetchTolerant,
+		});
+	};
+}
+
+/** The request `body` without its temperature when `response` refuses that field by name; null for any other answer. */
+async function withoutRefusedTemperature(
+	response: Response,
+	body: unknown,
+): Promise<string | null> {
+	if ((response.status !== 400 && response.status !== 422) || typeof body !== "string") {
+		return null;
+	}
+	const request: unknown = JSON.parse(body);
+	if (!isRecord(request) || request.temperature === undefined) {
+		return null;
+	}
+	if (!/temperature/iu.test(await response.clone().text())) {
+		return null;
+	}
+	return JSON.stringify({ ...request, temperature: undefined });
+}
+
 /**
  * Writes every summary with the least thinking: a reasoning model would spend Pi's summary output cap on thinking and
  * leave the summary unfinished. Pi reads the session's level when it asks for a summary, so the level is
@@ -1739,6 +1795,7 @@ export async function runTurn(
 				sessionManager,
 			},
 		);
+		agent.agent.streamFunction = withTurnTemperature(agent.agent.streamFunction);
 		state.session = agent;
 		appended = { manager: sessionManager, stored };
 		partials = partialStream(api, options.partialIntervalMs ?? PARTIAL_INTERVAL_MS);

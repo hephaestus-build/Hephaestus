@@ -376,7 +376,43 @@ Click **Test tool choice** again after the provider changes it.
 On a **Messages API (Anthropic)** model, a feedback composition and the mentor's answer to a review send no value.
 A level that the model does not accept fails the call.
 
+### Temperature in conversations
+
+In a conversation, in the app or in Slack, Hephaestus asks the model for temperature 0.
+With it, the model varies its words less. You cannot set another value.
+
+Some models, often reasoning models, refuse such a call: they answer with status 400 or 422 and name the temperature.
+Hephaestus then sends the call again without the temperature, and does the same for the other calls of that answer.
+The person still gets an answer. For you, this means:
+
+- Each answer starts with one more, refused call. It uses no tokens. The server logs it as a failed model call with status 400 or 422.
+- The model writes at its own default temperature, so its words vary more. A reply to a person in distress can come in the wrong language, or lack a crisis line, more often.
+
+For conversations, prefer a model that accepts temperature 0.
+Through the Messages API, Hephaestus sends no temperature in two cases:
+
+- A **Reasoning effort** makes a known Claude model think.
+- Hephaestus knows that the Claude model takes no temperature.
+
+Every other model on this API gets temperature 0 and can refuse it, as described above.
+
 ## Troubleshooting
+
+### The provider refuses the API key
+
+**AI models** shows this message when a provider answered a model call with HTTP 401, for example because the key expired or was revoked.
+It says when the provider first refused the key.
+Until you repair the key, the models of the connection cannot answer: no practice review and no conversation can use them.
+
+1. At the provider, check that the key is still valid. If it is not, create a new one.
+2. Enter the new key, as [Rotate the API key](#rotate-the-api-key) describes.
+
+A new key clears the message. If the provider refuses the new key too, the message comes back with the next model call.
+If you repaired the same key at the provider, the next successful model call clears the message.
+**Test changes** and **Test and fetch models** do not clear it, because some providers list their models without a valid key.
+
+HTTP 403 does not cause this message, because some providers send it for one model that the key cannot use.
+For a workspace's own provider, only the **AI models** page of that workspace shows the message.
 
 ### Test and fetch models fails
 
