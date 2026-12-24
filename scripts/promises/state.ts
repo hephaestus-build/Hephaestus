@@ -38,6 +38,14 @@ export async function accountOf(person: Person): Promise<string> {
 	return String(row.id);
 }
 
+/** How many runs of an agent the server has planned in the workspace. A run is what calls the model. */
+export async function runsIn(workspace: Pick<TeamWorkspace, "id">): Promise<number> {
+	const [row] = await query("SELECT count(*) AS runs FROM agent_run WHERE workspace_id = $1", [
+		workspace.id,
+	]);
+	return Number(row?.runs);
+}
+
 /**
  * Where the texts stand in the database, as `name: schema.table.column`, each with its number of rows. It looks at every
  * column of every table. In text it takes capital and small letters as the same, and in bytes it finds the text only as

@@ -258,6 +258,15 @@ Prefer a row: add the request to `traces.ts`. If the run makes a row of a table 
 After the restore, GitLab sends the work and the membership of the removed person again, and they do not come back.
 The test does not cover the files of a server, or what a model writes, because no agent runs in this job.
 
+`"No AI" means that no agent runs` asks a question as a person who chose "No AI" and as one who did not choose yet.
+It also requests a review of the work of the person who chose "No AI", as that person and as the owner. The server plans no run.
+After the choice allows it, their own question plans one, and their own review waits for one.
+This server runs no agent, so the test does not show what happens to an answer that is already being written.
+
+`A deleted question is gone` finds the question in the database before its deletion, and nowhere after it.
+`Private stays private` shows that the answers to the person hold such a question.
+That no later model request holds the question needs a model. The `turn-removal` drill in `scripts/kubernetes-cluster.ts` shows it.
+
 To run them, start the packaged server as the job does, with `HEPHAESTUS_E2E_SCM_ORIGIN` and `GITLAB_DEFAULT_SERVER_URL` set to `http://127.0.0.1:8099`.
 Give it a `HEPHAESTUS_CONNECTIONS_WEBHOOK_SIGNING_KEY` of at least 32 characters.
 Give the server and the tests the same `GITHUB_WEBHOOK_SECRET`.
