@@ -33,11 +33,11 @@ class GitLabGroupMilestoneMigrationTest {
                 VALUES (979601, 'GITLAB', 'https://gitlab.example.test'),
                        (979602, 'GITHUB', 'https://github.example.test');
                 INSERT INTO connection(id, workspace_id, kind, credentials_associated_data, state, server_url, origin,
-                                       github_installation_id, config)
+                                       gitlab_group_id, github_installation_id, config)
                 VALUES (979601, 979601, 'GITLAB', 'test', 'ACTIVE', 'https://gitlab.example.test',
-                        'https://gitlab.example.test', NULL, '{}'),
+                        'https://gitlab.example.test', 979601, NULL, '{"mode":"GITLAB"}'),
                        (979602, 979602, 'GITHUB', 'test', 'ACTIVE', 'https://github.example.test',
-                        'https://github.example.test', 979602, '{"mode":"GITHUB_APP","enabledStreams":[]}');
+                        'https://github.example.test', NULL, 979602, '{"mode":"GITHUB_APP","enabledStreams":[]}');
                 INSERT INTO repository(id, native_id, provider_id, name, name_with_owner, is_archived, is_disabled,
                                        is_private, visibility, last_sync_at)
                 VALUES (979611, 979611, 979601, 'planned', 'course/planned', false, false, true, 'PRIVATE', '2026-12-01Z'),

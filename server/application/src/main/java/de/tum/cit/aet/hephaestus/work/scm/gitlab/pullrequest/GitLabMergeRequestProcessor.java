@@ -940,7 +940,7 @@ public class GitLabMergeRequestProcessor extends BaseGitLabProcessor {
             return null;
         }
         return milestoneRepository
-                .findByGitLabId(repository.getId(), repository.getProviderId(), gitlabMilestoneId)
+                .findByNativeIdOrNegativeNumber(repository.getId(), repository.getProviderId(), gitlabMilestoneId)
                 .map(Milestone::getId)
                 .orElse(null);
     }
