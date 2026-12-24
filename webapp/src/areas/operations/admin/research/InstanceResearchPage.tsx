@@ -33,6 +33,10 @@ import {
 	InstanceResearchDisclosureList,
 	type InstanceResearchDisclosureListProps,
 } from "./InstanceResearchDisclosureList";
+import {
+	InstanceResearchReservedDays,
+	type InstanceResearchReservedDaysProps,
+} from "./InstanceResearchReservedDays";
 
 /** The research question this instance asks now, as the server reports it. */
 export type ResearchProgramState =
@@ -91,6 +95,7 @@ export interface InstanceResearchPageProps {
 		onRelease: (draft: ResearchReleaseDraft) => void;
 	};
 	disclosures: InstanceResearchDisclosureListProps;
+	reservedDays: InstanceResearchReservedDaysProps;
 }
 
 export function InstanceResearchPage({
@@ -99,12 +104,14 @@ export function InstanceResearchPage({
 	passkey,
 	release,
 	disclosures,
+	reservedDays,
 }: InstanceResearchPageProps) {
 	return (
 		<div className="space-y-6">
 			<PasskeyCard passkey={passkey} />
 			<ReleaseCard program={program} workspaces={workspaces} release={release} />
 			<InstanceResearchDisclosureList {...disclosures} />
+			<InstanceResearchReservedDays {...reservedDays} />
 		</div>
 	);
 }
@@ -177,10 +184,10 @@ function ReleaseError({ error }: { error: unknown }) {
 	if (isProblemType(error, "research-window-overlap")) {
 		return (
 			<Alert variant="destructive">
-				<AlertTitle>These days overlap an earlier export</AlertTitle>
+				<AlertTitle>These days are already exported or reserved</AlertTitle>
 				<AlertDescription>
-					Choose days that no earlier export of this workspace includes. Closing a dataset does not
-					make its days available again.
+					Choose other days for this workspace. Closing a dataset does not make its days available
+					again. Check reserved days below to see which days are taken.
 				</AlertDescription>
 			</Alert>
 		);

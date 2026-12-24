@@ -10,6 +10,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.InstallationSuspend
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites;
 import de.tum.cit.aet.hephaestus.work.scm.common.SourceWrites.SourceGrant;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitAuthorResolver;
+import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitContributorRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.CommitRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityResolutionRepository;
 import de.tum.cit.aet.hephaestus.work.scm.domain.commit.identity.CommitIdentityStop;
@@ -114,6 +115,7 @@ public class CommitAuthorEnrichmentService {
             new ParameterizedTypeReference<>() {};
 
     private final CommitRepository commitRepository;
+    private final CommitContributorRepository contributorRepository;
     private final CommitIdentityResolutionRepository identityResolutions;
     private final CommitAuthorResolver authorResolver;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
@@ -145,6 +147,8 @@ public class CommitAuthorEnrichmentService {
             @Nullable Long scopeId,
             Long providerId,
             @Nullable Repository repository) {
+        int coAuthors = scopeId == null ? 0 : enrichCoAuthors(repositoryId, nameWithOwner, scopeId, providerId);
+
         // Phase 1: Find all distinct unresolved emails from the database
         List<String> unresolvedAuthorEmails =
                 commitRepository.findDistinctUnresolvedAuthorEmailsByRepositoryId(repositoryId);
@@ -161,7 +165,7 @@ public class CommitAuthorEnrichmentService {
 
         if (unresolvedAuthorEmails.isEmpty() && unresolvedCommitterEmails.isEmpty()) {
             log.debug("No unresolved commit authors: repoId={}", repositoryId);
-            return 0;
+            return coAuthors;
         }
 
         log.debug(
@@ -235,7 +239,57 @@ public class CommitAuthorEnrichmentService {
                 enrichedByEmail,
                 enrichedByApi,
                 total);
-        return total;
+        return total + coAuthors;
+    }
+
+    /**
+     * Asks GitHub again for each co-author address that no user is linked to. The metadata enrichment asks once for each
+     * commit, so a person who adds the address to their account later is linked here. A review waits for that link.
+     */
+    private int enrichCoAuthors(Long repositoryId, String nameWithOwner, long scopeId, Long providerId) {
+        var unlinked = contributorRepository.findUnlinkedCoAuthors(repositoryId);
+        List<String> shas = unlinked.stream()
+                .map(CommitContributorRepository.UnlinkedCoAuthor::sha)
+                .distinct()
+                .toList();
+        if (shas.isEmpty()) return 0;
+        SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
+        Map<String, String> emailToLogin = fetchCommitAuthorsBatched(
+                grant, nameWithOwner, scopeId, shas, ALL_AUTHORS_FIELD, this::extractCoAuthorLogins, providerId);
+        int linked = 0;
+        for (var coAuthor : unlinked) {
+            Long userId = authorResolver.resolveByLogin(emailToLogin.get(coAuthor.email()), providerId);
+            if (userId != null)
+                linked += sourceWrites.write(
+                        grant,
+                        () -> contributorRepository.backfillUserIdByEmail(coAuthor.email(), repositoryId, userId));
+        }
+        log.info(
+                "Asked GitHub again for co-authors: repoId={}, addresses={}, linkedRows={}",
+                repositoryId,
+                unlinked.size(),
+                linked);
+        return linked;
+    }
+
+    private void extractCoAuthorLogins(
+            ClientGraphQlResponse response,
+            List<String> batch,
+            Map<String, String> emailToLogin,
+            Map<Long, GitHubUserDTO> usersToUpsert) {
+        for (int i = 0; i < batch.size(); i++) {
+            if (!(response.field("repository.commit" + i).getValue() instanceof Map<?, ?> commit)
+                    || !(commit.get("authors") instanceof Map<?, ?> authors)
+                    || !(authors.get("nodes") instanceof List<?> nodes)) continue;
+            for (Object node : nodes) {
+                UserSnapshot snapshot = snapshotOf(node);
+                if (snapshot == null || !(node instanceof Map<?, ?> actor)) continue;
+                if (!(actor.get("email") instanceof String email)) continue;
+                emailToLogin.putIfAbsent(email, snapshot.login());
+                if (snapshot.user() != null)
+                    usersToUpsert.putIfAbsent(snapshot.user().getDatabaseId(), snapshot.user());
+            }
+        }
     }
 
     /**
@@ -330,8 +384,15 @@ public class CommitAuthorEnrichmentService {
 
         // Fetch commit authors in batches via GraphQL
         SourceGrant grant = sourceWrites.begin(scopeId, IntegrationKind.GITHUB);
-        Map<String, String> emailToLogin =
-                fetchCommitAuthorsBatched(grant, nameWithOwner, scopeId, validShas, shaToEmail, providerId);
+        Map<String, String> emailToLogin = fetchCommitAuthorsBatched(
+                grant,
+                nameWithOwner,
+                scopeId,
+                validShas,
+                "",
+                (response, batch, logins, users) ->
+                        extractLoginsFromResponse(response, batch, shaToEmail, logins, users),
+                providerId);
 
         // Bulk update: for each email → login, resolve login → user_id,
         // then update all commits with that email
@@ -391,6 +452,8 @@ public class CommitAuthorEnrichmentService {
      * }
      * }</pre>
      *
+     * @param extraCommitField a field of each commit to read besides its author and its committer, or ""
+     * @param reader adds the logins and the users of one answered batch
      * @return map from email to GitHub login
      */
     private Map<String, String> fetchCommitAuthorsBatched(
@@ -398,7 +461,8 @@ public class CommitAuthorEnrichmentService {
             String nameWithOwner,
             Long scopeId,
             List<String> shas,
-            Map<String, String> shaToEmail,
+            String extraCommitField,
+            LoginReader reader,
             Long providerId) {
         Map<String, String> emailToLogin = new HashMap<>();
         Map<Long, GitHubUserDTO> usersToUpsert = new HashMap<>();
@@ -429,10 +493,10 @@ public class CommitAuthorEnrichmentService {
             }
 
             fetchBatch(
-                    buildBatchQuery(owner, repoName, batch, ""),
+                    buildBatchQuery(owner, repoName, batch, extraCommitField),
                     scopeId,
                     nameWithOwner,
-                    response -> extractLoginsFromResponse(response, batch, shaToEmail, emailToLogin, usersToUpsert));
+                    response -> reader.read(response, batch, emailToLogin, usersToUpsert));
         }
 
         upsertUsers(grant, usersToUpsert, nameWithOwner, providerId);
@@ -845,6 +909,14 @@ public class CommitAuthorEnrichmentService {
             return User.Type.BOT;
         }
         return User.Type.USER;
+    }
+
+    private interface LoginReader {
+        void read(
+                ClientGraphQlResponse response,
+                List<String> batch,
+                Map<String, String> emailToLogin,
+                Map<Long, GitHubUserDTO> usersToUpsert);
     }
 
     private record UserSnapshot(String login, @Nullable GitHubUserDTO user) {}

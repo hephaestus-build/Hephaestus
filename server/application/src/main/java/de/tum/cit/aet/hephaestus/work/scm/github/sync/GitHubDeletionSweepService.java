@@ -21,10 +21,13 @@ import de.tum.cit.aet.hephaestus.work.scm.github.common.listing.GitHubListedPage
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
 import de.tum.cit.aet.hephaestus.work.spi.SyncProgress;
 import de.tum.cit.aet.hephaestus.work.spi.SyncTargetProvider;
+import io.micrometer.core.instrument.Counter;
+import io.micrometer.core.instrument.MeterRegistry;
 import java.time.Instant;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -91,8 +94,8 @@ import org.springframework.stereotype.Service;
  *       <em>empty</em> upstream listing is refused whenever the mirror still holds live rows of that
  *       class. The two readings of that combination are "every issue in the repository was deleted since
  *       the last sync" and "something about this listing is wrong (a narrowed token, an unannounced
- *       feature toggle, a vendor bug)". The first is rare and self-heals on the next sync; the second is
- *       not, and being wrong costs the whole repository. So the sweep declines and reports degraded
+ *       feature toggle, a vendor bug)". The first is rare. To be wrong
+ *       about the second costs the whole repository. So the sweep declines and reports degraded
  *       rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
@@ -104,9 +107,9 @@ import org.springframework.stereotype.Service;
  * The query asks by name, and GitHub gives a free name to another repository. Such an answer is whole and says nothing
  * about the mirrored items, so every page must carry the id of the mirrored repository.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}. Because
- * {@code IssueRepository.upsertCore} clears the tombstone, a repository wrongly swept heals itself on
- * the next ordinary sync — which is the property that makes acting on inference tolerable at all.
+ * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
+ * {@code IssueRepository.upsertCore} clears the tombstone when a sync writes the item again. An incremental sync reads
+ * only changed items, so an item of a wrongly swept repository that nobody touches can stay hidden.
  */
 @Service
 public class GitHubDeletionSweepService {
@@ -132,6 +135,7 @@ public class GitHubDeletionSweepService {
     private final GitHubSyncProperties syncProperties;
     private final SyncTargetProvider syncTargetProvider;
     private final SourceWrites sourceWrites;
+    private final Counter skippedSweeps;
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
@@ -140,7 +144,8 @@ public class GitHubDeletionSweepService {
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
             GitHubSyncProperties syncProperties,
             SyncTargetProvider syncTargetProvider,
-            SourceWrites sourceWrites) {
+            SourceWrites sourceWrites,
+            MeterRegistry meters) {
         this.issueRepository = issueRepository;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
@@ -148,6 +153,12 @@ public class GitHubDeletionSweepService {
         this.syncProperties = syncProperties;
         this.syncTargetProvider = syncTargetProvider;
         this.sourceWrites = sourceWrites;
+        // Registered at start, so that the first skipped sweep is an increase for the alert.
+        this.skippedSweeps = Counter.builder(ScmMetrics.DELETION_SWEEPS_SKIPPED)
+                .description(
+                        "Deletion sweeps of one entity kind of one repository that deleted nothing for want of proof")
+                .tag("provider", "github")
+                .register(meters);
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -407,6 +418,8 @@ public class GitHubDeletionSweepService {
                 boolean expected = UpstreamListing.FEATURE_DISABLED.equals(listing.reason());
                 featureOff = featureOff || expected;
                 skipped = skipped || !expected;
+                // A cancel is an order, not a listing that could not be proven.
+                if (!expected && !"cancelled".equals(listing.reason())) skippedSweeps.increment();
                 log.atLevel(expected ? Level.INFO : Level.WARN)
                         .addKeyValue("event.name", "integration.deletion_sweep.skipped")
                         .addKeyValue("integration.kind", "github")

@@ -383,7 +383,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
         proxy.addAdvice(new TransactionInterceptor(manager, new AnnotationTransactionAttributeSource()));
         ReviewModelCalls calls = call -> {
             asked.add(call);
-            return switch (call.prompt()) {
+            return switch (call.prompt() instanceof CorrectionPrompt again ? again.first() : call.prompt()) {
                 case WorkPlaceCompositions.Prompt work -> model.apply(work);
                 case PracticePageCompositions.Prompt page -> pageModel.apply(page);
                 default -> throw new AssertionError("An unknown prompt " + call.prompt());

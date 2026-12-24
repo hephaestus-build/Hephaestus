@@ -746,7 +746,8 @@ public class GitLabRepositorySync {
                 var read = reads.get(repo.getId());
                 if (read == null || !admission.current(read)) continue;
                 // An INITIAL sync links every merge request. A commit stored after its merge request was last read
-                // gets its link only from this full sweep. Other runs read merge requests updated since the watermark.
+                // gets its link from this full sweep. Other runs read merge requests updated since the watermark. Then
+                // they read those whose commits still need an author.
                 OffsetDateTime repoUpdatedAfter = null;
                 if (type != SyncJobType.INITIAL && repo.getLastSyncAt() != null) {
                     Instant buffered = repo.getLastSyncAt().minus(Duration.ofMinutes(5));
@@ -754,9 +755,14 @@ public class GitLabRepositorySync {
                 }
                 try {
                     SyncResult result = commitMrLinker.linkCommits(session.scopeId(), repo, repoUpdatedAfter, read);
+                    if (result.status() != SyncResult.Status.COMPLETED) unlinked.add(repo.getId());
+                    // The next run selects a merge request that this read skips again, without the watermark.
+                    if (repoUpdatedAfter != null && result.isCompleted())
+                        result = SyncResult.merge(
+                                result,
+                                commitMrLinker.linkUnlinkedAuthors(session.scopeId(), repo, repoUpdatedAfter, read));
                     if (!admission.current(read)) continue;
                     if (result.status() != SyncResult.Status.COMPLETED) {
-                        unlinked.add(repo.getId());
                         GitLabSyncReports.warn(
                                 handle,
                                 result.status(),

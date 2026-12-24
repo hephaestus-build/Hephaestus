@@ -147,6 +147,34 @@ groups:
         annotations:
           summary: The name of the product feedback private repository leads to another repository; no private report is filed there unless an admin accepts it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A missing repository and a refused read are normal for some repositories, and a refused credential has
+      # its own alert. The full sync runs at least once a day by default, so the rule asks for the others in two windows.
+      # Each holds a daily run, and the six hours between them keep one bad run out of the second one.
+      - alert: HephaestusSyncErrors
+        expr: >-
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h]), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h]), "provider", "gitlab", "", "")) >= 20
+          and
+          sum by (provider) (label_replace(increase(github_sync_errors_total{job="hephaestus",category=~"retryable|unavailable|client_error|unknown"}[30h] offset 36h), "provider", "github", "", "")
+          or label_replace(increase(gitlab_sync_errors_total{job="hephaestus",category=~"retryable|client_error|unknown"}[30h] offset 36h), "provider", "gitlab", "", "")) >= 20
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} sync keeps failing, so the stored work can be out of date
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # A sweep that cannot prove the provider's listing complete deletes nothing, so what was deleted at the
+      # provider stays. One bad run can be a passing fault, so the rule asks for skips in two windows with six
+      # hours between them.
+      - alert: HephaestusDeletionSweepsSkipped
+        expr: >-
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h])) > 0
+          and
+          sum by (provider) (increase(scm_deletion_sweep_skipped_total{job="hephaestus"}[30h] offset 36h)) > 0
+        labels:
+          severity: warning
+        annotations:
+          summary: The {{ $labels.provider }} deletion sweeps keep being skipped, so deleted items stay visible
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily sync proves and renews each repository's readers; a proof that waits 26 hours missed a sync.
       - alert: HephaestusRepositoryReadersWaiting
         expr: max(monitored_repository_readers_waiting_seconds{job="hephaestus"}) > 93600
@@ -184,6 +212,17 @@ groups:
           severity: warning
         annotations:
           summary: For an hour, one workspace or more had no owner with an active account
+          runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+      # The check runs once a day. A limited run alerts at once, because the next run closes more workspaces. One failure
+      # can be a short interruption of GitHub; 50 hours hold two runs, and 1.5 allows for the extrapolation of increase.
+      - alert: HephaestusGitHubUninstallCheckIncomplete
+        expr: >-
+          sum(increase(github_uninstall_checks_total{job="hephaestus",result="limited"}[1d])) > 0
+          or sum(increase(github_uninstall_checks_total{job="hephaestus",result="failed"}[50h])) > 1.5
+        labels:
+          severity: warning
+        annotations:
+          summary: The daily check for missed uninstalls of the GitHub App did not finish
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The inbox row gives the time, so a restart, a scrape gap or a second server does not change the answer. The short
       # range covers a new process, whose gauge has no value until its first read. The 6 hours keep a failed event from just before

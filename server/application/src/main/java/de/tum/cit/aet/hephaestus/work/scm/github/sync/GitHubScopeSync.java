@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.work.sync.SyncJobService;
 import de.tum.cit.aet.hephaestus.work.sync.SyncJobType;
 import de.tum.cit.aet.hephaestus.workspaces.spi.SyncContextProvider;
 import java.time.Instant;
+import java.util.OptionalInt;
 import java.util.function.Supplier;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -316,10 +317,10 @@ public class GitHubScopeSync {
 
         try {
             log.debug("Starting team sync: scopeId={}", session.scopeId());
-            int teamCount =
+            OptionalInt teams =
                     again(session, () -> teamSyncService.syncTeamsForOrganization(session.scopeId(), accountLogin));
-            syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
-            log.debug("Completed team sync: scopeId={}, teamCount={}", session.scopeId(), teamCount);
+            if (teams.isPresent()) syncTargetProvider.updateTeamsSyncTimestamp(session.scopeId(), Instant.now());
+            log.debug("Completed team sync: scopeId={}, teams={}", session.scopeId(), teams);
         } catch (InstallationNotFoundException | ConnectionEndedException e) {
             throw e;
         } catch (Exception e) {

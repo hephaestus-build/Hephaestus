@@ -25,7 +25,7 @@ public record TeamSummaryDTO(
         @Schema(description = "Privacy level of the team (SECRET or VISIBLE)")
         Privacy privacy,
 
-        @Schema(description = "Organization the team belongs to")
+        @Schema(description = "Organization the team belongs to") @Nullable
         String organization,
 
         @Schema(description = "URL to the team's page on the git provider")
@@ -50,7 +50,7 @@ public record TeamSummaryDTO(
                 team.getParentId(),
                 team.getDescription(),
                 team.getPrivacy(),
-                team.getOrganization(),
+                team.getOrganizationLogin(),
                 team.getHtmlUrl(),
                 isHidden);
     }

@@ -471,6 +471,7 @@ export type AuthEventEventType =
 	| "PRODUCT_FEEDBACK_FILED_BY_ADMIN"
 	| "RESEARCH_DATASET_RELEASED"
 	| "RESEARCH_REMOVAL_RECORDED"
+	| "RESEARCH_RESERVED_DAYS_CHANGED"
 	| "MCP_CLIENT_APPROVED"
 	| "MCP_CLIENT_REFUSED"
 	| "MCP_CLIENT_REVOKED";
@@ -4548,6 +4549,16 @@ export type LlmUsageByJobType = {
 	unpricedEventCount: number;
 };
 
+/**
+ * The accounts that depend on a login provider.
+ */
+export type LoginProviderDependentAccounts = {
+	/**
+	 * active accounts with no other sign-in; absent for 1 to 4
+	 */
+	count?: number;
+};
+
 export type LoginProviderProviderType =
 	| "GITHUB"
 	| "GITLAB"
@@ -4803,6 +4814,15 @@ export type MyProductFeedback = {
 	 * the model is busy with other work, so the draft waits for it
 	 */
 	waitingForModel: boolean;
+};
+
+export type NarrowResearchReservedDays = {
+	/**
+	 * The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.
+	 */
+	keep: Array<ResearchDays>;
+	reserved: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -7322,6 +7342,17 @@ export type ResearchConsent = {
 	researchOrganization?: string;
 };
 
+/**
+ * UTC days, the last one included.
+ */
+export type ResearchDays = {
+	/**
+	 * Absent when every day through the last day is meant
+	 */
+	firstDay?: string;
+	lastDay: string;
+};
+
 export type ResearchDisclosureClosure = "DESTROYED" | "ANONYMIZED";
 
 /**
@@ -7346,6 +7377,20 @@ export type ResearchRemovalObligation = {
 
 export type ResearchRemovalReceipt = {
 	recorded: number;
+};
+
+export type ResearchReservedDays = {
+	/**
+	 * The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.
+	 */
+	datasetId?: string;
+	days: ResearchDays;
+	workspaceId: string;
+};
+
+export type ReserveResearchDays = {
+	days: ResearchDays;
+	workspaceId: string;
 };
 
 /**
@@ -13463,6 +13508,39 @@ export type AdminUpdateLoginProviderResponses = {
 export type AdminUpdateLoginProviderResponse =
 	AdminUpdateLoginProviderResponses[keyof AdminUpdateLoginProviderResponses];
 
+export type AdminCountLoginProviderDependentAccountsData = {
+	body?: never;
+	path: {
+		registrationId: string;
+	};
+	query?: never;
+	url: "/admin/login-providers/{registrationId}/dependent-accounts";
+};
+
+export type AdminCountLoginProviderDependentAccountsErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type AdminCountLoginProviderDependentAccountsError =
+	AdminCountLoginProviderDependentAccountsErrors[keyof AdminCountLoginProviderDependentAccountsErrors];
+
+export type AdminCountLoginProviderDependentAccountsResponses = {
+	/**
+	 * OK
+	 */
+	200: LoginProviderDependentAccounts;
+};
+
+export type AdminCountLoginProviderDependentAccountsResponse =
+	AdminCountLoginProviderDependentAccountsResponses[keyof AdminCountLoginProviderDependentAccountsResponses];
+
 export type AdminEraseNamespaceData = {
 	body: ErasedNamespace;
 	path?: never;
@@ -14772,7 +14850,7 @@ export type ReleaseResearchDatasetData = {
 
 export type ReleaseResearchDatasetErrors = {
 	/**
-	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day. Or consent changed or a restore lost a release record. Nothing was exported.
+	 * research-window-overlap: an earlier export of this workspace includes at least one requested UTC day, or the day is reserved. Or consent changed or a restore lost a release record. Nothing was exported.
 	 */
 	409: ProblemDetail;
 	/**
@@ -14832,6 +14910,102 @@ export type CheckResearchRemovalsResponses = {
 
 export type CheckResearchRemovalsResponse =
 	CheckResearchRemovalsResponses[keyof CheckResearchRemovalsResponses];
+
+export type ListResearchReservedDaysData = {
+	body?: never;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ListResearchReservedDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ListResearchReservedDaysError =
+	ListResearchReservedDaysErrors[keyof ListResearchReservedDaysErrors];
+
+export type ListResearchReservedDaysResponses = {
+	/**
+	 * OK
+	 */
+	200: Array<ResearchReservedDays>;
+};
+
+export type ListResearchReservedDaysResponse =
+	ListResearchReservedDaysResponses[keyof ListResearchReservedDaysResponses];
+
+export type ReserveResearchDaysData = {
+	body: ReserveResearchDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days";
+};
+
+export type ReserveResearchDaysErrors = {
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type ReserveResearchDaysError = ReserveResearchDaysErrors[keyof ReserveResearchDaysErrors];
+
+export type ReserveResearchDaysResponses = {
+	/**
+	 * Reserved
+	 */
+	204: void;
+};
+
+export type ReserveResearchDaysResponse =
+	ReserveResearchDaysResponses[keyof ReserveResearchDaysResponses];
+
+export type NarrowResearchReservedDaysData = {
+	body: NarrowResearchReservedDays;
+	path?: never;
+	query?: never;
+	url: "/admin/research-disclosures/reserved-days/narrowing";
+};
+
+export type NarrowResearchReservedDaysErrors = {
+	/**
+	 * The named days are no longer reserved. Nothing changed.
+	 */
+	409: ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"4XX": ProblemDetail;
+	/**
+	 * A problem. Its type names the kind.
+	 */
+	"5XX": ProblemDetail;
+};
+
+export type NarrowResearchReservedDaysError =
+	NarrowResearchReservedDaysErrors[keyof NarrowResearchReservedDaysErrors];
+
+export type NarrowResearchReservedDaysResponses = {
+	/**
+	 * Changed
+	 */
+	204: void;
+};
+
+export type NarrowResearchReservedDaysResponse =
+	NarrowResearchReservedDaysResponses[keyof NarrowResearchReservedDaysResponses];
 
 export type CloseResearchDisclosureData = {
 	body: CloseResearchDisclosure;
@@ -25055,7 +25229,7 @@ export type StartPracticeTrialErrors = {
 	 */
 	404: ProblemDetail;
 	/**
-	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot try this version on this item. The problem type and the label code name the cause. trial-refused: trial.refused.other-kind, trial.refused.not-reviewed-by-hephaestus, trial.refused.unoffered-capabilities or trial.refused.uncapturable-reads. review-refused: review.refused.address-unknown, review.refused.trial-kind-unreadable, review.refused.version-not-nameable, review.refused.no-readable-version, review.refused.version-ended, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable, review.refused.own-ai-choice or review.refused.cannot-try, which carries withheldReason. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**
@@ -26200,7 +26374,7 @@ export type RequestReviewData = {
 
 export type RequestReviewErrors = {
 	/**
-	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
+	 * Hephaestus cannot review this item. The problem type and the label code name the cause. review-refused: review.refused.no-practice, review.refused.workspace-inactive, review.refused.practices-disabled, review.refused.requested-reviews-disabled, review.refused.practices-not-eligible, review.refused.out-of-review-scope, review.refused.bot-work, review.refused.commit-author-unknown, review.refused.commits-unreadable or review.refused.own-ai-choice. work-unreadable: work-unreadable.item-removed, work-unreadable.item-not-visible, work-unreadable.version-unavailable, work-unreadable.source-too-large or work-unreadable.unreadable-file-kind. Accept codes that the client does not know
 	 */
 	422: ProblemDetail;
 	/**

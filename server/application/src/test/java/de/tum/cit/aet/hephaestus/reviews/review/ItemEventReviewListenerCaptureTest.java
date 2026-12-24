@@ -379,6 +379,23 @@ class ItemEventReviewListenerCaptureTest {
         verify(events, never()).decide(anyLong(), any(), any(), any(), eq(ReviewRequestReason.COALESCED));
     }
 
+    /** The wait ends with a link or with a readable mirror, so each occasion of the window still selects then. */
+    @ParameterizedTest
+    @CsvSource({"COMMIT_AUTHOR_UNKNOWN, COMMIT_AUTHOR_UNKNOWN", "COMMITS_UNREADABLE, COMMITS_UNREADABLE"})
+    void shouldKeepTheWholeWindowWaitingWhileTheCommitsNameNobodyKnown(
+            ReviewRequestReason reason, ReviewRefusal refusal) {
+        var older = twoOccasionWindow(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE);
+        doThrow(new ReviewRequestRejected(ReviewRequestRejected.Reason.ITEM_INELIGIBLE, refusal, reason))
+                .when(reviews)
+                .request(any());
+
+        assertThatCode(() -> listener.on(new ItemEventRecorded(WORKSPACE, occasion, ITEM)))
+                .doesNotThrowAnyException();
+
+        for (var id : List.of(older, occasion))
+            verify(events).decide(WORKSPACE, id, ItemEventState.RECORDED, ItemEventState.WAITING, reason);
+    }
+
     @Test
     void shouldWithholdOnlyTheNewestOccasionWhenItsVersionConflicts() {
         var older = twoOccasionWindow(ItemCaptureCode.OCCASION_EVIDENCE_UNAVAILABLE);

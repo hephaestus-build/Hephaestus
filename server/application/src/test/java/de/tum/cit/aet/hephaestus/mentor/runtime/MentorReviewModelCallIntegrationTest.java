@@ -297,10 +297,12 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
 
     /**
      * An answer that the work place refuses settles the request as {@code CHECK_REFUSED}, and the request stores the
-     * step that refused it beside that outcome: a stop must keep its own reason.
+     * step that refused it beside that outcome: a stop must keep its own reason. A changed public history starts the
+     * session once more, so the provider answers twice.
      */
     @Test
     void shouldStoreTheStepThatRefusedTheAnswer() throws Exception {
+        upstream.enqueue(answer());
         upstream.enqueue(answer());
         when(workPlaces.call(any(), any(), any(), any(), any()))
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
@@ -382,11 +384,12 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * The provider answers the practice page's call with a 200 and an empty body. No answer can be read from it: the page's
-     * outcome and the refusal counter say so, and the work's outcome stays.
+     * The provider answers the practice page's call of the last claim with a 200 and an empty body. No answer can be read
+     * from it: the page's outcome and the refusal counter say so, and the work's outcome stays.
      */
     @Test
     void shouldCountAnEmptyAnswerToThePracticePagesCallAsUnreadable() {
+        spendEveryClaimButTheLast();
         when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
         seeds.receipt(review.job(), List.of());
         upstream.enqueue(answer());

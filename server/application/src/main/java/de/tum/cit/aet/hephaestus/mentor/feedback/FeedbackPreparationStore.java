@@ -55,6 +55,7 @@ import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 import java.util.stream.IntStream;
+import java.util.stream.Stream;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
 import org.springframework.http.HttpStatus;
@@ -159,16 +160,22 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
 
     /**
      * The mentor's package for a review that its seal closed (ADR 0160): the review must be an item review pinned to the
-     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and no newer review of its item may have sealed. Everything else is as
+     * mentor or to its work place, whose decision the mentor also makes, sealed, and complete or partial, and not {@link #superseded}. Everything else is as
      * for a running review, the copy deadline counted from the seal included. The same package replays its receipt.
      */
     public PreparedPackage prepareSealed(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
-        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, null);
+        // The cards of one package come from one read of the support.
+        var window = drafts.stream()
+                .flatMap(draft -> Stream.ofNullable(draft.page()))
+                .findFirst()
+                .map(page -> new PageAnswerWindow(page.occurrences()))
+                .orElse(null);
+        return prepare(workspaceId, reviewId, drafts, Mode.SEALED, window);
     }
 
-    /** Whether a newer review of the review's item, not a trial, has sealed (RV3 V6). */
+    /** Whether newer sealed reviews of the review's item, not trials, measured each of its practices (RV3 V6). */
     public boolean superseded(long workspaceId, UUID reviewId) {
-        return reviews.existsNewerSealedReview(workspaceId, reviewId);
+        return reviews.existNewerSealedReviewsOfEveryPractice(workspaceId, reviewId);
     }
 
     /** The review's status, read without a lock; empty when the review is gone. */
@@ -195,7 +202,8 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
                     "Only a sealed review that the mentor decides takes this package.");
         if (sealed && superseded(workspaceId, reviewId))
             throw new FeedbackPreparationRefusal(
-                    FeedbackPreparationRefusal.Reason.SUPERSEDED, "A newer review of this work has sealed.");
+                    FeedbackPreparationRefusal.Reason.SUPERSEDED,
+                    "Newer reviews of this work have sealed with each of its practices.");
         if (mode == Mode.RUNNING
                 && review.getStatus() != ReviewStatus.RUNNING
                 && drafts.stream()

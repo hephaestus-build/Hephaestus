@@ -980,6 +980,7 @@ export const AuthEventEventTypeSchema = {
 		"PRODUCT_FEEDBACK_FILED_BY_ADMIN",
 		"RESEARCH_DATASET_RELEASED",
 		"RESEARCH_REMOVAL_RECORDED",
+		"RESEARCH_RESERVED_DAYS_CHANGED",
 		"MCP_CLIENT_APPROVED",
 		"MCP_CLIENT_REFUSED",
 		"MCP_CLIENT_REVOKED",
@@ -8641,6 +8642,18 @@ export const LlmUsageByJobTypeSchema = {
 	],
 } as const;
 
+export const LoginProviderDependentAccountsSchema = {
+	type: "object",
+	description: "The accounts that depend on a login provider.",
+	properties: {
+		count: {
+			type: "integer",
+			format: "int32",
+			description: "active accounts with no other sign-in; absent for 1 to 4",
+		},
+	},
+} as const;
+
 export const LoginProviderProviderTypeSchema = {
 	type: "string",
 	enum: ["GITHUB", "GITLAB", "SLACK", "OUTLINE", "OIDC", "FIGMA"],
@@ -9126,6 +9139,31 @@ export const MyProductFeedbackSchema = {
 		"state",
 		"waitingForModel",
 	],
+} as const;
+
+export const NarrowResearchReservedDaysSchema = {
+	type: "object",
+	properties: {
+		keep: {
+			type: "array",
+			description:
+				"The parts that stay reserved, one for each export without a record. Empty to make every one of these days available.",
+			items: {
+				$ref: "#/components/schemas/ResearchDays",
+			},
+			maxItems: 100,
+			minItems: 0,
+		},
+		reserved: {
+			$ref: "#/components/schemas/ResearchDays",
+		},
+		workspaceId: {
+			type: "string",
+			minLength: 1,
+			pattern: "[1-9][0-9]{0,18}",
+		},
+	},
+	required: ["keep", "reserved", "workspaceId"],
 } as const;
 
 export const NoCopyCardSchema = {
@@ -14773,6 +14811,23 @@ export const ResearchConsentSchema = {
 	required: ["granted", "noticeVersion"],
 } as const;
 
+export const ResearchDaysSchema = {
+	type: "object",
+	description: "UTC days, the last one included.",
+	properties: {
+		firstDay: {
+			type: "string",
+			format: "date",
+			description: "Absent when every day through the last day is meant",
+		},
+		lastDay: {
+			type: "string",
+			format: "date",
+		},
+	},
+	required: ["lastDay"],
+} as const;
+
 export const ResearchDisclosureClosureSchema = {
 	type: "string",
 	enum: ["DESTROYED", "ANONYMIZED"],
@@ -14840,6 +14895,39 @@ export const ResearchRemovalReceiptSchema = {
 		},
 	},
 	required: ["recorded"],
+} as const;
+
+export const ResearchReservedDaysSchema = {
+	type: "object",
+	properties: {
+		datasetId: {
+			type: "string",
+			description:
+				"The export that includes these days. They stay reserved. Absent for days that are reserved without an export record, which an instance admin can change.",
+		},
+		days: {
+			$ref: "#/components/schemas/ResearchDays",
+		},
+		workspaceId: {
+			type: "string",
+		},
+	},
+	required: ["days", "workspaceId"],
+} as const;
+
+export const ReserveResearchDaysSchema = {
+	type: "object",
+	properties: {
+		days: {
+			$ref: "#/components/schemas/ResearchDays",
+		},
+		workspaceId: {
+			type: "string",
+			minLength: 1,
+			pattern: "[1-9][0-9]{0,18}",
+		},
+	},
+	required: ["days", "workspaceId"],
 } as const;
 
 export const ResourceCountsSchema = {
@@ -17998,6 +18086,8 @@ export const ReviewRequestReasonSchema = {
 		"OCCASION_EVIDENCE_UNAVAILABLE",
 		"EVIDENCE_TOO_LARGE",
 		"CONSENT_WITHHELD",
+		"COMMIT_AUTHOR_UNKNOWN",
+		"COMMITS_UNREADABLE",
 		"QUIET_WINDOW",
 		"REVIEW_IN_PROGRESS",
 		"ALREADY_CURRENT",

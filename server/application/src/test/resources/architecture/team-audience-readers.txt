@@ -132,6 +132,7 @@ ResultRepository#findByWorkspaceIdAndItemIdAndEndedAtIsNull ALL_ROWS NEVER_SERVE
 ResultRepository#findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc ONE_REVIEW the results of one review whose audience the caller checked with TeamAudience.shown (practice profile, own trace, repair)
 ResultRepository#findCurrentClaim ALL_ROWS NEVER_SERVED the claim writer ends the open result of a pair in its lineage; it serves no row
 ResultRepository#findCurrentWithoutPersonFor ONE_REVIEW the scan report's previous results, scoped to the report review's lineage; reuse never crosses a team boundary
+ResultRepository#findEndedIds ALL_ROWS NEVER_SERVED the mentor's prompt drops the results that ended after the seal; it returns ids only
 ResultRepository#findLaterOpportunities CHECKED_IN_JAVA its own SQL applies TeamAudience.REVIEW, which the guard cannot match once literals are blanked; practice-page reads and preparation use the rows
 ResultRepository#findOfTeamReview ONE_REVIEW the sealed team review's own results, for the team's own guidance writer
 ResultRepository#findOfTeamVersion CHECKED_IN_JAVA TeamObservationReads passes only the ids that ContentAudienceGuard.readableObservations admitted for the reader, without results that an active erasure froze
@@ -187,6 +188,7 @@ ReviewJobRepository#lockResumableComposition ALL_ROWS NEVER_SERVED the job runti
 ReviewLineageRepository#findResultsOfReview ONE_REVIEW ReviewLineageService admits operational and current team reviews through staffLineage and TeamReaders or findForStaff
 ReviewPracticeRepository#sourceCaptures ALL_ROWS NEVER_SERVED result freshness reads how each review captured its sources (kind, origin, decision); no text and no outcome
 ReviewRepository#comparisonPairs ONE_REVIEW the scan comparison written at close into the review being closed, against a baseline of the same setup and team (findScansOfSetupAndTeam)
+ReviewRepository#existNewerSealedReviewsOfEveryPractice ALL_ROWS NEVER_SERVED freshness asks whether later reviews of the item measured every practice again; a boolean
 ReviewRepository#existsNewerReviewTakingOverPractice ALL_ROWS NEVER_SERVED freshness asks whether a later review of the item takes the practice over; a boolean
 ReviewFeedbackCountQuery#ofReviews CHECKED_IN_JAVA ReviewSummaryQueryService emits feedback counts, through ReviewFeedbackCounts.byReview, only for a review with SHOWN content
 ReviewRepository#findSubmittedTeamReviewsWithResults ALL_ROWS NEVER_SERVED selects only the id, item and version of submitted team reviews for the shared read's version check

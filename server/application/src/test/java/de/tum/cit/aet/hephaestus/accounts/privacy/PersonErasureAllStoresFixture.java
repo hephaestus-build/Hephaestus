@@ -1416,7 +1416,18 @@ final class PersonErasureAllStoresFixture {
                 provider,
                 "login",
                 "shared-organization-" + base);
-        row("team", "id", base + 1, "native_id", base + 1, "provider_id", provider, "slug", "shared-team-" + base);
+        row(
+                "team",
+                "id",
+                base + 1,
+                "native_id",
+                base + 1,
+                "provider_id",
+                provider,
+                "organization_id",
+                base,
+                "slug",
+                "shared-team-" + base);
         row(
                 "repository",
                 "id",

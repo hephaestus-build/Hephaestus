@@ -275,7 +275,7 @@ class FeedbackCompositionSupportTest extends BaseUnitTest {
 
     @Test
     void shouldNotRepeatTheDisplayReadWhenPreparationRechecksSupport() {
-        var read = composition.readForPreparation(job, admitted);
+        var read = composition.readForPreparation(job, admitted, null);
         assertThat(read.support())
                 .extracting(ResultHistoryEntry::resultId)
                 .containsExactly(current.resultId(), earlier.resultId());

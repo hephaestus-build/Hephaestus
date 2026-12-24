@@ -21,21 +21,13 @@ import { output, run } from "./lib/process.ts";
 export interface ClassReport extends ClassMeasure {
 	/** The top-level class, which is what a shard selects. */
 	name: string;
-	/** Whether the report is the top-level class's own, not a `@Nested` class's. */
-	topLevel: boolean;
 }
 
-/**
- * The line that TestContextKeyReporter logs after each class, which names its test context. The
- * key is a Java class name.
- */
-const CONTEXT =
-	/hephaestus-test-context=(?<key>[\w.$]+) boot=(?:true|false) dirties=(?<dirties>true|false)(?: order=(?<order>\d+))?/gu;
 /** Spring Boot's line after it started an application, which names the application class. */
 const STARTED = /Started (?<application>[\w.$]+) in (?<seconds>\d+(?:\.\d+)?) seconds/gu;
 
 /**
- * The top-level class, seconds and test context of one Gradle JUnit report. The suite's name is its
+ * The top-level class, seconds and context boots of one Gradle JUnit report. The suite's name is its
  * display name and Gradle shortens long report file names, so the class comes from the test cases.
  * A `@Nested` class (`Outer$Inner`) counts towards its top-level class. A report without test cases
  * measures nothing.
@@ -44,8 +36,7 @@ const STARTED = /Started (?<application>[\w.$]+) in (?<seconds>\d+(?:\.\d+)?) se
  * `Outer` or `Outer.Inner`. A test that starts an application of its own logs another name, such as
  * `GradleWorkerMain`, and those seconds stay the class's own. Gradle also copies the output of each
  * `@Nested` class into the report of its top-level class, so a report counts only the started line
- * that names its own class, and its own context line, which TestContextKeyReporter logs last. The
- * boot of the first class of a JVM is its `warmup`, not one of its `boots`.
+ * that names its own class.
  */
 export function classSeconds(xml: string): ClassReport | undefined {
 	const parsed: unknown = new XMLParser({ ignoreAttributes: false, parseTagValue: false }).parse(
@@ -68,46 +59,21 @@ export function classSeconds(xml: string): ClassReport | undefined {
 		throw new Error("A JUnit testcase lacks its class");
 	}
 	const out = parsed.testsuite["system-out"];
-	const { boots, context, dirties, opensJvm } = logged(
-		typeof out === "string" ? out : "",
-		className,
-	);
-	const booted = boots.reduce((a, b) => a + b, 0);
-	return {
-		name: className.split("$")[0] ?? className,
-		topLevel: !className.includes("$"),
-		seconds: Math.max(0, time - booted),
-		boots: opensJvm ? [] : boots,
-		...(opensJvm && booted > 0 ? { warmup: booted } : {}),
-		...(context === undefined ? {} : { context }),
-		dirties,
-	};
-}
-
-/**
- * What the system out of the report of `className` says about it: its boots, its context, and whether
- * it was the first class of its JVM.
- */
-function logged(log: string, className: string) {
 	const application = className.slice(className.lastIndexOf(".") + 1).replaceAll("$", ".");
-	const boots = [...log.matchAll(STARTED)]
+	const boots = [...(typeof out === "string" ? out : "").matchAll(STARTED)]
 		.filter(({ groups }) => groups?.application === application)
 		.map(({ groups }) => Number(groups?.seconds));
-	const contexts = [...log.matchAll(CONTEXT)];
-	const own = contexts.at(-1);
 	return {
+		name: className.split("$")[0] ?? className,
+		seconds: Math.max(0, time - boots.reduce((a, b) => a + b, 0)),
 		boots,
-		context: own?.groups?.key,
-		dirties: own?.groups?.dirties === "true",
-		opensJvm: own?.groups?.order === "1",
 	};
 }
 
 /**
  * What the reports below `directory`, or below the downloaded reports of one numbered `shard`, say
  * about each top-level class. When a run was attempted again, the report of the later attempt
- * (`…-reports-<attempt>/`) replaces the earlier one. A class takes the context of its own report, or
- * else of its first `@Nested` class.
+ * (`…-reports-<attempt>/`) replaces the earlier one.
  */
 async function measure(directory: string, shard?: number): Promise<Map<string, ClassMeasure>> {
 	const latest = new Map<string, { attempt: number; report: ClassReport }>();
@@ -130,22 +96,13 @@ async function measure(directory: string, shard?: number): Promise<Map<string, C
 		({ name }) => name,
 	);
 	return new Map(
-		[...byClass].map(([name, classReports]): [string, ClassMeasure] => {
-			const named = classReports.filter((report) => report.context !== undefined);
-			const context = (named.find((report) => report.topLevel) ?? named[0])?.context;
-			return [
-				name,
-				{
-					seconds: classReports.reduce((total, report) => total + report.seconds, 0),
-					boots: classReports.flatMap(({ boots }) => boots),
-					...(classReports.some(({ warmup }) => warmup !== undefined)
-						? { warmup: classReports.reduce((total, { warmup }) => total + (warmup ?? 0), 0) }
-						: {}),
-					...(context === undefined ? {} : { context }),
-					dirties: classReports.some(({ dirties }) => dirties),
-				},
-			];
-		}),
+		[...byClass].map(([name, classReports]): [string, ClassMeasure] => [
+			name,
+			{
+				seconds: classReports.reduce((total, report) => total + report.seconds, 0),
+				boots: classReports.flatMap(({ boots }) => boots),
+			},
+		]),
 	);
 }
 
@@ -202,7 +159,7 @@ async function refresh(runId: string): Promise<void> {
 			throw new Error(`Run ${runId} has no integration reports`);
 		}
 		const committed = parseDurations(parseJson(await readFile(COMMITTED, "utf8")), COMMITTED);
-		const durations = record(measured, committed, committed.shards, new Date());
+		const durations = record(measured, committed, new Date());
 		await writeFile(COMMITTED, `${JSON.stringify(durations, null, "\t")}\n`);
 		console.log(`Recorded ${measured.size} integration classes from run ${runId}.`);
 	} finally {
@@ -329,7 +286,7 @@ async function checkDrift(count: number, write: boolean): Promise<void> {
 		console.log(`Refresh needed: ${reason}.`);
 	}
 	if (write) {
-		const rebuilt = rebuild(runs, committed.shards, new Date(), committed);
+		const rebuilt = rebuild(runs, committed, new Date());
 		await writeFile(COMMITTED, `${JSON.stringify(rebuilt, null, "\t")}\n`);
 		console.log(`Wrote ${Object.keys(rebuilt.seconds).length} classes from ${runs.length} runs.`);
 	}

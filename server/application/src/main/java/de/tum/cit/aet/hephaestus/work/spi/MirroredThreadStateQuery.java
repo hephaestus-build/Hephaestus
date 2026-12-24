@@ -5,8 +5,7 @@ import java.util.Map;
 
 /**
  * Whether provider threads on work items are resolved, as Hephaestus's mirror of the provider last recorded them. A
- * thread is named as a feedback copy names it: a GitHub review thread by its node id, a GitLab discussion by its global
- * id.
+ * thread ref is a GitHub review thread's node id or a GitLab discussion's global id.
  */
 public interface MirroredThreadStateQuery {
     /**

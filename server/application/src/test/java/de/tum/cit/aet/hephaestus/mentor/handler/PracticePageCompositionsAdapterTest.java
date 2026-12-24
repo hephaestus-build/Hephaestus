@@ -144,6 +144,24 @@ class PracticePageCompositionsAdapterTest {
                                 .anySatisfy(error -> assertThat(error).contains("do not copy a quote")));
     }
 
+    /** A longer card is refused with the limit, so the model can shorten it. */
+    @Test
+    void shouldRefuseACardWhoseBodyOrNextStepIsLongerThanItsLimit() {
+        assertThat(answerWith(Map.of(
+                        "body", "a".repeat(PracticePageCompositionsAdapter.BODY),
+                        "nextStep", "b".repeat(PracticePageCompositionsAdapter.NEXT_STEP))))
+                .isInstanceOf(WorkPlaceCompositions.Check.Checked.class);
+        for (var tooLong : List.of(
+                Map.of("body", "a".repeat(PracticePageCompositionsAdapter.BODY + 1)),
+                Map.of("nextStep", "b".repeat(PracticePageCompositionsAdapter.NEXT_STEP + 1))))
+            assertThat(answerWith(tooLong))
+                    .isInstanceOfSatisfying(
+                            WorkPlaceCompositions.Check.Refused.class,
+                            refused -> assertThat(refused.errors())
+                                    .anySatisfy(error -> assertThat(error)
+                                            .contains("at most " + PracticePageCompositionsAdapter.BODY)));
+    }
+
     /** The page shows "Try next:" between the body and the next step, so words that run across them copy nothing. */
     @Test
     void shouldAcceptACardWhoseBodyAndNextStepOnlyTogetherMatchAQuote() {

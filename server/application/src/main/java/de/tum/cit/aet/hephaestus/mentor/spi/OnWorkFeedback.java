@@ -23,7 +23,10 @@ public interface OnWorkFeedback {
      */
     boolean hold(long workspaceId, UUID reviewId);
 
-    /** Whether a newer review of the review's item, not a trial, has sealed: its feedback speaks for the work now. */
+    /**
+     * Whether newer sealed reviews of the review's item, not trials, measured each of its practices: their feedback
+     * speaks for the work now.
+     */
     boolean superseded(long workspaceId, UUID reviewId);
 
     /** The review's status, read without a lock; empty when the review is gone. */
@@ -32,7 +35,7 @@ public interface OnWorkFeedback {
     /**
      * Prepares the package.
      *
-     * @throws Refused when the review is not a sealed mentor review, a newer review of its item has sealed, the
+     * @throws Refused when the review is not a sealed mentor review, newer reviews superseded it, the
      *     recipient's processing is suppressed, the feedback already has other content, or a piece is no longer
      *     publishable
      */
@@ -56,7 +59,7 @@ public interface OnWorkFeedback {
 
     enum Reason {
         NOT_SEALED,
-        /** A newer review of the same item has sealed; its feedback speaks for the work now. */
+        /** {@link OnWorkFeedback#superseded}. */
         SUPERSEDED,
         RECIPIENT_UNAVAILABLE,
         OTHER_CONTENT,

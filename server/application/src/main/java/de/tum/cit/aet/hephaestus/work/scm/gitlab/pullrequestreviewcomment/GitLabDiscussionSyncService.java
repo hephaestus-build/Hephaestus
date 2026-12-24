@@ -722,7 +722,13 @@ public class GitLabDiscussionSyncService {
         if (author == null || author.getNativeId() == null) return Map.of();
         ProcessingContext ctx = ProcessingContext.forSync(scopeId, repository, IdentityProviderType.GITLAB);
         PullRequestReview review = reviewReconciler.findOrCreateCommentedReview(
-                pr, author, discussionGlobalId, parseTimestamp((String) root.get("createdAt")), providerId, ctx);
+                pr,
+                author,
+                // GraphQL gives the current position, which follows the diff, and not the commit of the note.
+                new GitLabReviewReconciler.Discussion(
+                        discussionGlobalId, parseTimestamp((String) root.get("createdAt")), null),
+                providerId,
+                ctx);
         return review == null ? Map.of() : Map.of(author.getNativeId(), review);
     }
 

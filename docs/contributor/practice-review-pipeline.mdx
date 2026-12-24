@@ -225,6 +225,13 @@ There, each one's own start decides whether its sources changed.
 An attempt seals early only when the submitted version ended or no practice is open.
 A refusal that can pass, such as an exhausted budget, keeps every event of the window waiting, so that the retry still selects their union.
 
+Before the server records a pull request review, it reads who the commits of the pinned range name.
+It fetches the range only when the mirror does not hold it.
+If it does not know one of these people, the request is refused with `COMMIT_AUTHOR_UNKNOWN`.
+If it cannot read the commits, the request is refused with `COMMITS_UNREADABLE`.
+Both keep every event of the window waiting.
+[ADR 0178](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#update--2026-12-23-a-review-knows-the-people-of-its-commits) decides who is known.
+
 If the source refuses consent when the server pins a version, only the occasion that names that version waits with `CONSENT_WITHHELD`.
 The next offer tries the newest occasion in the window.
 The recorded version must still match.
@@ -1624,6 +1631,8 @@ Their decision is the same as a person's, with no personal context:
 - The route is the one of a review about the same people. See [§ A model for the people of a review](#a-model-for-the-people-of-a-review). The workspace's team AI rule still applies.
 - The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal or conversation.
 - It responds or stays silent. A response submits the checked feedback in the commit, through the feedback gate and its delivery. A silent decision records its reason, such as `NOTHING_TO_SAY` or `SUPERSEDED`, and writes nothing on the work.
+  `SUPERSEDED` means that newer sealed reviews of the item measured each practice of this one. A practice that no newer review measured, or whose result a newer review only reused, keeps its feedback.
+  The prompt and the check leave out each result that ended after the seal. One ended result in the basis withholds the whole comment.
 - The work copy setting still decides what reaches the work. When it is off before the send, the gate stops the submitted feedback with `WORK_COPY_OFF`, and nothing is posted.
 - The request records the work outcome only. Its advice, contact and post outcomes stay empty, and a database check keeps them empty.
 
@@ -1712,8 +1721,13 @@ The workspace's budget and the person's AI choice apply to it, as they apply to 
 
 The Mentor's owner of these calls (`MentorAttemptCalls`) checks that the attempt answers a person's review in the call's workspace.
 It counts the calls that the ledger has for the attempt's lease epoch, and refuses the next one at the limit.
-A person's review makes at most four calls. These are the work call, the practice-page call, and one lean call after each answer that the output limit cut.
-Its limit is four, so a fifth call is refused. A team's review can make two, and its limit is twice that.
+
+One claim of a person's review makes at most 12 calls.
+A session makes one call, at most one lean call and at most two corrections.
+The work's session can start once more. The practice page's session runs once.
+The limit is 12, so the next call is refused. A team's review can make two, and its limit is twice that.
+
+A lean call follows an answer that the output limit cut. A correction follows an answer that the check refused, or accepted with advice.
 
 The runner puts each refusal of the work call into one of two groups.
 The same groups apply to a practice-page call that ran without a work call:
@@ -1722,6 +1736,8 @@ The same groups apply to a practice-page call that ran without a work call:
   An attempt that lost its lease first stores nothing. A later claim calls again only if the request is still open.
   Examples are a spent budget, the call bound, a changed AI choice and removed work.
   A client error from the provider is final too, and ends the request with `PROVIDER_REFUSED`.
+  In a person's review, HTTP 400 and 413 say only that the provider does not accept this prompt.
+  The refusal becomes the work outcome, and the practice-page call still runs.
   A spent budget or the call bound ends the request `FAILED` with `LIMIT_REACHED`.
   A changed AI choice ends it with `CONSENT_CHANGED`.
   Work that the guard no longer admits ends it with `AUTHORIZATION_CHANGED`, as the request's own authority check does.
@@ -1751,6 +1767,26 @@ The limit itself never grows.
 When the lean call is cut too, the review ends with `OUTPUT_LIMIT`, and a team post stays silent.
 The outcome is never `ANSWER_INVALID`: an admin can act on the model's limit or effort ([Troubleshooting](/admin/troubleshooting#the-mentor-ends-a-review-without-feedback-because-the-models-output-limit-cut-its-answer)).
 
+When the check refuses an answer for what it says, the same prompt goes out again with that answer and the reasons.
+The reasons name the rule and the part of the text.
+An answer without the tool call gets a correction too.
+A session makes at most two corrections (`ReviewSessions.CORRECTIONS`). If the check refuses the last answer too, the outcome is `CHECK_REFUSED`.
+
+The check can also accept an answer with advice (`Check.Checked.advice`).
+Examples are a note that repeats an earlier note, and a summary with the words of the last one on this work.
+The model then gets one more call with the advice. The accepted answer stands if the next one fails its check, or if that call is not possible.
+
+A changed public history means that another review communicated on the work while the model wrote.
+The work's session then starts once more, with a prompt that reads what the other review said. A second change ends the session with `CHECK_REFUSED`.
+
+Any other refusal that no other answer can change gets no further call. An example is a removed work place.
+A refused edit of an earlier comment gets no correction either, because a second answer could post a new comment beside it.
+A session that starts once more decides afresh, also about an edit, because its history shows each comment that stands.
+
+When the gateway refuses a correction or the second session for a passing reason, a later claim starts again.
+On the last claim, the outcome of the answer before that call stands, and the practice-page call still runs.
+The same applies on each claim when the calls used its time (`WORK_TIME`).
+
 An attempt freezes its route before its first call: the payer, the model, the connection and the catalog that numbers them.
 The instance catalog and each workspace's own catalog number their rows apart, so the same IDs can name a model in each.
 Every later match of the route compares the catalog too: the dispatch fence, the lease check, and the check that the route is still current.
@@ -1761,8 +1797,10 @@ When a practice-page call follows a stored work outcome, the runner divides its 
 
 - A changed AI choice, authority or route, removed work, or a lost lease ends the attempt.
   The work call has the same rule.
-- For any other refusal, final or passing, the runner ends the attempt at once.
-  The reason becomes the advice outcome, and no later claim calls again for that page.
+- After any other final refusal, the runner ends the attempt at once. The reason becomes the advice outcome.
+- After a passing refusal, the runner commits nothing. The lease lapses, and a later claim makes only the practice-page call.
+  A spent time (`WORK_TIME`) is passing too, because the work's calls used a part of the lease.
+  On the last claim, the reason becomes the advice outcome.
 
 | Advice outcome | The gateway refused the practice-page call because |
 |---|---|
@@ -1777,7 +1815,7 @@ When a practice-page call follows a stored work outcome, the runner divides its 
 These outcomes keep missing practice-page feedback apart from `NOTHING_TO_SAY` and from `NOT_RUN`.
 Do not show one of them as missing evidence or as a review with nothing to improve.
 
-The practice-page call ends one minute before the lease does, so that the commit of the advice outcome still has time.
+Each call ends at the latest one minute before the lease does, so that the commit still has time.
 
 `mentor_review_call_refused_total` counts each refusal by its group and result, for a person, a work place and a team ([Metrics](/admin/metrics)).
 `ReviewCallRefusals` ends, counts and logs the refusal for all three.

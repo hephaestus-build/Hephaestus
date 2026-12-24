@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -18,14 +20,14 @@ import tools.jackson.databind.node.ObjectNode;
  * and the check of a draft against it. It reads the handoff and the public history of Hephaestus's own copies on the
  * work, and nothing else: no admission, no private read, no conversation and no personal record.
  *
- * <p>The model checks the whole package in one call. An {@code editOf} selects a quiet correction of an earlier
- * package shown in this turn. Only the mentor's commit can submit the checked draft.
+ * <p>The model checks the whole package in one call, and once more when the check refused it. An {@code editOf} selects
+ * a quiet correction of an earlier package shown in this turn. Only the mentor's commit can submit the checked draft.
  */
 final class WorkPlaceComposer {
     private static final JsonMapper MAPPER = new JsonMapper();
     private static final JsonNodeFactory JSON = JsonNodeFactory.instance;
 
-    /** The mentor makes one call. Its commit takes the place of the legacy composer's second tool call. */
+    /** The mentor's commit takes the place of the legacy composer's second tool call. */
     static final String WORK_CALL = """
 
             These instructions replace the publication steps above for this turn.
@@ -170,7 +172,33 @@ final class WorkPlaceComposer {
         for (int index = 0; index < review.inline().size(); index++)
             texts.put("notes[" + index + "]", review.inline().get(index).body());
         var refusal = FeedbackTextPolicy.suppliedBy(session.quotes()).refusal(texts);
-        if (refusal != null) return new Check(null, List.of(refusal.rule().name() + " in " + refusal.field()));
+        if (refusal != null) return new Check(null, List.of(refusal.correction()));
         return new Check(review, List.of());
+    }
+
+    /** What a checked draft repeats of its own notes and of the notes that may still stand on the work, a line for each. */
+    static List<String> repeats(Session session, ReviewOnWork.ComposedReview review) {
+        var turn = session.turn();
+        return ReviewOnWork.repeats(review, turn.earlierNotes(), turn.restable()).stream()
+                .map(repeat -> {
+                    String problems = repeat.entry() + " cites " + String.join(", ", repeat.problemIds()) + ", ";
+                    String quote = repeat.quote() == null ? "" : " (\"" + repeat.quote() + "\")";
+                    return repeat.alreadyCitedBy() == null
+                            ? problems + "which an earlier note on this work raised" + quote
+                                    + ". Drop the entry, or keep it only when it says what the earlier note does not."
+                            : problems + "which " + repeat.alreadyCitedBy() + " already cites" + quote
+                                    + ". Merge the two, drop one, or keep both when each says something the other does"
+                                    + " not.";
+                })
+                .toList();
+    }
+
+    /**
+     * A refused answer. One that edits an earlier comment is not asked for again: the next answer could leave
+     * {@code editOf} out, and a refused correction never posts a new comment.
+     */
+    static WorkPlaceCompositions.Check.Refused refused(JsonNode arguments, CheckRefusal reason, List<String> errors) {
+        return new WorkPlaceCompositions.Check.Refused(
+                reason, errors, reason.isOfTheAnswer() && !arguments.has("editOf"));
     }
 }

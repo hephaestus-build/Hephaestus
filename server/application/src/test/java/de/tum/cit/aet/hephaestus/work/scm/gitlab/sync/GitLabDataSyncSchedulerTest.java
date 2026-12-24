@@ -785,7 +785,7 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldLinkOnlyMergeRequestsUpdatedSinceTheWatermarkOnAReconciliation() {
+    void shouldLinkTheMergeRequestsSinceTheWatermarkAndThenTheUnlinkedOnesOnAReconciliation() {
         var project = prepareProject();
         project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
         var linker = mock(GitLabCommitMergeRequestLinker.class);
@@ -793,12 +793,45 @@ class GitLabDataSyncSchedulerTest extends BaseUnitTest {
         OffsetDateTime cutoff = OffsetDateTime.parse("2026-11-01T09:55:00Z");
         when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
                 .thenReturn(SyncResult.completed(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any()))
+                .thenReturn(SyncResult.completed(0));
         when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
                 .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
 
         scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
 
-        verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+        var order = inOrder(linker);
+        order.verify(linker).linkCommits(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+        order.verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), eq(cutoff), any());
+    }
+
+    /** The second read selects by what is stored, so only the first read needs the watermark to read again. */
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldHoldTheWatermarkOnlyForAMergeRequestThatTheFirstReadSkipped(boolean first) {
+        var project = prepareProject();
+        project.setLastSyncAt(Instant.parse("2026-11-01T10:00:00Z"));
+        var issueSync = mock(GitLabIssueSyncService.class);
+        issueSyncService = issueSync;
+        when(issueSync.syncIssues(eq(WORKSPACE_ID), eq(project), any(), any(), any()))
+                .thenReturn(new RecentSyncResult(SyncResult.completed(1), null));
+        var linker = mock(GitLabCommitMergeRequestLinker.class);
+        mergeRequestLinker = linker;
+        var skipped = SyncResult.completedWithWarnings(1);
+        when(linker.linkCommits(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(first ? skipped : SyncResult.completed(1));
+        when(linker.linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any()))
+                .thenReturn(first ? SyncResult.completed(0) : skipped);
+        when(deletionSweepService.sweepScope(eq(WORKSPACE_ID), any()))
+                .thenReturn(new GitLabDeletionSweepService.SweepOutcome(0, 0, 0, false, 0));
+
+        scopeSync().syncWorkspaceNow(WORKSPACE_ID, syncJobHandle, SyncJobType.RECONCILIATION);
+
+        verify(linker).linkUnlinkedAuthors(eq(WORKSPACE_ID), eq(project), any(), any());
+        verify(repositoryRepository, times(first ? 0 : 1)).updateLastSyncAt(eq(99L), any());
+        verify(syncJobHandle)
+                .reportWarnings(
+                        argThat((SyncProgress detail) -> detail.currentStep().startsWith("Commit linking")));
     }
 
     /** The link pass reads the watermark, so a failed link pass leaves it for the next run to read again. */

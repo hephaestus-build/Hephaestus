@@ -42,10 +42,16 @@ async function listen(handler: RequestListener) {
 	};
 }
 
-/** Runs the action's script against a fake API whose archive requests end as `attempts` says. */
+/** Runs the action's script once for each phase, against a fake API whose archive requests end as `attempts` says. */
 async function download(
 	attempts: readonly ("trickle" | "error" | "serve")[],
-	{ digest = DIGEST, name = "server-build-42", artifactId = "", artifacts = [7] } = {},
+	{
+		digest = DIGEST,
+		name = "server-build-42",
+		artifactId = "",
+		artifacts = [7],
+		phases = [""],
+	} = {},
 ) {
 	const action = asRecord(
 		parse(await readFile(".github/actions/download-artifact-retry/action.yml", "utf8")),
@@ -101,21 +107,31 @@ async function download(
 			ARTIFACT_ID: artifactId,
 			DESTINATION: destination,
 		};
-		const result = await output(
-			"bash",
-			["-c", script.replace("--speed-time 30", "--speed-time 1")],
-			{ env },
-		)
-			.then((stdout) => ({ code: 0, output: stdout }))
-			.catch((error: unknown) => {
+		const run = async (phase: string) => {
+			try {
+				const stdout = await output(
+					"bash",
+					["-c", script.replace("--speed-time 30", "--speed-time 1")],
+					{ env: { ...env, PHASE: phase } },
+				);
+				return { code: 0, output: stdout };
+			} catch (error) {
 				const failed = asRecord(error, "process error");
 				return { code: failed.code, output: `${String(failed.stdout)}${String(failed.stderr)}` };
-			});
+			}
+		};
+		const results = [];
+		for (const phase of phases) {
+			results.push({ ...(await run(phase)), archives });
+		}
+		const result = results.at(-1);
+		assert.ok(result);
 		const entries = await readdir(directory);
 		return {
 			...result,
 			requests,
 			archives,
+			earlier: results.slice(0, -1),
 			content: entries.includes("server")
 				? await readFile(path.join(destination, "classes/Main.class"), "utf8")
 				: undefined,
@@ -196,7 +212,58 @@ void test(
 	},
 );
 
-/** Every step of the workflows and the composite actions, with the file and the job permissions that hold it. */
+void test(
+	"a download in the background does not hold its start, and the wait ends as the download ended",
+	{ skip: process.platform !== "linux" },
+	async () => {
+		const phases = ["start", "wait"];
+		const [served, lost, altered, unstarted, twice] = await Promise.all([
+			download(["trickle", "serve"], { phases }),
+			download(["error", "error", "error"], { phases }),
+			download(["serve"], { phases, digest: `sha256:${"0".repeat(64)}` }),
+			download(["serve"], { phases: ["wait"] }),
+			download(["trickle", "serve"], { phases: ["start", "start"] }),
+		]);
+		assert.equal(served.code, 0, served.output);
+		assert.equal(served.content, "compiled");
+		assert.ok(Number(served.earlier[0]?.archives) < served.archives, "start returned first");
+		for (const { earlier } of [served, lost, altered]) {
+			assert.deepEqual(
+				earlier.map(({ code }) => code),
+				[0],
+			);
+		}
+		assert.notEqual(lost.code, 0);
+		assert.match(lost.output, /::error::GitHub did not serve actions\/artifacts\/7\/zip/u);
+		assert.notEqual(altered.code, 0);
+		assert.match(altered.output, /::error::Artifact 7 does not match its digest/u);
+		assert.equal(altered.content, undefined);
+		assert.notEqual(unstarted.code, 0);
+		assert.match(unstarted.output, /::error::wait ran without a start/u);
+		assert.notEqual(twice.code, 0);
+		assert.match(twice.output, /::error::This job has already started a download/u);
+	},
+);
+
+void test("each background download has a wait after it in the same job", async () => {
+	const steps = await allSteps();
+	const phased = steps.filter(
+		({ file, step }) =>
+			file.startsWith(".github/workflows/") &&
+			String(step.uses) === "./.github/actions/restore-server-build",
+	);
+	const jobs = Map.groupBy(phased, ({ file, job }) => `${file}: ${job}`);
+	assert.ok(jobs.size >= 5);
+	for (const [name, restores] of jobs) {
+		assert.deepEqual(
+			restores.map(({ step }) => asRecord(step.with, "with").phase),
+			["start", "wait"],
+			name,
+		);
+	}
+});
+
+/** Every step of the workflows and the composite actions, with the file, the job and its permissions. */
 async function allSteps() {
 	const [workflows, actions] = await Promise.all([
 		readdir(".github/workflows"),
@@ -213,12 +280,15 @@ async function allSteps() {
 		})),
 	);
 	return sources.flatMap(({ file, document }) => {
-		const jobs = isRecord(document.jobs) ? Object.values(document.jobs) : [document.runs];
-		return jobs.flatMap((job) =>
+		const jobs = isRecord(document.jobs) ? document.jobs : { action: document.runs };
+		return Object.entries(jobs).flatMap(([name, job]) =>
 			isRecord(job) && Array.isArray(job.steps)
-				? job.steps
-						.filter(isRecord)
-						.map((step) => ({ file, step, permissions: job.permissions ?? document.permissions }))
+				? job.steps.filter(isRecord).map((step) => ({
+						file,
+						job: name,
+						step,
+						permissions: job.permissions ?? document.permissions,
+					}))
 				: [],
 		);
 	});

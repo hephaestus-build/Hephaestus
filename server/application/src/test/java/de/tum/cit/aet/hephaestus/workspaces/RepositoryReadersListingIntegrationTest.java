@@ -1150,8 +1150,8 @@ class RepositoryReadersListingIntegrationTest extends AbstractWorkspaceIntegrati
     private long team() {
         return Objects.requireNonNull(jdbc.queryForObject(
                 """
-                INSERT INTO team(id,native_id,provider_id,name,slug,organization)
-                VALUES (?,?,?,'Readers',?,'course') RETURNING id
+                INSERT INTO team(id,native_id,provider_id,name,slug,organization_missing_since)
+                VALUES (?,?,?,'Readers',?,now()) RETURNING id
                 """, Long.class, mirrorId(), readerNativeId(), gitHub, "readers-" + repositoryNativeId));
     }
 

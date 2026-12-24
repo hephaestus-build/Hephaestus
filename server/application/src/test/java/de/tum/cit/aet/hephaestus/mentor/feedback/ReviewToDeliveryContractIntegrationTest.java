@@ -1089,7 +1089,10 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
             assertThat(workPlaces.call(
                             PlaceKind.WORK_PLACE, sealed, prompt, "check_package", raise(resultIds, "Ask <@U0123>.")))
                     .isEqualTo(new WorkPlaceCompositions.Check.Refused(
-                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID, List.of("MENTION in summary")));
+                            WorkPlaceCompositions.CheckRefusal.DRAFT_INVALID,
+                            List.of(
+                                    "The summary has an @-mention or Slack mention. Mention no one, and put code such as"
+                                            + " `@Override` in backticks.")));
             var stale = new WorkPlaceCompositions.Prompt(
                     prompt.system(),
                     prompt.input(),

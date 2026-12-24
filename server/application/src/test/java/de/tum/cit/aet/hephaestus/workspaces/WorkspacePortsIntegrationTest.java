@@ -170,6 +170,8 @@ class WorkspacePortsIntegrationTest extends BaseIntegrationTest {
                 .orElseThrow();
         assertThat(retained.isHidden()).isTrue();
         assertThat(retained.getLeftAt()).isNotNull();
+        assertThat(retained.isNeverJoined()).isTrue();
+        assertThat(members.hasMembership(own.workspace().getId(), otherAccount)).isFalse();
         assertThat(retained.getRole()).isEqualTo(Membership.WorkspaceRole.MEMBER);
         assertThat(members.activeRole(own.workspace().getId(), otherAccount)).isEmpty();
         var leftAt = retained.getLeftAt();

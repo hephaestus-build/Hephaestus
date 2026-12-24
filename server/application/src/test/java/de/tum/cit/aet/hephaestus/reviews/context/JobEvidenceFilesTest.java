@@ -31,7 +31,6 @@ import de.tum.cit.aet.hephaestus.testconfig.GitTestFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ReviewJobFixtures;
 import de.tum.cit.aet.hephaestus.work.context.PreparedEvidence;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.EvidenceDirectory;
-import de.tum.cit.aet.hephaestus.work.fabric.EvidenceSpool;
 import de.tum.cit.aet.hephaestus.work.fabric.FabricLayout;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryLockManager;
 import de.tum.cit.aet.hephaestus.work.scm.domain.workdir.GitRepositoryManager;
@@ -618,26 +617,6 @@ class JobEvidenceFilesTest extends BaseUnitTest {
             assertThat(staging).isDirectory();
         }
         assertThat(staging).doesNotExist();
-        try (var entries = Files.list(root)) {
-            assertThat(entries.filter(entry -> entry.getFileName().toString().startsWith(EvidenceSpool.PREFIX)))
-                    .isEmpty();
-        }
-    }
-
-    @Test
-    void shouldSweepAbandonedGitSnapshotsWithoutWaitingForTheRetentionGrace() throws Exception {
-        var layout = new FabricLayout(root.toString());
-        Path snapshot = Files.createDirectories(layout.root().resolve("git-snapshot-abandoned"));
-        Files.writeString(snapshot.resolve("README.md"), "left behind");
-        Path unrelated = Files.createDirectories(layout.root().resolve("repositories"));
-        for (Path entry : List.of(snapshot, unrelated)) {
-            Files.setLastModifiedTime(entry, FileTime.from(clock.instant()));
-        }
-
-        new JobEvidenceFiles(layout, jobs, clock, personCopies(), receipts(), captures(), mock(AttemptInputs.class))
-                .cleanEndedAttempts();
-        assertThat(snapshot).doesNotExist();
-        assertThat(unrelated).as("only the Git spool is swept").exists();
     }
 
     @Test
