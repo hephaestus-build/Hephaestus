@@ -1080,6 +1080,13 @@ The search must also name what the result says is absent, or admission withholds
 When a search that names the claim found matches, the result must say what they are, or the reason is `absence_hits_unexplained`.
 [Workspace ABI § Claims that the repository lacks something](./agent/agent-workspace-abi.mdx#claims-that-the-repository-lacks-something) has the rules.
 
+A refusal as `absence_not_searched` quotes the claim.
+When searches do not count, it names the first three with the reason for each, and gives the number of the others.
+For a claim about a whole category it names no search, because no search of words can show such a claim.
+A search does not count when it holds more than single words, such as a space, a slash or a dot.
+The server cuts the quotes, so that the refusal stays within the length that it stores.
+No server log and no metric holds these quotes.
+
 A Met can say that every, each or all of something holds, that only one thing exists, or that something is absent.
 Such a Met speaks for the whole of what it judges.
 When the capture of a source that it cites or consults names what it left out, or is partial, admission withholds the Met as `met_on_incomplete_capture`.
@@ -1143,7 +1150,7 @@ Thus, the runner asks it to answer no only for a defect that the brief shows, an
 Before the runner keeps a practice's first result, it sends the result to `POST /internal/llm/check-result`.
 That check runs the same admission and stores nothing.
 It returns each refusal that a correction can answer, including one from the candidate parser.
-These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
+These are `citation_element_unresolved`, `quote_unverified`, `duty_quote_unverified`, `basis_citation_out_of_range`, `consulted_source_unread`, `absence_not_searched`, `absence_hits_unexplained`, `absence_unbounded`, `met_on_incomplete_capture` and `problem_unconfirmed`.
 A team citation refusal names the elements that the cited range crosses, at most three, with their lines.
 
 A refusal that a correction can answer names every citation, quote or basis of the result that fails for its reason.
@@ -1196,6 +1203,10 @@ A result that rests on no source is hidden.
 The server verifies shape, outcome requirements, quotations, source permission and claim basis.
 One invalid problem, example or citation withholds the complete candidate.
 Other valid practice candidates can continue.
+
+An example on the lines of a problem is the exception.
+Admission leaves the example out and judges the rest, because the problem has its own proof.
+Reviews of older servers can have the stored reason `example_overlaps_problem` for it.
 
 A submission can contain candidates for a subset of its frozen assignments.
 Every remaining runtime assignment supplies an explicit [runtime non-result](./practice-review-glossary.mdx#runtime-terms) reason.

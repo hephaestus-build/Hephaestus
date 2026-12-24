@@ -296,6 +296,7 @@ void test("an answer of no about a part that the review did not read asks only f
 
 for (const reason of [
 	"met_on_incomplete_capture",
+	"consulted_source_unread",
 	"absence_not_searched",
 	"absence_hits_unexplained",
 	"absence_unbounded",
