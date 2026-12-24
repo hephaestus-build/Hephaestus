@@ -116,6 +116,39 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
         assertThat(policy.broken("Escape it as `&#x202E;` in the template.")).isNull();
     }
 
+    /** Joined here, so that no scanner reads it as a committed key. */
+    private static final String TOKEN = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0";
+
+    @ParameterizedTest
+    @ValueSource(
+            strings = {
+                "Revoke %s and read the new one from the environment.",
+                "Revoke `%s`.",
+                "```java\nvar token = \"%s\";\n```",
+                "See [the call](https://docs.example.org/export?access_token=%s)."
+            })
+    void shouldRefuseTheValueOfACredentialAlsoInCodeAndNameOnlyItsKind(String text) {
+        var refusal = policy.refusal(
+                Map.of("summary", new FeedbackTextPolicy.ComposedText(text.formatted(TOKEN), List.of())));
+
+        assertThat(refusal).isEqualTo(new FeedbackTextPolicy.Refusal(Rule.CREDENTIAL, "summary", "GitHub token"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"ghp\\_", "ghp&#95;", "**ghp**_"})
+    void shouldRefuseACredentialThatOnlyTheRenderedTextShows(String start) {
+        assertThat(policy.broken("Revoke " + TOKEN.replace("ghp_", start) + " today."))
+                .isEqualTo(Rule.CREDENTIAL);
+    }
+
+    /** A person who committed a key must still hear it: which kind, where, and what to do. */
+    @Test
+    void shouldPermitFeedbackThatNamesACommittedCredentialWithoutItsValue() {
+        assertThat(policy.broken("`Config.java:12` holds a GitHub token (`ghp_…`). Revoke it, purge it from the"
+                        + " history and read the new one from the environment."))
+                .isNull();
+    }
+
     @Test
     void shouldReadSuppliedLinksOnlyFromCitedQuotes() {
         assertThat(policy.broken("The result summary links " + SUMMARY_ONLY + "."))
@@ -181,8 +214,10 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 trace,
                 new ComposedFeedback.Page("Keep the cause", text, "Rethrow the cause."));
 
-        assertThat(policy.refusal(comment, Set.of())).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary"));
-        assertThat(policy.refusal(card, Set.of())).isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body"));
+        assertThat(policy.refusal(comment, Set.of()))
+                .isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "summary", null));
+        assertThat(policy.refusal(card, Set.of()))
+                .isEqualTo(permitted ? null : new Refusal(Rule.COUNT, "page.body", null));
     }
 
     @Test
@@ -222,7 +257,7 @@ class FeedbackTextPolicyTest extends BaseUnitTest {
                 "notes[0]", new FeedbackTextPolicy.ComposedText("It is in 31 files.", List.of("It sends 12 queries.")));
 
         assertThat(FeedbackTextPolicy.suppliedBy(List.of()).refusal(texts))
-                .isEqualTo(new FeedbackTextPolicy.Refusal(Rule.COUNT, "notes[0]"));
+                .isEqualTo(new FeedbackTextPolicy.Refusal(Rule.COUNT, "notes[0]", null));
     }
 
     /** A tens word and a following unit state one count, which a quote of only its tens does not supply (#5487). */

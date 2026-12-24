@@ -406,6 +406,18 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                     assertThat(refused.rule()).isEqualTo("COUNT");
                     assertThat(refused.field()).isEqualTo(expectedField);
                 });
+        String token = "ghp" + "_" + "a1B2c3D4e5F6g7H8i9J0";
+        assertThatThrownBy(() -> FeedbackDraftBuilder.build(
+                        job, request.apply("Revoke `" + token + "`."), admitted, Set.of(resultId), List.of(), anchors))
+                .hasMessageNotContaining(token)
+                .isInstanceOfSatisfying(FeedbackTextRefusedException.class, refused -> {
+                    assertThat(refused.rule()).isEqualTo("CREDENTIAL");
+                    assertThat(refused.field()).isEqualTo(expectedField);
+                    assertThat(refused.kind()).isEqualTo("GitHub token");
+                    assertThat(refused.correction())
+                            .contains("repeats a key, token or password (GitHub token)")
+                            .doesNotContain(token);
+                });
     }
 
     /**

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackCompositionTrace.CopySupport;
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
@@ -12,6 +13,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Predicate;
 import java.util.function.Supplier;
@@ -39,12 +41,14 @@ import org.jspecify.annotations.Nullable;
  * observation that this text rests on, or a count that the server verified has it: feedback says nothing beyond its
  * observations, and a wrong number about a person's own work costs trust. The rule reads each number by itself, and it
  * does not prove that the observation is right.
- * Code spans and code blocks render as text, so they may quote code; Slack syntax is refused in them too. Delivery
- * still sanitizes each copy for its provider ({@code ScmFeedbackFormatter}); this policy refuses the text before
- * anything is prepared.
+ * Nor does a text repeat a key, token or password of a known form that the work holds: a comment, a message and a page
+ * live longer than the committed secret. Code spans and code blocks render as text, so they may quote code; Slack
+ * syntax and a credential are refused in them too. Delivery still sanitizes each copy for its provider
+ * ({@code ScmFeedbackFormatter}); this policy refuses the text before anything is prepared.
  */
 public final class FeedbackTextPolicy {
     public enum Rule {
+        CREDENTIAL,
         HIDDEN_CHARACTER,
         MENTION,
         HTML,
@@ -53,11 +57,14 @@ public final class FeedbackTextPolicy {
         COUNT
     }
 
-    /** The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. */
-    public record Refusal(Rule rule, String field) {
-        /** What the model must rewrite: it names the rule and the field, never the text. */
+    /**
+     * The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. {@code kind} names
+     * the kind of a refused credential, such as "GitHub token", never its value; every other rule has none.
+     */
+    public record Refusal(Rule rule, String field, @Nullable String kind) {
+        /** What the model must rewrite: it names the rule, the kind and the field, never the text. */
         public String correction() {
-            return FeedbackTextPolicy.correction(rule.name(), field);
+            return FeedbackTextPolicy.correction(rule.name(), field, kind);
         }
     }
 
@@ -181,14 +188,27 @@ public final class FeedbackTextPolicy {
     public Refusal refusal(Map<String, ComposedText> textsByField, Set<String> verified) {
         for (var text : textsByField.entrySet()) {
             var rule = broken(text.getValue(), verified);
-            if (rule != null) return new Refusal(rule, text.getKey());
+            if (rule != null)
+                return new Refusal(
+                        rule,
+                        text.getKey(),
+                        rule == Rule.CREDENTIAL
+                                ? credential(
+                                                text.getValue().body(),
+                                                Reading.of(text.getValue().body()))
+                                        .map(CredentialForm::label)
+                                        .orElse(null)
+                                : null);
         }
         return null;
     }
 
     /** The words of a correction, for a {@link Rule} name or for {@code ONLY_REVIEW_TERMS}. */
-    static String correction(String rule, String field) {
+    static String correction(String rule, String field, @Nullable String kind) {
         String broken = switch (rule) {
+            case "CREDENTIAL" ->
+                "repeats a key, token or password" + (kind == null ? "" : " (" + kind + ")")
+                        + ". Leave its value out. Name its kind, and write its place in backticks, such as `Config.java:12`";
             case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
             case "COUNT" ->
                 "states a number that neither its observation nor a cited quote has. Leave the number out, or state only a number that one of them has";
@@ -218,9 +238,10 @@ public final class FeedbackTextPolicy {
     @Nullable
     private Rule broken(ComposedText composed, Set<String> verified) {
         String text = composed.body();
+        var read = Reading.of(text);
+        if (credential(text, read).isPresent()) return Rule.CREDENTIAL;
         if (HiddenCharacters.hides(text)) return Rule.HIDDEN_CHARACTER;
         if (SLACK_SYNTAX.matcher(text).find()) return Rule.MENTION;
-        var read = Reading.of(text);
         // CommonMark decodes character references outside code, so `&#x202E;` renders the character the raw scan
         // missed.
         if (HiddenCharacters.hides(read.prose.toString())) return Rule.HIDDEN_CHARACTER;
@@ -233,6 +254,11 @@ public final class FeedbackTextPolicy {
         if (!counts.isEmpty()) counts.removeAll(suppliedCounts());
         if (!counts.isEmpty()) counts.removeAll(countsOf(composed.observations().stream()));
         return counts.isEmpty() ? null : Rule.COUNT;
+    }
+
+    /** A credential as written, or as rendered: {@code ghp\_…} and {@code ghp_**…**} show the reader the whole token. */
+    private static Optional<CredentialForm> credential(String text, Reading read) {
+        return CredentialForm.in(text).or(() -> CredentialForm.in(read.prose.toString()));
     }
 
     /** The links in the verified quotes that the policy's results and their problems cite. */

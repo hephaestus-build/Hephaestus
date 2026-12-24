@@ -25,6 +25,6 @@ public final class FeedbackTextCheck {
         return refusal == null
                 ? null
                 : new FeedbackTextRefusedException(
-                        FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field());
+                        FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field(), refusal.kind());
     }
 }

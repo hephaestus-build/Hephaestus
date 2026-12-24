@@ -25,6 +25,11 @@ export type AccountAiChoice = {
 
 export type AccountAiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AccountAppRole = "USER" | "APP_ADMIN";
@@ -339,6 +344,11 @@ export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AiModelBrand =
@@ -2798,7 +2808,7 @@ export type FeedbackDecision = {
 	reasonCode: FeedbackDecisionReason | null;
 };
 
-export type FeedbackDecisionAction = "APPROVE" | "REJECT" | "WITHDRAW" | "RESTORE";
+export type FeedbackDecisionAction = "WITHDRAW" | "RESTORE";
 
 export type FeedbackDecisionReason =
 	| "INCORRECT"
@@ -4242,6 +4252,10 @@ export type LlmConnection = {
 	 */
 	id: number;
 	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
+	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
 	purposes: Array<ModelPurpose>;
@@ -4637,6 +4651,16 @@ export type McpClientGrant = {
 	 * The approving admin confirmed with a passkey, as the workspace's admin passkey policy asked
 	 */
 	passkeyBacked: boolean;
+	scopes: Array<string>;
+};
+
+/**
+ * What the account allows on the consent page.
+ */
+export type McpConsentApproval = {
+	/**
+	 * The scopes that the account chose. Each one is a scope of the consent request
+	 */
 	scopes: Array<string>;
 };
 
@@ -11168,6 +11192,10 @@ export type Workspace = {
 	 */
 	createdAt: Date;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11301,6 +11329,10 @@ export type WorkspaceListItem = {
 	 */
 	createdAt: Date;
 	/**
+	 * When an owner deleted the workspace, while Hephaestus is still finishing the deletion. The workspace stays suspended until then, and nobody can stop it. Null if no owner deleted it
+	 */
+	deletionRequestedAt?: Date;
+	/**
 	 * Human-readable name of the workspace
 	 */
 	displayName: string;
@@ -11390,6 +11422,10 @@ export type WorkspaceLlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
@@ -16450,13 +16486,6 @@ export type AuthorizeMcpClientErrors = {
 
 export type AuthorizeMcpClientError = AuthorizeMcpClientErrors[keyof AuthorizeMcpClientErrors];
 
-export type AuthorizeMcpClientResponses = {
-	/**
-	 * OK
-	 */
-	200: unknown;
-};
-
 export type RefuseMcpConsentRequestData = {
 	body?: never;
 	path: {
@@ -16524,7 +16553,7 @@ export type GetMcpConsentRequestResponse =
 	GetMcpConsentRequestResponses[keyof GetMcpConsentRequestResponses];
 
 export type ApproveMcpConsentRequestData = {
-	body?: never;
+	body: McpConsentApproval;
 	path: {
 		requestId: string;
 	};
@@ -17663,9 +17692,9 @@ export type DownloadDataExportError = DownloadDataExportErrors[keyof DownloadDat
 
 export type DownloadDataExportResponses = {
 	/**
-	 * OK
+	 * The data export as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadDataExportResponse =
@@ -18374,9 +18403,9 @@ export type DownloadPersonDataDeliveryError =
 
 export type DownloadPersonDataDeliveryResponses = {
 	/**
-	 * OK
+	 * The delivered records as a JSON file
 	 */
-	200: string;
+	200: Blob | File;
 };
 
 export type DownloadPersonDataDeliveryResponse =
@@ -19338,6 +19367,10 @@ export type PurgeWorkspaceErrors = {
 export type PurgeWorkspaceError = PurgeWorkspaceErrors[keyof PurgeWorkspaceErrors];
 
 export type PurgeWorkspaceResponses = {
+	/**
+	 * The deletion started and could not finish yet. The server finishes it by itself
+	 */
+	202: unknown;
 	/**
 	 * Workspace purged
 	 */
@@ -23006,10 +23039,13 @@ export type RevokeMcpClientGrantError =
 
 export type RevokeMcpClientGrantResponses = {
 	/**
-	 * OK
+	 * The client is disconnected
 	 */
-	200: unknown;
+	204: void;
 };
+
+export type RevokeMcpClientGrantResponse =
+	RevokeMcpClientGrantResponses[keyof RevokeMcpClientGrantResponses];
 
 export type ListMembershipsData = {
 	body?: never;
@@ -29638,6 +29674,10 @@ export type CancelErasureData = {
 
 export type CancelErasureErrors = {
 	/**
+	 * The deletion of the workspace is running
+	 */
+	409: ProblemDetail;
+	/**
 	 * A problem. Its type names the kind.
 	 */
 	"4XX": ProblemDetail;
@@ -29676,7 +29716,7 @@ export type ScheduleErasureErrors = {
 	 */
 	403: ProblemDetail;
 	/**
-	 * The workspace is not closed
+	 * The workspace is not closed, or its deletion is running
 	 */
 	409: ProblemDetail;
 	/**

@@ -7,7 +7,8 @@ import java.util.stream.Collectors;
 /**
  * How a stored delivery of one tool names a person, so that an erasure finds it. A tool registers one bean, also while
  * the instance turns the tool off, because its deliveries can still be stored. Without a bean, {@link #WHOLE_ID} finds
- * a person, which can delete a delivery too many and never leaves one.
+ * a person, which can delete a delivery too many. It reads only the payload, which is empty once the event is handled.
+ * So a tool whose subjects or headers name a person needs its own condition.
  */
 public interface PersonInDelivery {
     /** The payload contains the person's ID as a whole word. */

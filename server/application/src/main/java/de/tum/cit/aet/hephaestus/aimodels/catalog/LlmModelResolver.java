@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.agentruns.usage.UsageFundingSource;
 import de.tum.cit.aet.hephaestus.aimodels.config.ConfigSnapshot;
 import de.tum.cit.aet.hephaestus.platform.security.SystemSecrets;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Objects;
 import java.util.Optional;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -28,6 +29,7 @@ public class LlmModelResolver {
     private final WorkspaceLlmModelRepository workspaceLlmModelRepository;
     private final LlmModelWorkspaceGrantRepository grantRepository;
     private final SystemSecrets secrets;
+    private final LlmKeyRefusals keyRefusals;
 
     @Transactional(readOnly = true)
     public ResolvedLlmModel resolve(ModelBindingSource config) {
@@ -142,6 +144,11 @@ public class LlmModelResolver {
             String upstreamModelId,
             @Nullable String apiKey,
             long callPoolId) {
+        /** Whether a call with this credential carries {@code storedKey}. A blank key is sent as none. */
+        boolean sent(@Nullable String storedKey) {
+            return Objects.equals(blankToNull(storedKey), apiKey);
+        }
+
         @Override
         public String toString() {
             return "ProxyCredential[baseUrl=" + baseUrl + ", apiProtocol=" + apiProtocol + ", authMode=" + authMode
@@ -307,6 +314,11 @@ public class LlmModelResolver {
                     .orElse(null);
         }
         return null;
+    }
+
+    /** The provider answered a call that carried {@code used} with this HTTP status. */
+    public void answered(ConnectionRef ref, ProxyCredential used, int status) {
+        keyRefusals.answered(ref, used, status);
     }
 
     /**

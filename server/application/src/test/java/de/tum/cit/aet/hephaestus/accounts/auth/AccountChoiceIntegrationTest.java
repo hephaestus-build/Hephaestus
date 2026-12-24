@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -18,12 +19,17 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.MemberAiPreferences;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountDirectory directory;
+
+    @Autowired
+    private AccountAiChoiceExport exports;
 
     @Autowired
     private AccountRepository accounts;
@@ -43,6 +49,9 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private MemberAiPreferences aiPreferences;
 
+    @Autowired
+    private JdbcTemplate jdbc;
+
     @Test
     void shouldUseOneChoiceAndDeliverySettingWhenTwoScmIdentitiesAndSlackResolveTheSameAccount() {
         var account = accounts.saveAndFlush(new Account("Choice developer"));
@@ -50,7 +59,7 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         var github = identity(account, IdentityProviderType.GITHUB, "https://github.com", "");
         var gitlab = identity(account, IdentityProviderType.GITLAB, "https://gitlab.com", "");
         var slack = identity(account, IdentityProviderType.SLACK, "https://slack.com", "choice-team");
-        directory.setAiChoice(accountId, AiChoice.NO_AI);
+        directory.setAiChoice(accountId, AiChoice.NO_AI, "2026-12-23");
         directory.setFeedbackDeliveryEnabled(accountId, false);
         for (var identity : List.of(github, gitlab, slack)) {
             var resolved = identityQuery.resolveAccountId(
@@ -63,13 +72,53 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         var saved = directory.find(accountId).orElseThrow();
         assertThat(saved.aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(saved.aiChoiceAt()).isNotNull();
-        directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY);
+        assertThat(Objects.requireNonNull(exports.choice(accountId)).wordingVersion())
+                .isEqualTo("2026-12-23");
+        directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         directory.setFeedbackDeliveryEnabled(accountId, true);
         assertThat(aiPreferences.forDeveloper(accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
         assertThat(preferences.practiceFeedbackDeliveryEnabled(accountId)).isTrue();
-        directory.setAiChoice(accountId, null);
+        directory.setAiChoice(accountId, null, "2026-12-23");
         assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();
         assertThat(directory.find(accountId).orElseThrow().aiChoiceAt()).isNull();
+        assertThat(exports.choice(accountId)).isNull();
+    }
+
+    /** #7445: a restore repeats only a choice that permits less, so only that choice is a privacy fact. */
+    @Test
+    void shouldRecordAPrivacyFactOnlyWhenAChoicePermitsLess() {
+        long narrowed = accountId("Narrowing developer");
+        directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
+        assertThat(narrowings(narrowed))
+                .as("a first answer that rules nothing out")
+                .isEmpty();
+
+        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.NO_AI, "2026-12-23");
+        directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
+        assertThat(narrowings(narrowed)).containsExactly("IN_HOUSE_ONLY", "NO_AI");
+
+        long refusing = accountId("Developer who first answers No AI");
+        directory.setAiChoice(refusing, AiChoice.NO_AI, "2026-12-23");
+        assertThat(narrowings(refusing)).containsExactly("NO_AI");
+
+        long inHouse = accountId("Developer who first answers In-house");
+        directory.setAiChoice(inHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        assertThat(narrowings(inHouse))
+                .as("an account without an answer permits no more than this")
+                .isEmpty();
+    }
+
+    private long accountId(String name) {
+        return Objects.requireNonNull(accounts.saveAndFlush(new Account(name)).getId());
+    }
+
+    private List<@Nullable String> narrowings(long accountId) {
+        return jdbc.queryForList("""
+                SELECT refs->>'choice' FROM privacy_journal
+                WHERE kind = 'AI_CHOICE_NARROWED' AND (refs->>'accountId')::bigint = ? ORDER BY id
+                """, String.class, accountId);
     }
 
     private Identity identity(Account account, IdentityProviderType type, String origin, String team) {

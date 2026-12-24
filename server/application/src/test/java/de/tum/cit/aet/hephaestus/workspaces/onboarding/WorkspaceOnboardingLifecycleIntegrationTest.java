@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import java.time.Instant;
 import java.util.Objects;
+import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.transaction.PlatformTransactionManager;
@@ -54,8 +55,8 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
                 accounts.save(new Account("Export subject")).getId());
         long other = Objects.requireNonNull(
                 accounts.save(new Account("Other member")).getId());
-        chose(account, AiChoice.NO_AI);
-        chose(other, AiChoice.IN_HOUSE_ONLY);
+        chose(account, AiChoice.NO_AI, null);
+        chose(other, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         seen(first, account);
         seen(second, account);
         seen(first, other);
@@ -67,6 +68,9 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
         var exported = exports.choice(account);
         assertThat(exported).isNotNull();
         assertThat(exported.aiChoice()).isEqualTo("NO_AI");
+        assertThat(exported.wordingVersion())
+                .as("this choice is older than the record of its wording")
+                .isNull();
 
         new TransactionTemplate(transactions).executeWithoutResult(status -> lifecycle.eraseAccount(account));
         assertThat(members.findById_AccountId(account)).isEmpty();
@@ -75,6 +79,7 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
         var otherExport = exports.choice(other);
         assertThat(otherExport).isNotNull();
         assertThat(otherExport.aiChoice()).isEqualTo("IN_HOUSE_ONLY");
+        assertThat(otherExport.wordingVersion()).isEqualTo("2026-12-23");
         assertThat(members.findByWorkspace_IdAndId_AccountId(first.getId(), other))
                 .isPresent();
         assertThat(settings.findByWorkspaceId(first.getId())).isPresent();
@@ -90,10 +95,11 @@ class WorkspaceOnboardingLifecycleIntegrationTest extends AbstractWorkspaceInteg
         assertThat(exports.choice(other)).isNotNull();
     }
 
-    private void chose(long accountId, AiChoice choice) {
+    private void chose(long accountId, AiChoice choice, @Nullable String wording) {
         var row = accounts.findById(accountId).orElseThrow();
         row.setAiChoice(choice);
         row.setAiChoiceAt(Instant.now());
+        row.setAiChoiceWording(wording);
         choices.save(row);
     }
 

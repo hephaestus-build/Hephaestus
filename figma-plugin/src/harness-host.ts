@@ -369,7 +369,7 @@ export function figmaHost({
 			return { type, props, children } satisfies WidgetElement;
 		},
 		AutoLayout: "AutoLayout",
-		SVG: "SVG",
+		Image: "Image",
 		Text: "Text",
 		useWidgetId: () => "9:1",
 		register: (component: () => unknown) => {

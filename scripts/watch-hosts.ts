@@ -142,7 +142,7 @@ export function issueActions(
 /**
  * The verdicts that the check jobs passed on. A check that ended without one (it crashed, timed out
  * or was cancelled) concluded nothing about the hosts, so the report refuses: its own failure is
- * what CI / Scheduled failures reports.
+ * what CI / Main status reports.
  */
 export function reportVerdicts(
 	apiVerdicts: string,

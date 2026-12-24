@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.practices.mcp;
 
+import de.tum.cit.aet.hephaestus.accounts.mcp.McpScope;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTool;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpToolFor;
 import de.tum.cit.aet.hephaestus.accounts.mcp.McpTools;
@@ -19,7 +20,7 @@ import tools.jackson.databind.json.JsonMapper;
 
 /** {@code preview_catalog_practice}: the definition that adoption would copy, as {@code CatalogAdoptionController.preview} reads it. */
 @Component
-@McpToolFor(controller = CatalogAdoptionController.class, method = "preview")
+@McpToolFor(controller = CatalogAdoptionController.class, method = "preview", scope = McpScope.PRACTICES_READ)
 @ConditionalOnServerRole
 @ConditionalOnBooleanProperty("hephaestus.mcp.enabled")
 class PreviewCatalogPracticeTool implements McpTool {

@@ -21,6 +21,7 @@ import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
@@ -33,6 +34,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.jdbc.core.JdbcTemplate;
@@ -418,6 +420,84 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         assertThat(emailsOf(commit)).containsOnly(OTHER);
     }
 
+    /** A GitLab push names only the author, so the sync after the erasure is the first to bring the committer. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldStoreNoEmailInTheOtherRoleWhenALaterSyncBringsTheSameOne(Place place) {
+        long commit = commit(place == Place.AUTHOR ? ERASED : null, place == Place.COMMITTER ? ERASED : null);
+        contributors.upsertContributor(commit, null, place.name(), "Name", ERASED, 0);
+        erase(commit, place);
+
+        observed(ERASED, ERASED.toLowerCase(Locale.ROOT)).storeEmailResolvedCommit(commits);
+        contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0);
+        contributors.upsertContributor(commit, null, "COMMITTER", "Name", ERASED, 0);
+
+        assertThat(emailsOf(commit)).isEmpty();
+        assertThat(marksOf(commit)).isEqualTo("true true true");
+        assertThat(textOf(commit)).isEqualTo(" null");
+    }
+
+    /** Only one of the two roles has the link, and both already hold the email. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldEraseBothRolesWhenTheyHoldTheSameEmailAndOnlyOneIsLinked(Place place) {
+        long commit = commit(ERASED, ERASED);
+        contributors.upsertContributor(commit, null, "AUTHOR", "Name", ERASED, 0);
+        contributors.upsertContributor(commit, null, "COMMITTER", "Name", ERASED, 0);
+        long erased = linkRole(commit, place, user(ERASED_NATIVE_ID, "erased"));
+        restrict();
+
+        eraseLinked(erased);
+
+        assertThat(emailsOf(commit)).isEmpty();
+        assertThat(marksOf(commit)).isEqualTo("true true true");
+    }
+
+    /** A link to somebody else is better evidence than the same email. */
+    @ParameterizedTest
+    @EnumSource(
+            value = Place.class,
+            names = {"AUTHOR", "COMMITTER"})
+    void shouldKeepAnotherPersonInTheOtherRoleWhenBothHoldTheSameEmail(Place place) {
+        Place other = place == Place.AUTHOR ? Place.COMMITTER : Place.AUTHOR;
+        long commit = commit(ERASED, ERASED);
+        long live = linkRole(commit, other, user(961_930_005L, "live"));
+        long erased = linkRole(commit, place, user(ERASED_NATIVE_ID, "erased"));
+        restrict();
+
+        eraseLinked(erased);
+        observed(ERASED, ERASED).storeEmailResolvedCommit(commits);
+        observed(ERASED, ERASED).storePush(commits, false, 1);
+
+        String role = other == Place.AUTHOR ? "author" : "committer";
+        assertThat(jdbc.queryForMap(
+                        "SELECT " + role + "_id AS id, " + role + "_email AS email FROM git_commit WHERE id = ?",
+                        commit))
+                .containsEntry("id", live)
+                .containsEntry("email", ERASED);
+        assertThat(marksOf(commit))
+                .isEqualTo(place.wrote() + " " + (place == Place.AUTHOR) + " " + (place == Place.COMMITTER));
+        assertThat(textOf(commit)).isEqualTo(place.wrote() ? " null" : "Headline Body");
+    }
+
+    /** Two empty emails say nothing about who is in the other role. */
+    @ParameterizedTest
+    @NullAndEmptySource
+    void shouldNotMarkTheOtherRoleWhenNeitherHoldsAnEmail(@Nullable String email) {
+        long commit = commit(email, email);
+        long erased = linkRole(commit, Place.AUTHOR, user(ERASED_NATIVE_ID, "erased"));
+        restrict();
+
+        eraseLinked(erased);
+        observed(email, email).storeEmailResolvedCommit(commits);
+
+        assertThat(marksOf(commit)).isEqualTo("true true false");
+    }
+
     /** A sync can store a contributor while an uncommitted erasure holds the commit, and must then see its mark. */
     @Test
     void shouldRefuseTheErasedAuthorsRowWhenItsInsertWaitsForTheErasure() throws Exception {
@@ -470,6 +550,38 @@ class CommitsStayErasedIntegrationTest extends BaseIntegrationTest {
         }
         linkContributor(commit, erased);
         return erased;
+    }
+
+    /** Links one role of the commit and its contributor row, and leaves the other role alone. */
+    private long linkRole(long commit, Place place, long user) {
+        String column = place == Place.AUTHOR ? "author_id" : "committer_id";
+        jdbc.update("UPDATE git_commit SET " + column + " = ? WHERE id = ?", user, commit);
+        jdbc.update(
+                "UPDATE commit_contributor SET user_id = ? WHERE commit_id = ? AND role = ?",
+                user,
+                commit,
+                place.name());
+        return user;
+    }
+
+    private CommitObservation observed(@Nullable String authorEmail, @Nullable String committerEmail) {
+        return new CommitObservation(
+                repository,
+                SHA,
+                "Headline",
+                "Body",
+                null,
+                AT,
+                AT,
+                new CommitObservation.Actor(null, authorEmail),
+                new CommitObservation.Actor(null, committerEmail));
+    }
+
+    /** A pushed commit with these emails and no contributor row. */
+    private long commit(@Nullable String authorEmail, @Nullable String committerEmail) {
+        observed(authorEmail, committerEmail).storePush(commits, false, 1);
+        return Objects.requireNonNull(
+                commits.findByShaAndRepositoryId(SHA, repository).orElseThrow().getId());
     }
 
     /** Moves every link of an email in the repository, as the provider's answer does. The user 0 clears it. */

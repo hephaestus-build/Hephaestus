@@ -53,7 +53,7 @@ const page = { id: "0:1", selection: [] as unknown[] };
 Object.assign(globalThis, {
 	__html__: "<html></html>",
 	HEPHAESTUS_PLUGIN_ORIGIN: "https://hephaestus.example",
-	HEPHAESTUS_MARK_SVG: "<svg></svg>",
+	HEPHAESTUS_MARK: "data:image/png;base64,",
 	figma: {
 		editorType: "figjam",
 		command: "",
@@ -87,7 +87,7 @@ Object.assign(globalThis, {
 				children,
 			}),
 			AutoLayout: "AutoLayout",
-			SVG: "SVG",
+			Image: "Image",
 			Text: "Text",
 			useWidgetId: () => card.id,
 		},

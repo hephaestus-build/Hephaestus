@@ -2216,8 +2216,11 @@ function completionChunk(
 	return `data: ${JSON.stringify({ ...chunk, choices: [{ index: 0, delta, finish_reason: finish }] })}\n\n`;
 }
 
-/** What the stand-in streams: an answer's text, or thinking that the output limit cuts off before any words. */
-type ProxyReply = string | { thinkingCutOff: string };
+/**
+ * What the stand-in answers: an answer's text, thinking that the output limit cuts off before any words, or a 400 with
+ * the provider's reason.
+ */
+type ProxyReply = string | { thinkingCutOff: string } | { refused: string };
 
 /** An OpenAI-compatible endpoint standing in for the worker's LLM proxy. */
 async function fakeProxy(answer: (request: IncomingMessage, body: string) => Promise<ProxyReply>) {
@@ -2234,6 +2237,11 @@ async function fakeProxy(answer: (request: IncomingMessage, body: string) => Pro
 		request.on("end", () => {
 			void (async () => {
 				const reply = await answer(request, body);
+				if (typeof reply !== "string" && "refused" in reply) {
+					response.writeHead(400, { "content-type": "application/json" });
+					response.end(JSON.stringify({ error: { message: reply.refused } }));
+					return;
+				}
 				response.writeHead(200, { "content-type": "text/event-stream" });
 				if (typeof reply === "string") {
 					response.write(completionChunk({ role: "assistant", content: reply }, null));
@@ -2312,6 +2320,72 @@ function parsedBody(body: string): Record<string, unknown> {
 	const parsed: unknown = JSON.parse(body);
 	return isRecord(parsed) ? parsed : {};
 }
+
+void test("a turn asks its model for temperature 0, its summary included", async () => {
+	const temperatures: { summary: unknown[]; answer: unknown[] } = { summary: [], answer: [] };
+	const proxy = await fakeProxy(async (_request, body) => {
+		const summary = body.includes("<conversation>") || body.includes("# Conversation");
+		(summary ? temperatures.summary : temperatures.answer).push(parsedBody(body).temperature);
+		return summary ? "## Goal\nthe summary" : "the answer";
+	});
+	try {
+		const worker = fakeWorker(contextOf(pastTheTrigger(), "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.ok(temperatures.summary.length > 0, "the conversation was summarised");
+		assert.deepEqual(new Set(temperatures.summary), new Set([0]));
+		assert.deepEqual(temperatures.answer, [0]);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("a model that refuses a temperature still summarises and answers, and is asked for one only once in the turn", async () => {
+	const temperatures: unknown[] = [];
+	const proxy = await fakeProxy(async (_request, body) => {
+		const request = parsedBody(body);
+		temperatures.push(request.temperature);
+		if ("temperature" in request) {
+			return { refused: "Unsupported parameter: 'temperature' is not supported with this model." };
+		}
+		return body.includes("<conversation>") || body.includes("# Conversation")
+			? "## Goal\nthe summary"
+			: "the answer";
+	});
+	try {
+		const worker = fakeWorker(contextOf(pastTheTrigger(), "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "DONE");
+		assert.equal(textOf(messages(worker.appended, "assistant").at(-1)?.message), "the answer");
+		assert.ok(
+			worker.appended.some((entry) => entry.type === "compaction"),
+			"the summary was written",
+		);
+		// One refused call, its repeat, then the rest of the summary and the answer.
+		assert.deepEqual(temperatures, [0, undefined, undefined, undefined]);
+	} finally {
+		proxy.close();
+	}
+});
+
+void test("a call refused for another reason is not repeated and fails the turn", async () => {
+	let calls = 0;
+	const proxy = await fakeProxy(async () => {
+		calls += 1;
+		return { refused: "This model's maximum output is lower." };
+	});
+	try {
+		const worker = fakeWorker(contextOf([], "the question"));
+		const end = await runTurn(worker, proxyModels(proxy.url, AGENT_DIR));
+
+		assert.equal(end.outcome, "FAILED");
+		assert.equal(calls, 1);
+	} finally {
+		proxy.close();
+	}
+});
 
 void test("an answer cut off before any words gets one more call with thinking stopped, and only its answer is stored", async () => {
 	const bodies: Record<string, unknown>[] = [];

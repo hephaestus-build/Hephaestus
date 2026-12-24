@@ -170,10 +170,18 @@ export const zAccountAiChoice = z.object({
 
 export const zAccountAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiModelBrand = z.enum([
@@ -1238,7 +1246,7 @@ export const zFeedbackCopySummary = z.object({
 	state: zFeedbackCardCopyState,
 });
 
-export const zFeedbackDecisionAction = z.enum(["APPROVE", "REJECT", "WITHDRAW", "RESTORE"]);
+export const zFeedbackDecisionAction = z.enum(["WITHDRAW", "RESTORE"]);
 
 export const zFeedbackDecisionReason = z.enum([
 	"INCORRECT",
@@ -2755,6 +2763,13 @@ export const zLoginProviderView = z.object({
 });
 
 /**
+ * What the account allows on the consent page.
+ */
+export const zMcpConsentApproval = z.object({
+	scopes: z.array(z.string().min(1)).min(1).max(16),
+});
+
+/**
  * Where the browser goes next: the client's redirect, with the code or the refusal.
  */
 export const zMcpConsentRedirect = z.object({
@@ -2843,6 +2858,7 @@ export const zLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8614,6 +8630,7 @@ export const zWorkspaceLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8994,6 +9011,7 @@ export const zWorkspace = z.object({
 	accountLogin: z.string(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
@@ -9018,6 +9036,7 @@ export const zWorkspaceListItem = z.object({
 	accountLogin: z.string(),
 	closingAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	createdAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()),
+	deletionRequestedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	displayName: z.string(),
 	eraseAfter: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	id: z.int(),
