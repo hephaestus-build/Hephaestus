@@ -3,10 +3,36 @@ package de.tum.cit.aet.hephaestus.mentor.conversation;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.util.regex.Pattern;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
+import org.springframework.core.io.ClassPathResource;
 
 class ConversationSituationTest extends BaseUnitTest {
+
+    /** The prompt is the home of the two questions: a changed sentence there must still reach the check. */
+    @Test
+    void shouldRecognizeEachClosingQuestionThatThePromptGives() throws IOException {
+        String prompt =
+                new ClassPathResource("agent/conversation/system.md").getContentAsString(StandardCharsets.UTF_8);
+        String rule = prompt.substring(prompt.indexOf("3. Always end with this question"));
+
+        assertThat(Pattern.compile("\"([^\"]+\\?)\"")
+                        .matcher(rule.substring(0, rule.indexOf("\n\n")))
+                        .results()
+                        .map(question -> question.group(1)))
+                .hasSize(2)
+                .allSatisfy(question -> {
+                    assertThat(ConversationSituation.asksForTheirWords(question))
+                            .isTrue();
+                    assertThat(ConversationSituation.asksForTheirWords(
+                                    question.replace("write", "say").replace("schreiben", "sagen")))
+                            .isTrue();
+                });
+    }
 
     @ParameterizedTest
     @ValueSource(
