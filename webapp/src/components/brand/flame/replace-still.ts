@@ -50,8 +50,10 @@ export function replaceStill(
 			if (entries.some((entry) => entry.isIntersecting)) {
 				observer.disconnect();
 				whenIdle(() => {
-					// The still picture is already there, and it is the answer to every failure.
-					start().catch(() => undefined);
+					if (!ended) {
+						// The still picture is already there, and it is the answer to every failure.
+						start().catch(() => undefined);
+					}
 				});
 			}
 		});

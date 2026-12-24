@@ -451,7 +451,7 @@ async function encodeWebp(page: Page, png: Buffer): Promise<Buffer> {
 		const source = await fetch(`data:image/png;base64,${base64}`);
 		const bitmap = await createImageBitmap(await source.blob());
 		const canvas = new OffscreenCanvas(bitmap.width, bitmap.height);
-		const context = canvas.getContext("2d");
+		const context = canvas.getContext("2d", { willReadFrequently: true });
 		if (context === null) {
 			throw new Error("Chromium gave no 2D canvas context to encode the WebP.");
 		}

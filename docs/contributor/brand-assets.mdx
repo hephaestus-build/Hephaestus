@@ -36,14 +36,14 @@ vp run --filter webapp export:assets --only figma
 
 `HephaestusFlame` draws the living figure with the code in `webapp/src/components/brand/flame/`.
 The two source pictures are one moment of it, and the living flame starts in that moment.
-Thus, after a change to that code, render the source pictures again and look at them.
-Then regenerate all assets:
+Thus, after a change to that code, render the source pictures again and look at them:
 
 ```bash
 vp run --filter webapp export:assets --only figure
 ```
 
 CI does not run this command, because graphics drivers round differently between machines.
+Then regenerate all assets with `vp run --filter webapp export:assets`.
 
 Do not edit `webapp/brand/*.webp` or the generated files under `webapp/public/`, `extension/public/icon/`, `docs/images/readme/`, or `docs/public/img/`.
 CI regenerates all of these outputs and fails when the committed result differs.
@@ -62,7 +62,7 @@ That job pins the operating-system version because browser rasterization also di
 If a local run changes only those images without an intended change, restore them.
 Do not commit that difference.
 
-The README images capture the landing-page export stories, not just the static mark.
+The README images capture the landing-page export stories, not only the figure.
 The docs home page uses the `feedback-scene` WebP. It shows the added test and the follow-up feedback.
 The GitHub README uses the `landing-hero` PNG. It shows the pull request and the first note from Hephaestus.
 Changes to those stories, their component tree, or the shared theme also require regenerating the assets.

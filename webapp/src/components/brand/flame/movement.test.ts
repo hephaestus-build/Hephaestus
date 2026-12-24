@@ -22,5 +22,13 @@ it("moves the tip and keeps the foot in its place", () => {
 });
 
 it("gives every height a real number for ten minutes", () => {
-	expect(outlineAfter(600).every(Number.isFinite)).toBe(true);
+	const movement = createMovement();
+	const profile = createProfile();
+	for (let second = 0; second < 600; second += 1) {
+		for (let i = 0; i < 60; i += 1) {
+			movement.step(1 / 60);
+		}
+		movement.shape(profile);
+		expect(profile.every(Number.isFinite)).toBe(true);
+	}
 });

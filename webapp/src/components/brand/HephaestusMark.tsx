@@ -28,7 +28,7 @@ export function HephaestusMark({
 }: HephaestusMarkProps) {
 	return (
 		<img
-			className={cn("shrink-0", styles.mark, className)}
+			className={cn("pointer-events-none shrink-0", styles.mark, className)}
 			data-state={state}
 			src={markUrl}
 			width={size}

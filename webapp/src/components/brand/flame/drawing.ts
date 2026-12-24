@@ -7,7 +7,7 @@ import { fragment, VERTEX } from "./shader";
 /** The world is this wide in the square of the figure. */
 const WORLD = 3.7;
 /** The picture is larger than the square, so that the tip never touches its edge. `HephaestusFlame.module.css` places it. */
-export const PICTURE = { side: 0.16, above: 0.4 } as const;
+const PICTURE = { side: 0.16, above: 0.4 } as const;
 const DOWN = 0.0655;
 
 /** Where it looks: to the reader, a little to the side. */

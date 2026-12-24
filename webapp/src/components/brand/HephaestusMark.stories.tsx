@@ -18,7 +18,7 @@ export const Default = meta.story({
 	},
 });
 
-/** Every size that a page uses, on both grounds. */
+/** From the smallest size to the largest, on both grounds. */
 export const Sizes = meta.story({
 	render: () => (
 		<div className="grid overflow-hidden rounded-2xl border">
@@ -56,6 +56,7 @@ export const WorkStates = meta.story({
 	),
 	play: async ({ canvas }) => {
 		await expect(canvas.getByRole("img", { name: "Rest" })).toHaveStyle({ opacity: "1" });
+		await expect(canvas.getByRole("img", { name: "Working" })).toHaveStyle({ opacity: "1" });
 		await expect(canvas.getByRole("img", { name: "Quiet" })).toHaveStyle({ opacity: "0.55" });
 	},
 });

@@ -11,7 +11,6 @@ const QUALITY = [
 	{ ratio: 2, steps: 109 },
 	{ ratio: 1.5, steps: 95 },
 	{ ratio: 1.15, steps: 82 },
-	{ ratio: 0.85, steps: 68 },
 ] as const;
 const SLOW_FRAME = 21.5;
 const JUDGED_FRAMES = 45;
@@ -121,10 +120,14 @@ export async function startFlame(
 			update();
 		}
 	});
-	const places = new IntersectionObserver(([entry]) => {
-		isNear = entry?.isIntersecting ?? false;
-		update();
-	});
+	// The tip reaches out of the square.
+	const places = new IntersectionObserver(
+		([entry]) => {
+			isNear = entry?.isIntersecting ?? false;
+			update();
+		},
+		{ rootMargin: "50%" },
+	);
 	const flame = {
 		hold(next: boolean) {
 			isHeld = next;

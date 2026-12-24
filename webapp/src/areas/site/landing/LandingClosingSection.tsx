@@ -1,6 +1,5 @@
 import { Link } from "@tanstack/react-router";
 import { ArrowRight } from "lucide-react";
-import { HephaestusMark } from "@/components/brand/HephaestusMark";
 import { InlineLink } from "@/components/common/InlineLink";
 import { Button } from "@/components/ui/button";
 
@@ -20,7 +19,6 @@ export function LandingClosingSection({ onSignIn }: LandingClosingSectionProps) 
 				className="w-full bg-brand py-14 on-brand md:py-20"
 			>
 				<div className="mx-auto flex w-full max-w-6xl flex-col items-start gap-8 px-4 md:flex-row md:items-center md:gap-10 md:px-6">
-					<HephaestusMark size={72} />
 					<div className="flex-1">
 						<h2
 							id="landing-closing-heading"

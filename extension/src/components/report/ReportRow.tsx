@@ -47,7 +47,7 @@ function Status({ tone }: { tone: ReportSummary["tone"] }) {
 		>
 			<HephaestusMark size={16} />
 			{badge === null ? null : (
-				<span className="absolute -right-1 -bottom-1 flex size-4 items-center justify-center rounded-full bg-card">
+				<span className="absolute -right-1.5 -bottom-1.5 flex size-4 items-center justify-center rounded-full bg-card">
 					{badge}
 				</span>
 			)}

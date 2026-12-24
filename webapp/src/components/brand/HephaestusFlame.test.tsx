@@ -1,6 +1,7 @@
 import { act, render, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 
+import { deferred } from "@/test/async";
 import { type LivingFlame, startFlame } from "./flame/flame";
 import { HephaestusFlame } from "./HephaestusFlame";
 
@@ -69,11 +70,25 @@ it("brings the still picture back when the canvas is lost", async () => {
 	expect(still(container)?.className).not.toContain("invisible");
 });
 
+it("ends a flame that starts after the page has left", async () => {
+	const start = deferred<LivingFlame>();
+	vi.mocked(startFlame).mockReturnValue(start.promise);
+	const onMovingChange = vi.fn<(canMove: boolean) => void>();
+	const { unmount } = render(<HephaestusFlame onMovingChange={onMovingChange} />);
+	await waitFor(() => expect(startFlame).toHaveBeenCalledOnce());
+	unmount();
+	start.resolve(living);
+	await waitFor(() => expect(living.dispose).toHaveBeenCalledOnce());
+	expect(onMovingChange).not.toHaveBeenCalled();
+});
+
 it("keeps the still picture where the flame cannot start", async () => {
-	vi.mocked(startFlame).mockRejectedValue(new Error("no graphics chip"));
+	const start = deferred<LivingFlame>();
+	vi.mocked(startFlame).mockReturnValue(start.promise);
 	const onMovingChange = vi.fn<(canMove: boolean) => void>();
 	const { container } = render(<HephaestusFlame onMovingChange={onMovingChange} />);
 	await waitFor(() => expect(startFlame).toHaveBeenCalledOnce());
+	await act(async () => start.reject(new Error("no graphics chip")));
 	expect(onMovingChange).not.toHaveBeenCalled();
 	expect(still(container)?.className).not.toContain("invisible");
 });
