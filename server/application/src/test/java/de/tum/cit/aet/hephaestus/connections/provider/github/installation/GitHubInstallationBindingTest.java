@@ -35,6 +35,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHub
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
 import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceScopeFilter;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery.WorkspaceState;
 import java.time.Instant;
@@ -69,6 +70,9 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
     private WorkspaceSummaryQuery workspaces;
 
     @Mock
+    private WorkspaceProviderAccounts accounts;
+
+    @Mock
     private InstallationConnector connector;
 
     @Mock
@@ -95,6 +99,7 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                 copies,
                 gitHubInstallations,
                 workspaces,
+                accounts,
                 connector,
                 scopeFilter,
                 connections,
@@ -309,8 +314,10 @@ class GitHubInstallationBindingTest extends BaseUnitTest {
                         new VerifiedInstallation(installation, RepositorySelection.ALL), WORKSPACE, connection))
                 .isEqualTo("stored");
 
-        var order = inOrder(gitHubInstallations, work, connection);
+        var order = inOrder(gitHubInstallations, workspaces, connections, work, connection);
         order.verify(gitHubInstallations).hold(INSTALLATION, ACCOUNT, AccountType.ORGANIZATION);
+        order.verify(workspaces).findStateForUpdate(WORKSPACE);
+        order.verify(connections).findAll(WORKSPACE, IntegrationKind.GITHUB);
         order.verify(work).provision(installation, RepositorySelection.ALL, WORKSPACE, null);
         order.verify(connection).get();
         order.verify(gitHubInstallations, times(recordable ? 1 : 0))

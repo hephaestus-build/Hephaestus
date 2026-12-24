@@ -12819,6 +12819,7 @@ export const ProblemDetailSchema = {
 				"no_access",
 				"not_owner",
 				"not_confirmed",
+				"other_account",
 				"installation_unusable",
 			],
 		},

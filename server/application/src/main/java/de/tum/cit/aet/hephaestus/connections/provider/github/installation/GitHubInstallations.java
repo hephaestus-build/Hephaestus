@@ -210,6 +210,12 @@ public class GitHubInstallations {
         return requests.findStatus(installationId);
     }
 
+    /** GitHub's ID of the account of an installation. Empty if Hephaestus did not record it, or erased it. */
+    @Transactional(readOnly = true)
+    public Optional<Long> findAccountId(long installationId) {
+        return requests.findAccountId(installationId);
+    }
+
     /** An uninstalled installation that got no workspace leaves nothing to decide. */
     @Transactional
     public void forgetUnadopted(long installationId) {

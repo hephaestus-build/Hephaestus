@@ -36,6 +36,7 @@ public enum ConnectFailure {
     NO_ACCESS,
     NOT_OWNER,
     NOT_CONFIRMED,
+    OTHER_ACCOUNT,
     INSTALLATION_UNUSABLE;
 
     public String code() {
