@@ -1,12 +1,10 @@
 package de.tum.cit.aet.hephaestus.mentor.conversation.support;
 
-import de.tum.cit.aet.hephaestus.platform.persistence.TimeOrderedIds;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
 import jakarta.persistence.Index;
 import jakarta.persistence.Table;
-import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import lombok.AccessLevel;
@@ -16,9 +14,9 @@ import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One conversation turn that its person shares with one instance admin. The row holds ids, times and a digest, never
- * text: a read renders the turn from its current rows and shows its text only while that text matches the digest the
- * person confirmed.
+ * One conversation turn that its person shared with one instance admin before sharing was removed (ADR 0197). No code
+ * creates or opens a share. The row holds ids, times and a digest, never text. It stays for the
+ * person-data export, until an erasure or {@link SupportShareRetentionSweeper} deletes it.
  */
 @Entity
 @Table(
@@ -32,18 +30,15 @@ import org.jspecify.annotations.Nullable;
 @NoArgsConstructor(access = AccessLevel.PROTECTED)
 public class SupportShare {
 
-    /** How long a share stays readable to its recipient. */
-    public static final Duration VALIDITY = Duration.ofDays(7);
-
     @Id
     @Column(name = "id", nullable = false, updatable = false)
     private UUID id;
 
-    /** The person who shares, and who alone can revoke the share. */
+    /** The person who shared. */
     @Column(name = "account_id", nullable = false, updatable = false)
     private Long accountId;
 
-    /** The one instance admin who can read the share. */
+    /** The one instance admin who could read the share. */
     @Column(name = "recipient_account_id", nullable = false, updatable = false)
     private Long recipientAccountId;
 
@@ -79,30 +74,4 @@ public class SupportShare {
     @Nullable
     @Column(name = "last_read_at")
     private Instant lastReadAt;
-
-    SupportShare(
-            long accountId,
-            long recipientAccountId,
-            long workspaceId,
-            UUID turnId,
-            @Nullable String textDigest,
-            Instant now) {
-        this.id = TimeOrderedIds.next();
-        this.accountId = accountId;
-        this.recipientAccountId = recipientAccountId;
-        this.workspaceId = workspaceId;
-        this.turnId = turnId;
-        this.textDigest = textDigest;
-        this.createdAt = now;
-        this.expiresAt = now.plus(VALIDITY);
-    }
-
-    public boolean includesText() {
-        return textDigest != null;
-    }
-
-    /** Whether the recipient may still read it at {@code now}. */
-    public boolean readable(Instant now) {
-        return revokedAt == null && now.isBefore(expiresAt);
-    }
 }

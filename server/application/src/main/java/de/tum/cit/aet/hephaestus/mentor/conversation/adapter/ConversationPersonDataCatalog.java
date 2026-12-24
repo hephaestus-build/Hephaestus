@@ -115,9 +115,9 @@ public class ConversationPersonDataCatalog implements PersonDataCatalog {
                         "",
                         -90),
                 // A support share holds no text: ids, times and a digest. An account stays as a tombstone, so its
-                // foreign keys never cascade. Both stores are live: a share created after the preview is erased too,
-                // and the preview's keys still decide what an export of the request shows. They run just before the
-                // account store (1000), the last point at which a new share can still name the person.
+                // foreign keys never cascade. Both stores are live, so an erasure reads the rows again, and the
+                // preview's
+                // keys still decide what an export of the request shows.
                 new LiveJdbcPersonDataStore(
                         jdbc,
                         mapper,

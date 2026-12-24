@@ -164,14 +164,16 @@ Replay results show the quality of guidance, not that a person learned.
 
 ## Shared conversations
 
-A person can share one conversation with the maintainers. This is the main source of new cases.
+This layer is planned, and no action shares a conversation today.
+The support share that it planned to use is removed ([ADR 0197](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0197-no-staff-route-returns-private-content-and-a-conversation-cannot-be-shared-with-an-admin.md)).
+Until the layer exists, cases come from bug reports, failed scenarios and the maintainers' own use.
+
+In the design, a person can share one conversation with the maintainers:
 
 - The instance operator turns the action on. It is off by default.
 - The person sees exactly the text that will be shared, can remove parts, and confirms.
 - Citations become placeholders. No other person's text is included.
 - The share expires after seven days. The person can revoke it and sees when it was read.
-
-The share is a [support share](./instance-admin.mdx#support-shares) with the maintainers as its readers. It adds no new admin path.
 
 ## Experts first in a pilot
 
