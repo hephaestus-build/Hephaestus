@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.agentruns.run;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.SoftAssertions.assertSoftly;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -11,6 +13,10 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.testconfig.RunningMigration;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
+import de.tum.cit.aet.hephaestus.workspaces.authority.spi.AuthorityGenerations;
+import de.tum.cit.aet.hephaestus.workspaces.spi.Members;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ServingUse;
+import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.sql.Connection;
 import java.sql.SQLException;
 import java.time.Duration;
@@ -62,6 +68,12 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
 
     @Autowired
     private AgentRunTiming timing;
+
+    @Autowired
+    private AuthorityGenerations generations;
+
+    @Autowired
+    private Members members;
 
     @Autowired
     private AgentRunReaper reaper;
@@ -148,6 +160,7 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
     @ParameterizedTest
     @EnumSource(ServerQueueState.class)
     void shouldAgreeOnWhichQueuedServerRunsCanStart(ServerQueueState queueState) {
+        jdbc.update("UPDATE workspace SET practices_enabled = true WHERE id = ?", workspace);
         AgentRunRef run = Objects.requireNonNull(transactions.execute(status -> runs.enqueueServer(
                 new RunScope.Workspace(workspace),
                 AgentRunKind.FEEDBACK,
@@ -166,7 +179,7 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
             case DUE -> {}
         }
 
-        assertThat(probeLease(() -> runs.claimServer(run), run))
+        assertThat(probeLease(() -> ownerOf(run).claimServer(run), run))
                 .as("server claim")
                 .isEqualTo(queueState == ServerQueueState.DUE);
         var queued = runRows.findByRef(run.id(), workspace).orElseThrow();
@@ -260,6 +273,17 @@ class AgentRunStartWindowIntegrationTest extends AbstractWorkspaceIntegrationTes
                     .isEqualTo(offered);
         });
         assertQueuedWithoutLease(turn);
+    }
+
+    /** The product has no owner of feedback runs yet. This one serves nobody, so only the start limits decide. */
+    private AgentRuns ownerOf(AgentRunRef run) {
+        WorkspaceRunHandler owner = mock();
+        when(owner.kind()).thenReturn(AgentRunKind.FEEDBACK);
+        when(owner.work(run))
+                .thenReturn(Optional.of(new Members.Work(
+                        run.workspaceId(), new Members.Nobody(), ServingUse.STARTED_REVIEW, Instant.now())));
+        return new AgentRuns(
+                runRows, runs.capacity(), new SimpleMeterRegistry(), generations, members, timing, List.of(owner));
     }
 
     /** Rolls each probe back so both claims and both reads see the same queued row. */

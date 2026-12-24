@@ -22,8 +22,8 @@ public interface AuthorityGenerations {
     Hold<Long> holdMember(long workspaceId, long accountId);
 
     /**
-     * The stamp for work requested now. Take it before the authority check that it covers, in the same transaction: a
-     * narrowing that commits in between then makes the stamp stale, so the work is refused at its next boundary.
+     * The stamp of a run that is queued now. It records the generation, and nothing compares it: a run in a workspace
+     * asks {@link de.tum.cit.aet.hephaestus.workspaces.spi.Members} for the person whom it serves.
      */
     default AuthorizationStamp stamp(long workspaceId) {
         return new AuthorizationStamp(workspace(workspaceId)

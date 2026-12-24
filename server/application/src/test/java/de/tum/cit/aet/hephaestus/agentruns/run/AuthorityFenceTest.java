@@ -4,6 +4,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowableOfType;
+import static org.awaitility.Awaitility.await;
 
 import de.tum.cit.aet.hephaestus.mentor.conversation.Conversation;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationService;
@@ -13,6 +14,7 @@ import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationTurnService;
 import de.tum.cit.aet.hephaestus.mentor.conversation.turn.ConversationTurnCompletion;
 import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.User;
 import de.tum.cit.aet.hephaestus.workspaces.AbstractWorkspaceIntegrationTest;
 import de.tum.cit.aet.hephaestus.workspaces.AccountType;
@@ -21,14 +23,17 @@ import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityBoundary;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusal;
 import de.tum.cit.aet.hephaestus.workspaces.authority.AuthorityRefusedException;
+import java.time.Duration;
 import java.util.Objects;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.dao.CannotAcquireLockException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.web.reactive.server.WebTestClient;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -304,12 +309,44 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
                 asker);
 
         assertThatThrownBy(() -> runningTurn()).isInstanceOf(EntityNotFoundException.class);
-        assertThat(jdbc.queryForObject(
-                        "SELECT count(*) FROM conversation_turn WHERE workspace_id = ? AND conversation_id = ?",
-                        Long.class,
-                        workspace.getId(),
-                        conversation.getId()))
-                .isZero();
+        assertThat(questions()).isZero();
+    }
+
+    /**
+     * The leave has its time and waits for the account that the question holds, so a question stored now would have a
+     * later time than the leave, and it would go on after its asker came back.
+     */
+    @Test
+    void shouldStoreNoQuestionWhileItsAskersLeaveWaitsForIt() {
+        var leave = Objects.requireNonNull(transactions.execute(status -> {
+            jdbc.queryForList("SELECT id FROM account WHERE id = ? FOR SHARE", asker);
+            var leaving = CompletableFuture.runAsync(() -> leave(asker));
+            await().atMost(Duration.ofSeconds(10)).until(() -> {
+                jdbc.execute("SELECT pg_stat_clear_snapshot()");
+                return jdbc.queryForObject(
+                        "SELECT EXISTS (SELECT FROM pg_stat_activity WHERE pg_backend_pid() = ANY(pg_blocking_pids(pid)))",
+                        Boolean.class);
+            });
+            assertThatThrownBy(() -> ask(conversation)).isInstanceOf(CannotAcquireLockException.class);
+            status.setRollbackOnly();
+            return leaving;
+        }));
+        leave.join();
+
+        assertThat(questions()).isZero();
+        assertThatThrownBy(() -> ask(conversation)).isInstanceOf(EntityNotFoundException.class);
+    }
+
+    /** An edit of the workspace, such as a changed setting, does not stop a question. */
+    @Test
+    void shouldStoreAQuestionWhileItsWorkspaceIsEdited() throws Exception {
+        var editing = HeldTransaction.holdIn(
+                transactions,
+                jdbc,
+                () -> jdbc.queryForList("SELECT id FROM workspace WHERE id = ? FOR NO KEY UPDATE", workspace.getId()));
+
+        var asked = CompletableFuture.supplyAsync(() -> ask(conversation));
+        editing.commitAfter(asked, () -> assertThat(asked).isCompleted());
     }
 
     @Test
@@ -448,7 +485,11 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
     }
 
     private ConversationTurn runningTurn(Conversation asked) {
-        ConversationTurn queued = turns.submit(
+        return claims.claim(ask(asked));
+    }
+
+    private ConversationTurn ask(Conversation asked) {
+        return turns.submit(
                         workspace.getId(),
                         asked.getId(),
                         new ConversationTurnService.Question(
@@ -458,7 +499,14 @@ class AuthorityFenceTest extends AbstractWorkspaceIntegrationTest {
                                 null,
                                 null))
                 .turn();
-        return claims.claim(queued);
+    }
+
+    private long questions() {
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT count(*) FROM conversation_turn WHERE workspace_id = ? AND conversation_id = ?",
+                Long.class,
+                workspace.getId(),
+                conversation.getId()));
     }
 
     private AgentRunFence fence(ConversationTurn turn) {

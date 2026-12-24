@@ -556,19 +556,21 @@ This section gives the mechanism for runs.
   So a change for one person ends only the runs for that person.
   A paused or closing workspace ends the run too, because a run does not wait for a workspace to come back.
 - `AgentRuns.enqueue` writes the run's `authorization_stamp`: the workspace's `authority_generation`, as the caller's transaction reads it.
-  Read the stamp before the authority check that it covers, in the same transaction.
-  `TurnRunsAdapter.enqueue` checks the conversation owner's membership after the stamp for this reason.
+  No check of a run in a workspace compares it.
+- The time of a question decides if its asker left after it.
+  `TurnRunsAdapter.enqueue` holds the asker's membership without a wait (`WorkspaceLocks.tryHoldMember`), and the question takes its time from the database after that.
+  If the membership changes at that moment, nothing is stored, and the person can ask again.
 - A continuation keeps the stamp of the run that it continues: it is the same work.
   `AgentRuns.resume`, which queues completed work again because something asks for it now, takes the stamp of now.
   A database trigger refuses a change of the stamp.
 - Only a narrowing raises `authority_generation`.
   The trigger `membership_narrows_authority` raises it when a membership ends, is left, moves or loses a role, whatever wrote the row.
-  The trigger `workspace_status_narrows_authority` raises it when the workspace leaves active, so a resume does not revive older work.
+  The trigger `workspace_status_narrows_authority` raises it when the workspace leaves active.
   `Workspace` maps the column neither insertable nor updatable, so a flush of the entity cannot write back an older value.
 - A sandbox route that reads a source carries `@ReadsContext`.
   `SandboxRunArgumentResolver` then calls `AgentRunAuthority.require` with the boundary `CONTEXT_READ` before the route runs.
-- The claim of a server run (`AgentRuns.claimServer`) and the recheck of a run without a workspace compare the stamp with the current generation.
-  The recheck of a run in a workspace does not.
+- The claim of a server run (`AgentRuns.claimServer`) asks the same rule for a run in a workspace.
+  For a run without a workspace, the claim and the recheck compare the stamp with the account's current generation.
 - When the work may not go on, `AgentRunAuthority` ends the run as the reaper does.
   It locks the domain row, calls `AgentRunHandler.refused` with the cause that every reader may learn, and ends the run under the holder's fence.
   A review records practices that are off, and the team mentor that is off for team work. Every other cause stays unnamed.
@@ -600,8 +602,8 @@ The server holds only answers and feedback (`ANSWER`, `FEEDBACK`).
 - The owner calls `AgentRuns.claimServer` for one run that it chose.
   The claim leases that run only if no other run of its subject is leased.
   It raises the epoch, as every claim does.
-  Before the claim locks the run, it compares the run's stamp with the current generation, without a lock.
-  The claim does not lease a run with a stale stamp. The run stays queued for its owner.
+  Before the claim locks the run, it asks without a lock if the run's work may go on.
+  If the work may not go on now, the claim does not lease the run. The run stays queued for its owner.
 - A lease or a renewal of a server run never passes its deadline. A requeue keeps the deadline.
   `endBy` and `limit` move the lease of a leased server run to the new deadline too.
 - Sandbox claims, wakeups and dispatch never offer a server run.

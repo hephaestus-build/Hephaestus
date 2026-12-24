@@ -237,6 +237,10 @@ A transaction that holds a later lock and needs an earlier one asks without wait
 - **The workspace, account and membership rows, by a feedback send.** A send that creates or edits copies takes them in share mode after its write fence and its feedback row (`Members.mayServeHeld`).
   It waits for none of these rows. If another transaction changes one of them, the fence rolls back.
   The send tries again a few times, each time in a new transaction, and then ends as a normal retry.
+- **The workspace and membership rows, by a new question.** The question holds its person's write fence, the account row and the conversation.
+  It then takes the key of the workspace row and the membership row in share mode (`WorkspaceLocks.tryHoldMember`).
+  It waits for neither. A leave holds the workspace row while it waits for the membership or the account, so a wait here could close a cycle.
+  If another transaction changes the membership, nothing is stored. The app answers `409`, and a Slack event comes again.
 - **The account and workspace rows, by a live conversation frame.** The frame takes the owner's history scope in share mode, then rechecks its authority stamp (`ConversationLiveHub`, `MentorAuthorization.recheck`).
   The recheck reads a held row again only after a few short pauses.
   If a writer still holds the row, the recheck answers busy, the frame rolls back, and it tries again after a longer pause.
