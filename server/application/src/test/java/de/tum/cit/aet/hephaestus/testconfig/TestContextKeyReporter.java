@@ -2,15 +2,12 @@ package de.tum.cit.aet.hephaestus.testconfig;
 
 import java.lang.annotation.Annotation;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.concurrent.ConcurrentHashMap;
-import java.util.concurrent.ExecutorService;
-import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -19,6 +16,7 @@ import org.springframework.beans.factory.config.BeanDefinition;
 import org.springframework.context.annotation.ClassPathScanningCandidateComponentProvider;
 import org.springframework.core.annotation.AnnotatedElementUtils;
 import org.springframework.core.type.filter.RegexPatternTypeFilter;
+import org.springframework.modulith.test.ApplicationModuleTest;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.BootstrapUtils;
 import org.springframework.test.context.BootstrapWith;
@@ -40,7 +38,8 @@ import org.springframework.util.ReflectionUtils;
  * <p>Spring's context cache shares a context between two classes when their {@link MergedContextConfiguration}s are
  * equal. Their hash codes use {@link Class#hashCode()}, which differs between JVMs. So the key is the smallest name of
  * all test classes on the class path whose merged configuration equals this class's: Spring's own equality decides the
- * group, and the name is the same in every JVM of one commit.
+ * group, and the name is the same in every JVM of one commit. An {@code @ApplicationModuleTest} class takes no part in
+ * the groups, and its key is its own name.
  *
  * <p>{@code boot} says whether the cache lacked the context before the class ran, {@code dirties} whether the class
  * closes its context, and {@code order} counts the classes of this JVM.
@@ -92,7 +91,10 @@ public class TestContextKeyReporter implements TestExecutionListener {
         return known.getOrDefault(merged(testClass), testClass.getName());
     }
 
-    /** The smallest class name of each merged configuration, over every Spring test class below the root package. */
+    /**
+     * The smallest class name of each merged configuration, over the Spring test classes that the scan reads. It skips
+     * module tests: {@link #key} gives a class without a group its own name.
+     */
     private static Map<MergedContextConfiguration, String> scan() {
         var scanner = new ClassPathScanningCandidateComponentProvider(false) {
             // Nested test classes are inner classes, which the default rule leaves out.
@@ -101,32 +103,25 @@ public class TestContextKeyReporter implements TestExecutionListener {
                 return definition.getMetadata().isConcrete();
             }
         };
+        scanner.setResourcePattern("**/*Test*.class");
         scanner.addIncludeFilter(new RegexPatternTypeFilter(Pattern.compile(".*Test(\\$.*)?")));
         ClassLoader loader = TestContextKeyReporter.class.getClassLoader();
-        ClassLoader context = Thread.currentThread().getContextClassLoader();
-        Map<MergedContextConfiguration, String> found = new ConcurrentHashMap<>();
-        // Each merged configuration finds its @SpringBootConfiguration with a class path scan. Spring Boot caches the
-        // result for each package, so one thread merges all classes of a package, and the threads share the scans.
-        Map<String, List<String>> packages = scanner.findCandidateComponents(ROOT_PACKAGE).stream()
+        Map<MergedContextConfiguration, String> found = new HashMap<>();
+        // One thread: each merge looks for default context files in the JARs of the class path, and a JAR serves one
+        // lookup at a time.
+        scanner.findCandidateComponents(ROOT_PACKAGE).stream()
                 .map(BeanDefinition::getBeanClassName)
                 .filter(Objects::nonNull)
-                .collect(Collectors.groupingBy(ClassUtils::getPackageName));
-        try (ExecutorService pool =
-                Executors.newFixedThreadPool(Runtime.getRuntime().availableProcessors(), task -> {
-                    Thread thread = new Thread(task, "test-context-key-scan");
-                    thread.setContextClassLoader(context);
-                    return thread;
-                })) {
-            for (List<String> names : packages.values()) {
-                pool.execute(() -> names.forEach(name -> group(name, loader, found)));
-            }
-        }
+                .forEach(name -> group(name, loader, found));
         return found;
     }
 
     private static void group(String name, ClassLoader loader, Map<MergedContextConfiguration, String> found) {
         try {
             Class<?> type = ClassUtils.resolveClassName(name, loader);
+            // The first hash of such a configuration builds the module model, which reads every class of the
+            // application.
+            if (AnnotatedElementUtils.hasAnnotation(type, ApplicationModuleTest.class)) return;
             if (CONFIGURATION.stream()
                     .anyMatch(annotation ->
                             TestContextAnnotationUtils.findAnnotationDescriptor(type, annotation) != null)) {

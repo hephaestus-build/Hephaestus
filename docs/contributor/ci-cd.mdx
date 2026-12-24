@@ -2035,8 +2035,9 @@ The seconds of a class with a context do not include its boot.
 In the integration tier, `TestContextKeyReporter` writes the context of each class into its JUnit report.
 The context key is the smallest name of the test classes whose merged configurations Spring's context cache finds equal.
 Thus, the key is the same in each JVM of one commit.
+An `@ApplicationModuleTest` class is not part of this grouping, and its key is its own name.
 
-The first class of each JVM does this grouping for all test classes, after the class ends, so the class's time does not include it.
+The first class of each JVM does this grouping, after the class ends, so the class's time does not include it.
 The boot of the first class of each JVM also includes the warm-up of the JVM, which every shard pays once.
 Thus, that boot counts in the measured seconds of its shard, but not in the boot of its context.
 The report line also tells if the class booted its context, so a full run can show that each boot matches a new key.
