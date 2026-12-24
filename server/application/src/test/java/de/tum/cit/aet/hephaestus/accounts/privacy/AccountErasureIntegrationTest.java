@@ -50,8 +50,11 @@ import de.tum.cit.aet.hephaestus.connections.connection.oauth.OAuthStateNonceSto
 import de.tum.cit.aet.hephaestus.connections.inbox.InboxArrivals;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEvent;
 import de.tum.cit.aet.hephaestus.connections.inbox.ProviderEventStore;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup;
+import de.tum.cit.aet.hephaestus.connections.provider.github.WorkspaceSetup.InstallationData;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubAppConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.github.connection.GitHubPatConfig;
+import de.tum.cit.aet.hephaestus.connections.provider.github.installation.GitHubInstallationBinding;
 import de.tum.cit.aet.hephaestus.connections.provider.outline.connection.OutlineConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.slack.SlackConfig;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackCopyKind;
@@ -113,6 +116,7 @@ import de.tum.cit.aet.hephaestus.workspaces.AccountType;
 import de.tum.cit.aet.hephaestus.workspaces.Membership;
 import de.tum.cit.aet.hephaestus.workspaces.MembershipRepository;
 import de.tum.cit.aet.hephaestus.workspaces.PracticeModelTestFixtures;
+import de.tum.cit.aet.hephaestus.workspaces.RepositorySelection;
 import de.tum.cit.aet.hephaestus.workspaces.Workspace;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceLifecycleService;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceNamespaceReservation;
@@ -261,6 +265,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
 
     @Autowired
     private WorkspaceLifecycleService workspaceLifecycle;
+
+    @Autowired
+    private GitHubInstallationBinding installationBinding;
 
     @Autowired
     private MembershipRepository memberships;
@@ -1188,6 +1195,47 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("awaiting", 0L);
     }
 
+    /** GitHub reports an installation on the erased person's account when nothing holds their login any more. */
+    @Test
+    void shouldEraseTheLoginOfAnInstallationReportedAfterTheErasureCompleted() {
+        erasableInstallation(4949L, "installed-later", "installed-before");
+        eraseAndComplete(previewErasure());
+
+        long connection = reportedInstallation(4949L, "installed-later");
+
+        assertThat(namespace(connection))
+                .as("the live workspace keeps its login and waits for its purge")
+                .containsEntry("account_login", "installed-later")
+                .containsEntry("pending", true)
+                .containsEntry("awaiting", 1L);
+
+        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
+
+        var erased = namespace(connection);
+        assertThat(erased)
+                .containsEntry("slug", "erased-" + erased.get("id"))
+                .containsEntry("account_login", "erased-" + erased.get("id"))
+                .containsEntry("display_name", "Erased workspace")
+                .containsEntry("connection_name", "Erased connection")
+                .containsEntry("erased", true);
+    }
+
+    /** A login is free after a rename, so another person can have the login that an erased person had. */
+    @Test
+    void shouldKeepTheLoginOfAnotherPersonWhoTookTheLoginOfAnErasedPerson() {
+        erasableInstallation(4950L, "taken-over", "taken-over-before");
+        eraseAndComplete(previewErasure());
+
+        long connection = reportedInstallation(4951L, "taken-over");
+        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
+
+        assertThat(namespace(connection))
+                .containsEntry("account_login", "taken-over")
+                .containsEntry("pending", false)
+                .containsEntry("awaiting", 0L)
+                .containsEntry("erased", false);
+    }
+
     /** The settings of a token connection hold the provider's ID of the person's account, which names the login. */
     @ParameterizedTest
     @ValueSource(booleans = {true, false})
@@ -1332,8 +1380,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A Resume that adds a row leaves a namespace that the installation step erased before as it is, so the name it took
-     * is no form of the person's login either (#6172).
+     * A Resume leaves a namespace that the installation step erased before as it is, so the name it took is no form of
+     * the person's login either (#6172). The sweep removes the login from the person's row while the request is stopped,
+     * so the Resume cannot find the workspace of an installation that arrived after it.
      */
     @ParameterizedTest
     @ValueSource(strings = {"erased-%d", "Erased-%d", "erased_%d"})
@@ -1384,9 +1433,9 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
         String firstName = Objects.requireNonNull(
                 jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
-        long added = installation("own-name-added-" + suffix, login, AccountType.USER);
-        jdbc.update(
-                "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?", added);
+        beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
+        long added = reportedInstallation(nativeId, login);
+        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(added).get("slug")));
 
         personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
@@ -1396,7 +1445,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT w.id, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 added);
         assertThat(addedNamespace.get("account_login"))
-                .as("the Resume added the second workspace, and its pass erased it")
+                .as("the binding left the second workspace's login to its purge")
                 .isEqualTo("erased-" + addedNamespace.get("id"));
         var erased = jdbc.queryForMap(
                 "SELECT w.slug, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
@@ -1445,6 +1494,16 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
         var connection = new Connection(workspace.getId(), IntegrationKind.GITHUB, new GitHubAppConfig(1L, null));
         connection.setDisplayName(login);
         return Objects.requireNonNull(connections.saveAndFlush(connection).getId());
+    }
+
+    /** GitHub reports an installation on a personal account; returns the connection of the workspace that it gets. */
+    private long reportedInstallation(long nativeId, String login) {
+        var reported = installationBinding.report(
+                new InstallationData(
+                        900_000L + nativeId, nativeId, login, WorkspaceSetup.AccountType.USER, null, List.of()),
+                RepositorySelection.ALL);
+        return Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM connection WHERE workspace_id=?", Long.class, reported.workspaceId()));
     }
 
     private long authoredVersion(Workspace workspace, String slug, long accountId) {

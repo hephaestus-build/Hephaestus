@@ -99,7 +99,7 @@ public class GitHubInstallationBinding {
         boolean recordable = gitHubInstallations.hold(installationId, accountId, accountType);
         work.provision(installation, verified.repositorySelection(), workspaceId, null);
         T stored = connection.get();
-        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, workspaceId);
+        recordAccount(installation, recordable, workspaceId);
         return stored;
     }
 
@@ -177,7 +177,7 @@ public class GitHubInstallationBinding {
         }
         if (known != null && gitHubInstallations.awaitsPerson(known.id(), installationId)) {
             // A connection that ended before Hephaestus recorded bound installations gets its record here.
-            if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, known.id());
+            recordAccount(installation, recordable, known.id());
             log.info("Skipped installation: reason=awaitsPerson, installationId={}", installationId);
             return Reported.UNBOUND;
         }
@@ -217,10 +217,24 @@ public class GitHubInstallationBinding {
                 installationId,
                 installation.accountLogin(),
                 "install-bind-" + installationId);
-        if (recordable) gitHubInstallations.recordBound(installationId, accountId, accountType, bound);
+        recordAccount(installation, recordable, bound);
         // The repositories need the active connection.
         if (!installation.repositories().isEmpty()) work.addRepositories(installationId, installation.repositories());
         return new Reported(false, bound);
+    }
+
+    /**
+     * Records which account the workspace is bound to. An erased person's account is not recorded. Their login names
+     * the workspace while it exists, and its purge erases it. An account that is reported without an ID can be anyone's.
+     */
+    private void recordAccount(InstallationData installation, boolean recordable, long workspaceId) {
+        Long accountId = installation.accountId();
+        if (recordable) {
+            gitHubInstallations.recordBound(
+                    installation.installationId(), accountId, installation.accountType(), workspaceId);
+        } else if (accountId != null) {
+            connector.leaveLoginToPurge(workspaceId);
+        }
     }
 
     private Optional<WorkspaceState> lockKnownWorkspace(long installationId) {
