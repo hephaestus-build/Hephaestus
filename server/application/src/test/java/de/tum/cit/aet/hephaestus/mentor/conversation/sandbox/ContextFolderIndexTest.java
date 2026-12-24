@@ -54,8 +54,14 @@ class ContextFolderIndexTest extends BaseUnitTest {
     @Test
     void shouldNotNameTheRepositoryToolWhenTheTurnHasNone() {
         String index = ContextFolderIndex.render(
-                List.of("inputs/context/activity.json"), "Tue 2026-10-20 12:00", List.of(""), true, false);
+                List.of("inputs/context/activity.json"),
+                "Tue 2026-10-20 12:00",
+                List.of("Repositories that `load_context` loads here", "No repository can be loaded now"),
+                true,
+                false);
 
-        assertThat(index).contains("inputs/context/activity.json").doesNotContain("load_context", "Citing");
+        assertThat(index)
+                .contains("inputs/context/activity.json", "No repository can be loaded now")
+                .doesNotContain("load_context", "Citing");
     }
 }

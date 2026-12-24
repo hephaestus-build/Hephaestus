@@ -236,6 +236,54 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 .doesNotContain("You asked for their next try.");
     }
 
+    /** The person often sends the same try again after a failed turn, so the request for it must outlast that turn. */
+    @Test
+    void shouldAwaitTheNextTryUntilAnAnswerFollowsIt() throws IOException {
+        Developer developer = slackDeveloper(false);
+        Workspace workspace = developer.workspace();
+        Conversation main = developer.main();
+        String request = "You asked for their next try.";
+        var contexts = ConversationTurnFixtures.contexts(beans);
+        ask(workspace, main, "I want to write this to Noor.");
+        end(
+                start(workspace, main),
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "I want to write this to Noor."),
+                ConversationLedgerFixtures.answer(
+                        ConversationLedgerFixtures.piId(),
+                        "The reason is missing. How would you write that to Noor now?"));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn failing = start(workspace, main);
+        assertThat(contexts.context(attempt(failing, developer.account()))
+                        .context()
+                        .situation())
+                .contains(request);
+        turns.end(
+                workspace.getId(),
+                failing.getId(),
+                failing.getAttempt(),
+                Objects.requireNonNull(failing.getRunId()),
+                new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), null, "Try again."));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn again = start(workspace, main);
+        assertThat(contexts.context(attempt(again, developer.account()))
+                        .context()
+                        .situation())
+                .contains(request);
+        end(
+                again,
+                ConversationLedgerFixtures.user(ConversationLedgerFixtures.piId(), "The deploy is red. Can you look?"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Now Noor knows what is red."));
+
+        ask(workspace, main, "Thanks!");
+        ConversationTurn last = start(workspace, main);
+        assertThat(contexts.context(attempt(last, developer.account()))
+                        .context()
+                        .situation())
+                .doesNotContain(request);
+    }
+
     private String modelInput(ConversationTurnContexts contexts, TurnAttempt attempt) throws IOException {
         var context = contexts.context(attempt).context();
         var files = new LinkedHashMap<String, String>();

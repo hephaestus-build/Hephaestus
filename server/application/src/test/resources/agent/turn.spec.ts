@@ -855,6 +855,7 @@ void test("a developer without a repository gets no tool that loads one and keep
 					"search_conversation",
 					"show_feedback",
 				]);
+				assert.doesNotMatch(JSON.stringify(request), /load_context|loaded repositories/u);
 				return faux.fauxAssistantMessage("answer");
 			},
 		]),

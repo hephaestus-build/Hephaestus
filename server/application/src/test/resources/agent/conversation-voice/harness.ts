@@ -414,22 +414,40 @@ function situation(where: Origin, now: string, extra: string): string {
 	].join("\n");
 }
 
-/** The prompt's question for a next try, at the end of the text of a stored entry. */
-const ASKS_FOR_THEIR_WORDS =
-	/(?:how would you (?:write|say) (?:it|that)|wie würdest du (?:das|es))\b[^?]*\?"/iu;
+const SITUATION_SOURCE = readFileSync(
+	new URL(
+		"../../../../main/java/de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSituation.java",
+		import.meta.url,
+	),
+	"utf8",
+);
+
+/** The question that ends an answer when Hephaestus asks for the next try, as ConversationSituation finds it. */
+const ASKS_FOR_THEIR_WORDS = (() => {
+	const block = /ASKS_FOR_THEIR_WORDS = Pattern\.compile\((?<text>.*?),\s+Pattern\.CASE/su.exec(
+		SITUATION_SOURCE,
+	)?.groups?.text;
+	assert.ok(block !== undefined, "ConversationSituation has the pattern of the question");
+	const literals = [...block.matchAll(/"(?<text>[^"]*)"/gu)].map(
+		(match) => match.groups?.text ?? "",
+	);
+	return new RegExp(literals.join("").replaceAll(String.raw`\\`, "\\"), "iu");
+})();
 
 /** The rule for a next try, as ConversationSituation adds it. */
 function nextTryRule(): string {
-	const java = readFileSync(
-		new URL(
-			"../../../../main/java/de/tum/cit/aet/hephaestus/mentor/conversation/ConversationSituation.java",
-			import.meta.url,
-		),
-		"utf8",
-	);
-	const block = /NEXT_TRY = """\n(?<text>.*?)"""/su.exec(java)?.groups?.text;
+	const block = /NEXT_TRY = """\n(?<text>.*?)"""/su.exec(SITUATION_SOURCE)?.groups?.text;
 	assert.ok(block !== undefined, "ConversationSituation has the rule for a next try");
 	return block.replaceAll("\\\n", "").replaceAll(/ {2,}/gu, " ").trim();
+}
+
+function asksForTheirWords(entry: unknown): boolean {
+	const message = isRecord(entry) ? entry.message : undefined;
+	if (!isRecord(message) || message.role !== "assistant" || !Array.isArray(message.content)) {
+		return false;
+	}
+	const last: unknown = message.content.at(-1);
+	return isRecord(last) && typeof last.text === "string" && ASKS_FOR_THEIR_WORDS.test(last.text);
 }
 
 /** The situation as ConversationSituation words it once the conversation has an earlier message. */
@@ -440,7 +458,7 @@ function afterEarlier({ entries, situation: text }: TurnContext): string {
 				/This is the first message of the conversation(?<here> here)?\./u,
 				(_match, here: string | undefined) =>
 					`Their conversation${here ?? ""} was quiet for 7 minutes before this message; the message before it is ` +
-					`from Tue 2026-10-27 09:05 Europe/Berlin.${ASKS_FOR_THEIR_WORDS.test(JSON.stringify(entries.at(-1))) ? `\n${nextTryRule()}` : ""}`,
+					`from Tue 2026-10-27 09:05 Europe/Berlin.${asksForTheirWords(entries.at(-1)) ? `\n${nextTryRule()}` : ""}`,
 			);
 }
 

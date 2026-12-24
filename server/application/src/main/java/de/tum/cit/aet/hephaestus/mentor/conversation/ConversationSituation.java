@@ -46,14 +46,14 @@ public class ConversationSituation {
      * and German. In another language the turn has only the prompt's rule.
      */
     private static final Pattern ASKS_FOR_THEIR_WORDS = Pattern.compile(
-            "(?:\\bhow would you (?:write|say|put) (?:it|that|this)(?: (?:to|in|at|for)\\b[^?\\n]*)?(?: now)?"
+            "(?:\\bhow would you (?:write|say|put) (?:it|that|this)(?: (?:to|at|in (?:the|that|your|a))\\b[^?\\n]*)?(?: now)?"
                     + "|\\bwie würdest du\\b(?=[^?\\n]*\\b(?:das|es)\\b)[^?\\n]*\\b(?:schreiben|sagen|formulieren))"
                     + "(?:, [^?\\n]*)?\\?[^\\p{L}\\p{N}]*$",
             Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
 
     /**
-     * The rule of the prompt's "Words for somebody else", again beside the message that it is about. A next try can end
-     * with a question for its reader, which looks like a question to Hephaestus.
+     * The prompt's "Words for somebody else" in short, beside the message that it is about. A next try can end with a
+     * question for its reader, which looks like a question to Hephaestus. The prompt has the complete rule.
      */
     private static final String NEXT_TRY = """
             You asked for their next try. Their message is that try: the text for that person, word for word, not a \
@@ -64,6 +64,9 @@ public class ConversationSituation {
 
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
             .filter(ConversationEntry.Kind::isMessage)
+            .toList();
+    private static final List<ConversationEntry.Kind> FROM_HEPHAESTUS = MESSAGES.stream()
+            .filter(kind -> kind != ConversationEntry.Kind.USER)
             .toList();
 
     private final ConversationRepository conversations;
@@ -116,14 +119,13 @@ public class ConversationSituation {
                                     .append(" before this message; the message before it is from ")
                                     .append(at(previous.getCreatedAt(), zone))
                                     .append(".\n");
-                            if (previous.getKind() == ConversationEntry.Kind.ANSWER
-                                    && asksForTheirWords(previous.getText())) {
-                                text.append(NEXT_TRY);
-                            }
                         },
                         () -> text.append("This is the first message of the conversation")
                                 .append(here)
                                 .append(".\n"));
+        if (awaitsTheirWords(workspaceId, conversation, question, readable)) {
+            text.append(NEXT_TRY);
+        }
         if (conversation.isThread()) {
             thread(workspaceId, conversation, zone, turn.getSurface(), text, quoted);
         } else {
@@ -134,6 +136,28 @@ public class ConversationSituation {
             basis.bind(workspaceId, attemptBasis, quoted);
         }
         return text.append("</situation>").toString();
+    }
+
+    /**
+     * Whether the last message from Hephaestus that the turn can read asked for their next try. A message of theirs that
+     * got no answer, because its turn failed or stopped, does not end that request: they often send the same try again.
+     */
+    private boolean awaitsTheirWords(
+            long workspaceId,
+            Conversation conversation,
+            ConversationEntry question,
+            Set<ConversationEntry.Surface> readable) {
+        Optional<ConversationEntry> last =
+                entries.findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInOrderBySeqDesc(
+                        workspaceId, conversation.getId(), question.getSeq(), FROM_HEPHAESTUS, readable);
+        UUID parent = conversation.getParentEntryId();
+        if (last.isEmpty() && parent != null) {
+            last = entries.findByIdAndWorkspaceId(parent, workspaceId)
+                    .filter(entry -> readable.contains(entry.getSurface()));
+        }
+        return last.filter(entry -> !entry.isRedacted() && entry.getKind() == ConversationEntry.Kind.ANSWER)
+                .filter(entry -> asksForTheirWords(entry.getText()))
+                .isPresent();
     }
 
     static boolean asksForTheirWords(String answer) {

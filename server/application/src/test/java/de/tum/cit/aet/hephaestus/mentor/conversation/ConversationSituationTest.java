@@ -40,6 +40,7 @@ class ConversationSituationTest extends BaseUnitTest {
                 "Kai can't act on that yet: since when? How would you write that to Kai now?",
                 "The reason is missing.\n\nHow would you say it to your team lead now?",
                 "How would you write that to Dr. Miller now?",
+                "How would you say that in the review now?",
                 "Der Einstieg fehlt. Wie würdest du das Lukas jetzt schreiben?",
                 "**Wie würdest du das jetzt sagen?**",
                 "Der Einstieg fehlt. Wie würdest du das jetzt schreiben, Lukas?"
@@ -57,6 +58,8 @@ class ConversationSituationTest extends BaseUnitTest {
                 "What does the error say?",
                 "How would you test that?",
                 "How would you write that test?",
+                "How would you write that in SQL?",
+                "How would you write that for the empty list?",
                 "Would you like to tell me what happened?",
                 "Would you like me to write a short example?",
                 "What would you tell my users?",

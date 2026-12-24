@@ -365,6 +365,18 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
                     Collection<ConversationEntry.Kind> kinds,
                     Collection<ConversationEntry.Surface> surfaces);
 
+    /**
+     * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
+     * must not stand in for one that was erased.
+     */
+    Optional<ConversationEntry>
+            findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInOrderBySeqDesc(
+                    Long workspaceId,
+                    UUID conversationId,
+                    long seq,
+                    Collection<ConversationEntry.Kind> kinds,
+                    Collection<ConversationEntry.Surface> surfaces);
+
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e
             WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq > :afterSeq

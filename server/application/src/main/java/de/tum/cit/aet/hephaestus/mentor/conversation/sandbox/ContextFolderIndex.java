@@ -60,7 +60,8 @@ final class ContextFolderIndex {
     /**
      * @param staged the staged document paths, relative to the folder
      * @param builtAt when the documents were built, in the developer's zone
-     * @param loaderSections each loader's section; blank ones are left out
+     * @param loaderSections each loader's section; blank ones are left out, and so is one that names a tool that the
+     *     turn does not have
      * @param canLoad whether the turn has {@code load_context}
      */
     static String render(
@@ -101,7 +102,9 @@ final class ContextFolderIndex {
                 .append("- `inputs/context/review_attempts/pull_request/<id>.json` and `.../issue/<id>.json`: the"
                         + " practice-review runs of one piece of work\n");
         for (String section : loaderSections) {
-            if (!section.isBlank()) {
+            // A loader can list its items although the turn has no tool to load them. It can also say why there are
+            // none.
+            if (!section.isBlank() && (canLoad || !section.contains("`load_context`"))) {
                 index.append('\n').append(section.strip()).append('\n');
             }
         }
