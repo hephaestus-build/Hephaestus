@@ -2,6 +2,7 @@ import { Pencil, Plug, Plus, Trash2 } from "lucide-react";
 import { useId, useState } from "react";
 
 import type { LlmConnection } from "@/api/types.gen";
+import { LlmKeyRefusedAlert } from "@/areas/ai-models/admin/llm/LlmKeyRefusedAlert";
 import {
 	PROVIDER_PRESET_LABELS,
 	presetForConnection,
@@ -149,6 +150,9 @@ export function AdminLlmConnectionsTable({
 
 	return (
 		<div className="space-y-2">
+			{connections.map((connection) => (
+				<LlmKeyRefusedAlert key={connection.id} connection={connection} />
+			))}
 			<Table bordered>
 				<TableCaption className="sr-only">Provider connections on this instance</TableCaption>
 				<ConnectionsTableHeader />

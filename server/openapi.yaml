@@ -8327,6 +8327,9 @@ paths:
           minLength: 3
           pattern: "^(?!.*--)[a-z0-9][a-z0-9-]{1,49}[a-z0-9]$"
       responses:
+        "202":
+          description: The deletion started and could not finish yet. The server finishes
+            it by itself
         "204":
           description: Workspace purged
         "403":
@@ -21719,6 +21722,12 @@ paths:
               schema:
                 $ref: "#/components/schemas/Workspace"
           description: "Erasure cancelled, or no erasure date was set"
+        "409":
+          content:
+            application/problem+json:
+              schema:
+                $ref: "#/components/schemas/ProblemDetail"
+          description: The deletion of the workspace is running
         "4XX":
           content:
             application/problem+json:
@@ -21768,7 +21777,7 @@ paths:
             application/problem+json:
               schema:
                 $ref: "#/components/schemas/ProblemDetail"
-          description: The workspace is not closed
+          description: "The workspace is not closed, or its deletion is running"
         "4XX":
           content:
             application/problem+json:
@@ -22873,6 +22882,12 @@ components:
       properties:
         choice:
           $ref: "#/components/schemas/AiChoice"
+        wordingVersion:
+          type: string
+          description: |-
+            the version of the wording that the screen showed with the choice. A page from before this
+                 field sends none, and its choice counts too: a person can always answer No AI.
+          pattern: "\\d{4}-\\d{2}-\\d{2}"
       required:
       - choice
     AccountAppRole:
@@ -23473,6 +23488,12 @@ components:
       properties:
         choice:
           $ref: "#/components/schemas/AiChoice"
+        wordingVersion:
+          type: string
+          description: |-
+            the version of the wording that the screen showed with the choice. A page from before this
+                 field sends none, and its choice counts too: a person can always answer No AI.
+          pattern: "\\d{4}-\\d{2}-\\d{2}"
       required:
       - choice
     AiModelBrand:
@@ -27442,8 +27463,6 @@ components:
     FeedbackDecisionAction:
       type: string
       enum:
-      - APPROVE
-      - REJECT
       - WITHDRAW
       - RESTORE
     FeedbackDecisionReason:
@@ -29841,6 +29860,11 @@ components:
           type: integer
           format: int64
           description: Connection ID
+        keyRefusedAt:
+          type: string
+          format: date-time
+          description: When the provider first refused the stored API key; absent
+            while no refusal is known
         purposes:
           type: array
           description: "The purposes a model on this connection can serve, from its\
@@ -42611,6 +42635,12 @@ components:
           type: string
           format: date-time
           description: Timestamp when the workspace was created
+        deletionRequestedAt:
+          type: string
+          format: date-time
+          description: "When an owner deleted the workspace, while Hephaestus is still\
+            \ finishing the deletion. The workspace stays suspended until then, and\
+            \ nobody can stop it. Null if no owner deleted it"
         displayName:
           type: string
           description: Human-readable name of the workspace
@@ -42790,6 +42820,12 @@ components:
           type: string
           format: date-time
           description: Timestamp when the workspace was created
+        deletionRequestedAt:
+          type: string
+          format: date-time
+          description: "When an owner deleted the workspace, while Hephaestus is still\
+            \ finishing the deletion. The workspace stays suspended until then, and\
+            \ nobody can stop it. Null if no owner deleted it"
         displayName:
           type: string
           description: Human-readable name of the workspace
@@ -42886,6 +42922,11 @@ components:
           type: integer
           format: int64
           description: Connection ID
+        keyRefusedAt:
+          type: string
+          format: date-time
+          description: When the provider first refused the stored API key; absent
+            while no refusal is known
         purposes:
           type: array
           description: "The purposes a model on this connection can serve, from its\

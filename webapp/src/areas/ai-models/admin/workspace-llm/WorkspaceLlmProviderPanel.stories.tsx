@@ -4,6 +4,7 @@ import { ApplyAlertUpdate, expectAlertUpdate } from "@/stories/alert-update";
 
 import type { WorkspaceLlmConnection, WorkspaceLlmModel } from "@/api/types.gen";
 import { withStandardPage } from "@/stories/decorators";
+import { daysBefore } from "@/stories/story-clock";
 
 import { WorkspaceLlmProviderPanel } from "./WorkspaceLlmProviderPanel";
 
@@ -112,6 +113,25 @@ export const Default = meta.story({
 				columnLeft(canvas.getByRole("region", { name: "My OpenAI account" }), column),
 			);
 		}
+	},
+});
+
+export const KeyRefused = meta.story({
+	args: {
+		state: {
+			status: "ready",
+			connections: [{ ...openAi, keyRefusedAt: daysBefore(3) }, onPrem],
+			models: [gpt],
+		},
+	},
+	play: async ({ canvas }) => {
+		const refused = within(canvas.getByRole("region", { name: "My OpenAI account" }));
+		await expect(
+			refused.getByText("The provider refuses the API key of “My OpenAI account”"),
+		).toBeVisible();
+		await expect(refused.getByText("3 days ago")).toBeVisible();
+		const accepted = within(canvas.getByRole("region", { name: "On-prem vLLM" }));
+		await expect(accepted.queryByText(/First refused/u)).toBeNull();
 	},
 });
 

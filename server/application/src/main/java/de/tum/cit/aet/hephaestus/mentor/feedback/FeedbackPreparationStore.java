@@ -476,7 +476,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             return preparedReceipt(existing.get(), preparedAt);
         }
         ledger.record(row, edges, planned, draft.model(), copied, preparedAt);
-        // The repair service binds the original copies and approval before the policy queues its one edit.
+        // The repair service binds the original copies before the policy queues its one edit.
         if (!repair) policy.prepared(row, copyDeadline(review, preparedAt));
         preparation.recorded(
                 prepared,

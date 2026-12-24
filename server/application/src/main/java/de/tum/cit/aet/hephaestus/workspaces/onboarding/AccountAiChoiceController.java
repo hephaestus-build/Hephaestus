@@ -7,8 +7,10 @@ import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -26,8 +28,15 @@ import org.springframework.web.bind.annotation.RestController;
 public class AccountAiChoiceController {
     private final WorkspaceOnboardingService service;
 
+    /**
+     * @param wordingVersion the version of the wording that the screen showed with the choice. A page from before this
+     *     field sends none, and its choice counts too: a person can always answer No AI.
+     */
     public record AccountAiChoiceRequestDTO(
-            @NonNull @NotNull AiChoice choice) {}
+            @NonNull @NotNull AiChoice choice,
+
+            @Nullable @Pattern(regexp = AiChoice.WORDING_VERSION)
+            String wordingVersion) {}
 
     @GetMapping
     @Operation(summary = "Get your AI choice", operationId = "getAccountAiChoice")
@@ -38,6 +47,6 @@ public class AccountAiChoiceController {
     @PutMapping
     @Operation(summary = "Change your AI choice for every workspace you are in", operationId = "updateAccountAiChoice")
     public AccountAiChoiceDTO updateAccountAiChoice(@Valid @RequestBody AccountAiChoiceRequestDTO request) {
-        return service.chooseForAccount(CurrentAccount.requireId(), request.choice());
+        return service.chooseForAccount(CurrentAccount.requireId(), request.choice(), request.wordingVersion());
     }
 }

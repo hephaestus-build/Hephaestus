@@ -185,13 +185,14 @@ groups:
           summary: A monitored repository has waited more than 26 hours for proof, or renewed proof, of who can see it
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # The daily erasure keeps a closed workspace while GitHub does not confirm that the app is gone; two days is two runs.
+      # The gauge also counts a workspace that its owner deleted, from the time of the deletion.
       - alert: HephaestusClosedWorkspaceErasureOverdue
         expr: max(workspace_erasure_overdue_seconds{job="hephaestus"}) > 172800
         for: 15m
         labels:
           severity: warning
         annotations:
-          summary: A closed workspace has waited more than two days past its erasure date
+          summary: A closed or deleted workspace has waited more than two days for its erasure
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
       # An hour leaves time to reopen a workspace after a short uninstall.
       - alert: HephaestusClosedWorkspaceOwnersUnreachable
@@ -1561,13 +1562,13 @@ groups:
         annotations:
           summary: A thread event that resembled Hephaestus's own write named another account on {{ $labels.provider }}
           runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
-      # A review that a push or a request started, and whose feedback no person approves first. The objective is 90 %
-      # within 30 minutes; more than 30 % late spends its budget three times as fast.
+      # A review that a push or a request started. The objective is 90 % within 30 minutes; more than 30 % late spends
+      # its budget three times as fast.
       - alert: HephaestusFeedbackDeliverySlow
         expr: >-
-          1 - sum(increase(practice_review_first_delivery_seconds_bucket{job="hephaestus",trigger=~"event|request",approval="none",le="1800.0"}[6h]))
-            / sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request",approval="none"}[6h])) > 0.3
-          and sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request",approval="none"}[6h])) >= 4
+          1 - sum(increase(practice_review_first_delivery_seconds_bucket{job="hephaestus",trigger=~"event|request",le="1800.0"}[6h]))
+            / sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) > 0.3
+          and sum(increase(practice_review_first_delivery_seconds_count{job="hephaestus",trigger=~"event|request"}[6h])) >= 4
         for: 15m
         labels:
           severity: warning

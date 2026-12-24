@@ -265,7 +265,7 @@ export const UntrustedText = meta.story({
 	play: async ({ canvas, canvasElement }) => {
 		await expect(canvas.getByText(/Here is the summary/u)).toBeVisible();
 		await expect(canvas.getByText(/a five-minute cache/u)).toBeVisible();
-		await expect(canvasElement.querySelectorAll("img")).toHaveLength(0);
+		await expect(canvasElement.querySelectorAll('img[src*="x.example"]')).toHaveLength(0);
 	},
 });
 

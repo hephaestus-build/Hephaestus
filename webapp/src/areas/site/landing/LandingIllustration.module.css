@@ -183,15 +183,3 @@
 	background: var(--card);
 	box-shadow: 0.4rem 0.45rem 0 var(--brand);
 }
-
-/* ---- Closing band: the page's one blue field. ---- */
-
-.bandMark {
-	width: 4.5rem;
-}
-
-.bandMark svg {
-	display: block;
-	width: 100%;
-	height: auto;
-}

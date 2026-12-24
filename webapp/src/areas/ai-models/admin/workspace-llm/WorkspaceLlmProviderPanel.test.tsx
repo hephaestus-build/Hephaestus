@@ -106,6 +106,21 @@ describe("WorkspaceLlmProviderPanel", () => {
 		expect(gpuCard.queryByText("GPT shared endpoint")).toBeNull();
 	});
 
+	it("says at the provider that it refuses the key", () => {
+		renderPanel({
+			state: {
+				status: "ready",
+				connections: [{ ...openAi, keyRefusedAt: new Date("2026-07-02T00:00:00Z") }, local],
+				models: [],
+			},
+		});
+
+		within(screen.getByRole("region", { name: "OpenAI production" })).getByText(
+			"The provider refuses the API key of “OpenAI production”",
+		);
+		expect(screen.getAllByText(/First refused/u)).toHaveLength(1);
+	});
+
 	it("reads a missing model list as a failure", () => {
 		renderPanel({
 			state: { status: "ready", connections: [openAi], models: [] },

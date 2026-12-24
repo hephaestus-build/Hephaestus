@@ -378,21 +378,30 @@ class TeamMessageLockOrderIntegrationTest extends AbstractTeamDiscussionStorageI
         UUID answer = answerResting(seen);
         long owner = member(WorkspaceRole.OWNER);
 
-        assertConflictThenSuccess(answer, owner, "/workspaces/{slug}");
+        assertAcceptedThenSuccess(answer, owner, "/workspaces/{slug}");
         assertThat(count("workspace_id", place.id())).isZero();
     }
 
-    /** The request answers 409 and applies nothing while another session holds the lock, and succeeds afterwards. */
-    private void assertConflictThenSuccess(UUID answer, long caller, String path) throws SQLException {
+    /**
+     * The request answers 202 and erases nothing while another session holds the lock. The deletion stays recorded, so
+     * Hephaestus finishes it, and a new request succeeds afterwards.
+     */
+    private void assertAcceptedThenSuccess(UUID answer, long caller, String path) throws SQLException {
         try (var holder = lockHolder()) {
-            delete(caller, path)
-                    .expectStatus()
-                    .isEqualTo(409)
-                    .expectBody()
-                    .jsonPath("$.title")
-                    .isEqualTo("Concurrent change");
+            delete(caller, path).expectStatus().isAccepted().expectBody(Void.class);
             holder.rollback();
         }
+        assertThat(jdbc.queryForObject(
+                        "SELECT deletion_requested_at IS NOT NULL FROM workspace WHERE id = ?",
+                        Boolean.class,
+                        place.id()))
+                .isTrue();
+        assertThat(jdbc.queryForObject("""
+                        SELECT count(*) FROM config_audit_event
+                        WHERE workspace_id = ? AND actor_account_id = ? AND new_value LIKE '%deletionRequestedAt%'
+                        """, Long.class, place.id(), caller))
+                .as("the audit trail names the owner, because the job ends the deletion without them")
+                .isOne();
         assertThat(row(answer)).containsEntry("redacted_at", null);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM project_team_member WHERE account_id = ?", Long.class, classmate))

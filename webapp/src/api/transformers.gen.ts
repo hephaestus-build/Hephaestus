@@ -396,6 +396,9 @@ export const adminListLlmCallPoolsResponseTransformer = async (
 
 const llmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}
@@ -1466,6 +1469,9 @@ const workspaceListItemSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}
@@ -1484,6 +1490,9 @@ const workspaceSchemaResponseTransformer = (data: any) => {
 		data.closingAt = new Date(data.closingAt);
 	}
 	data.createdAt = new Date(data.createdAt);
+	if (data.deletionRequestedAt) {
+		data.deletionRequestedAt = new Date(data.deletionRequestedAt);
+	}
 	if (data.eraseAfter) {
 		data.eraseAfter = new Date(data.eraseAfter);
 	}
@@ -2184,6 +2193,9 @@ export const submitHostVersionResponseTransformer = async (
 
 const workspaceLlmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}

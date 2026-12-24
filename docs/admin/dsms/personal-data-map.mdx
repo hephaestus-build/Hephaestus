@@ -223,6 +223,16 @@ Review this map with your [record of processing](./record-of-processing.mdx),
 every workspace the account is a member of. A row exists only once the person has answered. The
 account export includes it with the choice as that literal. Account erasure deletes it. Workspace purge never touches it.
 
+`ai_choice_wording` is the version of the wording that the person saw in User settings or on a workspace's setup page.
+The version is a date, and it does not name the page.
+The release that published it has the words: `data-handling-defs.ts`, `AiChoiceCards.tsx`, `AiChoiceSection.tsx` and `WorkspaceOnboardingPage.tsx` under `webapp/src/`.
+The value is empty for a choice from before Hephaestus recorded it, or from a client that sends no version.
+The account export then leaves out the choice's `wordingVersion`.
+
+`privacy_journal` also gets a fact when a person permits less AI than before, or first answers **No AI**.
+The fact has the account ID, the choice, its time and its wording version.
+[Erasure recovery](../erasure-recovery) applies it again after a restore. A choice that permits more has no such fact.
+
 `membership` stores which settings revision an account
 finished or skipped a workspace's setup page at (`onboarding_seen_revision`).
 It also stores when the person hid **Get started** in the workspace (`get_started_hidden_at`), and no value while the list shows.
