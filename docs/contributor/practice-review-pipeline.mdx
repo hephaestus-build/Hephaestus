@@ -1292,10 +1292,14 @@ A result whose sources or practice version are not recorded counts as one that c
 
 - The commits that are stored now.
 - The copy record of the result.
-  In `review_item_copied_identity`, `made_change` is true for each author, committer and co-author of a commit in the captured range.
+  In `review_item_copied_identity`, `made_change` tells who made the change that the capture holds.
+  It is true for each author, committer and co-author of a commit of that change.
+  The commits in the captured range belong to that change.
+  The commits that were stored for the pull request at the time of the capture belong to it too.
   It is false for each other person whom the capture copied.
+  If the capture does not hold the change, it is false for all of them.
 
-`made_change` is empty in a record from before this column. No upgrade fills it.
+`made_change` is empty in a record from before this column, and in a later record that was copied from one. No upgrade fills it.
 A result that a later review used again has a copy record for each of these reviews.
 
 A read takes the copy records of a result together.
@@ -1303,7 +1307,11 @@ For the same person, true comes before empty, and empty comes before false.
 The makers of a result are not fully known when it has no such row.
 They are also not fully known when the value of one person is still empty after that.
 If such a result could read the change, an erased commit also refuses it.
-That is a stored commit of its pull request whose text an erasure removed (`authored_text_erased`).
+That is a stored commit of its pull request that has the mark `authored_text_erased`.
+
+An erasure sets this mark when it removes the text of a commit.
+A commit whose text an erasure removed before the mark existed does not have it.
+A later sync can still set it.
 
 An erasure looks at each copy record alone (`UnattributedResults`).
 It takes a result that has no such row, or that has an empty row in one of its records.

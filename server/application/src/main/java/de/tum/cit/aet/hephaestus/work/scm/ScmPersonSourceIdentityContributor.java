@@ -157,8 +157,8 @@ public class ScmPersonSourceIdentityContributor implements PersonSourceIdentityC
     }
 
     /**
-     * Those of {@code sourceIds} whose change has a commit that an erasure took the author's text off (#6208). The mark of
-     * an erased committer does not count: Git names somebody else as the author.
+     * Those of {@code sourceIds} whose change has a commit that an erasure took the author's text off. The mark of an erased
+     * committer does not count: Git names somebody else as the author.
      */
     public Set<Long> sourcesOfErasedChangeAuthors(String itemKind, Collection<Long> sourceIds) {
         var pulls = pullsOf(itemKind, sourceIds);

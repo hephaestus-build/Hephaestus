@@ -1733,9 +1733,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var pullRef = recordedPullRequest(fixture);
         var coAuthor = person(fixture, "co-author");
         var committer = person(fixture, "committer");
-        var shared = commit(fixture, "a", person(fixture, "author"), committer);
+        var author = person(fixture, "author");
+        var authorOnlyAsContributor = person(fixture, "contributor");
+        var shared = commit(fixture, "a", author, committer);
         contributors.upsertContributor(shared.getId(), coAuthor.getId(), "CO_AUTHOR", "C", "c@example.com", 1);
         contributors.upsertContributor(shared.getId(), committer.getId(), "COMMITTER", "D", "d@example.com", 2);
+        contributors.upsertContributor(
+                shared.getId(), authorOnlyAsContributor.getId(), "AUTHOR", "E", "e@example.com", 0);
         jdbc.update(
                 "INSERT INTO commit_pull_request(commit_id,pull_request_id) VALUES (?,?)",
                 shared.getId(),
@@ -1763,13 +1767,14 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         });
         var ofOthers = resultOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
 
-        assertThat(unattributed.of(scopeOf(fixture, coAuthor)))
-                .containsExactlyInAnyOrder(
-                        earlier.getId(),
-                        withoutRecord.getId(),
-                        onSubmittedReview.getId(),
-                        reused.getId(),
-                        unnamedSource.getId());
+        assertThat(List.of(coAuthor, author, authorOnlyAsContributor))
+                .allSatisfy(writer -> assertThat(unattributed.of(scopeOf(fixture, writer)))
+                        .containsExactlyInAnyOrder(
+                                earlier.getId(),
+                                withoutRecord.getId(),
+                                onSubmittedReview.getId(),
+                                reused.getId(),
+                                unnamedSource.getId()));
         assertThat(unattributed.of(scopeOf(fixture, committer))).isEmpty();
 
         erase(fixture, coAuthor);

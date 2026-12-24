@@ -389,18 +389,22 @@ If Hephaestus does not know one of these people, nobody can say what that person
 A stored result follows the later choice, block or erasure of the people who made the change that it read.
 Two sources name them: the copy record of the result, and the commits that are stored at the time of the read.
 
-- **The mark.** The record tells for each copied person if they are an author, a committer or a co-author of a commit in the captured range.
+- **The mark.** The record tells for each copied person if they made the change that the capture holds.
+  They made it as an author, a committer or a co-author of a commit in the captured range.
+  A commit that was stored for the pull request at the time of the capture counts too, also one that a force push replaced.
+  If the capture does not hold the change, nobody has the mark.
   Capture writes it only after the consent check of the change passed.
   A person of copied history or of a later read never gets the mark for this change.
 - **One question.** The stored commits and the record answer the same question, and one rule applies to each read that asks the source check.
 - **Earlier results.** An earlier record does not tell who made the change, and no upgrade fills it.
-  If such a result could read the change, it closes when an erasure removed the text of a stored commit of its pull request.
+  If such a result could read the change, it closes when a stored commit of its pull request has the mark that an erasure removed its text.
+  A commit whose text was erased before that mark existed does not have it, unless a later sync sets it.
   An erasure also removes such a result when the person is an author or a co-author of a stored commit of the pull request.
-  It looks only at commits that are linked to the pull request and to a profile of the person, so it can miss an earlier result.
+  Besides the copy record, it looks only at commits that are linked to the pull request and to a profile of the person, so it can miss an earlier result.
   A result that could not read the change stays.
 - **Committers.** A committer made the change for the question of consent.
   For the erasure of an earlier result, a person who only committed is not enough, because Git does not tell whether they wrote something.
-  A linked committer counts as the author when the author has the same email but no link, as in the erasure of the commit itself.
+  A linked committer counts as the author when the author has the same email but no link.
 - **Rejected: a backfill.** The commits that are stored now do not prove which people a past capture read.
 
 **Confirmation of this update:** `ScmCaptureConsentTest`, `ResultSourceAuthorizationTest`, `ScmItemSourceIntegrationTest` and `EvidenceFolderAccountErasureIntegrationTest`.
