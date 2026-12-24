@@ -12,10 +12,13 @@ And it brings back an earlier default project end or project end, and the later 
 
 It also brings back the words of a Slack participant who opted out and a repository that an admin removed.
 And it brings back a person who left a workspace, and the research mapping of a dataset that the research steward closed.
+It also brings back the earlier AI choice of a person who chose less AI since.
 Reapply these erasures before the restored server processes data or opens access.
 
 The same run revokes every grant to use personal context in Slack direct messages, because the backup cannot know which grants were revoked later.
 Each person turns it on again in the app.
+For the same reason, it withdraws every confirmation that an AI choice also covers personal conversations.
+Each person confirms it again before their next personal conversation.
 
 The server's `erasure-recovery` startup profile turns background work off: no scheduled task, claimer or inbox consumer runs.
 Startup stops if a setting turns background work on beside the profile.
@@ -24,7 +27,7 @@ The profile then reapplies each privacy fact in a manifest, in order.
 The order is ends of a connection, erasures of its data, workspace purges, erased collections, deleted messages, forgotten goals, withdrawn team work and workspace departures.
 Then come removed teams and team members, changed default project ends and project ends, erased Slack channels, changed Slack messages, Slack opt-outs and removed repositories.
 Then come membership ends.
-Then come people, account blocks, session revocations and research consent withdrawals.
+Then come people, account blocks, session revocations, research consent withdrawals and narrower AI choices.
 Last come research facts: owed and recorded removals, then erased mappings.
 
 Within a kind, facts replay in the order that the journal recorded them.
@@ -117,6 +120,7 @@ Keep the `team_work.retention.changed` records of a release that recorded no def
 | `ACCOUNT_SUSPENDED` | `accountId` | the journal event |
 | `SESSION_REVOKED` | `accountId`, `through`, `target`, and the ID that the target names | the fact's object in the journal bucket: the event does not carry `through` or `target` |
 | `CONSENT_WITHDRAWN` | `accountId`, `consentId` | the journal event |
+| `AI_CHOICE_NARROWED` | `accountId`, `choice`, `decidedAt`, and `wording` when the fact has it | the fact's object in the journal bucket: the event does not carry `choice`, `decidedAt` or `wording` |
 | `TEAM_WORK_END_CHANGED` | `workspaceId`, `endScope`, `cleared`, for a set `endsOnDay` and `keepUntilDay`, and for `TEAM_PROJECT` also `teamId` | `team_work.retention.changed` |
 | `RESEARCH_DATASET_RELEASED` | `datasetId`, `workspaceId`, `receiptDigest`, `releasedAt`, `windowFrom`, `windowTo`, `useUntil`, `subjectLinks` | the fact's object in the journal bucket |
 | `RESEARCH_REMOVAL_OWED` | `datasetId`, `rowKey`, `reason` | the journal event |
@@ -217,6 +221,12 @@ Rules for these kinds:
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
   For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
+- `AI_CHOICE_NARROWED`: a person chose less AI than before, or first answered **No AI**. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
+  If you have only the event, give `NO_AI` as the `choice`, and the recording time as `decidedAt`.
+  Then AI stays off for the person until they choose again.
+  `wording` is the version of the wording that the person saw. Leave it out if you do not have it.
+  A choice that permits more is not a fact. After the restore, the person must make it again.
+  A choice from an earlier release has no fact, so the journal does not list it.
 - `MEMBERSHIP_ENDED`: recovery takes the person out of every team project of that workspace.
   It deletes their notes on the team work that they submitted there. The work stays with its team.
   `endedBy` says who ended the membership: `PERSON`, `ADMIN` or `PROVIDER`.
@@ -423,6 +433,9 @@ What each fact does:
   An account-wide revocation ends only the sessions and tokens that existed at `through`.
 - A consent withdrawal withdraws research participation again.
   It changes nothing when the person granted it again after the withdrawal.
+- A narrower AI choice counts again from its original time.
+  A later choice that the restored database holds stays. A choice that permits less stays too.
+  An account without a choice gets only **No AI** from a fact. For **In-house**, it stays without a choice, and Hephaestus asks the person again.
 - An erased account is erased again as its deletion did, with no administrator.
   If the person has a delivered copy, the erasure waits for an administrator to remove it, and startup continues.
   The hold stops further processing of the person's data.

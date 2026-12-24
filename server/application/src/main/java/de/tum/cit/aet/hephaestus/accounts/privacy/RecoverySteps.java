@@ -87,7 +87,7 @@ class RecoverySteps {
                     "DELETED".equals(fact.refs().get("change")));
     }
 
-    /** After the people: a block, a revocation or a withdrawal changes nothing for an account that is gone. */
+    /** After the people: a block, a revocation, a withdrawal or an AI choice changes nothing for an account that is gone. */
     void reapplyAccountFacts(List<Replay> replays, Instant restorePoint) {
         for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.ACCOUNT_SUSPENDED))
             accounts.blockAgain(RecoveryOrder.id(fact, "accountId"));
@@ -112,5 +112,13 @@ class RecoverySteps {
             accounts.withdrawConsentAgain(
                     RecoveryOrder.id(fact, "accountId"), recordedAt == null ? restorePoint : recordedAt);
         }
+        // Whatever the manifest lists: a backup cannot know which confirmations were withdrawn after it.
+        accounts.withdrawPersonalAiScopes();
+        for (var fact : RecoveryOrder.of(replays, PrivacyJournalKind.AI_CHOICE_NARROWED))
+            accounts.narrowAiChoiceAgain(
+                    RecoveryOrder.id(fact, "accountId"),
+                    RecoveryOrder.text(fact, "choice"),
+                    RecoveryOrder.instant(fact, "decidedAt"),
+                    (String) fact.refs().get("wording"));
     }
 }

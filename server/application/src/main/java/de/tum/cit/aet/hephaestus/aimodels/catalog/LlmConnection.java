@@ -88,6 +88,10 @@ public class LlmConnection {
     @Column(name = "updated_at")
     private Instant updatedAt;
 
+    /** When the provider first answered 401 to the stored key; {@code null} while no refusal is known. */
+    @Column(name = "key_refused_at")
+    private @Nullable Instant keyRefusedAt;
+
     @PrePersist
     public void prePersist() {
         this.createdAt = Instant.now();
@@ -108,9 +112,10 @@ public class LlmConnection {
         return sealedApiKey == null ? null : secrets.openText(sealedApiKey, secretBinding());
     }
 
-    /** Seals {@code value} under the active system key, bound to this row. */
+    /** Seals {@code value} under the active system key, bound to this row. No refusal is known of the new key. */
     public void replaceApiKey(@Nullable String value, SystemSecrets secrets) {
         this.sealedApiKey = value == null ? null : secrets.sealText(value, secretBinding());
+        this.keyRefusedAt = null;
     }
 
     /** Seals the stored value again under the active system key; false when it already uses that key. */

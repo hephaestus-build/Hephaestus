@@ -22882,6 +22882,12 @@ components:
       properties:
         choice:
           $ref: "#/components/schemas/AiChoice"
+        wordingVersion:
+          type: string
+          description: |-
+            the version of the wording that the screen showed with the choice. A page from before this
+                 field sends none, and its choice counts too: a person can always answer No AI.
+          pattern: "\\d{4}-\\d{2}-\\d{2}"
       required:
       - choice
     AccountAppRole:
@@ -23482,6 +23488,12 @@ components:
       properties:
         choice:
           $ref: "#/components/schemas/AiChoice"
+        wordingVersion:
+          type: string
+          description: |-
+            the version of the wording that the screen showed with the choice. A page from before this
+                 field sends none, and its choice counts too: a person can always answer No AI.
+          pattern: "\\d{4}-\\d{2}-\\d{2}"
       required:
       - choice
     AiModelBrand:
@@ -29850,6 +29862,11 @@ components:
           type: integer
           format: int64
           description: Connection ID
+        keyRefusedAt:
+          type: string
+          format: date-time
+          description: When the provider first refused the stored API key; absent
+            while no refusal is known
         purposes:
           type: array
           description: "The purposes a model on this connection can serve, from its\
@@ -42907,6 +42924,11 @@ components:
           type: integer
           format: int64
           description: Connection ID
+        keyRefusedAt:
+          type: string
+          format: date-time
+          description: When the provider first refused the stored API key; absent
+            while no refusal is known
         purposes:
           type: array
           description: "The purposes a model on this connection can serve, from its\

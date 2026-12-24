@@ -537,6 +537,106 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         return body;
     }
 
+    /** Only a 401 is about the key. The first one stays, so the page can say since when. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldKeepSinceWhenTheProviderRefusesTheKeyUntilACallSucceeds(boolean byo) throws Exception {
+        jdbc.update("INSERT INTO llm_budget(purse, origin, version) VALUES ('INSTALLATION', 'UPGRADE', 0)");
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            for (int status : List.of(200, 403, 500, 401, 401, 500, 200))
+                upstream.enqueue(new MockResponse.Builder()
+                        .code(status)
+                        .addHeader("Content-Type", "application/json")
+                        .body("{}")
+                        .build());
+            var ref = keyedProbeModel(upstream, byo);
+            var gateway = probeGateway(new LlmConnectionHealth(CircuitBreakerRegistry.ofDefaults()));
+            Timestamp changedByAnAdmin = connectionTime(ref, "updated_at");
+
+            for (int status : List.of(200, 403, 500)) {
+                assertThat(probe(gateway, ref)).isEqualTo(status);
+                assertThat(connectionTime(ref, "key_refused_at")).isNull();
+            }
+            assertThat(probe(gateway, ref)).isEqualTo(401);
+            Timestamp first = connectionTime(ref, "key_refused_at");
+            assertThat(first).isNotNull();
+            for (int status : List.of(401, 500)) {
+                assertThat(probe(gateway, ref)).isEqualTo(status);
+                assertThat(connectionTime(ref, "key_refused_at")).isEqualTo(first);
+            }
+            assertThat(probe(gateway, ref)).isEqualTo(200);
+            assertThat(connectionTime(ref, "key_refused_at")).isNull();
+            assertThat(connectionTime(ref, "updated_at")).isEqualTo(changedByAnAdmin);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotBlameTheNewKeyWhenTheRefusedCallUsedTheEarlierOne(boolean byo) throws Exception {
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            var ref = keyedProbeModel(upstream, byo);
+            var earlier = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
+            replaceKey(ref, "synthetic-replacement-key");
+
+            modelResolver.answered(ref, earlier, 401);
+            assertThat(connectionTime(ref, "key_refused_at")).isNull();
+
+            modelResolver.answered(ref, Objects.requireNonNull(modelResolver.resolveProbeCredential(ref)), 401);
+            assertThat(connectionTime(ref, "key_refused_at")).isNotNull();
+        }
+    }
+
+    /** A call can wait for a free place while another call with the same credential gets its answer. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCompareAnAnswerWithWhatOtherCallsStoredSinceTheCallBegan(boolean byo) throws Exception {
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            var ref = keyedProbeModel(upstream, byo);
+            var waiting = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
+
+            modelResolver.answered(ref, Objects.requireNonNull(modelResolver.resolveProbeCredential(ref)), 401);
+            var waitingSinceTheRefusal = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
+            modelResolver.answered(ref, waiting, 200);
+            assertThat(connectionTime(ref, "key_refused_at")).isNull();
+
+            modelResolver.answered(ref, waitingSinceTheRefusal, 401);
+            assertThat(connectionTime(ref, "key_refused_at")).isNotNull();
+        }
+    }
+
+    private ConnectionRef keyedProbeModel(MockWebServer upstream, boolean byo) {
+        var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, byo);
+        replaceKey(ref, "synthetic-stored-key");
+        return ref;
+    }
+
+    private void replaceKey(ConnectionRef ref, String key) {
+        long id = Objects.requireNonNull(ref.connectionId());
+        if (ref.scope() == UsageFundingSource.WORKSPACE) {
+            var connection = workspaceConnections.findById(id).orElseThrow();
+            connection.replaceApiKey(key, systemSecrets);
+            workspaceConnections.saveAndFlush(connection);
+        } else {
+            var connection = connectionRepository.findById(id).orElseThrow();
+            connection.replaceApiKey(key, systemSecrets);
+            connectionRepository.saveAndFlush(connection);
+        }
+    }
+
+    private int probe(LlmModelProbeGateway gateway, ConnectionRef ref) throws Exception {
+        return gateway.call(UUID.randomUUID(), ref, LlmApiProtocol.OPENAI_COMPLETIONS, probeBody())
+                .status();
+    }
+
+    private @Nullable Timestamp connectionTime(ConnectionRef ref, String column) {
+        String table = ref.scope() == UsageFundingSource.WORKSPACE ? "workspace_llm_connection" : "llm_connection";
+        return jdbc.queryForObject(
+                "SELECT " + column + " FROM " + table + " WHERE id = ?", Timestamp.class, ref.connectionId());
+    }
+
     @ParameterizedTest
     @ValueSource(ints = {0, 20})
     void shouldRefuseAnUnpricedCappedProbeBeforeEgressWithoutAddingUnknownSpend(int cap) throws Exception {

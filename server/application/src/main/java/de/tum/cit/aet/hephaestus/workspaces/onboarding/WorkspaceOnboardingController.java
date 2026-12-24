@@ -13,9 +13,11 @@ import de.tum.cit.aet.hephaestus.workspaces.context.WorkspaceScopedController;
 import io.swagger.v3.oas.annotations.Operation;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.NonNull;
+import org.jspecify.annotations.Nullable;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PutMapping;
@@ -30,7 +32,15 @@ import org.springframework.web.bind.annotation.RequestMapping;
 public class WorkspaceOnboardingController {
     private final WorkspaceOnboardingService service;
 
-    public record AiChoiceRequestDTO(@NonNull @NotNull AiChoice choice) {}
+    /**
+     * @param wordingVersion the version of the wording that the screen showed with the choice. A page from before this
+     *     field sends none, and its choice counts too: a person can always answer No AI.
+     */
+    public record AiChoiceRequestDTO(
+            @NonNull @NotNull AiChoice choice,
+
+            @Nullable @Pattern(regexp = AiChoice.WORDING_VERSION)
+            String wordingVersion) {}
 
     public record GetStartedRequestDTO(@NonNull @NotNull Boolean hidden) {}
 
@@ -46,7 +56,7 @@ public class WorkspaceOnboardingController {
     @Operation(summary = "Change your AI choice without changing workspace membership")
     public WorkspaceOnboardingDTO updateAiChoice(
             WorkspaceContext context, @Valid @RequestBody AiChoiceRequestDTO request) {
-        return service.choose(context, CurrentAccount.requireId(), request.choice());
+        return service.choose(context, CurrentAccount.requireId(), request.choice(), request.wordingVersion());
     }
 
     @PutMapping("/me/dismissal")

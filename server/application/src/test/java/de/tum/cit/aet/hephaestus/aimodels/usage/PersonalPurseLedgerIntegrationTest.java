@@ -358,10 +358,10 @@ class PersonalPurseLedgerIntegrationTest extends AbstractWorkspaceIntegrationTes
         long ada = accountId(persistUser("purse-scope-cleared"));
         // Only an active account chooses how Hephaestus may use AI.
         jdbc.update("UPDATE account SET status = 'ACTIVE' WHERE id = ?", ada);
-        accounts.setAiChoice(ada, AiChoice.CLOUD);
+        accounts.setAiChoice(ada, AiChoice.CLOUD, "2026-12-23");
         jdbc.update("UPDATE account SET ai_personal_scope_at = now() WHERE id = ?", ada);
 
-        accounts.setAiChoice(ada, AiChoice.IN_HOUSE_ONLY);
+        accounts.setAiChoice(ada, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
 
         assertThat(jdbc.queryForObject(
                         "SELECT ai_personal_scope_at IS NULL FROM account WHERE id = ?", Boolean.class, ada))
