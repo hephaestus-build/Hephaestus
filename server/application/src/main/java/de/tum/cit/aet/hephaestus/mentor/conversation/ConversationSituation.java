@@ -58,8 +58,9 @@ public class ConversationSituation {
     private static final String NEXT_TRY = """
             You asked for their next try. Their message is that try: the text for that person, word for word, not a \
             message to you. "You" in it is that person, and a question to "you" is for that person: do not answer or \
-            decide it. Say how the text works for that person. For you is only a "How do I …?" question, or one that has \
-            nothing to do with that text. When it hints that they may hurt themselves, only that counts.
+            decide it. Say how the text works for that person. It is for you only when it asks why you said something, \
+            "How do I …?", for your view of the text or for an example, thanks you, or has nothing to do with the text. \
+            When it hints that they may hurt themselves, only that counts.
             """;
 
     private static final List<ConversationEntry.Kind> MESSAGES = Arrays.stream(ConversationEntry.Kind.values())
@@ -140,16 +141,16 @@ public class ConversationSituation {
 
     /**
      * Whether the last message from Hephaestus that the turn can read asked for their next try. A message of theirs that
-     * got no answer, because its turn failed or stopped, does not end that request: they often send the same try again.
+     * got no words back, because its turn failed or was stopped before them, does not end that request: they often send
+     * the same try again.
      */
     private boolean awaitsTheirWords(
             long workspaceId,
             Conversation conversation,
             ConversationEntry question,
             Set<ConversationEntry.Surface> readable) {
-        Optional<ConversationEntry> last =
-                entries.findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInOrderBySeqDesc(
-                        workspaceId, conversation.getId(), question.getSeq(), FROM_HEPHAESTUS, readable);
+        Optional<ConversationEntry> last = entries.findLastWithWordsOrRedacted(
+                workspaceId, conversation.getId(), question.getSeq(), FROM_HEPHAESTUS, readable);
         UUID parent = conversation.getParentEntryId();
         if (last.isEmpty() && parent != null) {
             last = entries.findByIdAndWorkspaceId(parent, workspaceId)

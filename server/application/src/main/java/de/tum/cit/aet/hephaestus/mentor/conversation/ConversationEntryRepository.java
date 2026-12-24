@@ -367,15 +367,22 @@ public interface ConversationEntryRepository extends JpaRepository<ConversationE
 
     /**
      * The newest message of these kinds on these surfaces before a sequence number, also a redacted one: an older message
-     * must not stand in for one that was erased.
+     * must not stand in for one that was erased. A message without words, such as a call of a tool in a turn that was
+     * stopped before its answer, does not count.
      */
-    Optional<ConversationEntry>
-            findFirstByWorkspaceIdAndConversationIdAndSeqLessThanAndKindInAndSurfaceInOrderBySeqDesc(
-                    Long workspaceId,
-                    UUID conversationId,
-                    long seq,
-                    Collection<ConversationEntry.Kind> kinds,
-                    Collection<ConversationEntry.Surface> surfaces);
+    @Query("""
+            SELECT e FROM ConversationEntry e
+            WHERE e.workspaceId = :workspaceId AND e.conversationId = :conversationId AND e.seq < :seq
+              AND e.kind IN :kinds AND e.surface IN :surfaces AND (e.text <> '' OR e.redactedAt IS NOT NULL)
+            ORDER BY e.seq DESC
+            LIMIT 1
+            """)
+    Optional<ConversationEntry> findLastWithWordsOrRedacted(
+            @Param("workspaceId") Long workspaceId,
+            @Param("conversationId") UUID conversationId,
+            @Param("seq") long seq,
+            @Param("kinds") Collection<ConversationEntry.Kind> kinds,
+            @Param("surfaces") Collection<ConversationEntry.Surface> surfaces);
 
     @Query("""
             SELECT COUNT(e) AS count, MAX(e.createdAt) AS newest FROM ConversationEntry e

@@ -266,6 +266,25 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
                 new ConversationTurnService.Ending(ConversationTurn.Status.FAILED, List.of(), null, "Try again."));
 
         ask(workspace, main, "The deploy is red. Can you look?");
+        ConversationTurn stopped = start(workspace, main);
+        turns.end(
+                workspace.getId(),
+                stopped.getId(),
+                stopped.getAttempt(),
+                Objects.requireNonNull(stopped.getRunId()),
+                new ConversationTurnService.Ending(
+                        ConversationTurn.Status.STOPPED,
+                        List.of(
+                                ConversationLedgerFixtures.user(
+                                        ConversationLedgerFixtures.piId(), "The deploy is red. Can you look?"),
+                                ConversationLedgerFixtures.toolCall(
+                                        ConversationLedgerFixtures.piId(), "call-1", "read", mapper.createObjectNode()),
+                                ConversationLedgerFixtures.toolResult(
+                                        ConversationLedgerFixtures.piId(), "call-1", "read", "Nothing.", false)),
+                        null,
+                        null));
+
+        ask(workspace, main, "The deploy is red. Can you look?");
         ConversationTurn again = start(workspace, main);
         assertThat(contexts.context(attempt(again, developer.account()))
                         .context()
