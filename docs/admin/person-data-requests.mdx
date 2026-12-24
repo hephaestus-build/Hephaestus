@@ -126,14 +126,31 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
 
 Erasure removes the results and the feedback about the person, also the copies in other people's conversations.
 
-A result about another developer also goes when the copy record of its review names the person.
-The record names each person whose words the review copied, for example in a comment on that work.
-It can also name a person who wrote nothing there, for example the merger, an assignee or a committer.
-So a result can go although it holds none of the person's words.
+A result about another developer also goes when its review copied the person's words or changes.
+An example is a comment or a commit of the person on that work.
+The copy record of the review names these people.
+It also names people who wrote nothing there, for example the merger, an assignee or a committer, and marks them.
+
+A result whose record only marks the person stays, unless its text holds one of the person's names.
+The same rule applies to the person's mark in the record of feedback.
+
+Hephaestus looks for the login, the display name, and the name on commits that are linked to the person.
+It uses the names that it stores with the request.
+It does not find an earlier login or display name, a nickname, or a first name alone.
+It also does not find another name that the person used only on commits without a link.
+A name that is also a common word, such as "Main", can match a text about something else.
+That result then goes too.
+
+Git does not tell whether a committer also changed the commit of another author.
+So the record marks a committer who is not an author or a co-author there as a person who wrote nothing.
+The committer of a commit that a coding tool wrote counts as its author.
+
+The upgrade that adds this mark does not change earlier records.
+Such a record does not tell who wrote something, so its result goes although it can hold none of the person's words.
 
 A later result about the same work can also go when its review read the earlier result, as reviews did in earlier releases.
 The other results about that developer stay.
-The feedback on a result that stays goes when the feedback's own record names the person.
+The feedback on a result that stays goes when the feedback's own record names the person without this mark.
 
 Erasing one person can still delete feedback of another developer that never used the person's words.
 This happens when the feedback has no complete record and its review read the person's words:
