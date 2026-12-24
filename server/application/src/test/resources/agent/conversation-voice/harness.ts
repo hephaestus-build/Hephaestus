@@ -427,9 +427,9 @@ function nextTryRule(): string {
 		),
 		"utf8",
 	);
-	const block = /NEXT_TRY = """\n(?<text>.*?)"""/su.exec(java)?.groups?.["text"];
-	assert.ok(block, "ConversationSituation has the rule for a next try");
-	return block.replaceAll(/\\\n/gu, "").replaceAll(/ {2,}/gu, " ").trim();
+	const block = /NEXT_TRY = """\n(?<text>.*?)"""/su.exec(java)?.groups?.text;
+	assert.ok(block !== undefined, "ConversationSituation has the rule for a next try");
+	return block.replaceAll("\\\n", "").replaceAll(/ {2,}/gu, " ").trim();
 }
 
 /** The situation as ConversationSituation words it once the conversation has an earlier message. */
