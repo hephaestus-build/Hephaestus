@@ -464,6 +464,53 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(EvidenceReceipts.TraceCustody.UNINDEXED_DEPENDENCY);
     }
 
+    /** A second attempt can read the first one's inputs, so the maker stays one, also if they only commented since. */
+    @Test
+    void shouldTellWhoMadeTheChangeOfEachAttemptAndOfNoPersonInCopiedHistory() throws Exception {
+        databaseTestUtils.cleanDatabase();
+        var recorder = new ExactPersonDataCopyRecorder();
+        var evidence = evidence(root, recorder);
+        var maker = new PersonCopyIdentity("GITLAB", "https://change.example", "1", null);
+        var commenter = new PersonCopyIdentity("GITLAB", "https://change.example", "2", null);
+        var earlierMaker = new PersonCopyIdentity("GITLAB", "https://change.example", "3", null);
+        var job = job("change-makers");
+        var history = jobIn(workspaces.findById(job.getWorkspaceId()).orElseThrow());
+        evidence.captures().beginCapture(history);
+        recorder.recordChangeMaker(earlierMaker);
+        evidence.captures().finishCapture(history).close();
+
+        evidence.captures().beginCapture(job);
+        recorder.recordChangeMaker(maker);
+        recorder.recordIdentity(commenter);
+        recorder.recordCopiedJob(history.getId());
+        evidence.captures().finishCapture(job).close();
+        assertThat(evidence.receipts()
+                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .copiedIdentities())
+                .containsExactlyInAnyOrder(
+                        maker.withMadeChange(true),
+                        commenter.withMadeChange(false),
+                        earlierMaker.withMadeChange(false));
+
+        UUID first = evidence.receipts()
+                .completeReceipt(job.getId(), job.getWorkspaceId(), 0)
+                .orElseThrow();
+        var second = RuntimeJobTestData.attempt(job, 1);
+        evidence.captures().beginCapture(second);
+        evidence.captures().inheritReceipt(second, first, 0);
+        recorder.recordIdentity(maker);
+        evidence.captures().finishCapture(second).close();
+        jdbc.update("DELETE FROM person_evidence_copy WHERE id=?", first);
+        assertThat(evidence.receipts()
+                        .custody(job.getWorkspaceId(), List.of(job.getId()))
+                        .copiedIdentities())
+                .as("the second attempt's own receipt")
+                .containsExactlyInAnyOrder(
+                        maker.withMadeChange(true),
+                        commenter.withMadeChange(false),
+                        earlierMaker.withMadeChange(false));
+    }
+
     @Test
     void shouldReportAnErasureOnlyForAReceiptThatAnErasureTook() {
         databaseTestUtils.cleanDatabase();
@@ -643,6 +690,12 @@ class EvidenceFolderAccountErasureIntegrationTest extends BaseIntegrationTest {
             assertThat(identities(running))
                     .as("the developer the support is about, and whoever its source review copied")
                     .contains("https://late.example#77", "https://source.example#5");
+            assertThat(evidence.receipts()
+                            .custody(workspace.getId(), List.of(running.getId()))
+                            .copiedIdentities())
+                    .as("a read after the capture adds nobody who made the change")
+                    .extracting(PersonCopyIdentity::madeChange)
+                    .containsOnly(false);
             assertThat(payload(running).path("dependencies").asString()).isEqualTo("COMPLETE");
             var person = new PersonScope(
                     null,
