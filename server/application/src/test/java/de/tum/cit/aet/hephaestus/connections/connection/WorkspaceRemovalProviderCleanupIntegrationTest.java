@@ -140,24 +140,28 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         assertThat(state(workspace)).isEqualTo("PURGED");
     }
 
-    /** A wake of the token that comes while GitLab still works on the webhook must not use up its revocation. */
+    /** A wake of the token that comes while GitLab still works on the webhook revokes nothing yet. */
     @Test
     void shouldRevokeAGroupAccessTokenBeforeTheOwnersRemovalErasesIt() {
+        // Silent mode holds the revocation, and a row that a test adds has it on.
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
         Workspace workspace = workspace();
         long project = projectId();
         // Its own server: a token of another test that nobody can read would count as a second holder.
         var config = new GitLabConfig(
                 "https://gitlab-removal-token.example.test", projectId(), new TokenMetadata(null, Instant.EPOCH, true));
         Connection connection = gitLabConnection(workspace, config, Map.of(project, 15L), ConnectionState.ACTIVE);
+        List<String> revoked = new CopyOnWriteArrayList<>();
+        List<String> revokedBeforeTheWebhook = new CopyOnWriteArrayList<>();
         when(gitLabWebhookClient.deregisterProjectWebhookWithCredentials(
                         anyString(), anyString(), anyLong(), anyLong(), any()))
                 .thenAnswer(call -> {
                     call.getArgument(4, ProviderWriteGuard.class).requireAllowed("gitlab.webhook.delete");
                     dispatcher.on(new ProviderResourceCleanupRequested(tokenRemoval(connection)));
+                    revokedBeforeTheWebhook.addAll(revoked);
                     return Objects.requireNonNull(gitlab.get(project)).remove(15L) != null;
                 });
         when(tokens.probe(any())).thenReturn(new TokenInfo(1L, 2L, null));
-        List<String> revoked = new CopyOnWriteArrayList<>();
         when(tokens.revokeToken(any(), any())).thenAnswer(call -> {
             call.getArgument(1, ProviderWriteGuard.class).requireAllowed("gitlab.token.revoke");
             revoked.add(call.getArgument(0, Credentials.class).token());
@@ -167,6 +171,7 @@ class WorkspaceRemovalProviderCleanupIntegrationTest extends AbstractWorkspaceIn
         lifecycle.purgeWorkspace(WorkspaceContext.fromWorkspace(workspace, Set.of(), null));
 
         assertThat(gitlab.get(project)).isEmpty();
+        assertThat(revokedBeforeTheWebhook).isEmpty();
         assertThat(revoked).containsExactly("removal-token-" + workspace.getId());
         assertThat(credentialKept(connection)).isFalse();
     }

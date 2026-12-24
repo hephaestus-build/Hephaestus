@@ -147,6 +147,8 @@ class GitLabDisconnectWebhookIntegrationTest extends BaseIntegrationTest {
 
     @Test
     void shouldRevokeAGroupAccessTokenOnceItsWebhookIsGone() {
+        // Silent mode holds the revocation, and a row that a test adds has it on.
+        jdbc.update("UPDATE instance_settings SET silent_mode_engaged = FALSE WHERE id = 1");
         long group = id();
         // Its own server: a token of another test that nobody can read would count as a second holder.
         var config = new GitLabConfig(
