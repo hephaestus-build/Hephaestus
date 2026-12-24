@@ -26,6 +26,7 @@ import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHIssueConnection
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPageInfo;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequest;
 import de.tum.cit.aet.hephaestus.work.scm.github.graphql.model.GHPullRequestConnection;
+import de.tum.cit.aet.hephaestus.work.scm.github.issue.GitHubDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.metrics.ScmMetrics;
 import de.tum.cit.aet.hephaestus.work.spi.SyncExecutionHandle;
 import de.tum.cit.aet.hephaestus.work.spi.SyncPhase;
@@ -106,15 +107,17 @@ import org.springframework.stereotype.Service;
  *       rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
- * <p>The cost of both guards is bounded and known: a repository whose issues really were all deleted
- * keeps its phantom rows until a human notices. That is the deliberately cheaper failure.
+ * <p>The cost of both guards is bounded and known: a repository whose pull requests really are all gone
+ * keeps its phantom rows until a human notices. That is the deliberately cheaper failure. An issue is first asked for
+ * itself ({@code DeletedIssues}), also after an empty listing.
  *
  * <h3>A name is not the repository</h3>
  *
  * The query asks by name, and GitHub gives a free name to another repository. Such an answer is whole and says nothing
  * about the mirrored items, so every page must carry the id of the mirrored repository.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
+ * <p>Only an issue that GitHub itself calls deleted is erased ({@link GitHubDeletedIssues}). For all else it is a
+ * tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} clears the tombstone when a sync writes the item again. An incremental sync reads
  * only changed items, so the sweep itself also shows a hidden item again when a complete listing names its ID.
  */
@@ -136,6 +139,7 @@ public class GitHubDeletionSweepService {
     private static final int MAX_RETRY_ATTEMPTS = 3;
 
     private final IssueRepository issueRepository;
+    private final GitHubDeletedIssues deletedIssues;
     private final RepositoryRepository repositoryRepository;
     private final GitHubGraphQlClientProvider graphQlClientProvider;
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
@@ -146,6 +150,7 @@ public class GitHubDeletionSweepService {
 
     public GitHubDeletionSweepService(
             IssueRepository issueRepository,
+            GitHubDeletedIssues deletedIssues,
             RepositoryRepository repositoryRepository,
             GitHubGraphQlClientProvider graphQlClientProvider,
             GitHubGraphQlSyncCoordinator graphQlSyncHelper,
@@ -154,6 +159,7 @@ public class GitHubDeletionSweepService {
             SourceWrites sourceWrites,
             MeterRegistry meters) {
         this.issueRepository = issueRepository;
+        this.deletedIssues = deletedIssues;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.graphQlSyncHelper = graphQlSyncHelper;
@@ -414,6 +420,16 @@ public class GitHubDeletionSweepService {
 
             UpstreamListing listing = listUpstreamNumbers(
                     scopeId, parsed.get(), repository.getNativeId(), entity, safeNameWithOwner, handle);
+            // First the issues of which GitHub itself says that they were deleted. The others can only get a mark.
+            if (entity == SweptEntity.ISSUE && listing.complete()) {
+                var found = deletedIssues.erase(grant, repository, listing.numbers(), () -> stops(handle));
+                Set<Integer> numbers = found.numbers();
+                storedBeforeListing = storedBeforeListing.stream()
+                        .filter(item -> !numbers.contains(item.number()))
+                        .toList();
+                issuesTombstoned = numbers.size();
+                skipped = skipped || !found.complete();
+            }
             // The totalCount cross-check inside the listing cannot see this one: an empty listing
             // reconciles with a totalCount of zero perfectly, so "complete" is earned without proving
             // anything. Wiping a whole repository on that evidence is not a trade worth making, so demote
@@ -455,7 +471,7 @@ public class GitHubDeletionSweepService {
                             beforeListing,
                             safeNameWithOwner));
             if (entity == SweptEntity.ISSUE) {
-                issuesTombstoned = tombstoned;
+                issuesTombstoned += tombstoned;
             } else {
                 pullRequestsTombstoned = tombstoned;
             }

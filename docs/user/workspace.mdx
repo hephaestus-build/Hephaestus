@@ -317,7 +317,10 @@ It leaves the workspace at once, as with [Stop monitoring](#stop-monitoring-a-re
 
 If someone deletes a message in Slack, Hephaestus still erases the stored text of the message.
 If someone deletes a channel in Slack, it erases what it stored of the channel.
+If an admin suspended the workspace, Hephaestus also erases what it stored of an issue, a comment or a repository that someone deletes in GitHub.
+While the app installation is suspended in GitHub, GitHub does not report such a deletion.
 If someone deletes a document or a collection in Outline, Hephaestus still erases the text it stored. If Outline does not say when the document last changed, Hephaestus erases the text only after the workspace resumes.
+
 If someone [removes the app in Slack](./integrations#disconnect-an-integration), Hephaestus erases its Slack data 7 days later.
 A workspace is suspended when GitHub suspends the Hephaestus app installation, or when an admin suspends it through the API.
 

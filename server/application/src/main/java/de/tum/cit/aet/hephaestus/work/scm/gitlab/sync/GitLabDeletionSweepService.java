@@ -14,6 +14,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabSyncConstants;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.graphql.GitLabPageInfo;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issue.GitLabDeletedIssues;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.metrics.GitLabMetrics;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
@@ -43,7 +44,6 @@ import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.ClientResponseField;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionTemplate;
 
 /**
  * Deletion reconciliation for GitLab issues and merge requests — the half of "sync" that upserts
@@ -103,10 +103,12 @@ import org.springframework.transaction.support.TransactionTemplate;
  *       reports degraded rather than deleting on the least trustworthy evidence it can receive.
  * </ol>
  *
- * <p>The cost of both guards is bounded and known: a project whose issues really were all deleted keeps
- * its phantom rows until a human notices. That is the cheaper failure.
+ * <p>The cost of both guards is bounded and known: a project whose merge requests really are all gone keeps
+ * its phantom rows until a human notices. That is the cheaper failure. An issue is first asked for itself
+ * ({@code DeletedIssues}), also after an empty listing.
  *
- * <p>Tombstone rather than row deletion: see {@code Issue#deletedAt}.
+ * <p>Only an issue of which GitLab itself says that it does not exist is erased ({@link GitLabDeletedIssues}). For all
+ * else it is a tombstone rather than row deletion: see {@code Issue#deletedAt}.
  * {@code IssueRepository.upsertCore} / {@code PullRequestRepository.upsertCore} clear the tombstone
  * ({@code deleted_at = NULL}) when a sync writes the item again. An incremental sync reads only changed items, so the
  * sweep itself also shows a hidden item again when a complete listing names its ID. A confidential issue stays hidden.
@@ -130,23 +132,23 @@ public class GitLabDeletionSweepService {
     private final Counter unverifiedNoteParents;
     private final Counter skippedSweeps;
     private final IssueRepository issueRepository;
+    private final GitLabDeletedIssues deletedIssues;
     private final RepositoryRepository repositoryRepository;
     private final GitLabGraphQlClientProvider graphQlClientProvider;
     private final GitLabGraphQlResponseHandler responseHandler;
     private final GitLabSyncProperties gitLabProperties;
     private final WorkspaceActorSelector actorSelector;
     private final GitLabOrganizationLinkService organizationLinkService;
-    private final TransactionTemplate transactionTemplate;
 
     public GitLabDeletionSweepService(
             IssueRepository issueRepository,
+            GitLabDeletedIssues deletedIssues,
             RepositoryRepository repositoryRepository,
             GitLabGraphQlClientProvider graphQlClientProvider,
             GitLabGraphQlResponseHandler responseHandler,
             GitLabSyncProperties gitLabProperties,
             WorkspaceActorSelector actorSelector,
             GitLabOrganizationLinkService organizationLinkService,
-            TransactionTemplate transactionTemplate,
             GitLabNoteReconciliationService noteReconciliation,
             SyncTargetProvider syncTargetProvider,
             GitLabProjectAdmission admission,
@@ -164,13 +166,13 @@ public class GitLabDeletionSweepService {
         this.syncTargetProvider = syncTargetProvider;
         this.noteReconciliation = noteReconciliation;
         this.issueRepository = issueRepository;
+        this.deletedIssues = deletedIssues;
         this.repositoryRepository = repositoryRepository;
         this.graphQlClientProvider = graphQlClientProvider;
         this.responseHandler = responseHandler;
         this.gitLabProperties = gitLabProperties;
         this.actorSelector = actorSelector;
         this.organizationLinkService = organizationLinkService;
-        this.transactionTemplate = transactionTemplate;
     }
 
     /** Which of the two entity classes a listing/diff pass is operating on. */
@@ -449,6 +451,16 @@ public class GitLabDeletionSweepService {
 
             UpstreamListing listing = listUpstreamNumbers(read, fullPath, entity, safeProjectPath, cancellation);
             if (!admission.current(read)) return SweepOutcome.NOTHING;
+            // First the issues of which GitLab itself says that they do not exist. The others can only get a mark.
+            if (entity == SweptEntity.ISSUE && listing.complete()) {
+                var found = deletedIssues.erase(read, repository, listing.numbers(), cancellation::stopsHere);
+                Set<Integer> numbers = found.numbers();
+                storedBeforeListing = storedBeforeListing.stream()
+                        .filter(item -> !numbers.contains(item.number()))
+                        .toList();
+                issuesTombstoned = numbers.size();
+                skipped = skipped || !found.complete();
+            }
             // The count cross-check inside the listing cannot see this one: an empty listing reconciles
             // with an upstream count of zero perfectly, so "complete" is earned without proving anything.
             // Wiping a whole project on that evidence is not a trade worth making, so demote it to the
@@ -482,17 +494,20 @@ public class GitLabDeletionSweepService {
             }
             // The listing can outlast the monitor, the connection or the group link it was started under, so the
             // authority to write is checked again in the transaction that writes.
-            UpstreamListing complete = listing;
-            Integer tombstoned = transactionTemplate.execute(status ->
-                    admission.hold(read) && organizationLinkService.mayWriteRepository(scopeId, repository)
-                            ? apply(
-                                    repository.getId(),
-                                    repository.getProviderId(),
-                                    entity,
-                                    new ListedItems(complete.numbers(), complete.ids()).changes(storedBeforeListing),
-                                    beforeListing,
-                                    safeProjectPath)
-                            : null);
+            var changes = new ListedItems(listing.numbers(), listing.ids()).changes(storedBeforeListing);
+            Integer tombstoned = admission
+                    .write(
+                            read,
+                            () -> organizationLinkService.mayWriteRepository(scopeId, repository)
+                                    ? apply(
+                                            repository.getId(),
+                                            repository.getProviderId(),
+                                            entity,
+                                            changes,
+                                            beforeListing,
+                                            safeProjectPath)
+                                    : null)
+                    .orElse(null);
             if (tombstoned == null) {
                 if (!admission.current(read)) return SweepOutcome.NOTHING;
                 skipped = true;
@@ -512,7 +527,7 @@ public class GitLabDeletionSweepService {
                 continue;
             }
             if (entity == SweptEntity.ISSUE) {
-                issuesTombstoned = tombstoned;
+                issuesTombstoned += tombstoned;
             } else {
                 mergeRequestsTombstoned = tombstoned;
             }

@@ -1,0 +1,182 @@
+package de.tum.cit.aet.hephaestus.work.scm.gitlab.issue;
+
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties;
+import com.fasterxml.jackson.annotation.JsonProperty;
+import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply;
+import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
+import de.tum.cit.aet.hephaestus.work.scm.common.ScmGraphQlRead;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.DeletedIssues;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.IssueProof;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.ProvenDeletions;
+import de.tum.cit.aet.hephaestus.work.scm.domain.issue.StoredIssue;
+import de.tum.cit.aet.hephaestus.work.scm.domain.repository.Repository;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.GitLabSyncProperties;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabOrganizationLinkService;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.workspace.GitLabProjectAdmission.ProjectRead;
+import java.time.Duration;
+import java.time.Instant;
+import java.util.List;
+import java.util.Locale;
+import java.util.Objects;
+import java.util.Set;
+import java.util.function.BooleanSupplier;
+import java.util.stream.Stream;
+import lombok.RequiredArgsConstructor;
+import org.jspecify.annotations.Nullable;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.graphql.client.HttpGraphQlClient;
+import org.springframework.stereotype.Component;
+import org.springframework.web.reactive.function.client.WebClientResponseException;
+
+/** Erases the issues that GitLab says do not exist. */
+@Component
+@ConditionalOnProperty(name = "hephaestus.integration.gitlab.enabled", havingValue = "true", matchIfMissing = false)
+@RequiredArgsConstructor
+public class GitLabDeletedIssues {
+    private final GitLabCalls gitlab;
+    private final GitLabSyncProperties properties;
+    private final DeletedIssues deletedIssues;
+    private final GitLabProjectAdmission admission;
+    private final GitLabOrganizationLinkService organizationLinks;
+
+    /**
+     * @param read of the complete list
+     * @param listed every number in the list
+     */
+    public ProvenDeletions erase(ProjectRead read, Repository repository, Set<Integer> listed, BooleanSupplier stops) {
+        long workspaceId = read.connection().workspaceId();
+        var access = gitlab.ofWorkspace(workspaceId);
+        var tool = new Answers(
+                access,
+                access.graphQl(properties.graphqlTimeout()),
+                properties.graphqlTimeout(),
+                read.nativeId(),
+                repository.getNameWithOwner());
+        var found = deletedIssues.find(repository.getId(), listed, tool, stops);
+        if (found.issues().isEmpty()) return found;
+        boolean erased = admission
+                .write(read, () -> {
+                    if (!organizationLinks.mayWriteRepository(workspaceId, repository)) return null;
+                    deletedIssues.erase(workspaceId, repository, IdentityProviderType.GITLAB, found);
+                    return true;
+                })
+                .isPresent();
+        return erased ? found : new ProvenDeletions(List.of(), false);
+    }
+
+    private record Answers(
+            GitLabCalls.Access access, HttpGraphQlClient graphQl, Duration longest, long nativeId, String path)
+            implements IssueProof {
+        /** Planner, the lowest role that may read every confidential issue of a project. */
+        private static final int SEES_EVERY_ISSUE = 15;
+
+        /**
+         * GitLab hides an issue of these types only if its author is banned or if it is confidential. It also hides an epic
+         * or a requirement that the project has no license or setting for, and a new version can hide more types.
+         */
+        private static final Set<String> SHOWN_TYPES = Set.of("issue", "incident", "task");
+
+        /** Each state of a person whose work GitLab shows. */
+        private static final Set<String> SHOWN_AUTHORS =
+                Set.of("active", "blocked", "ldap_blocked", "blocked_pending_approval", "deactivated");
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Shown(
+                @Nullable Long id,
+
+                @JsonProperty("path_with_namespace") @Nullable
+                String path,
+
+                @JsonProperty("issues_access_level") @Nullable
+                String issues,
+
+                @Nullable Permissions permissions) {}
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Permissions(
+                @JsonProperty("project_access") @Nullable Role project,
+                @JsonProperty("group_access") @Nullable Role group) {
+            boolean showEveryIssue() {
+                return Stream.of(project, group)
+                        .filter(Objects::nonNull)
+                        .anyMatch(role -> role.level() >= SEES_EVERY_ISSUE);
+            }
+        }
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Role(@JsonProperty("access_level") int level) {}
+
+        @JsonIgnoreProperties(ignoreUnknown = true)
+        private record Token(@Nullable List<String> scopes) {}
+
+        @Override
+        public boolean showsRepository() {
+            try {
+                var shown = access.read(longest, Shown.class, "/projects/{project}", nativeId)
+                        .getBody();
+                return shown != null
+                        && Objects.equals(shown.id(), nativeId)
+                        && path.equalsIgnoreCase(shown.path())
+                        && ("enabled".equals(shown.issues()) || "private".equals(shown.issues()))
+                        && shown.permissions() != null
+                        && shown.permissions().showEveryIssue()
+                        && hasTheScopeForAll();
+            } catch (WebClientResponseException refusal) {
+                return hidden(refusal);
+            }
+        }
+
+        /**
+         * A token with fine-grained permissions can lack the one for an item. GitLab then answers as if the item did not
+         * exist, without an error. Such a token does not have this scope.
+         */
+        private boolean hasTheScopeForAll() {
+            var token = access.read(longest, Token.class, "/personal_access_tokens/self")
+                    .getBody();
+            return token != null && token.scopes() != null && token.scopes().contains("api");
+        }
+
+        /**
+         * GitLab hides the issues of a banned person as if they did not exist, and a ban can end. So the same answer must
+         * show the author without one. The project must also count nothing with the number: GitLab
+         * counts most of what it hides, and the stored type can be older than the one in GitLab. It asks by ID, because the
+         * REST API also answers 404 for an issue of some types.
+         */
+        @Override
+        public boolean isGone(StoredIssue issue) {
+            if (issue.authorNativeId() == null || !hasAShownType(issue)) return false;
+            var answer = ScmGraphQlRead.execute(graphQl.documentName("GetIssueExistence")
+                    .variable("item", "gid://gitlab/Issue/" + issue.nativeId())
+                    .variable("project", path)
+                    .variable("number", String.valueOf(issue.number()))
+                    .variable("author", "gid://gitlab/User/" + issue.authorNativeId()));
+            if (answer == null || !answer.isValid() || !answer.getErrors().isEmpty())
+                throw new IllegalStateException("GitLab did not say whether an issue exists");
+            return answer.field("item").getValue() == null
+                    && ("gid://gitlab/Project/" + nativeId)
+                            .equals(answer.field("project.id").getValue())
+                    && Integer.valueOf(0)
+                            .equals(answer.field("project.withNumber.count").getValue())
+                    && answer.field("author.state").getValue() instanceof String state
+                    && SHOWN_AUTHORS.contains(state);
+        }
+
+        private static boolean hasAShownType(StoredIssue issue) {
+            return issue.type() != null && SHOWN_TYPES.contains(issue.type().toLowerCase(Locale.ROOT));
+        }
+
+        /** A read that the tool refuses for the item says nothing. Every other failure is no answer. */
+        private static boolean hidden(WebClientResponseException refusal) {
+            return switch (replyOf(refusal)) {
+                case ProviderReply.NotFound(), ProviderReply.Forbidden() -> false;
+                default -> throw refusal;
+            };
+        }
+
+        private static ProviderReply replyOf(WebClientResponseException refusal) {
+            return ProviderReply.classify(ProviderReply.signalOf(refusal), Instant.now());
+        }
+    }
+}
