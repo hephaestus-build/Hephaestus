@@ -9,6 +9,7 @@ import {
 	AlertDialogHeader,
 	AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
+import { firstNonBlank } from "@/lib/text";
 
 export interface AccountStatusDialogProps {
 	/** The account to block or unblock. It stays set while the dialog closes, so the words do not change. */
@@ -36,7 +37,7 @@ export function AccountStatusDialog({
 	onConfirm,
 }: AccountStatusDialogProps) {
 	const blocked = user?.status === "BLOCKED";
-	const name = user?.displayName ?? "this account";
+	const name = firstNonBlank(user?.displayName) ?? "this account";
 	return (
 		<AlertDialog open={open} onOpenChange={onOpenChange}>
 			<AlertDialogContent>
