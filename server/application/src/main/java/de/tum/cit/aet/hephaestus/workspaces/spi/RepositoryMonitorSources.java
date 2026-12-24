@@ -25,6 +25,9 @@ public interface RepositoryMonitorSources {
     /** Whether the monitor still exists, as the database holds it now. */
     boolean exists(long monitorId);
 
+    /** The workspaces whose monitor holds a proof that the provider's repository is public, in id order. */
+    List<Long> workspacesWithPublicProof(long providerId, long nativeId);
+
     /** The mirrored repositories that a monitor reads. */
     List<Long> sourceRepositoryIds(long monitorId);
 

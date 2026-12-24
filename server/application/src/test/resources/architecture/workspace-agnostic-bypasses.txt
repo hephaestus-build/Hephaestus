@@ -516,7 +516,6 @@ de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQuerie
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.invalidateReaderListings(long, java.util.List, boolean)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.markReadersListed(long, java.time.Instant, long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.restrictPublicAccess(long, long, java.time.Instant)
-de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryObservationQueries.workspacesConfirmedPublic(long)
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.count()
 de.tum.cit.aet.hephaestus.work.scm.domain.repository.RepositoryRepository.deleteAll()
@@ -691,6 +690,7 @@ de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findReadersPr
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsForRemoval(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findSourceRepositoryIdsOfMonitor(java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsByNameWithOwner(java.lang.String)
+de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.findWorkspaceIdsWithPublicProof(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.monitorHoldsAnotherInstancesId(java.lang.Long, java.lang.Long)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateHistoricalBackfillSyncError(java.lang.Long, java.lang.String)
 de.tum.cit.aet.hephaestus.workspaces.RepositoryToMonitorRepository.updateRecentSyncError(java.lang.Long, java.lang.String)

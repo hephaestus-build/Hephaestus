@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.work.scm.domain.repository;
 
 import de.tum.cit.aet.hephaestus.workspaces.event.AgentContextChangedEvent;
+import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryMonitorSources;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Credential;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.Observations;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RepositoryReadersProvider.ReadersRead;
@@ -71,6 +72,7 @@ public class RepositoryObservationStore implements Observations {
     public record Result(boolean applied, @Nullable Repository repository) {}
 
     private final RepositoryObservationQueries queries;
+    private final RepositoryMonitorSources monitors;
 
     @PersistenceContext
     private @Nullable EntityManager entityManager;
@@ -79,8 +81,12 @@ public class RepositoryObservationStore implements Observations {
     private final ApplicationEventPublisher events;
 
     RepositoryObservationStore(
-            RepositoryObservationQueries queries, ObjectMapper mapper, ApplicationEventPublisher events) {
+            RepositoryObservationQueries queries,
+            RepositoryMonitorSources monitors,
+            ObjectMapper mapper,
+            ApplicationEventPublisher events) {
         this.queries = queries;
+        this.monitors = monitors;
         this.mapper = mapper;
         this.events = events;
     }
@@ -177,7 +183,7 @@ public class RepositoryObservationStore implements Observations {
     public void restrictPublicAccess(long providerId, long repositoryId, Instant checkedAt) {
         queries.nativeIdOf(repositoryId)
                 .ifPresent(nativeId -> endingPublicTurns(
-                        nativeId, () -> queries.restrictPublicAccess(providerId, repositoryId, checkedAt)));
+                        providerId, nativeId, () -> queries.restrictPublicAccess(providerId, repositoryId, checkedAt)));
     }
 
     private Result apply(ReadersRead read, Observation observation) {
@@ -192,7 +198,7 @@ public class RepositoryObservationStore implements Observations {
                         : observation.visibility().name(),
                 observation.patch() == null ? null : mapper.writeValueAsString(observation.patch()));
         long id = switch (observation.kind()) {
-            case PRIVATE, NOT_FOUND -> endingPublicTurns(read.repositoryNativeId(), write);
+            case PRIVATE, NOT_FOUND -> endingPublicTurns(read.providerId(), read.repositoryNativeId(), write);
             case PUBLIC, METADATA -> write.getAsLong();
         };
         if (id <= 0) return new Result(id == 0, null);
@@ -206,11 +212,11 @@ public class RepositoryObservationStore implements Observations {
     }
 
     /** Ends the running turns of each workspace for which this write ends the proof that the repository is public. */
-    private long endingPublicTurns(long nativeId, LongSupplier write) {
-        var before = queries.workspacesConfirmedPublic(nativeId);
+    private long endingPublicTurns(long providerId, long nativeId, LongSupplier write) {
+        var before = monitors.workspacesWithPublicProof(providerId, nativeId);
         long result = write.getAsLong();
         if (before.isEmpty()) return result;
-        var after = Set.copyOf(queries.workspacesConfirmedPublic(nativeId));
+        var after = Set.copyOf(monitors.workspacesWithPublicProof(providerId, nativeId));
         before.stream()
                 .filter(workspaceId -> !after.contains(workspaceId))
                 .forEach(workspaceId -> events.publishEvent(new AgentContextChangedEvent(workspaceId)));

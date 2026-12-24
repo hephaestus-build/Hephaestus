@@ -103,6 +103,11 @@ public class WorkspaceRepositoryMonitorsAdapter
     }
 
     @Override
+    public List<Long> workspacesWithPublicProof(long providerId, long nativeId) {
+        return monitors.findWorkspaceIdsWithPublicProof(providerId, nativeId);
+    }
+
+    @Override
     public List<Long> sourceRepositoryIds(long monitorId) {
         return monitors.findSourceRepositoryIdsOfMonitor(monitorId);
     }

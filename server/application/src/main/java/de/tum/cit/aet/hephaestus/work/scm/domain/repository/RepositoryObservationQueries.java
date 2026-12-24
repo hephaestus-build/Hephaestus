@@ -60,14 +60,6 @@ interface RepositoryObservationQueries extends org.springframework.data.reposito
             @Param("visibility") @Nullable String visibility,
             @Param("patch") @Nullable String patch);
 
-    @WorkspaceAgnostic("One provider-wide observation can end the public access of several workspaces")
-    @Query(value = """
-            SELECT DISTINCT m.workspace_id FROM public.repository_to_monitor AS m
-            WHERE m.native_id = :nativeId AND m.public_observation_at IS NOT NULL
-            ORDER BY m.workspace_id
-            """, nativeQuery = true)
-    List<Long> workspacesConfirmedPublic(@Param("nativeId") long nativeId);
-
     @Query("SELECT r.nativeId FROM Repository r WHERE r.id = :repositoryId")
     Optional<Long> nativeIdOf(@Param("repositoryId") long repositoryId);
 
