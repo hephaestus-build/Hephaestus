@@ -402,6 +402,9 @@ export const adminListLlmCallPoolsResponseTransformer = async (
 
 const llmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}
@@ -2258,6 +2261,9 @@ export const submitHostVersionResponseTransformer = async (
 
 const workspaceLlmConnectionSchemaResponseTransformer = (data: any) => {
 	data.createdAt = new Date(data.createdAt);
+	if (data.keyRefusedAt) {
+		data.keyRefusedAt = new Date(data.keyRefusedAt);
+	}
 	if (data.updatedAt) {
 		data.updatedAt = new Date(data.updatedAt);
 	}

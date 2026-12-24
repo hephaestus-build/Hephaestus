@@ -170,10 +170,18 @@ export const zAccountAiChoice = z.object({
 
 export const zAccountAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiChoiceRequest = z.object({
 	choice: zAiChoice,
+	wordingVersion: z
+		.string()
+		.regex(/\d{4}-\d{2}-\d{2}/)
+		.optional(),
 });
 
 export const zAiModelBrand = z.enum([
@@ -2831,6 +2839,7 @@ export const zLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
@@ -8700,6 +8709,7 @@ export const zWorkspaceLlmConnection = z.object({
 	enabled: z.boolean(),
 	hasApiKey: z.boolean(),
 	id: z.int(),
+	keyRefusedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),
 	purposes: z.array(zModelPurpose),
 	slug: z.string(),
 	updatedAt: z.iso.datetime({ offset: true }).pipe(z.coerce.date()).optional(),

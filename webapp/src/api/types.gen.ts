@@ -25,6 +25,11 @@ export type AccountAiChoice = {
 
 export type AccountAiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AccountAppRole = "USER" | "APP_ADMIN";
@@ -331,6 +336,11 @@ export type AiChoice = "NO_AI" | "IN_HOUSE_ONLY" | "CLOUD";
 
 export type AiChoiceRequest = {
 	choice: AiChoice;
+	/**
+	 * the version of the wording that the screen showed with the choice. A page from before this
+	 * field sends none, and its choice counts too: a person can always answer No AI.
+	 */
+	wordingVersion?: string;
 };
 
 export type AiModelBrand =
@@ -4228,6 +4238,10 @@ export type LlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
@@ -11504,6 +11518,10 @@ export type WorkspaceLlmConnection = {
 	 * Connection ID
 	 */
 	id: number;
+	/**
+	 * When the provider first refused the stored API key; absent while no refusal is known
+	 */
+	keyRefusedAt?: Date;
 	/**
 	 * The purposes a model on this connection can serve, from its protocol
 	 */
