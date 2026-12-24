@@ -39,7 +39,7 @@ class SourceConnectionReader implements SourceConnections {
 
     @Override
     public Optional<SourceConnection> findActive(long workspaceId) {
-        return onlyActive(connections.findSourceConnections(workspaceId, null))
+        return onlyActive(connections.findSourceConnections(workspaceId, null, sourceKinds()))
                 .flatMap(SourceConnectionReader::toSource);
     }
 
@@ -69,7 +69,7 @@ class SourceConnectionReader implements SourceConnections {
 
     @Override
     public Optional<SourceConnection> find(long workspaceId, long connectionId) {
-        return connections.findSourceConnections(workspaceId, connectionId).stream()
+        return connections.findSourceConnections(workspaceId, connectionId, sourceKinds()).stream()
                 .findFirst()
                 .flatMap(SourceConnectionReader::toSource);
     }
@@ -100,6 +100,10 @@ class SourceConnectionReader implements SourceConnections {
                 connection.getConfig(),
                 connection.getProviderAccountId(),
                 connection.getProblems()));
+    }
+
+    private static IntegrationKind[] sourceKinds() {
+        return SOURCE_KINDS.toArray(IntegrationKind[]::new);
     }
 
     /** Empty for a row whose settings belong to another provider: it grants no source. */

@@ -161,15 +161,10 @@ class SourceConnectionReaderTest extends BaseUnitTest {
         assertThat(health.providerSuspended()).isEqualTo(problem == ConnectionProblemType.PROVIDER_SUSPENDED);
     }
 
-    @Test
-    void shouldKnowEverySourceKindThatTheQueryNames() {
-        assertThat(SourceConnectionReader.SOURCE_KINDS)
-                .as("ConnectionRepository.findSourceConnections names these kinds")
-                .containsExactly(IntegrationKind.GITHUB, IntegrationKind.GITLAB);
-    }
-
     private void active(SourceConnectionRow... rows) {
-        when(connections.findSourceConnections(42L, null)).thenReturn(List.of(rows));
+        when(connections.findSourceConnections(
+                        42L, null, SourceConnectionReader.SOURCE_KINDS.toArray(IntegrationKind[]::new)))
+                .thenReturn(List.of(rows));
     }
 
     private static SourceConnectionRow row(

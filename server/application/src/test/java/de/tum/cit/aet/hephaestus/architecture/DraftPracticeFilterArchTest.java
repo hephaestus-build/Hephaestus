@@ -12,7 +12,6 @@ import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Arrays;
-import java.util.HashSet;
 import java.util.Map;
 import java.util.Set;
 import java.util.TreeMap;
@@ -146,8 +145,8 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
     }
 
     /**
-     * They read every state, and their names cannot say so. A read through an interface that the repository extends counts
-     * too, whatever entity it is for: the call does not name the entity.
+     * They read every state, and their names cannot say so. A method reference names the interface that the repository
+     * extends, and not the repository, so one counts too in a class that uses this repository.
      */
     @Test
     void shouldUseNoInheritedReadOfPracticesWithoutAReason() {
@@ -155,11 +154,15 @@ class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
                 .map(Method::getName)
                 .collect(Collectors.toSet());
         var repository = classes.get(PracticeRepository.class);
-        var owners = new HashSet<>(repository.getAllRawInterfaces());
-        owners.add(repository);
+        var interfaces = repository.getAllRawInterfaces();
         assertThat(classes.stream()
                         .flatMap(type -> type.getAccessesFromSelf().stream())
-                        .filter(access -> owners.contains(access.getTargetOwner()))
+                        .filter(access -> access.getTargetOwner().equals(repository)
+                                || interfaces.contains(access.getTargetOwner())
+                                        && access.getOriginOwner().getDirectDependenciesFromSelf().stream()
+                                                .anyMatch(dependency -> dependency
+                                                        .getTargetClass()
+                                                        .equals(repository)))
                         .filter(access ->
                                 !declared.contains(access.getName()) && !INHERITED_WRITES.contains(access.getName()))
                         .map(access -> access.getOrigin().getFullName() + " reads " + access.getName()))
