@@ -21,6 +21,11 @@ public enum PrivacyJournalKind {
     CONNECTION_KEPT("workspaceId", "connectionId"),
     CONNECTION_ERASED("workspaceId", "connectionId"),
     COLLECTION_ERASED("workspaceId", "connectionId", "collectionId"),
+    /**
+     * An instance admin erased the provider namespace of a purged personal workspace, and the login on these of its
+     * connections. The list is empty when only the workspace carried the login.
+     */
+    NAMESPACE_ERASED("workspaceId", "connectionIds"),
     ENTRY_DELETED("workspaceId", "entryId"),
     /** A developer deleted their whole conversation in a workspace, at {@code through}; the fact lists what it erased. */
     CONVERSATION_DELETED("workspaceId", "accountId", "through"),
@@ -43,7 +48,12 @@ public enum PrivacyJournalKind {
     ACCOUNT_SUSPENDED("accountId"),
     SESSION_REVOKED("accountId", "through", "target"),
     CONSENT_WITHDRAWN("accountId", "consentId"),
-    /** A person chose less AI than before, at {@code decidedAt}. A choice that permits more is no privacy fact. */
+    /** An instance admin deleted a login provider. Recovery turns it off, so nobody signs in through it again. */
+    LOGIN_PROVIDER_DELETED("loginProviderId"),
+    /**
+     * A person chose less AI than before, or first chose No AI or In-house, at {@code decidedAt}. A choice that permits
+     * more is no privacy fact.
+     */
     AI_CHOICE_NARROWED("accountId", "choice", "decidedAt"),
     RESEARCH_DATASET_RELEASED("datasetId", "workspaceId", "receiptDigest", "releasedAt", "useUntil", "subjectLinks"),
     RESEARCH_REMOVAL_OWED("datasetId", "rowKey", "reason"),

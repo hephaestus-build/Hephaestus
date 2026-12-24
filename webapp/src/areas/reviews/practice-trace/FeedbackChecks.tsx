@@ -75,9 +75,6 @@ export function FeedbackChecks({ checks, inChecksSection = false }: FeedbackChec
 									<p className="text-xs">{FEEDBACK_CHECK_REASON_SENTENCES[check.reason]}</p>
 								)}
 								<CheckFacts facts={check.facts} />
-								<p className="min-w-0 text-xs break-all text-muted-foreground">
-									{settingsLine(check.facts)}
-								</p>
 							</AccordionContent>
 						</AccordionItem>
 					);
@@ -100,10 +97,4 @@ function CheckFacts({ facts }: { facts: FeedbackCheckFacts }) {
 			))}
 		</dl>
 	);
-}
-
-function settingsLine(facts: FeedbackCheckFacts): string {
-	return facts.admittedRolloutRevision === facts.evaluatedRolloutRevision
-		? `Workspace settings ${facts.admittedRolloutRevision}`
-		: `Admitted under workspace settings ${facts.admittedRolloutRevision}, checked against ${facts.evaluatedRolloutRevision}`;
 }

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.MonitoredRepositoryQuery;
 import de.tum.cit.aet.hephaestus.workspaces.review.PracticeReviewScopeSummaryDTO;
 import de.tum.cit.aet.hephaestus.workspaces.review.dto.ReviewScopeRepositoryDTO;
@@ -37,6 +38,7 @@ public class PracticeReviewCoverageService {
     private final MonitoredRepositoryQuery monitored;
     private final MembershipReviewSelection selections;
     private final ReviewRepositoryScope reviewRepositories;
+    private final ProductItemQuery productItems;
 
     public Map<String, List<String>> generatedPaths(ReviewWorkspace workspace) {
         var indexed = monitored.repositories(workspace.id()).values().stream()
@@ -180,6 +182,28 @@ public class PracticeReviewCoverageService {
     /** The eligible members and the review scope that every practice of one admission is checked against, read once. */
     public Admission admission(ReviewWorkspace workspace) {
         return new Admission(eligibleAccountIds(workspace.id()), scope(workspace));
+    }
+
+    /**
+     * Whether the review scope covers the repository and the base branch of work that is already under review, as both
+     * are now. Work without a base branch, such as an issue or a repository under a scan, needs only its repository.
+     * Work that cannot be read stays covered: that is no scope decision, and the capture and the feedback gate name the
+     * reason.
+     */
+    public boolean admitsWork(long workspaceId, WorkspaceReviewScope scope, long itemId) {
+        if (scope.repositoryMode() == ReviewScopeMode.ALL) return true;
+        Long repository = items.repositoryItemId(workspaceId, itemId);
+        if (repository == null || scope.admitsRepository(repository, null, true)) return true;
+        if (!scope.admitsRepository(repository, null, false)) return false;
+        var work = productItems.find(workspaceId, itemId).orElse(null);
+        // A pin of a repository or a file fetches its mirror, which no transaction may do.
+        if (work == null || !ReviewPlanner.hasBaseBranch(work.kind())) return true;
+        try {
+            String branch = productItems.pin(work, null).state().get("baseBranch");
+            return branch == null || scope.admitsRepository(repository, branch, true);
+        } catch (ItemCaptureException unreadable) {
+            return true;
+        }
     }
 
     public record Admission(Set<Long> eligible, WorkspaceReviewScope scope) {

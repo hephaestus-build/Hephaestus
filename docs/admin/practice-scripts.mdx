@@ -62,7 +62,7 @@ export default definePracticeScript({
   meta: {},
   async run(ctx) {
     const work = scm(ctx, "scm.pull_request");
-    return ctx.review({ facts: { changedFiles: work.item.changed_files } });
+    return ctx.review({ facts: { draft: work.item.is_draft } });
   },
 });
 ```
@@ -181,8 +181,8 @@ You can still call `ctx.review` after such a failure. The coverage of its result
 
 The script context has no model slots and no model helpers.
 `ctx.review` uses the review model that the workspace assigns.
-In a team workspace, the developer's AI choice does not select the model.
-A developer who chose **No AI** gets no review.
+In a team workspace, a developer who chose **In-house** gets a review only from the **In-house** assignment.
+A developer who chose **No AI** gets no review. No other AI choice selects the model.
 The workspace sets the model and its budget, as [AI models and spending](/user/ai-models) describes.
 
 ## Limits

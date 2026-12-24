@@ -216,6 +216,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     "MentorWorkPlaceRepository.leaseLive",
                     "MentorWorkPlaceRepository.leaseOrSkip",
                     "MentorWorkPlaceRepository.settle",
+                    // A native call of a database function; each column of the record is a distinct @Param.
+                    "ReviewFeedbackRepository.write",
                     "ResultRepository.findReuseCandidate");
 
             ArchCondition<JavaClass> haveMethodsWithLimitedParams =
@@ -485,6 +487,8 @@ class CodeQualityTest extends HephaestusArchitectureTest {
                     // only
                     // when GitLab is enabled (@ConditionalOnProperty)
                     "SlackJoinAdapter", // Settles joins on the server even when the Slack client is disabled.
+                    "SlackAnswerDeleteAdapter", // Ends the delete of an answer on the server even when Slack is off and
+                    // no client exists
                     "SlackReplyDeleteAdapter", // Settles an erasure's reply deletes on the server even when the
                     // Slack integration is disabled: the reply is then listed for the administrator.
                     "PracticesPersonDataCatalog", // SlackReplyDeletion exists only while Slack is enabled; without

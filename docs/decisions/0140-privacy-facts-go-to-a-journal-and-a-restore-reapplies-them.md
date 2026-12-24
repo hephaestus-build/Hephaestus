@@ -134,6 +134,16 @@ A person's AI choice permits the use of AI for their work, so a choice that perm
 It is the kind `AI_CHOICE_NARROWED`. A choice that permits more stays a setting that a restore loses (decision 12).
 The recovery also withdraws every confirmation that the choice covers personal conversations, because the journal does not record when a person withdraws one.
 
+## Update — 2026-12-24: a first In-house answer is a grant ending too
+
+In-house now limits the reviews of a person's work in a team workspace, and a missing answer does not limit them ([ADR 0178](0178-ai-processing-is-authorized-for-each-purpose-under-the-tightest-rule.md#amendment-of-2026-12-24-in-house-limits-team-reviews)).
+So a first answer of In-house permits less than no answer. It is a fact, and a recovery gives it to an account without an answer.
+
+This is an exception to the rule that a replay only narrows access.
+For work in a person's own scope, a missing answer allows no model, and the repeated answer allows an In-house model.
+We accept that, because it is the answer that the person gave.
+Personal conversations still wait until the person confirms the choice again.
+
 ## Revisit trigger
 
 - A restore drill finds a fact that the journal did not hold.

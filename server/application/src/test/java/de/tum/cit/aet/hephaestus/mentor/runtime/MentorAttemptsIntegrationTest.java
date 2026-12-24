@@ -144,6 +144,9 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     /** The Slack adapter that the server wires for the mentor's store evidence. */
@@ -294,7 +297,17 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
     private MentorAttempts wiring(
             MentorAuthorization authority, MentorSourceEvidence evidence, List<MentorRequestKindRules> kinds) {
         return new MentorAttempts(
-                attemptRows, copies, workspaceLocks, fence, owners, authority, evidence, kinds, signals, exhausted);
+                attemptRows,
+                copies,
+                workspaceLocks,
+                fence,
+                owners,
+                authority,
+                evidence,
+                kinds,
+                signals,
+                exhausted,
+                endings);
     }
 
     /** The Slack store's evidence port as the server wires it, for this test's own fence. */
@@ -1252,7 +1265,8 @@ class MentorAttemptsIntegrationTest extends BaseIntegrationTest {
                     store(),
                     List.of(),
                     signals,
-                    exhausted);
+                    exhausted,
+                    endings);
             return Objects.requireNonNull(new TransactionTemplate(transactions)
                     .execute(status -> pass.control(account, MentorRequest.Kind.MESSAGE, 10)));
         });

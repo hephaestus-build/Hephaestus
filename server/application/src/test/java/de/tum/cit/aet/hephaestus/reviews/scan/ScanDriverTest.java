@@ -5,7 +5,9 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -13,6 +15,7 @@ import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.platform.logging.LogCapture;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
@@ -22,6 +25,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewMemberAiPolicy;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewQueue;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanReuse;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewScanStore;
@@ -32,21 +36,28 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
 import de.tum.cit.aet.hephaestus.reviews.spi.ScanExecutionSnapshot;
 import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NoSuchElementException;
 import java.util.Optional;
 import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.stream.Stream;
+import org.assertj.core.api.InstanceOfAssertFactories;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.mockito.ArgumentMatchers;
 import org.springframework.dao.DataAccessResourceFailureException;
@@ -87,6 +98,16 @@ class ScanDriverTest extends BaseUnitTest {
         lenient().when(scans.pending(anyLong(), any(), anyInt())).thenReturn(List.of(assignment));
     }
 
+    private void givenActive(ScanExecutionSnapshot... states) {
+        when(scans.active(anyInt()))
+                .thenReturn(Stream.of(states)
+                        .map(state -> new ReviewScanStore.ActiveScan(
+                                state.review().workspaceId(), state.review().id()))
+                        .toList());
+        for (var state : states)
+            when(scans.lock(state.review().workspaceId(), state.review().id())).thenReturn(state);
+    }
+
     private ScanExecutionSnapshot state(long listed, long judged, long reused, long withheld, boolean cancel) {
         return new ScanExecutionSnapshot(
                 review,
@@ -94,6 +115,7 @@ class ScanDriverTest extends BaseUnitTest {
                 BigDecimal.TEN,
                 NOW.minusSeconds(30),
                 cancel,
+                false,
                 true,
                 true,
                 Set.of(31L),
@@ -209,6 +231,7 @@ class ScanDriverTest extends BaseUnitTest {
                 BigDecimal.TEN,
                 NOW.minusSeconds(3600),
                 false,
+                false,
                 true,
                 true,
                 Set.of(31L),
@@ -256,8 +279,7 @@ class ScanDriverTest extends BaseUnitTest {
     void shouldCloseWithUnknownAttributionWhenAJobRecordsThatCancellation(
             long judged, long withheld, ReviewStatus expectedStatus) {
         var state = state(judged + 1, judged, 0, withheld, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                         review.id(), 1L, ReviewJobCancellationReason.PERSON_ATTRIBUTION_UNKNOWN))
                 .thenReturn(true);
@@ -309,13 +331,14 @@ class ScanDriverTest extends BaseUnitTest {
                 false,
                 false,
                 false,
+                false,
                 Set.of(),
                 0,
                 0,
                 0,
                 0);
-        when(scans.active(anyInt())).thenReturn(List.of(initial));
-        when(scans.lock(1, review.id())).thenReturn(initial, initial, recorded);
+        givenActive(initial);
+        when(scans.lock(1, review.id())).thenReturn(initial, initial, initial, recorded);
         when(reviews.start(1, review.id())).thenReturn(true);
         var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
         when(inventory.prepare(review)).thenAnswer(call -> {
@@ -375,8 +398,7 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldCloseATeamScanThatNoTeamAiRulePermitsBeforeReuseOrBudget() {
         var state = state(3, 0, 0, 0, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(budget.refusesTeamWork(state)).thenReturn(true);
 
         running().tick();
@@ -390,8 +412,7 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldKeepWhatARefusedTeamScanMeasuredBefore() {
         var state = state(3, 1, 1, 0, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(budget.refusesTeamWork(state)).thenReturn(true);
 
         running().tick();
@@ -416,8 +437,7 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldSkipReuseAfterATeamClaimCancelEvenWhenTheRuleNowPermitsWork() {
         var state = state(3, 0, 0, 1, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(jobs.existsByReviewIdAndWorkspaceIdAndCancellationReason(
                         review.id(), 1L, ReviewJobCancellationReason.TEAM_AI_NOT_PERMITTED))
                 .thenReturn(true);
@@ -432,8 +452,7 @@ class ScanDriverTest extends BaseUnitTest {
     void shouldNotCancelAQueuedFileAsRequesterWhenTheTeamRuleRefusesIt() {
         var state = state(3, 0, 0, 0, false);
         var job = RuntimeReviewTestData.job();
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(budget.refusesTeamWork(state)).thenReturn(true);
         when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(job.getId()));
 
@@ -447,8 +466,7 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldLeaveTheScanOpenWhenTheTeamRuleFailsDuringBudgetBinding() {
         var state = state(3, 0, 0, 0, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
-        when(scans.lock(1, review.id())).thenReturn(state);
+        givenActive(state);
         when(budget.permits(state, List.of(assignment)))
                 .thenThrow(new ReviewMemberAiPolicy.TeamAiRuleUnreadable(
                         new DataAccessResourceFailureException("Rule read failed")));
@@ -462,12 +480,207 @@ class ScanDriverTest extends BaseUnitTest {
     @Test
     void shouldLeaveTheScanOpenWhenTheTeamAiRuleCannotBeRead() {
         var state = state(3, 0, 0, 0, false);
-        when(scans.active(anyInt())).thenReturn(List.of(state));
+        givenActive(state);
         when(budget.refusesTeamWork(state)).thenThrow(new IllegalStateException("The rule cannot be read"));
 
         running().tick();
 
         verifyNoInteractions(reviews, reuse, queue);
         verify(budget, never()).permits(any(), any());
+    }
+
+    private ScanExecutionSnapshot scan(
+            ReviewSnapshot scanned,
+            ReviewStatus status,
+            Instant createdAt,
+            boolean cancel,
+            boolean itemRemoved,
+            boolean recorded) {
+        return new ScanExecutionSnapshot(
+                scanned,
+                status,
+                BigDecimal.TEN,
+                createdAt,
+                cancel,
+                itemRemoved,
+                recorded,
+                recorded,
+                recorded ? Set.of(31L) : Set.of(),
+                recorded ? 1 : 0,
+                0,
+                0,
+                0);
+    }
+
+    /** The scan's item is gone and its files are listed. */
+    private ScanExecutionSnapshot removed(boolean cancel, Instant createdAt) {
+        return scan(review, ReviewStatus.RUNNING, createdAt, cancel, true, true);
+    }
+
+    private ReviewSnapshot inAnotherWorkspace() {
+        return new ReviewSnapshot(
+                UUID.randomUUID(),
+                2,
+                new ItemRef(2, 3, review.item().kind(), 21L, null, null),
+                ReviewKind.SCAN,
+                review.version(),
+                ReviewOrigin.REQUEST,
+                1,
+                review.practices());
+    }
+
+    @Test
+    void shouldEndAQueuedScanOfARemovedItemAndListAnotherWorkspacesFilesInTheSameTick() {
+        var gone = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, true, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        givenActive(gone, other);
+        when(reviews.start(2, other.review().id())).thenReturn(true);
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(other.review())).thenReturn(prepared);
+
+        try (var log = new LogCapture(ScanDriver.class)) {
+            running().tick();
+
+            assertThat(log.events("practice_review.item_removed"))
+                    .containsExactly(Map.of(
+                            "event.name",
+                            "practice_review.item_removed",
+                            "review.id",
+                            review.id().toString(),
+                            "workspace.id",
+                            "1"));
+        }
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+        verify(inventory).record(other.review(), prepared);
+        verify(inventory, never()).prepare(review);
+        verify(budget, never()).refusesTeamWork(gone);
+        verify(reuse, never()).reuseListed(eq(1L), any(), any());
+    }
+
+    @Test
+    void shouldCancelTheRunningFileOfARemovedItemAndCloseAfterItSettles() {
+        var gone = removed(false, NOW.minusSeconds(30));
+        var job = RuntimeReviewTestData.job().getId();
+        givenActive(gone);
+        when(jobs.findActiveId(any(), anyLong(), any()))
+                .thenReturn(Optional.of(job))
+                .thenReturn(Optional.empty());
+        when(jobs.hasUnsettledInvocation(1, review.id())).thenReturn(true, false);
+        var driver = running();
+
+        driver.tick();
+        verify(lifecycle).cancel(1L, job, ReviewJobCancellationReason.REVIEW_ENDED);
+        driver.tick();
+        verifyNoInteractions(reviews);
+
+        driver.tick();
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+        verifyNoInteractions(budget, reuse, queue);
+    }
+
+    @Test
+    void shouldAdvanceAnotherWorkspacesScanWhenAScanCannotBeLoaded() {
+        var other = scan(inAnotherWorkspace(), ReviewStatus.RUNNING, NOW.minusSeconds(20), false, false, true);
+        givenActive(state(1, 0, 0, 0, false), other);
+        when(scans.lock(1, review.id())).thenThrow(new NoSuchElementException("The workspace was purged"));
+        when(budget.permits(other, List.of(assignment))).thenReturn(true);
+
+        try (var log = new LogCapture(ScanDriver.class)) {
+            running().tick();
+
+            assertThat(log.events("practice_review.scan_load_failed"))
+                    .singleElement(InstanceOfAssertFactories.map(String.class, String.class))
+                    .containsEntry("review.id", review.id().toString())
+                    .containsEntry("workspace.id", "1");
+        }
+
+        verify(queue).enqueue(other.review(), assignment.item().itemId(), List.of(assignment.id()));
+        verifyNoInteractions(reviews);
+    }
+
+    @Test
+    void shouldAdvanceAnotherWorkspacesScanWhenAFailedScanCannotClose() {
+        var failing = state(1, 0, 0, 0, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.RUNNING, NOW.minusSeconds(20), false, false, true);
+        givenActive(failing, other);
+        when(budget.permits(failing, List.of(assignment))).thenThrow(new IllegalStateException("Unexpected fault"));
+        when(budget.permits(other, List.of(assignment))).thenReturn(true);
+        doThrow(new IllegalStateException("The review cannot close"))
+                .when(reviews)
+                .complete(eq(1L), eq(review.id()), any());
+
+        running().tick();
+
+        verify(queue).enqueue(other.review(), assignment.item().itemId(), List.of(assignment.id()));
+    }
+
+    /** A tick lists the files of one scan. One that can neither list nor close must not take that turn for ever. */
+    @Test
+    void shouldListAnotherWorkspacesFilesWhenAScanCanNeitherBeListedNorClose() {
+        var failing = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        var other = scan(inAnotherWorkspace(), ReviewStatus.QUEUED, NOW.minusSeconds(20), false, false, false);
+        givenActive(failing, other);
+        when(reviews.start(anyLong(), any())).thenReturn(true);
+        when(inventory.prepare(review))
+                .thenThrow(new ScanService.EnumerationFailure(ReviewStopReason.ENUMERATION_FAILED));
+        doThrow(new IllegalStateException("The review cannot close"))
+                .when(reviews)
+                .complete(eq(1L), eq(review.id()), any());
+        var prepared = new ScanService.PreparedInventory(List.of(), Map.of(), List.of());
+        when(inventory.prepare(other.review())).thenReturn(prepared);
+        var listed = new HashMap<UUID, ScanService.PreparedInventory>();
+        doAnswer(call -> listed.put(call.<ReviewSnapshot>getArgument(0).id(), call.getArgument(1)))
+                .when(inventory)
+                .record(any(), any());
+
+        running().tick();
+
+        assertThat(listed).containsExactly(Map.entry(other.review().id(), prepared));
+    }
+
+    @ParameterizedTest
+    @CsvSource({"true, 30", "false, 3600", "true, 3600"})
+    void shouldEndTheScanOfARemovedItemThatAPersonCancelledOrThatIsPastItsDeadline(boolean cancel, long age) {
+        var gone = removed(cancel, NOW.minusSeconds(age));
+        givenActive(gone);
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+        verifyNoInteractions(budget, reuse, queue);
+    }
+
+    @Test
+    void shouldKeepThePersonsCancellationOfAFileWhenItsItemIsAlsoRemoved() {
+        var job = RuntimeReviewTestData.job().getId();
+        when(jobs.findActiveId(any(), anyLong(), any())).thenReturn(Optional.of(job));
+
+        driver.advance(removed(true, NOW.minusSeconds(30)));
+
+        verify(lifecycle).cancel(1L, job);
+        verifyNoInteractions(reviews);
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {true, false})
+    void shouldRecordNoFilesAndNoFailureWhenTheItemIsRemovedWhileItsFilesAreListed(boolean listingFails) {
+        var before = scan(review, ReviewStatus.QUEUED, NOW.minusSeconds(30), false, false, false);
+        var after = scan(review, ReviewStatus.RUNNING, NOW.minusSeconds(30), false, true, false);
+        givenActive(before);
+        when(scans.lock(1, review.id())).thenReturn(before, before, after);
+        when(reviews.start(1, review.id())).thenReturn(true);
+        if (listingFails)
+            when(inventory.prepare(review))
+                    .thenThrow(new ScanService.EnumerationFailure(ReviewStopReason.ENUMERATION_FAILED));
+        else
+            when(inventory.prepare(review))
+                    .thenReturn(new ScanService.PreparedInventory(List.of(), Map.of(), List.of()));
+
+        running().tick();
+
+        assertCompletion(ReviewStatus.CANCELLED, ReviewStopReason.CANCELLED);
+        verify(inventory, never()).record(any(), any());
+        verifyNoInteractions(queue);
     }
 }

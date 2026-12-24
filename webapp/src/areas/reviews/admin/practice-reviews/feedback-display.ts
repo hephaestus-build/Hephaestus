@@ -17,6 +17,11 @@ const FOOTER_LINES = [
 		"Practice review",
 		String.raw`(?: &middot; [^<>\n]+?)?\. This feedback is AI-generated and can be inaccurate\. Answer or disagree in \[Hephaestus\]${LINK}\.`,
 	],
+	[
+		"This feedback is AI-generated and can be inaccurate",
+		String.raw`\. Answer or disagree in \[Hephaestus\]${LINK}\.`,
+	],
+	// The footer of a line comment from before it said that the feedback can be inaccurate.
 	["AI-generated feedback", String.raw`\. Answer or disagree in \[Hephaestus\]${LINK}\.`],
 	["[Why you see this and how to stop it]", LINK],
 ].map(

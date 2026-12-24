@@ -28,7 +28,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Do item reviews end complete? | `practice_review_ended_total` | `HephaestusReviewsIncomplete` |
 | Which items got no result, and why? | `practice_review_items_ended_total`, by `state` and `reason` | `HephaestusReviewsIncomplete` |
 | How many results does a partial capture cost, and which gap causes it? | `practice_result_source_gaps_total`, by `item`, `source`, `gap` and `declared` | None. The [runbook](./production-operations-runbook#practice-reviews-and-sandboxes) gives the action |
-| Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing` |
+| Does feedback reach each destination, and why was it withheld? | `practice_feedback_settled_total`, by `destination`, `state` and `reason` | `HephaestusFeedbackDeliveriesFailing`, `HephaestusFeedbackNotWritten` |
 | Can the composer write copies on the work that pass the guardrails? | `practice_copy_guardrail_checks_total`, by `outcome` | `HephaestusCopyGuardrailRefusing` |
 | How long after a push or a request does the developer get feedback? | `practice_review_first_delivery_seconds` | `HephaestusFeedbackDeliverySlow` |
 | Do feedback sends repeatedly retry? | `practice_feedback_send_attempts` and `practice_feedback_send_readback_limit` | `HephaestusFeedbackSendRetrying` |
@@ -36,7 +36,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Does the outbox carry out its actions, and do any end uncertain? | `action_backlog`, `action_oldest_due_seconds`, `action_oldest_open_seconds`, `action_ended_total`, by `kind` | `HephaestusOutboxStalled`, `HephaestusOutboxUncertain`, `HephaestusOutboxWaitingLong`, `HephaestusOutboxFailing` |
 | Does email reach the mail server? | `notification_email_delivery_total`, by `kind` and `outcome` | `HephaestusEmailNotSent` |
 | Do review attempts fail, and where? | `agent_job_total`, `agent_job_infra_retry_requeued_total`, `agent_run_reaped_total` | `HephaestusAgentJobsFailing` and the other review alerts |
-| How long does each stage of a review take? | `agent_job_stage_duration_seconds`, by `stage` and `outcome`. Admission: `http_server_requests_seconds` on the two [admission routes](./metrics#agent-job-metrics) | None |
+| How long does each stage of a review take? | `agent_job_stage_duration_seconds`, by `stage` and `outcome`. Admission: `http_server_requests_seconds` on the two [admission routes](./metrics#agent-job-metrics) | `HephaestusReviewStageSlow` |
 | Which statements take the most database time, and do tables collect dead rows? | `pg_stat_statements_seconds_total` by `queryid`, `pg_stat_user_tables_n_dead_tup`, `pg_long_running_transactions_oldest_timestamp_seconds`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusDatabaseDeadlocks`, `HephaestusDatabaseTransactionOpenLong`, `HephaestusDatabaseDeadRowsHigh`, `HephaestusDatabaseTransactionIdAgeHigh` |
 | Does PostgreSQL answer? | `pg_up` and the exporter target's `up`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusPostgresDown`, `HephaestusPostgresExporterMissing` |
 | Do the clients use up the connections of PostgreSQL? | `pg_stat_database_numbackends`, `pg_settings_max_connections`, `pg_settings_superuser_reserved_connections`, `pg_settings_reserved_connections`, with the [database metrics](./monitoring#turn-on-database-metrics) on | `HephaestusPostgresConnectionsHigh` |
@@ -48,7 +48,7 @@ The alert or the objective tells the operator when the answer needs work.
 | Did a server lose its model calls in flight? | `llm_pool_permits_expired_total`, `llm_pool_lease_renewal_failures_total` | `HephaestusModelPermitsExpired`, `HephaestusModelPermitRenewalFailing` |
 | Do erasure and retention run, and do they finish? | `privacy_job_completed_total`, by `exported_job` and `outcome` | `HephaestusPrivacyJobFailing`, `HephaestusPrivacyJobNotRunning` |
 | Do workspace MCP clients connect, and do their tool calls succeed? | `mcp_auth_refusals_total` by `reason`, `mcp_tool_calls_total` by `tool` and `outcome`, and `auth_ratelimit_blocked_total{bucket="mcp-call"}` | `HephaestusMcpToolsFailing` |
-| Can the browser extension read a pull request or issue in every workspace of its reader? | `practice_work_lookup_failures_total` by `part` | `HephaestusWorkLookupFailing` |
+| Can the browser extension read a pull request or issue in every workspace of its reader, and can admins read the feedback of a review? | `practice_work_lookup_failures_total` by `part` | `HephaestusWorkLookupFailing` |
 | Is a container near its memory limit? | cAdvisor | `HephaestusContainerMemoryHigh` |
 | Did the kernel kill a container, or a process in it, for its memory? | kube-state-metrics, `container_oom_events_total` from cAdvisor | `HephaestusContainerOomKilled` |
 | Did the kernel kill any process on a node for its memory? | `node_vmstat_oom_kill` from node-exporter | `HephaestusNodeOomKill` |

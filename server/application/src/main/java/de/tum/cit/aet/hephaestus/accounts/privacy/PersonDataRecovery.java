@@ -38,10 +38,11 @@ import tools.jackson.databind.ObjectMapper;
  * in {@link RecoveryOrder}: disconnects, then workspace purges, then erased documentation collections, deleted
  * conversation messages and records, withdrawn team work, removed teams and team members, changed default project ends,
  * erased Slack channels and Slack messages changed in Slack, Slack participants who opted out, removed repositories and
- * ended memberships, then people, then account blocks, session revocations and consent withdrawals, and last the
- * research disclosure facts. It runs only in a server with background work off, so no scheduled task, claimer or inbox
- * subscriber writes while it skips the purge's quiescence guards; the {@code erasure-recovery} profile turns background
- * work off, and startup stops if anything turns it on again.
+ * ended memberships, then people, then erased workspace namespaces, then account blocks, session revocations, deleted
+ * login providers and consent withdrawals, and last the research disclosure facts. It runs only in a server with
+ * background work off, so no scheduled task, claimer or inbox subscriber writes while it skips the purge's quiescence
+ * guards; the {@code erasure-recovery} profile turns background work off, and startup stops if anything turns it on
+ * again.
  */
 @Component
 @Profile("erasure-recovery")
@@ -194,6 +195,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             int skippedStops = workspaceSteps.reapply(replays, manifest.restorePoint());
             erasures.restrict(restrictOnly);
             Erasures people = reapplyPeople(subjects, administrator, manifest.restorePoint(), settled);
+            workspaceSteps.reapplyNamespaces(replays);
             steps.reapplyAccountFacts(replays, manifest.restorePoint());
             int releasesWithoutDisclosure =
                     researchSteps.reapply(replays, manifest.restorePoint()).size();
@@ -203,6 +205,7 @@ final class PersonDataRecovery implements SmartLifecycle {
             for (var repair : repairs) reerased += repair.repairAll();
             journal.recordReplayed(replays, manifest.restorePoint());
             running = true;
+            boolean signInAvailable = steps.hasSignInProvider();
             log.atInfo()
                     .addKeyValue("event.name", "person_data.recovery.completed")
                     .addKeyValue("person_data.recovery.facts.declared", declared.size())
@@ -221,11 +224,19 @@ final class PersonDataRecovery implements SmartLifecycle {
                     .addKeyValue("person_data.recovery.releases.without_disclosure", releasesWithoutDisclosure)
                     // A stop that a fact of an earlier release cannot restore: an operator stops the project by hand.
                     .addKeyValue("person_data.recovery.repository_stops.skipped", skippedStops)
+                    .addKeyValue("person_data.recovery.login_provider.available", signInAvailable)
                     // An operator reads the status first: a release that the restore cannot reapply needs a person.
                     .addKeyValue(
                             "person_data.recovery.status",
                             releasesWithoutDisclosure > 0 ? "COMPLETED_WITH_UNKNOWN_RELEASES" : "COMPLETED")
                     .log("Erasure recovery completed");
+            if (!signInAvailable) {
+                log.atWarn()
+                        .addKeyValue("event.name", "person_data.recovery.no_login_provider")
+                        .log(
+                                "No enabled login provider is left, so nobody can sign in. Configure a login provider before"
+                                        + " you open the instance.");
+            }
         } catch (IOException | RuntimeException failure) {
             if (failure instanceof RecoveryManifest.Refused refused) reason = refused.reason();
             // Parser and provider exceptions can quote identifying input. Never attach their cause.

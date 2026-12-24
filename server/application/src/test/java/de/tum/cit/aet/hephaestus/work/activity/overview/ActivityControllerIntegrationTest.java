@@ -47,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPeopleDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityPersonDetailDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkDTO;
+import de.tum.cit.aet.hephaestus.work.activity.overview.dto.ActivityWorkListDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.OpenWorkDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityDTO;
 import de.tum.cit.aet.hephaestus.work.activity.overview.dto.PublicActivityPersonDetailDTO;
@@ -2820,6 +2821,11 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
                 .extracting(ActivityWorkDTO::id)
                 .contains("work:" + shownIssue.getId())
                 .doesNotContain("work:" + hiddenIssue.getId());
+        assertThat(workList("/work/list", uri -> uri).content())
+                .extracting(ActivityWorkDTO::id)
+                .contains("work:" + shownIssue.getId())
+                .doesNotContain("work:" + hiddenIssue.getId());
+        get("/people/" + ada.getId() + "/work/list", uri -> uri).isNotFound();
 
         workspaceMembershipService.updateMemberVisibility(workspace.getId(), account, false);
         assertThat(members(uri -> uri)).extracting(row -> row.person().id()).contains(ada.getId(), zoe.getId());
@@ -3151,6 +3157,58 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
 
     @Nested
     class Work {
+
+        @Test
+        void shouldListTheWholeRangeAtOnceForEveryoneAPersonAndTheReader() {
+            int moreThanOnePage = 31;
+            for (int i = 1; i <= moreThanOnePage; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            record(zoe, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -900L, DAY);
+            record(caller, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -901L, DAY);
+            record(
+                    caller,
+                    ActivityEventType.COMMENT_CREATED,
+                    ActivityTargetType.ISSUE_COMMENT,
+                    -902L,
+                    DAY.plusSeconds(1));
+
+            var everyone = workList("/work/list", uri -> uri);
+            assertThat(everyone.tooLong()).isFalse();
+            assertThat(everyone.content()).hasSize(moreThanOnePage + 3);
+            assertThat(everyone.content())
+                    .extracting(ActivityWorkDTO::lastOccurredAt)
+                    .isSortedAccordingTo(Comparator.reverseOrder());
+            assertThat(everyone.coverage().totalRepositories()).isEqualTo(1);
+            assertThat(everyone.coverage().completeRepositories()).isZero();
+            assertThat(workList("/people/" + ada.getId() + "/work/list", uri -> uri)
+                            .content())
+                    .hasSize(moreThanOnePage)
+                    .allSatisfy(work -> assertThat(work.people())
+                            .extracting(person -> person.id())
+                            .containsExactly(ada.getId()));
+            assertThat(workList("/me/work/list", uri -> uri).content()).hasSize(2);
+            assertThat(workList("/me/work/list", uri -> uri.queryParam("kinds", ActivityKind.COMMENTED))
+                            .content())
+                    .singleElement()
+                    .satisfies(work -> assertThat(work.actions())
+                            .containsExactly(new ActivityActionDTO(ActivityKind.COMMENTED, 1)));
+        }
+
+        @Test
+        void shouldListNothingWhenTheRangeHoldsMoreThanTheLimit() {
+            for (int i = 1; i <= ActivityWorkListDTO.LIMIT; i++) {
+                record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -i, DAY.plusSeconds(i));
+            }
+            var atTheLimit = workList("/work/list", uri -> uri);
+            assertThat(atTheLimit.tooLong()).isFalse();
+            assertThat(atTheLimit.content()).hasSize(ActivityWorkListDTO.LIMIT);
+
+            record(ada, ActivityEventType.ISSUE_CREATED, ActivityTargetType.ISSUE, -5000L, DAY);
+            var above = workList("/work/list", uri -> uri);
+            assertThat(above.tooLong()).isTrue();
+            assertThat(above.content()).isEmpty();
+        }
 
         @Test
         void shouldListCommentsAndAnApprovalOnOnePullRequestAsOneEntry() {
@@ -4242,6 +4300,14 @@ class ActivityControllerIntegrationTest extends AbstractWorkspaceIntegrationTest
     private CursorPageDTO<ActivityWorkDTO> work(Function<UriBuilder, UriBuilder> query) {
         return Objects.requireNonNull(
                 get("/work", query).isOk().expectBody(WORK_PAGE).returnResult().getResponseBody());
+    }
+
+    private ActivityWorkListDTO workList(String path, Function<UriBuilder, UriBuilder> query) {
+        return Objects.requireNonNull(get(path, query)
+                .isOk()
+                .expectBody(ActivityWorkListDTO.class)
+                .returnResult()
+                .getResponseBody());
     }
 
     /**

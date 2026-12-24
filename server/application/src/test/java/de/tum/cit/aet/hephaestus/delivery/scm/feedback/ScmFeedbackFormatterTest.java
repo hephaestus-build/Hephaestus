@@ -200,7 +200,7 @@ class ScmFeedbackFormatterTest extends BaseUnitTest {
         assertThat(result)
                 .isEqualTo(
                         "Inline feedback\n\n" + ScmFeedbackFormatter.DISCLOSURE + "\n"
-                                + "<sub>AI-generated feedback. Answer or disagree in"
+                                + "<sub>This feedback is AI-generated and can be inaccurate. Answer or disagree in"
                                 + " [Hephaestus](https://hephaestus.example/w/team/feedback/42).</sub>\n"
                                 + "<sub>[Why you see this and how to stop it](https://hephaestus.example/settings#practice-feedback)</sub>\n");
     }

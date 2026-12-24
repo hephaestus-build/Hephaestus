@@ -120,9 +120,11 @@ class ReviewContextControllerIntegrationTest extends BaseIntegrationTest {
                 .jsonPath("$.reasonLabel.code")
                 .isEqualTo("review-context.request-not-allowed")
                 .jsonPath("$.reasonLabel.text")
-                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.")
+                .isEqualTo(
+                        "Only the author or an assignee, or a workspace admin, can request this review, and only while Hephaestus can read the work.")
                 .jsonPath("$.reasonDescription")
-                .isEqualTo("Only the author or an assignee, or a workspace admin, can request this review.");
+                .isEqualTo(
+                        "Only the author or an assignee, or a workspace admin, can request this review, and only while Hephaestus can read the work.");
     }
 
     @Test

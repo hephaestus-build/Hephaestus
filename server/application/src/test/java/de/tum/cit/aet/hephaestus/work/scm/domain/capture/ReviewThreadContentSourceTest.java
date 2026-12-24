@@ -519,9 +519,7 @@ class ReviewThreadContentSourceTest extends BaseUnitTest {
         live.setId(42L);
         when(reviewRepository.findRecentByPullRequestIdWithAuthor(any(), anyBoolean(), any(), any()))
                 .thenReturn(List.of(erased, live));
-        when(providerLookup.findByType(IdentityProviderType.GITLAB))
-                .thenReturn(List.of(new IdentityProviderLookup.Provider(
-                        7L, IdentityProviderType.GITLAB, "https://gitlab.example")));
+        when(providerLookup.findIdsByType(IdentityProviderType.GITLAB)).thenReturn(List.of(7L));
         when(reviewRepository.findAuthorlessIds(List.of(41L), List.of(7L))).thenReturn(List.of(41L));
 
         Map<String, byte[]> files = new HashMap<>();

@@ -42,7 +42,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
-import java.util.Set;
 import java.util.UUID;
 import java.util.function.Predicate;
 import java.util.stream.Stream;
@@ -72,6 +71,9 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     private WorkspaceEventScope workspaces;
 
     @Mock
+    private ConnectedRepositories repositories;
+
+    @Mock
     private ConnectionQueries queries;
 
     @Mock
@@ -89,8 +91,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
     void setUp() {
         lookup = lookup(kind -> true);
         lenient().when(workspaces.admitted(WORKSPACE)).thenReturn(Optional.of(new Admitted(WORKSPACE, "org")));
-        lenient().when(workspaces.monitoredRepositories(WORKSPACE)).thenReturn(Set.of("org/repo"));
-        lenient().when(workspaces.monitoring("org/repo")).thenReturn(List.of(WORKSPACE));
+        lenient().when(repositories.workspacesFollowing("org/repo")).thenReturn(List.of(WORKSPACE));
         lenient()
                 .when(webhooks.admits(WORKSPACE, CONNECTION, REGISTRATION, HOOK, null))
                 .thenReturn(true);
@@ -274,10 +275,12 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         var kind = IntegrationKind.GITHUB;
         connected(kind, config(kind), ConnectionState.ACTIVE);
         when(workspaces.ofAccount("org")).thenReturn(List.of(WORKSPACE));
+        when(workspaces.ofAccount("ORG")).thenReturn(List.of(WORKSPACE));
 
         assertReached(kind, installation(REPOSITORY));
         assertReached(kind, installation(new Work("org", null)));
         assertRefused(kind, installation(new Work("org", "other")), "no-subscription");
+        assertRefused(kind, installation(new Work("ORG", null)), "no-subscription");
         assertRefused(kind, installation(new Work("other", null)), "no-subscription");
     }
 
@@ -357,7 +360,7 @@ class LockedConnectionLookupTest extends BaseUnitTest {
         var tools = Arrays.stream(IntegrationKind.values())
                 .map(kind -> new ConnectableTool(kind, turnedOn.test(kind)))
                 .toList();
-        var built = new LockedConnectionLookup(workspaces, queries, connections, webhooks, tools);
+        var built = new LockedConnectionLookup(workspaces, repositories, queries, connections, webhooks, tools);
         ReflectionTestUtils.setField(built, "entityManager", entities);
         return built;
     }

@@ -51,13 +51,12 @@ public class ScmFeedbackFormatter {
 
     /** Resolve links once, before a copy fence or provider request. */
     public Footer footer(ItemRef item) {
-        String respond = respondLink(item);
+        String disclosure = "This feedback is AI-generated and can be inaccurate. " + respondLink(item);
         String settings = "<sub>[Why you see this and how to stop it](" + preferencesUrl + ")</sub>\n";
         return new Footer(
                 item.workspaceId(),
-                DISCLOSURE + "\n<sub>Practice review. This feedback is AI-generated and can be inaccurate. " + respond
-                        + "</sub>\n" + settings,
-                DISCLOSURE + "\n<sub>AI-generated feedback. " + respond + "</sub>\n" + settings);
+                DISCLOSURE + "\n<sub>Practice review. " + disclosure + "</sub>\n" + settings,
+                DISCLOSURE + "\n<sub>" + disclosure + "</sub>\n" + settings);
     }
 
     /** Immutable rendering for one target; it does not read settings or workspace data again. */

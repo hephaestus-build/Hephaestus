@@ -5,6 +5,7 @@ import {
 	PracticeProfilePageHeader,
 } from "@/areas/reviews/practice-profile/PracticeProfilePageHeader";
 import {
+	AiChoiceStopsReviews,
 	firstRunApplies,
 	ProfileFirstRun,
 	type ProfileFirstRunProps,
@@ -20,7 +21,7 @@ interface PracticeProfilePagePartsInput {
 	firstRun?: Omit<ProfileFirstRunProps, "reviewed">;
 }
 
-/** The practice profile page's header and first-run note, as its route draws them. */
+/** The practice profile page's header and notes, as its route draws them. */
 export function practiceProfilePageParts({
 	latestReview,
 	practices,
@@ -48,5 +49,6 @@ export function practiceProfilePageParts({
 			firstRunApplies(firstRun.readiness, reviewed, firstRun.activeReview) ? (
 				<ProfileFirstRun {...firstRun} reviewed={reviewed} />
 			) : undefined,
+		aiChoiceNotice: firstRun && <AiChoiceStopsReviews {...firstRun} reviewed={reviewed} />,
 	};
 }

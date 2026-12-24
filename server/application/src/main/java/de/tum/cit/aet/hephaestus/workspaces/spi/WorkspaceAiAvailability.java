@@ -11,8 +11,8 @@ public interface WorkspaceAiAvailability {
     List<Option> options(long workspaceId);
 
     /**
-     * {@code models} answer the person's own questions under this choice today. {@code practiceReviewsReady} is the
-     * workspace's: its review model serves every choice that permits AI.
+     * {@code models} answer the person's own questions under this choice today. {@code practiceReviewsReady}
+     * says whether the workspace's review model serves this choice: In-house needs an In-house one.
      */
     record Option(AiChoice choice, boolean practiceReviewsReady, boolean conversationReady, List<Model> models) {}
 

@@ -18,7 +18,11 @@ The times of the scheduled jobs are in the time zone of the server process.
 
 ## Provider events
 
-The provider event inbox in PostgreSQL keeps each verified webhook delivery with its payload and headers. A Slack direct message that the mentor takes keeps its text only after the mentor opens a request for it. The press of a button in Slack keeps no payload.
+The provider event inbox in PostgreSQL stores each verified webhook delivery with its payload and headers.
+At the end of the handling, Hephaestus empties the payload. You cannot see the content of the event after that.
+A waiting event and a failed event keep the payload, because a retry or a replay needs it.
+
+There is one exception. A Slack direct message that the mentor takes is stored as a handled event. It keeps its text until the row is deleted, but only if the mentor opens a request for it. The press of a button in Slack keeps no payload.
 
 | Event | Retention | Where to change it |
 | --- | --- | --- |
@@ -74,10 +78,11 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Feedback, its delivery records and readback of its own posted text and rendering | 400 days after delivery. Feedback that was never delivered: 400 days after it was written. All versions of an edited feedback go together, 400 days after the newest. Feedback whose post on a provider started and never confirmed waits for its cleanup receipt. An edit of an earlier comment does not wait, because Hephaestus knows the comment. Feedback also waits while Hephaestus still sends, edits or withdraws it, or resolves or reopens its thread. One version that waits holds the other versions. An answer of Hephaestus that may have shown the feedback does not hold it once the answer has a receipt. The answer then keeps its own conversation retention. Once the first version of an edited feedback passes the retention period, Hephaestus no longer edits it and posts new feedback instead. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | A server job at 03:00 every day. Also workspace purge or person erasure |
 | The place of a posted copy of deleted feedback: the link or reference of the comment or the Slack reply, without text | 400 days after Hephaestus deleted the feedback. An erasure of the person deletes it earlier, after the copy is resolved. A workspace purge deletes it too. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
 | Practice results and their problems | 400 days after each is recorded, once no kept feedback cites it and no running review reads it | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
+| What Hephaestus did for a person after a review: feedback is still to come, feedback was stored, or a reason code for none. It holds no text. | 400 days after its last change, once the person's feedback of that review is gone. The records of the work and of a team project name nobody and stay with their review. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job. Also person erasure |
 | Raw proof of repository reviews | 400 days after the review ends | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | The same job |
 | LLM usage records | 400 days. Calls without a workspace stay for the current UTC month because the budgets count them. Personal calls also stay for the previous month. | `HEPHAESTUS_LLM_USAGE_RETENTION` | A server job at 04:15 every day |
 | Conversations with Hephaestus: messages, answers, retired weekly digests and summaries | 400 days after each entry is written, erased in the two weeks before. At least 15 days. | `HEPHAESTUS_FEEDBACK_RETENTION` (Helm `config.feedbackRetention`) | A server job every 15 minutes. The entries due grow once a week, at 03:45 UTC every Sunday. Also workspace purge or person erasure. The Slack part also goes at a Slack disconnect, or on the erasure date after a removal of the app |
-| Tool results in conversations that can copy another source | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The conversation copy retention job, every 15 minutes. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
+| Results of the tools that read context in conversations. A new one holds only a note of what was read, and one from an earlier release can hold the words ([Tool results in conversations](#tool-results-in-conversations)). | The Slack retention of the workspace, 30 days by default, erased in the two weeks before, while a Slack connection exists. Otherwise, as the conversation. | None | The conversation copy retention job, every 15 minutes. The tool results due grow once a week, at 03:45 UTC every Sunday. A Slack disconnect erases all of them. So does the erasure date after a removal of the app |
 | Slack messages and threads | 30 days for each connection, at most 180 days. A message deleted in Slack goes earlier, as [Messages deleted or edited in Slack](#messages-deleted-or-edited-in-slack) says. A disconnect by an admin erases all of them at once. If someone removes the app in Slack or its token is revoked, all of them go 7 days after the notice. A reconnect of the same Slack workspace before then keeps them. | None | A server job at 03:30 every day. A server job every ten minutes erases the data of a removed app on its erasure date |
 | Outline documents | No age limit. Document bodies above 200 MB for each workspace are evicted. | `hephaestus.integration.outline.cache.max-size-mb` | Outline sync |
 | GitHub and GitLab mirror tables | No age limit while a workspace monitors the repository | None | Repository monitoring |
@@ -104,7 +109,7 @@ The jobs that delete review job data run only when `AGENT_ENABLED` is `true`.
 | Product feedback cleanup locators | Until external cleanup completes. After 30 days, incomplete work needs manual action. The locator remains until completion or admin confirmation. | None | Cleanup or confirmed manual completion ([Product feedback](./product-feedback.mdx#handle-erasure)) |
 | Research disclosure records | No automatic deletion. The released file is not stored. | None | Closure of the disclosure removes its mapping |
 
-## Issues, comments and repositories deleted in GitHub or GitLab
+## Work and repositories deleted in GitHub or GitLab
 
 GitHub sends an event when a person deletes an issue, a comment or a repository.
 Hephaestus then deletes its copy, and empties the events of the same item that still wait.
@@ -112,27 +117,28 @@ A deleted issue takes its comments with it. A deleted repository goes as with [S
 A workspace that stopped before keeps that evidence for its usual period.
 
 Hephaestus applies such a deletion also while an admin has the workspace suspended.
-An event that was already handled keeps its payload for the period in [Provider events](#provider-events).
+An event that was already handled has no payload. Only an event that was handled before the upgrade to this behavior keeps it, for the period in [Provider events](#provider-events).
 
-GitLab sends no event for a deleted issue or comment.
+GitLab sends no event for a deleted issue, merge request or comment.
 GitHub sends no event while the installation is suspended in GitHub, and an event can fail to arrive.
-The scheduled reconciliation finds a deleted issue in both tools, and a deleted comment in GitLab.
+The scheduled reconciliation finds a deleted issue in both tools, and a deleted merge request or comment in GitLab.
 It handles what a tool no longer lists as follows:
 
 - An issue that the tool no longer lists is deleted with its comments, but only on proof. The tool itself must say that the issue does not exist. It must also still show the repository to the same access.
-- Any other issue that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
-- A pull request or merge request that the tool no longer lists only gets the mark.
+- The same rule holds for a merge request in GitLab. It is deleted with its comments, reviews and diff comments.
+- Any other issue or merge request that the tool no longer lists only gets a mark. Examples are an issue that moved, a lost permission or a private repository. Others are a banned author in GitLab, a rate limit or an outage. Hephaestus keeps its text and no longer uses it as current work. The next reconciliation checks it again.
+- A pull request that GitHub no longer lists only gets the mark. Nobody can delete a pull request in the interface or the API of GitHub.
 - A GitLab comment that the tool no longer lists is deleted.
 - A GitHub comment has no such check. If its event did not arrive, the comment stays until its issue or pull request goes.
 
 A list that stops early removes nothing.
-One reconciliation checks at most 100 issues of a repository. The next one can check others.
+One reconciliation checks at most 100 issues and 100 merge requests of a repository. The next one can check others.
 
-GitLab shows every issue of a project only to the role Planner or higher.
-So with a token of a lower role, a deleted GitLab issue keeps its mark and its text.
+To see every issue of a project, a GitLab token needs the role Planner or higher. For every merge request it needs Reporter or higher.
+So with a token of a lower role, a deleted GitLab issue or merge request keeps its mark and its text.
 The same is true if GitLab does not confirm the `api` scope of the token. A token with fine-grained permissions does not have it.
 
-A deleted issue also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
+A deleted item also keeps both if GitLab or Hephaestus no longer knows its author. The same is true for a GitLab issue of an unknown type, or of another type than issue, incident or task.
 GitLab can hide some of these, so their absence proves nothing.
 
 ## Documents deleted in Outline
@@ -198,14 +204,19 @@ Direct messages with Hephaestus are not part of this sync.
 ## Tool results in conversations
 
 A tool result is what Hephaestus read during an answer: a file of its context, a command's output or a repository.
-It can copy other people's data, such as messages from a monitored Slack channel.
-Hephaestus does not record which source a tool result copied.
-Thus each one is erased with the shortest retention of a source that it could have read, which is the Slack retention.
-A tool result can copy a message that is near the end of its own retention.
-Thus the words of a channel message can stay for up to twice the Slack retention.
+The stored result does not hold what the tool returned.
+It is a note: which path or command, when, and whether it failed.
+A note repeats at most 200 characters of the path or the command.
+
+A tool result that an earlier release stored can still hold the words that Hephaestus read, such as messages from a monitored Slack channel.
+It does not say which source they came from.
+Thus every tool result is erased with the shortest retention of a source that it could have read, which is the Slack retention.
+An earlier release could copy a message that was near the end of its own retention.
+Thus, in such a tool result, the words of a channel message can stay for up to twice the Slack retention.
 
 The person's own messages and Hephaestus's answers keep the conversation retention.
-An answer can repeat what Hephaestus read, including channel messages, and its reasoning can too.
+An answer can repeat what Hephaestus read, including channel messages.
+Its reasoning can too, and so can a summary of the conversation.
 The conversation retention applies to them.
 
 An erased entry keeps its place in the conversation, as a deleted message does.
@@ -219,7 +230,7 @@ Thus, a large backlog usually goes within hours.
 If the erasure of one person's entries fails, the job continues with the other people.
 It tries that person again after everyone else.
 
-A second job, the conversation copy retention, runs every 15 minutes in the same way. It erases the tool results that can copy another source at the Slack retention.
+A second job, the conversation copy retention, runs every 15 minutes in the same way. It erases the results of the tools that read context at the Slack retention.
 Each run erases up to 20,000 of them, the tool results nearest their limit first, in all workspaces together.
 If the tool results of one workspace cannot be read, the run continues with the other workspaces.
 
