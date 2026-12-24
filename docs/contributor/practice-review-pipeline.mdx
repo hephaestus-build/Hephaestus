@@ -459,7 +459,10 @@ The workspace kind decides what limits that model ([ADR 0178](https://github.com
 
 `AiModelScope` owns which kinds of model a person's choice allows in a workspace.
 `MemberAiRoutingAdapter` selects the model with it, and every later check of the frozen model uses the same rule.
-Mentor work for one person and every conversation keep the person's ceiling.
+The mentor's work on a review follows it too: it asks the same method, with the same people.
+Without a choice, a person gets the private result of a review of team work, and nothing else from the mentor.
+Every conversation keeps the person's ceiling.
+So does the call for the practice page when the review also has a result about somebody else.
 
 Admission tells two stops apart.
 
@@ -1588,7 +1591,7 @@ The seal writes no work-place handoff, so the runner makes no work call and the 
 The author qualifies when all of these are true at seal:
 
 - The author has a linked account that is active.
-- The account made an explicit AI choice: it is set, and it is not No AI.
+- The account did not choose No AI. A missing choice qualifies.
 - The person data write fence admits the account.
 - The account has a current, visible membership in the workspace.
 
@@ -1625,8 +1628,8 @@ At most one attempt of a work place holds a live lease.
 The review runner takes the work places' attempts in the slots that the accounts leave.
 Their decision is the same as a person's, with no personal context:
 
-- The route is the workspace's practice-review model, with no member's AI choice. The workspace's team AI rule still applies.
-- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal, conversation or AI choice.
+- The route is the one of a review about the same people. See [§ A model for the people of a review](#a-model-for-the-people-of-a-review). The workspace's team AI rule still applies.
+- The decision reads only the review's work-place handoff and the work's public history. It reads no account's advice, memory, goal or conversation.
 - It responds or stays silent. A response submits the checked feedback in the commit, through the feedback gate and its delivery. A silent decision records its reason, such as `NOTHING_TO_SAY` or `SUPERSEDED`, and writes nothing on the work.
   `SUPERSEDED` means that newer sealed reviews of the item measured each practice of this one. A practice that no newer review measured, or whose result a newer review only reused, keeps its feedback.
   The prompt and the check leave out each result that ended after the seal. One ended result in the basis withholds the whole comment.

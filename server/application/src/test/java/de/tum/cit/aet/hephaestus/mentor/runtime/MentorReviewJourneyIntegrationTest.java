@@ -424,6 +424,11 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             public boolean vouches(SealedReviewRef review) {
                 return pages.vouches(review);
             }
+
+            @Override
+            public boolean maySend(SealedReviewRef review, long accountId) {
+                return pages.maySend(review, accountId);
+            }
         };
     }
 

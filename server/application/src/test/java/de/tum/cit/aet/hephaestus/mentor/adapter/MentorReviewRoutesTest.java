@@ -8,6 +8,7 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
+import de.tum.cit.aet.hephaestus.agentruns.run.model.FrozenRunModelCheck;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelPin;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelRoute;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.ModelTarget;
@@ -20,14 +21,20 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ModelCatalog;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Collections;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Tag;
 import org.junit.jupiter.api.Test;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.node.JsonNodeFactory;
 
 /**
  * The model route of a sealed review's mentor work (RV3 § 3, V19), and the course policy for team work (12-01): a
@@ -45,30 +52,54 @@ class MentorReviewRoutesTest {
 
     private final RunModelRoutes modelRoutes = mock(RunModelRoutes.class);
     private final RunModelAdmission models = mock(RunModelAdmission.class);
+    private final FrozenRunModelCheck frozenModels = mock(FrozenRunModelCheck.class);
     private final TeamAiReviewCheck teamAi = mock(TeamAiReviewCheck.class);
-    private final MentorReviewRoutes routes = new MentorReviewRoutes(modelRoutes, models, teamAi);
+    private final SealedAdmissions reviews = mock(SealedAdmissions.class);
+    private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
+    private final JsonNode reviewed = JsonNodeFactory.instance.objectNode().put("model", "reviewed");
+    private final MentorReviewRoutes routes =
+            new MentorReviewRoutes(modelRoutes, models, frozenModels, teamAi, reviews, assignments);
     private final ModelRoute personal = route(UsageFundingSource.WORKSPACE, 11L, 12L);
     private final ModelRoute workspace = route(UsageFundingSource.WORKSPACE, 21L, 22L);
 
     @BeforeEach
     void setUp() {
         when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(true);
+        when(reviews.frozenModel(REVIEW.jobId(), WORKSPACE)).thenReturn(Optional.of(reviewed));
         routesPersonTo(personal);
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
+        when(modelRoutes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, Collections.singletonList(null)))
+                .thenReturn(Optional.of(workspace));
     }
 
-    /** A person's review routes to the model that their own review job would use, within their AI choice. */
+    /** A person's review routes to the model of the review job itself, by the same rule for their AI choice. */
     @Test
     void shouldAdmitAPersonsReviewOnTheirOwnRoute() {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
     }
 
-    /** A work place has no member, so its review takes the workspace's own model, in its own workspace only. */
+    /** A review that names no linked person takes the workspace's own model, in its own workspace only. */
     @Test
     void shouldAdmitAWorkPlacesReviewOnTheWorkspacesModel() {
         assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 21L, 22L));
         assertThat(routes.admitReview(new ReviewScope.WorkPlace(WORKSPACE + 1, 5L), REVIEW))
                 .isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+    }
+
+    /**
+     * A work place writes about people without being one of them. Its route is the one of a review about them, so a rule
+     * for their AI choice that stops the review stops the work place too.
+     */
+    @Test
+    void shouldAskForAWorkPlacesReviewWhatAReviewOfItsPeopleAsks() {
+        when(assignments.people(WORKSPACE, REVIEW.reviewId())).thenReturn(List.of(ACCOUNT));
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
+
+        routesPersonTo(null);
+
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+        assertThat(routes.routes(PLACE, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
+                .isFalse();
     }
 
     /**
@@ -84,6 +115,21 @@ class MentorReviewRoutesTest {
                 .isTrue();
         assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
                 .as("the workspace's model with the same ids")
+                .isFalse();
+    }
+
+    /**
+     * ADR 0160, amendment of 2026-12-23: the assignment changed after the review, for example because In-house went
+     * offline and Cloud is ready. The person's earlier feedback goes to no model but the one that reviewed their work.
+     */
+    @Test
+    void shouldRefuseTheModelThatReplacedTheOneOfTheReview() {
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
+        when(frozenModels.stillResolvesTo(workspace, reviewed)).thenReturn(false);
+
+        assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+        assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
                 .isFalse();
     }
 
@@ -147,6 +193,7 @@ class MentorReviewRoutesTest {
         assertThat(routes.routes(PERSON, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
                 .isFalse();
         verify(modelRoutes, never()).route(anyLong(), any(), any());
+        verify(modelRoutes, never()).routeForPeople(anyLong(), any(), any());
     }
 
     /** A person with no permitted model, a model that is gone, or a route that names no model, has no route. */
@@ -156,12 +203,12 @@ class MentorReviewRoutesTest {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
 
         routesPersonTo(personal);
-        when(models.pinIfAvailable(personal)).thenReturn(Optional.empty());
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
 
         var unnamed = new ModelRoute(
                 WORKSPACE, 5L, UsageFundingSource.WORKSPACE, DataHandlingTier.IN_HOUSE, ModelTarget.NONE);
-        when(models.pinIfAvailable(unnamed)).thenReturn(Optional.of(pin(5L)));
+        when(frozenModels.stillResolvesTo(unnamed, reviewed)).thenReturn(true);
         routesPersonTo(unnamed);
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
     }
@@ -231,12 +278,12 @@ class MentorReviewRoutesTest {
                 .isFalse();
 
         routesPersonTo(personal);
-        when(models.pinIfAvailable(personal)).thenReturn(Optional.empty());
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(false);
         assertThat(routes.routes(PERSON, REVIEW, frozen))
                 .as("a disabled model or connection")
                 .isFalse();
 
-        when(models.pinIfAvailable(personal)).thenReturn(Optional.of(pin(11L)));
+        when(frozenModels.stillResolvesTo(personal, reviewed)).thenReturn(true);
         when(teamAi.permits(WORKSPACE, REVIEW.reviewId())).thenReturn(false);
         assertThat(routes.routes(PERSON, REVIEW, frozen))
                 .as("the team AI rule turned off")
@@ -244,7 +291,8 @@ class MentorReviewRoutesTest {
     }
 
     private void routesPersonTo(@Nullable ModelRoute route) {
-        when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, ACCOUNT)).thenReturn(Optional.ofNullable(route));
+        when(modelRoutes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, List.of(ACCOUNT)))
+                .thenReturn(Optional.ofNullable(route));
     }
 
     private ModelRoute route(UsageFundingSource scope, long model, long connection) {
@@ -255,6 +303,7 @@ class MentorReviewRoutesTest {
                 DataHandlingTier.IN_HOUSE,
                 new ModelTarget(scope, connection, model, scope == UsageFundingSource.WORKSPACE ? WORKSPACE : null));
         when(models.pinIfAvailable(route)).thenReturn(Optional.of(pin(model)));
+        when(frozenModels.stillResolvesTo(route, reviewed)).thenReturn(true);
         return route;
     }
 

@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.mentor.runtime;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.doReturn;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -225,6 +226,8 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .thenReturn(new WorkPlaceCompositions.Check.Checked("draft", List.of()));
         when(workPlaces.vouches(any())).thenReturn(true);
         when(pages.vouches(any())).thenAnswer(call -> realPages.vouches(call.getArgument(0)));
+        when(pages.maySend(any(), anyLong()))
+                .thenAnswer(call -> realPages.maySend(call.getArgument(0), call.getArgument(1)));
         var gateway = MentorModelProxy.gateway(
                 context,
                 new MentorReviewDispatch(
@@ -338,6 +341,19 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "HANDOFF_EXPIRED")
                 .containsEntry("advice_outcome", "NOTHING_TO_SAY");
         assertThat(refusals()).isEmpty();
+    }
+
+    /** The page's prompt was built, and its condition on the person's AI choice no longer holds: the call never leaves. */
+    @Test
+    void shouldSendNoPracticePageCallThatThePersonsChoiceNoLongerAllows() {
+        when(workPlaces.prompt(any())).thenReturn(Optional.empty());
+        when(pages.prompt(any(), anyLong())).thenReturn(Optional.of(new PracticePageCompositions.Session.Open(PAGE)));
+        doReturn(false).when(pages).maySend(any(), anyLong());
+        seeds.receipt(review.job(), List.of());
+
+        runner.run(seeds.account());
+
+        assertThat(upstream.getRequestCount()).isZero();
     }
 
     /**
