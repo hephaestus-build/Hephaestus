@@ -2734,10 +2734,8 @@ export type FeedbackCheck = {
  * The facts of a check that staff read. It leaves out whether the person allows a model and comments (ADR 0125 decision 1).
  */
 export type FeedbackCheckFacts = {
-	admittedRolloutRevision: string;
 	approvalCurrent: boolean;
 	currentVersion: boolean;
-	evaluatedRolloutRevision: string;
 	evidenceAllowed: boolean;
 	inScope: boolean;
 	incorrectBasis: boolean;
@@ -6410,10 +6408,6 @@ export type PracticeReviewSettings = {
 	 * Explicit all-or-selected repository and person coverage. Selected-empty means nobody.
 	 */
 	reviewScope: WorkspaceReviewScope;
-	/**
-	 * Monotonic rollout revision carried by automatically admitted review jobs
-	 */
-	revision: string;
 	scopeSummary: PracticeReviewScopeSummary;
 	/**
 	 * Whether the default lets a copy appear on the work. False keeps Results and the private destinations. A default with no stored mode has it off.

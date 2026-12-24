@@ -486,14 +486,10 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
         PullRequest pr = new PullRequest();
         populateBaseIssueFields(pr, dto, repository, context);
 
-        // PR-specific fields from webhook (limited data available)
-        // Most PR fields will be set to defaults and updated later
-        pr.setDraft(false);
-        pr.setMerged(false);
-        pr.setAdditions(0);
-        pr.setDeletions(0);
-        pr.setChangedFiles(0);
-        pr.setCommits(0);
+        // The payload is an issue with a reference to the pull request. It has no branch and no size of the change, and
+        // GitHub can put the merge time in the reference, but GitHubIssueDTO reads only its links.
+        // Until the pull request is read, PullRequest#countsKnown is false, and so is PullRequest#mergeKnown when it is
+        // closed.
 
         PullRequest saved = pullRequestRepository.save(pr);
         log.info(

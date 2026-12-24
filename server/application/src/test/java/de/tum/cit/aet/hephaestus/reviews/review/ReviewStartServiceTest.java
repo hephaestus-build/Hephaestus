@@ -147,6 +147,7 @@ class ReviewStartServiceTest extends BaseUnitTest {
                 mock(ReviewClosure.class),
                 mock(ReviewItemRepository.class),
                 mock(ReviewPracticeRepository.class),
-                mock(WorkspaceQueries.class));
+                mock(WorkspaceQueries.class),
+                mock(PracticeReviewCoverageService.class));
     }
 }

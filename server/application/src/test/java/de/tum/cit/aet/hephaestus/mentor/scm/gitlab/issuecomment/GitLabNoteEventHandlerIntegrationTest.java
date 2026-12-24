@@ -383,6 +383,10 @@ class GitLabNoteEventHandlerIntegrationTest extends BaseIntegrationTest {
                 assertThat(stub.getBody()).isEqualTo(words);
                 assertNotNull(stub.getAuthor());
                 assertThat(stub.getAuthor().getLogin()).isEqualTo(PARENT_AUTHOR_LOGIN);
+                if (stub instanceof PullRequest mergeRequest)
+                    assertThat(mergeRequest.countsKnown())
+                            .as("a note says nothing about the size of the change")
+                            .isFalse();
             });
             assertThat(storedNoteAuthor(path)).isEqualTo(FIXTURE_AUTHOR_LOGIN);
         }

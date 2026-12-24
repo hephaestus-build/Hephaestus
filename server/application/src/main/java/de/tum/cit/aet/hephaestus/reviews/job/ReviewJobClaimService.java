@@ -290,11 +290,7 @@ public class ReviewJobClaimService {
         // capture or model call.
         ReviewStopReason ended = reviewStart.endBeforeStart(job.getWorkspaceId(), job.getReviewId());
         if (ended != null) {
-            var reason = switch (ended) {
-                case REPLACED -> ReviewJobCancellationReason.REPLACED;
-                case STALE_ROLLOUT_REVISION -> ReviewJobCancellationReason.STALE_ROLLOUT_REVISION;
-                default -> throw new IllegalStateException("A review ends before its start only as obsolete: " + ended);
-            };
+            var reason = ReviewJobCancellationReason.forEndedReview(ended);
             job.cancel(reason, "Its review ended before it started: " + ended.name() + ".", Instant.now());
             jobRepository.save(job);
             jobTelemetry.claimRefused(reason.name().toLowerCase(Locale.ROOT));
