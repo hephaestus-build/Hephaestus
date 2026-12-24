@@ -144,6 +144,16 @@ class ClasspathSourceCatalogRegistryTest extends BaseUnitTest {
         assertThatThrownBy(() -> registry(catalog, incomplete)).hasMessageContaining("match the catalog exactly");
     }
 
+    /** A decision names who reviewed it, so a contract never ships with a place that still waits for the name. */
+    @Test
+    void shouldNameTheReviewerOfEachDecision() throws IOException {
+        for (var decision :
+                read(ClasspathSourceCatalogRegistry.USE_DECISIONS_RESOURCE).path("decisions"))
+            assertThat(decision.path("reviewer").asString())
+                    .as(decision.path("id").asString())
+                    .doesNotContain("PENDING", "<number>");
+    }
+
     @Test
     void shouldRefuseEachUseThatTheSourceStatesItDoesNotHave() {
         var registry = new ClasspathSourceCatalogRegistry(
