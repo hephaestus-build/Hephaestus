@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.connections.connection.encryption.CredentialBun
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig.TokenMetadata;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionTarget;
 import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerToken;
+import de.tum.cit.aet.hephaestus.connections.provider.ProviderReply.ThrottleException;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource.ResourceType;
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderWriteGuard;
@@ -219,6 +220,19 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).containsExactly("webhook", token);
     }
 
+    /** The first wake of the token can come before the webhook is gone, and then it starts nothing. */
+    @Test
+    void shouldWakeTheTokenWhenTheRemovalOfItsWebhookEnds() {
+        Connection owner = connect(true);
+        disconnect(owner);
+        services.published.clear();
+
+        dispatcher.dispatch(operation(owner, false));
+
+        assertThat(changes).containsExactly("webhook");
+        assertThat(services.published).containsExactly(new ProviderResourceCleanupRequested(operation(owner, true)));
+    }
+
     @Test
     void shouldWaitForAWebhookRemovalThatItsWakeStarted() throws Exception {
         Connection owner = connect(true);
@@ -377,6 +391,23 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
 
         assertThat(changes).containsExactly("webhook", token);
         assertThat(states(owner)).containsExactly("AWAITING_CONFIRMATION");
+    }
+
+    @Test
+    void shouldSendTheRequestAgainOnlyAfterGitLabRefusedItForTheRateLimit() {
+        answerToRevoke = () -> {
+            throw new ThrottleException(Instant.now());
+        };
+        Connection owner = connect(true);
+        disconnect(owner);
+        dispatchAll(owner);
+        assertThat(states(owner)).containsExactly("AWAITING_CONFIRMATION");
+        answerToRevoke = () -> {};
+
+        dispatchAll(owner);
+
+        assertThat(changes).containsExactly("webhook", token, token);
+        assertThat(states(owner)).isEmpty();
     }
 
     @Test
@@ -554,9 +585,9 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
 
     /** Makes each removal due, and runs it, the webhook first. */
     private void dispatchAll(Connection owner) {
-        for (UUID id : services.operations.idsOf(owner.getWorkspaceId(), owner.getId())) {
-            makeDue(id);
-            dispatcher.dispatch(id);
+        for (var removal : services.operations.progressOf(owner.getWorkspaceId(), owner.getId())) {
+            makeDue(removal.id());
+            dispatcher.dispatch(removal.id());
         }
     }
 

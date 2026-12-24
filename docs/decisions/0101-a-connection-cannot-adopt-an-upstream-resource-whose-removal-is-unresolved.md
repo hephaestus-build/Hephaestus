@@ -102,7 +102,7 @@ A connection cannot adopt the token while its removal is unresolved.
 GitLab names the kind of a token through its user: the GraphQL [`UserType`](https://docs.gitlab.com/api/graphql/reference/enums/#usertype) of a [group](https://docs.gitlab.com/user/group/settings/group_access_tokens/) or [project](https://docs.gitlab.com/user/project/settings/project_access_tokens/) access token is `PROJECT_BOT`, in the field [`CurrentUser.type`](https://docs.gitlab.com/api/graphql/reference/objects/#currentuser). Both exist since GitLab 17.7. An earlier version leaves the kind unknown.
 Hephaestus preserves each other token, a shared token, and a token whose kind or holders are unknown.
 
-The request is sent at most once, never in silent mode, and not while Hephaestus still tries to remove a webhook with the token.
+The request is sent again only if GitLab refused it for the rate limit. It is never sent in silent mode, and not while Hephaestus still tries to remove a webhook with the token.
 The holders are compared at the disconnect and again before the request.
 A `401` is terminal proof, also after an uncertain attempt: a revoked token stays revoked, and GitLab does not issue its value again.
 That is an automatic release under rule 3. Each other uncertain result keeps the fence for rule 9.

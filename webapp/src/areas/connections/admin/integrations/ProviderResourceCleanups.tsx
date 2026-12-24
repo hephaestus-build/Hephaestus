@@ -46,7 +46,7 @@ const STATE_COPY: Record<ProviderResourceCleanup["state"], string> = {
 };
 
 const REVOKE_IN_GITLAB =
-	"In GitLab, open the group or project of the token. Go to Settings → Access tokens and revoke it there.";
+	"First check whether another workspace uses this token. If none does, open the group or project of the token in GitLab, go to Settings → Access tokens and revoke it there.";
 
 const ACCESS_TOKEN_COPY: Record<ProviderResourceCleanup["state"], string> = {
 	REGISTERING: STATE_COPY.REGISTERING,

@@ -153,7 +153,7 @@ The removal has the type `BOT_TOKEN`, and its ID is a fingerprint of the token.
 - The claim and the permit wait while Hephaestus still tries to remove a webhook of the connection. A webhook in `NEEDS_AUTHORIZATION` or `CONFIRMATION_REQUIRED` does not hold the token back.
 - Silent mode refuses the claim and the permit, because a restored copy holds the token of the live server.
 - The permit compares the holders again. If another connection needs the token now, the removal becomes `NEEDS_AUTHORIZATION`.
-- A token gets one permit. After a lost answer, each later attempt only asks GitLab whether it still accepts the token.
+- A token gets one permit. Only a request that GitLab refused for the rate limit gives its permit back, and is then sent again. After a lost answer, each later attempt only asks GitLab whether it still accepts the token.
 
 A wait changes no row, so it costs no delay. The end of the last webhook removal wakes the token.
 A workspace removal erases the credential after `removeNow`, so `removeNow` waits for an attempt that a wake started.

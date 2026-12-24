@@ -192,9 +192,7 @@ public class ProviderResourceOperations {
         return ofConnection(workspaceId, connectionId).stream()
                 .filter(operation ->
                         !ScmOrigin.of(operation.resource().origin()).equals(address))
-                // Silent mode can hold a token until its copy here is erased, and a person can revoke it.
-                .anyMatch(operation ->
-                        isPastedToken(operation.resource()) ? operation.isRunning() : !operation.firstAttemptEnded());
+                .anyMatch(operation -> !operation.firstAttemptEnded());
     }
 
     /** Whether {@code resource} is a token that only its owner could make again. */
@@ -216,8 +214,10 @@ public class ProviderResourceOperations {
                         && operation.getState() != ProviderResourceOperationState.CONFIRMATION_REQUIRED);
     }
 
-    /** Starts the revocation of the tokens that waited for the last webhook of these connections. */
-    @Transactional(propagation = Propagation.MANDATORY)
+    /**
+     * Starts the revocation of the tokens that waited for the last webhook of these connections. It runs in the
+     * transaction of its caller, so the wake commits with the end of that webhook.
+     */
     void wakeTokens(Collection<WorkspaceConnectionRef> owners) {
         if (webhooksPending(owners)) return;
         owners.stream()
@@ -239,11 +239,6 @@ public class ProviderResourceOperations {
                 .map(operation -> new Progress(
                         operation.getId(), operation.getState(), operation.getAttemptEpoch(), operation.isRunning()))
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public List<UUID> idsOf(long workspaceId, long connectionId) {
-        return progressOf(workspaceId, connectionId).stream().map(Progress::id).toList();
     }
 
     private List<ProviderResourceOperation> ofConnection(long workspaceId, long connectionId) {

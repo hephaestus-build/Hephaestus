@@ -119,8 +119,8 @@ public class GitLabTokenRotationClient {
     }
 
     /**
-     * Revokes the token that it sends. GitLab lets a token of any scope do so. The request leaves at most once, and after
-     * an outage it may have arrived.
+     * Revokes the token that it sends. GitLab lets a token of any scope do so. One call sends the request at most
+     * once, and after an outage it may have arrived.
      *
      * @param guard asked as the last step before the request leaves
      * @return whether GitLab confirmed the revocation

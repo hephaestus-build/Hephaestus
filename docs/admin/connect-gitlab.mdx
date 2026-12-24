@@ -306,15 +306,17 @@ Hephaestus revokes the token when no webhook removal of the connection still nee
 A webhook that GitLab refuses to remove does not keep the token.
 
 Revoke each other token in GitLab yourself: a personal access token, the token of a service account, or a token that two workspaces share.
+Before you revoke a shared token, make sure that no workspace uses it.
 
-Hephaestus sends one request to revoke a token.
+Hephaestus sends the request to revoke a token once. It sends the request again only if GitLab refused it for the rate limit.
 If GitLab refuses the request or does not answer, the disconnect still completes.
 The GitLab page of the workspace then shows the token under **Provider resource cleanup**, and the token can still work.
 To revoke it:
 
-1. In GitLab, open the group or the project of the token, then **Settings → Access tokens**.
-2. Revoke the token.
-3. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
+1. Check whether another workspace uses the token. If one does, leave the token and its block as they are.
+2. In GitLab, open the group or the project of the token, then **Settings → Access tokens**.
+3. Revoke the token.
+4. Release its block, as [Provider resource cleanup](./instance-admin#provider-resource-cleanup) describes.
 
 After a disconnect, the GitLab page of the workspace offers **Reconnect GitLab**.
 

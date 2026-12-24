@@ -25,7 +25,8 @@ public interface ProviderResourceAdapter {
 
     /**
      * Whether {@code resource} is an access token that a person made at the provider. Its end cannot be undone and stops
-     * whoever uses it. So the request is sent once, after the removals that need the token, and silent mode holds it.
+     * whoever uses it. So the request is sent after the removals that need the token, silent mode holds it, and it is sent
+     * again only if a rate limit stopped it.
      */
     default boolean isPastedToken(ProviderResource resource) {
         return false;

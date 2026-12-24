@@ -131,7 +131,9 @@ export const GitLabTokenRefused = meta.story({
 	play: async ({ canvas }) => {
 		await expect(canvas.getByText("Access token")).toBeVisible();
 		await expect(
-			canvas.getByText(/^Hephaestus could not revoke this token.*Settings → Access tokens/u),
+			canvas.getByText(
+				/^Hephaestus could not revoke this token.*First check whether another workspace uses this token\..*Settings → Access tokens/u,
+			),
 		).toBeVisible();
 	},
 });
@@ -143,7 +145,9 @@ export const GitLabTokenUnconfirmed = meta.story({
 	},
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText(/^GitLab has not confirmed.*Settings → Access tokens/u),
+			canvas.getByText(
+				/^GitLab has not confirmed.*First check whether another workspace uses this token\..*Settings → Access tokens/u,
+			),
 		).toBeVisible();
 	},
 });
