@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackIds;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
@@ -14,9 +16,10 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData.Scenario;
 import de.tum.cit.aet.hephaestus.reviews.spi.ConversationFeedbackErasure;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
-import de.tum.cit.aet.hephaestus.work.item.Item;
-import de.tum.cit.aet.hephaestus.work.item.ItemRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.event.OutlineDocumentsErasedEvent;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
@@ -28,7 +31,9 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
+import org.junit.jupiter.params.provider.EnumSource;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -45,7 +50,16 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     private ReviewIntegrationData data;
 
     @Autowired
-    private ItemRepository items;
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private RestoredCollectionErasures collections;
+
+    @Autowired
+    private ApplicationEventPublisher events;
 
     @Autowired
     private JdbcClient jdbc;
@@ -105,21 +119,53 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
                 .forEach(rows -> assertThat(exists("result", rows.result())).isTrue());
     }
 
-    /** A Slack channel erasure passes the channel's threads (SlackChannelErasure): only their rows go. */
-    @Test
-    void shouldEraseOnlyTheRowsOfTheErasedThreadsWhenASlackChannelIsErased() {
-        Scenario erasedThread = on(THREAD);
-        Derived erased = derive(erasedThread);
-        Derived kept = derive(on(THREAD));
+    /** How work ends while its connection stays, and whether the results on it go. */
+    enum End {
+        DOCUMENT_DELETED_IN_OUTLINE("docs.document", false),
+        COLLECTION_REMOVED("docs.document", true),
+        CHANNEL_ERASED("chat.thread", true),
+        THREAD_TOO_OLD("chat.thread", true);
+
+        private final String kind;
+        private final boolean erases;
+
+        End(String kind, boolean erases) {
+            this.kind = kind;
+            this.erases = erases;
+        }
+    }
+
+    /**
+     * The results and the feedback of the ended work only. A document that Outline deleted keeps them, because a later
+     * sync can bring it back (ADR 0094).
+     */
+    @ParameterizedTest
+    @EnumSource(End.class)
+    void shouldEraseOnlyTheRowsOfTheEndedWorkUnlessItsToolDeletedIt(End end) {
+        var connection = OutlineTestFixtures.connection(connections, scenario.workspace());
+        var document = OutlineTestFixtures.document(documents, connection);
+        var kind = new ItemKind(end.kind);
+        long source = kind.equals(DOCUMENT) ? document.getId() : aSource();
+        long other = kind.equals(DOCUMENT)
+                ? OutlineTestFixtures.document(documents, connection).getId()
+                : aSource();
+        Derived ended = derive(data.onOtherWork(scenario, kind, source));
+        Derived kept = derive(data.onOtherWork(scenario, kind, other));
 
         long ws = scenario.workspace().getId();
-        underTheFence(
-                ws,
-                () -> conversations.eraseForThreads(
-                        ws, List.of(Objects.requireNonNull(erasedThread.item().getSourceId()))));
+        switch (end) {
+            case DOCUMENT_DELETED_IN_OUTLINE ->
+                transactions.executeWithoutResult(
+                        status -> events.publishEvent(new OutlineDocumentsErasedEvent(ws, List.of(source), false)));
+            case COLLECTION_REMOVED ->
+                assertThat(collections.eraseAgain(ws, connection.getId(), document.getCollectionId()))
+                        .isTrue();
+            case CHANNEL_ERASED -> underTheFence(ws, () -> conversations.eraseForThreads(ws, List.of(source)));
+            case THREAD_TOO_OLD -> conversations.expireForThreads(ws, List.of(source));
+        }
 
-        assertThat(exists("result", erased.result())).isFalse();
-        assertThat(exists("feedback", erased.feedback())).isFalse();
+        assertThat(exists("result", ended.result())).isEqualTo(!end.erases);
+        assertThat(exists("feedback", ended.feedback())).isEqualTo(!end.erases);
         assertThat(exists("result", kept.result())).isTrue();
         assertThat(exists("feedback", kept.feedback())).isTrue();
         derived.values()
@@ -161,13 +207,11 @@ class ProviderDerivedErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     private Scenario on(ItemKind kind) {
-        var item = new Item();
-        item.setWorkspaceId(scenario.workspace().getId());
-        item.setKind(kind);
-        item.setSourceId(ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
-        item.setCreatedAt(Instant.now().minusSeconds(3600));
-        items.saveAndFlush(item);
-        return new Scenario(scenario.workspace(), scenario.account(), scenario.practice(), item);
+        return data.onOtherWork(scenario, kind, aSource());
+    }
+
+    private static long aSource() {
+        return ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE);
     }
 
     private Derived derive(Scenario on) {

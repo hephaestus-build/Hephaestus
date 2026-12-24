@@ -18,11 +18,15 @@ import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderFixtures;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProviderRepository;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.RestoredCollectionErasures;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.agentruns.spi.ModelKind;
+import de.tum.cit.aet.hephaestus.connections.connection.Connection;
+import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings;
 import de.tum.cit.aet.hephaestus.mentor.conversation.ConversationErasureInterleavings.Order;
+import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeVersionService;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService;
@@ -31,6 +35,7 @@ import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeQueryAdapter;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewRuntimeRepository;
 import de.tum.cit.aet.hephaestus.reviews.job.RuntimeJobTestData;
 import de.tum.cit.aet.hephaestus.reviews.model.Result;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultMarkService;
 import de.tum.cit.aet.hephaestus.reviews.review.AbstractResultAdmissionIntegrationTest;
 import de.tum.cit.aet.hephaestus.reviews.review.ProductItemQuery;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
@@ -40,6 +45,7 @@ import de.tum.cit.aet.hephaestus.reviews.review.ReviewRequestRejected;
 import de.tum.cit.aet.hephaestus.reviews.spi.BoundModelSlot;
 import de.tum.cit.aet.hephaestus.reviews.spi.FrozenModel;
 import de.tum.cit.aet.hephaestus.reviews.spi.PracticeStagingStore;
+import de.tum.cit.aet.hephaestus.reviews.spi.ResultMarkKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultOutcome;
 import de.tum.cit.aet.hephaestus.reviews.spi.ResultStore;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentId;
@@ -51,6 +57,9 @@ import de.tum.cit.aet.hephaestus.reviews.spi.ReviewTimingFactsQuery;
 import de.tum.cit.aet.hephaestus.testconfig.ItemFixtures;
 import de.tum.cit.aet.hephaestus.testconfig.ScheduledLocks;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocument;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineDocumentRepository;
+import de.tum.cit.aet.hephaestus.work.outline.domain.OutlineTestFixtures;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureCode;
 import de.tum.cit.aet.hephaestus.work.spi.ItemCaptureException;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
@@ -128,6 +137,18 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
 
     @Autowired
     private ApplicationEventPublisher events;
+
+    @Autowired
+    private RestoredCollectionErasures collections;
+
+    @Autowired
+    private ConnectionRepository connections;
+
+    @Autowired
+    private OutlineDocumentRepository documents;
+
+    @Autowired
+    private ResultMarkService marks;
 
     @Autowired
     private TransactionTemplate transactions;
@@ -430,25 +451,80 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
         assertThat(reviewsOf(request)).isEmpty();
     }
 
+    /** A mark holds the review and the result, which the erasure of their document takes first. */
     @Test
-    void shouldEraseTheResultsOfTheDocumentsOfARemovedCollectionOnly() {
-        var removed = document();
-        var kept = document();
-        Result removedResult = data.result(removed, ResultOutcome.NOT_MET, Instant.now());
-        Result keptResult = data.result(kept, ResultOutcome.NOT_MET, Instant.now());
-        Result codeResult = data.result(base, ResultOutcome.NOT_MET, Instant.now());
-        long source = Objects.requireNonNull(removed.item().getSourceId());
+    void shouldLeaveNoMarkWhenAResultIsMarkedBesideTheErasureOfItsDocument() {
+        var connection = OutlineTestFixtures.connection(connections, base.workspace());
+        var marked = new AtomicReference<>(resultOnADocument(connection));
+        var refused = new AtomicReference<@Nullable RuntimeException>();
+        long reader = Objects.requireNonNull(base.account().getId());
 
-        // A document deleted in Outline is a tombstone, which a later sync can take back.
-        transactions.executeWithoutResult(
-                status -> events.publishEvent(new OutlineDocumentsErasedEvent(workspace, List.of(source), false)));
-        assertThat(exists(removedResult)).isTrue();
+        ConversationErasureInterleavings.inBothOrders(
+                jdbc,
+                ROUNDS,
+                hold -> transactions.executeWithoutResult(status -> {
+                    assertThat(collections.eraseAgain(
+                                    workspace,
+                                    connection.getId(),
+                                    marked.get().document().getCollectionId()))
+                            .isTrue();
+                    hold.run();
+                }),
+                hold -> {
+                    try {
+                        transactions.executeWithoutResult(status -> {
+                            marks.create(
+                                    workspace,
+                                    marked.get().result().getId(),
+                                    ResultMarkKind.INCORRECT,
+                                    reader,
+                                    "The document says otherwise.");
+                            hold.run();
+                        });
+                    } catch (EntityNotFoundException gone) {
+                        refused.set(gone);
+                    }
+                },
+                order -> {
+                    var round = marked.get();
+                    assertThat(exists(round.result())).as("result, %s", order).isFalse();
+                    assertThat(sql.sql("SELECT COUNT(*) FROM result_mark WHERE result_id=:id")
+                                    .param("id", round.result().getId())
+                                    .query(Integer.class)
+                                    .single())
+                            .as("marks, %s", order)
+                            .isZero();
+                    assertThat(documents.existsById(round.document().getId()))
+                            .as("document, %s", order)
+                            .isFalse();
+                    if (order == Order.ERASER_FIRST)
+                        assertThat(refused.get()).as("the late mark").isNotNull();
+                    else assertThat(refused.get()).as("the early mark").isNull();
+                    refused.set(null);
+                    marked.set(resultOnADocument(connection));
+                });
+    }
 
-        transactions.executeWithoutResult(
-                status -> events.publishEvent(new OutlineDocumentsErasedEvent(workspace, List.of(source), true)));
-        assertThat(exists(removedResult)).isFalse();
-        assertThat(exists(keptResult)).isTrue();
-        assertThat(exists(codeResult)).isTrue();
+    private record OnADocument(OutlineDocument document, Result result) {}
+
+    private OnADocument resultOnADocument(Connection connection) {
+        var document = OutlineTestFixtures.document(documents, connection);
+        var work = data.onOtherWork(base, new ItemKind("docs.document"), document.getId());
+        return new OnADocument(document, data.result(work, ResultOutcome.NOT_MET, Instant.now()));
+    }
+
+    /** Work that its tool deleted ends its reviews by its own event. This erasure stops none. */
+    @ParameterizedTest
+    @CsvSource({"false, false", "true, true"})
+    void shouldStopTheOpenReviewOfADocumentOnlyWhenItIsRemovedHere(boolean removed, boolean stopped) {
+        var erased = running("docs.document");
+        var kept = running("docs.document");
+
+        transactions.executeWithoutResult(status ->
+                events.publishEvent(new OutlineDocumentsErasedEvent(workspace, List.of(source(erased)), removed)));
+
+        assertThat(state(erased)).isEqualTo(tuple("RUNNING", stopped));
+        assertThat(state(kept)).isEqualTo(tuple("RUNNING", false));
     }
 
     private void settle() {
@@ -475,10 +551,6 @@ class RunningReviewErasureIntegrationTest extends AbstractResultAdmissionIntegra
     private Scenario on(String kind) {
         return data.onOtherWork(
                 base, new ItemKind(kind), ThreadLocalRandom.current().nextLong(1000000000000L, Long.MAX_VALUE));
-    }
-
-    private Scenario document() {
-        return on("docs.document");
     }
 
     private ReviewAdmissionData.Pending running(String kind) {
