@@ -232,6 +232,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
