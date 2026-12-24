@@ -146,6 +146,26 @@ public class ScmItemSourceAccess implements ItemSourceAccess {
     }
 
     @Override
+    @Transactional(readOnly = true)
+    public Set<ItemRef> partlyErased(Collection<ItemRef> refs) {
+        Set<ItemRef> erased = new HashSet<>();
+        refs.stream()
+                .filter(ref -> ref.sourceId() != null)
+                .collect(Collectors.groupingBy(ItemRef::kind))
+                .forEach((kind, ofKind) -> {
+                    var sources = contributors.sourcesOfErasedChangeAuthors(
+                            kind.value(),
+                            ofKind.stream()
+                                    .map(ref -> Objects.requireNonNull(ref.sourceId()))
+                                    .collect(Collectors.toSet()));
+                    ofKind.stream()
+                            .filter(ref -> sources.contains(Objects.requireNonNull(ref.sourceId())))
+                            .forEach(erased::add);
+                });
+        return erased;
+    }
+
+    @Override
     public boolean readsWithholdablePart(Set<SourceKind> consulted, Collection<String> citedPaths) {
         return consulted.contains(PullRequestContentSource.DIFF)
                 || consulted.contains(RepositoryTreeContentSource.KIND)

@@ -40,7 +40,10 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
+import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -181,6 +184,60 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
         when(suppression.isSuppressed(8, "native-7", null)).thenReturn(true);
         assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
                 .isFalse();
+    }
+
+    /** What the record says of a person's part in the change, their account, and whether AI may read the result. */
+    record MakerCase(@Nullable Boolean madeChange, Account.Status status, AiChoice choice, boolean permitted) {}
+
+    static Stream<MakerCase> makerCases() {
+        return Stream.of(
+                new MakerCase(true, Account.Status.ACTIVE, AiChoice.CLOUD, true),
+                new MakerCase(true, Account.Status.UNCLAIMED, AiChoice.CLOUD, true),
+                new MakerCase(true, Account.Status.ACTIVE, AiChoice.NO_AI, false),
+                new MakerCase(true, Account.Status.BLOCKED, AiChoice.CLOUD, false),
+                new MakerCase(false, Account.Status.ACTIVE, AiChoice.NO_AI, true),
+                new MakerCase(false, Account.Status.BLOCKED, AiChoice.CLOUD, true),
+                new MakerCase(null, Account.Status.ACTIVE, AiChoice.NO_AI, true),
+                new MakerCase(null, Account.Status.BLOCKED, AiChoice.CLOUD, true));
+    }
+
+    /** The result names no practice version, so it counts as one that could read the change. */
+    @ParameterizedTest
+    @MethodSource("makerCases")
+    void shouldRefuseAResultThatCouldReadTheChangeOfAPersonWhoRefusesNow(MakerCase maker) {
+        var copy = quotedPerson(7).withMadeChange(maker.madeChange());
+        account(7, maker.status(), maker.choice());
+
+        assertThat(authorization.authorized(result.facts(), receipt(List.of(copy)), purpose))
+                .isEqualTo(maker.permitted());
+    }
+
+    /** What a record says of its people, and whether an erased author of the change refuses the result. */
+    record ErasedCase(List<@Nullable Boolean> madeChange, boolean permitted) {}
+
+    static Stream<ErasedCase> erasedCases() {
+        return Stream.of(
+                new ErasedCase(List.of(), false),
+                new ErasedCase(Collections.singletonList(null), false),
+                new ErasedCase(Arrays.asList(false, null), false),
+                new ErasedCase(List.of(false), true),
+                new ErasedCase(List.of(true, false), true));
+    }
+
+    @ParameterizedTest
+    @MethodSource("erasedCases")
+    void shouldAskForAnErasedAuthorOnlyWhenTheRecordDoesNotTellWhoMadeTheChange(ErasedCase recorded) {
+        var copies = new ArrayList<PersonCopyIdentity>();
+        for (var made : recorded.madeChange())
+            copies.add(quotedPerson(20 + copies.size()).withMadeChange(made));
+        for (int person = 0; person < copies.size(); person++)
+            account(20 + person, Account.Status.ACTIVE, AiChoice.CLOUD);
+
+        assertThat(authorization.authorized(result.facts(), receipt(copies), purpose))
+                .isTrue();
+        Mockito.lenient().when(source.partlyErased(any())).thenReturn(Set.of(item));
+        assertThat(authorization.authorized(result.facts(), receipt(copies), purpose))
+                .isEqualTo(recorded.permitted());
     }
 
     /** The account of a person another developer's result quotes, and whether AI processing may still read it. */
@@ -606,6 +663,35 @@ class ResultSourceAuthorizationTest extends BaseUnitTest {
                                 .build()));
         assertThat(authorization.permitsHistory(1, history.getId(), SourceUsePurpose.OPERATOR_EVIDENCE_REVIEW))
                 .isFalse();
+    }
+
+    /** A server of the previous release that reuses a result copies its people without the marks. */
+    @Test
+    void shouldReadTwoRecordsOfAResultAsOneOnlyWhenTheyNameTheSamePeople() {
+        var maker = quotedPerson(7);
+        var commenter = quotedPerson(9);
+        account(7, Account.Status.ACTIVE, AiChoice.CLOUD);
+        account(9, Account.Status.ACTIVE, AiChoice.CLOUD);
+        var marked = receipt(List.of(maker.named().withMadeChange(true), commenter.withMadeChange(false)));
+
+        retained(marked, receipt(List.of(maker, commenter)));
+        var custody = authorization.custody(result.facts());
+        assertThat(custody).isEqualTo(receipt(List.of(maker.withMadeChange(true), commenter)));
+        assertThat(custody.tellsWhoMadeTheChange()).isFalse();
+        assertThat(authorization.authorized(result.facts(), custody, purpose)).isTrue();
+
+        retained(marked, receipt(List.of(maker)));
+        assertThat(authorization.custody(result.facts()).refused()).isTrue();
+    }
+
+    private void retained(HistoryCustody... records) {
+        when(assignments.findByWorkspaceIdAndResultIdOrderByReviewIdAscPracticeIdAscItemIdAsc(1, result.getId()))
+                .thenReturn(Arrays.stream(records)
+                        .map(each -> ReviewItem.builder()
+                                .reviewId(UUID.randomUUID())
+                                .detail(json.createObjectNode().set("custody", json.valueToTree(each)))
+                                .build())
+                        .toList());
     }
 
     /**

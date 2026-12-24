@@ -2,6 +2,8 @@ package de.tum.cit.aet.hephaestus.reviews.result;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import de.tum.cit.aet.hephaestus.agentruns.spi.HistoryCustody;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
@@ -40,14 +42,17 @@ class ResultWorkRefusals {
     private final ReviewPracticeQueries practices;
     private final ObjectMapper mapper;
 
-    /** What the checks read, once per authorization read of many results. */
-    interface Reads {
-        Optional<ItemRef> item(long workspaceId, long itemId);
-
+    /** What tells which part of its work a result could read. */
+    interface SourceReads {
         List<Problem> problems(ResultFacts result);
 
         /** Empty when the result names no practice version, or its definition cannot be read. */
         Optional<Set<SourceKind>> declaredSources(ResultFacts result);
+    }
+
+    /** What the checks read, once per authorization read of many results. */
+    interface Reads extends SourceReads {
+        Optional<ItemRef> item(long workspaceId, long itemId);
 
         Optional<AccountDirectory.AccountView> account(long accountId);
 
@@ -55,7 +60,19 @@ class ResultWorkRefusals {
 
         /** Whether some person keeps a part of {@code item} from {@code audience}. */
         boolean partlyWithheld(ItemSourceAccess owner, ItemRef item, SourceReadAudience audience);
+
+        /** Whether an erasure removed an author of the part of {@code item} that people can withhold. */
+        boolean partlyErased(ItemSourceAccess owner, ItemRef item);
+
+        /**
+         * The account of a person that a copy record names, none for a person without one. Empty when the person is
+         * erased or being erased, or nobody can tell whose the identity is.
+         */
+        Optional<Optional<Long>> accountOf(PersonCopyIdentity person);
     }
+
+    /** What a result says it read. {@code consulted} is null when one of its sources is not named. */
+    private record Named(@Nullable Set<SourceKind> consulted, Set<String> cited) {}
 
     /** The one source access that owns the kind of {@code item}; empty when none or more than one do. */
     Optional<ItemSourceAccess> owner(ItemRef item) {
@@ -72,23 +89,82 @@ class ResultWorkRefusals {
      */
     static boolean developerPermits(ResultFacts result, SourceReadAudience audience, Reads reads) {
         var developerId = result.developerId();
-        if (developerId == null) return true;
-        var found = reads.account(developerId);
-        if (found.isEmpty() || reads.accountSuppressed(developerId)) return false;
-        var developer = found.orElseThrow();
-        return (developer.status() == Account.Status.ACTIVE || developer.status() == Account.Status.UNCLAIMED)
-                && !ResultSourceAuthorization.refusesAi(audience, developer.aiChoice());
+        return developerId == null || accountPermits(developerId, audience, reads);
+    }
+
+    private static boolean accountPermits(long accountId, SourceReadAudience audience, Reads reads) {
+        var found = reads.account(accountId);
+        if (found.isEmpty() || reads.accountSuppressed(accountId)) return false;
+        var account = found.orElseThrow();
+        return (account.status() == Account.Status.ACTIVE || account.status() == Account.Status.UNCLAIMED)
+                && !ResultSourceAuthorization.refusesAi(audience, account.aiChoice());
     }
 
     /**
-     * Whether the result could read a part of its work that some people keep from AI: what it cites or consulted, and
-     * every source that its practice declares. A result whose practice cannot be read counts as one that could read
-     * every part.
+     * Whether the result could read a part of its work that some people keep from AI. The people are those whom the work
+     * names now and those whom the result's own record names as makers of the change.
+     *
+     * @param kinds the source kinds that the result rests on; null when one of them is not named
      */
     boolean readsWithheldPart(
-            ResultFacts result, @Nullable List<String> kinds, SourceReadAudience audience, Reads reads) {
+            ResultFacts result,
+            @Nullable List<String> kinds,
+            HistoryCustody custody,
+            SourceReadAudience audience,
+            Reads reads) {
         var item = reads.item(result.workspaceId(), result.itemId());
         if (item.isEmpty()) return true;
+        var named = named(result, kinds, reads);
+        if (named.isEmpty()) return true;
+        var found = owner(item.orElseThrow());
+        if (found.isEmpty()) return true;
+        var owner = found.orElseThrow();
+        // Nobody refuses any part of most work, and the practice is then not read.
+        if (!reads.partlyWithheld(owner, item.orElseThrow(), audience)
+                && !recordWithholds(custody, owner, item.orElseThrow(), audience, reads)) return false;
+        return couldReadPart(owner, result, named, reads);
+    }
+
+    /**
+     * Whether the result's own record keeps the change from {@code audience}. The commits that are
+     * stored now can differ from those that the review read. A record that does not tell who made the change asks for
+     * an erased author instead. This is the one place that decides for which reader the record counts, and it counts
+     * for each of them: the audience only decides whether an AI choice does.
+     */
+    private static boolean recordWithholds(
+            HistoryCustody custody, ItemSourceAccess owner, ItemRef item, SourceReadAudience audience, Reads reads) {
+        if (custody.copiedIdentities().stream()
+                .filter(person -> Boolean.TRUE.equals(person.madeChange()))
+                .anyMatch(person -> refuses(person, audience, reads))) return true;
+        return !custody.tellsWhoMadeTheChange() && reads.partlyErased(owner, item);
+    }
+
+    private static boolean refuses(PersonCopyIdentity person, SourceReadAudience audience, Reads reads) {
+        var account = reads.accountOf(person);
+        if (account.isEmpty()) return true;
+        return account.orElseThrow()
+                .map(accountId -> !accountPermits(accountId, audience, reads))
+                .orElse(false);
+    }
+
+    /**
+     * Whether the result could read the part of its work that people can withhold: what it cites or consulted, and
+     * every source that its practice declares. This is the one place that answers when nobody can tell it, because a
+     * citation, a source or the practice version cannot be read: such a result counts as one that read the part.
+     */
+    private static boolean couldReadPart(
+            ItemSourceAccess owner, ResultFacts result, Optional<Named> named, SourceReads reads) {
+        var consulted = named.map(Named::consulted).orElse(null);
+        if (named.isEmpty() || consulted == null) return true;
+        var declared = reads.declaredSources(result);
+        if (declared.isEmpty()) return true;
+        var read = new HashSet<>(consulted);
+        read.addAll(declared.orElseThrow());
+        return owner.readsWithholdablePart(read, named.orElseThrow().cited());
+    }
+
+    /** Empty when a citation or a source of the result cannot be read. */
+    private static Optional<Named> named(ResultFacts result, @Nullable List<String> kinds, SourceReads reads) {
         Set<SourceKind> consulted = null;
         Set<String> cited = new HashSet<>();
         try {
@@ -101,18 +177,10 @@ class ResultWorkRefusals {
                     var path = citation.path("path");
                     if (path.isString()) cited.add(path.asString());
                 }
-        } catch (IllegalArgumentException unavailable) {
-            return true;
+        } catch (IllegalArgumentException unreadable) {
+            return Optional.empty();
         }
-        var found = owner(item.orElseThrow());
-        if (found.isEmpty()) return true;
-        var owner = found.orElseThrow();
-        // Nobody refuses any part of most work, and the practice is then not read.
-        if (!reads.partlyWithheld(owner, item.orElseThrow(), audience)) return false;
-        var declared = reads.declaredSources(result);
-        if (consulted == null || declared.isEmpty()) return true;
-        consulted.addAll(declared.orElseThrow());
-        return owner.readsWithholdablePart(consulted, cited);
+        return Optional.of(new Named(consulted, cited));
     }
 
     /**

@@ -3,8 +3,11 @@ package de.tum.cit.aet.hephaestus.agentruns.spi;
 import com.fasterxml.jackson.annotation.JsonSetter;
 import com.fasterxml.jackson.annotation.Nulls;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
+import java.util.Collection;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 /** @param copiedIdentities each person once, also when the entries of several copies name them */
 public record HistoryCustody(
@@ -33,5 +36,26 @@ public record HistoryCustody(
     public boolean tellsWhoMadeTheChange() {
         return !copiedIdentities.isEmpty()
                 && copiedIdentities.stream().noneMatch(person -> person.madeChange() == null);
+    }
+
+    /**
+     * Each record of one copy once. Records that differ only in what they say about a person are one record: a server of
+     * the previous release writes the same people again without the facts that it does not know.
+     */
+    public static List<HistoryCustody> eachOnce(Collection<HistoryCustody> records) {
+        var once = new LinkedHashMap<HistoryCustody, HistoryCustody>();
+        records.forEach(each -> once.merge(
+                each.of(each.copiedIdentities.stream()
+                        .map(PersonCopyIdentity::person)
+                        .toList()),
+                each,
+                (first, second) ->
+                        first.of(Stream.concat(first.copiedIdentities.stream(), second.copiedIdentities.stream())
+                                .toList())));
+        return List.copyOf(once.values());
+    }
+
+    private HistoryCustody of(List<PersonCopyIdentity> people) {
+        return new HistoryCustody(complete, refused, people, repositoryIds, sourceJobIds);
     }
 }

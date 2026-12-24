@@ -1630,6 +1630,94 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         assertThat(deliverable(result)).isTrue();
     }
 
+    /** The commits that are stored now can differ from those that the review read. */
+    @Test
+    void shouldHoldBackADiffResultWhileAPersonWhoMadeTheChangeRefusesAlsoWithoutAStoredCommit() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var maker = person(fixture, "maker");
+        var account = link(fixture, maker, resultData.member(pullRef.workspaceId()));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(result, copy(fixture, maker).withMadeChange(true));
+        assertThat(deliverable(result)).isTrue();
+        assertThat(standing(result)).isTrue();
+
+        refuse(account);
+        assertThat(deliverable(result)).isFalse();
+        // A person reads what an earlier review recorded, and that is no new use of AI.
+        assertThat(standing(result)).isTrue();
+        jdbc.update("UPDATE account SET ai_choice='CLOUD',ai_choice_at=now() WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isTrue();
+
+        jdbc.update("UPDATE account SET status='BLOCKED' WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isFalse();
+        assertThat(standing(result)).isFalse();
+
+        citeOnly(result, PullRequestContentSource.CORE);
+        assertThat(deliverable(result)).isTrue();
+        assertThat(standing(result)).isTrue();
+    }
+
+    @Test
+    void shouldDeliverADiffResultWhenAPersonWhoMadeNoneOfTheChangeRefusesOrIsBlocked() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var commenter = person(fixture, "commenter");
+        var account = link(fixture, commenter, resultData.member(pullRef.workspaceId()));
+        var result = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(result, copy(fixture, commenter).withMadeChange(false));
+
+        refuse(account);
+        assertThat(deliverable(result)).isTrue();
+        jdbc.update("UPDATE account SET ai_choice='CLOUD',status='BLOCKED' WHERE id=?", account.getId());
+        assertThat(deliverable(result)).isTrue();
+    }
+
+    /** The mark is read when the result is read: an erasure can set it long after the review. */
+    @Test
+    void shouldHoldBackADiffResultWithoutKnownMakersWhenAnErasureTookAnAuthorOffTheChange() {
+        var fixture = fixture(IdentityProviderType.GITHUB);
+        var pullRef = recordedPullRequest(fixture);
+        var author = person(fixture, "author");
+        commitOn(fixture, pullRef, author);
+        var earlier = resultOn(fixture, pullRef, fixture.author());
+        retainCustody(earlier, copy(fixture, author));
+        var known = resultOn(fixture, pullRef, person(fixture, "developer"));
+        retainCustody(known, copy(fixture, author).withMadeChange(true));
+
+        // Neither a commit without a message nor an erased committer takes an author off the change.
+        jdbc.update(
+                "UPDATE git_commit SET message='',committer_erased=true WHERE id IN (SELECT commit_id FROM"
+                        + " commit_pull_request WHERE pull_request_id=?)",
+                pullRef.sourceId());
+        assertThat(sourceAccess.partlyErased(List.of(pullRef))).isEmpty();
+        assertThat(deliverable(earlier)).isTrue();
+
+        jdbc.update(
+                "UPDATE git_commit SET authored_text_erased=true WHERE id IN (SELECT commit_id FROM"
+                        + " commit_pull_request WHERE pull_request_id=?)",
+                pullRef.sourceId());
+        assertThat(sourceAccess.partlyErased(List.of(pullRef, recordedPullRequest(fixture, 42))))
+                .containsExactly(pullRef);
+        assertThat(deliverable(earlier)).isFalse();
+        assertThat(standing(earlier)).isFalse();
+        assertThat(deliverable(known)).isTrue();
+
+        citeOnly(earlier, PullRequestContentSource.CORE);
+        assertThat(deliverable(earlier)).isTrue();
+    }
+
+    private void retainCustody(Result result, PersonCopyIdentity copied) {
+        retainCompleteCustody(result);
+        practiceModel.copied(result, copied);
+    }
+
+    private boolean standing(Result result) {
+        return !authorization
+                .permitsHumanStanding(result.getWorkspaceId(), List.of(result.facts()))
+                .isEmpty();
+    }
+
     @Test
     void shouldHoldBackAResultWhosePracticeCouldReadTheDiffThoughItCitesOnlyTheDescription() {
         var fixture = fixture(IdentityProviderType.GITHUB);
