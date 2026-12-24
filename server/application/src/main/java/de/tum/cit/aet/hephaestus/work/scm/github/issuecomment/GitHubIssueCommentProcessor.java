@@ -212,6 +212,19 @@ public class GitHubIssueCommentProcessor extends BaseGitHubProcessor {
     }
 
     /**
+     * Stores a delivered comment as {@link #processWithParentCreation} does.
+     *
+     * @return the delivered text, or the stored one when a newer edit is stored already; null when no comment is
+     *     stored, such as one that GitHub deleted. The database keeps no text of an erased author, but this can return
+     *     the delivered one: a caller that acts on it checks the author itself.
+     */
+    @Transactional
+    public @Nullable String storeDelivery(GitHubCommentDTO dto, GitHubIssueDTO issueDto, ProcessingContext context) {
+        var comment = processWithParentCreation(dto, issueDto, context);
+        return comment == null ? null : comment.getBody();
+    }
+
+    /**
      * Internal method that processes a comment given a resolved parent Issue/PR.
      */
     private @Nullable IssueComment processCommentInternal(
