@@ -32,6 +32,9 @@ public final class ReviewCallRefusals {
      */
     static final String GUARD_REFUSAL = "REVIEW_UNAVAILABLE";
 
+    /** Passing reasons of a call that the provider can bill. */
+    private static final Set<String> PAID = Set.of("NO_ANSWER", "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE");
+
     private final MentorCounts counts;
 
     public ReviewCallRefusals(MentorCounts counts) {
@@ -72,19 +75,22 @@ public final class ReviewCallRefusals {
     }
 
     /**
-     * Whether the provider failed the call: no connection, a stall, HTTP 408, 429 or 5xx, or a pause of the connection
-     * after such failures. The gateway names its own refusals by their rule, not by a status. Only a connection that it
-     * cannot use, such as one with an invalid address, has the status of a failed provider.
+     * Whether the provider failed the call: no connection, no answer, HTTP 408, 429 or 5xx, or a pause of the connection
+     * after such failures. The gateway names most of its own refusals by their rule, not by a status. A connection that
+     * it cannot use, such as one with an invalid address, and a lost capacity lease have the status of a failed
+     * provider.
      */
     private static boolean outage(ReviewModelCalls.Answer.Refused answer) {
-        return !answer.ended() && answer.reason().startsWith("STATUS_");
+        return !answer.ended()
+                && (answer.reason().startsWith("STATUS_") || answer.reason().equals("NO_ANSWER"));
     }
 
-    /** Whether the provider or the gateway had no answer for a passing reason. An unusable answer is an answer. */
-    static boolean unanswered(ReviewModelCalls.Answer.Refused answer) {
-        return !answer.ended()
-                && !answer.reason().equals("RESPONSE_UNREADABLE")
-                && !answer.reason().equals("RESPONSE_TOO_LARGE");
+    /**
+     * Whether a passing refusal cost nothing. The provider can bill an unusable answer, and also a call that reached it
+     * and got no answer.
+     */
+    static boolean unpaid(ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended() && !PAID.contains(answer.reason());
     }
 
     /**
@@ -149,7 +155,7 @@ public final class ReviewCallRefusals {
     static ReviewOutcome outcome(ReviewModelCalls.Answer.Refused answer) {
         return switch (answer.reason()) {
             case "BUDGET", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
-            case "WORK_TIME" -> ReviewOutcome.TIMED_OUT;
+            case "WORK_TIME", "NO_ANSWER" -> ReviewOutcome.TIMED_OUT;
             case "STATUS_413" -> ReviewOutcome.TOO_LONG;
             case "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE" -> ReviewOutcome.ANSWER_INVALID;
             default -> ReviewOutcome.PROVIDER_REFUSED;

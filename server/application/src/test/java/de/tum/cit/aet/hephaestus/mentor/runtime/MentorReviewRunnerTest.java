@@ -563,6 +563,7 @@ class MentorReviewRunnerTest {
         "BUDGET_HELD, false, 1",
         "STATUS_429, false, 1",
         "STATUS_502, false, 1",
+        "NO_ANSWER, false, 0",
         "RESPONSE_UNREADABLE, false, 0",
         "WORK_TIME, true, 0"
     })
@@ -617,7 +618,7 @@ class MentorReviewRunnerTest {
     /** The page waits out an outage as the work does: no number of claims without an answer decides it. */
     @ParameterizedTest
     @ValueSource(strings = {"CAPACITY", "BUDGET_HELD", "STATUS_429", "STATUS_504"})
-    void shouldNeverDecideThePageForACallWithoutAnAnswer(String reason) {
+    void shouldNeverDecideThePageForACallThatCostNothing(String reason) {
         claimed(true);
         refusedPage(reason, false);
 
@@ -691,9 +692,9 @@ class MentorReviewRunnerTest {
     }
 
     /**
-     * A call that the provider or the gateway did not answer gives its claim back, for a person and for a work place. An
-     * answer that cannot be read, or a final refusal, spends the claim. A call that the provider failed is counted at
-     * once, while its request still waits.
+     * A call that cost nothing gives its claim back, for a person and for a work place. A call that the provider can
+     * bill, because it reached the provider or got an answer that cannot be read, spends the claim, and so does a final
+     * refusal. A call that the provider failed is counted at once, while its request still waits.
      */
     @ParameterizedTest
     @CsvSource({
@@ -702,11 +703,12 @@ class MentorReviewRunnerTest {
         "STATUS_400, true, 0, 0",
         "CAPACITY, false, 1, 0",
         "BUDGET_HELD, false, 1, 0",
+        "NO_ANSWER, false, 0, 1",
         "RESPONSE_UNREADABLE, false, 0, 0",
         "RESPONSE_TOO_LARGE, false, 0, 0",
         "BUDGET, true, 0, 0"
     })
-    void shouldReturnTheClaimOnlyOfACallWithoutAnAnswer(String reason, boolean ended, int returned, int failed) {
+    void shouldReturnTheClaimOnlyOfACallThatCostNothing(String reason, boolean ended, int returned, int failed) {
         when(calls.ask(any())).thenReturn(new ReviewModelCalls.Answer.Refused(reason, ended));
         var place = new ReviewScope.WorkPlace(WORKSPACE, 5L);
         var placeLease = new WorkPlaceAttemptLease(

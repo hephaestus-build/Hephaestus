@@ -519,12 +519,12 @@ This amendment replaces the update "the AI choice must be explicit" and the cond
 Without it, a person hears nothing private about a practice that only one piece of their work shows, because an entry on the practice page needs a pattern.
 
 1. **The server leaves the note, and no model writes it.** The note is one fixed sentence and the summary of the result, which the review already wrote and the person can read.
-2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page, so a practice that had a card in the last 14 days gets no note.
+2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page, so a practice that had a card in the last 14 days gets no note. An unread card counts from its preparation, and a card that the person opened counts from then.
 3. **The rules for who gets a note and when stay as they are.** Only the author of the work gets one, in the app, when the feedback controls permit it and Hephaestus can answer them within their own AI choice. A person who never chose gets no note, because nothing but the result of a review goes to them (Felix, 2026-12-24).
    - A new note replaces a note about the same practice that still waits.
    - A note that nobody raised ends after 14 days.
    - Hephaestus raises a note only where it fits an answer. It sends no message on its own, so a note is no contact in the sense of decision 3.
-4. **A note does not repeat.** When Hephaestus raised a note about a practice, the next one about it comes at the earliest 14 days after the earlier note was prepared.
+4. **A note does not repeat.** When Hephaestus raised a note about a practice, the next one about it comes at the earliest 14 days after that.
 5. **The note stays out of each request for a review.** The server reads which practices had a card or a note, and when. No text of a note goes to the model that writes the practice page.
 
 This amendment replaces the sentences on conversation notes in decision 3, in item 6 of the amendment of 2026-12-14 and in its consequences.
@@ -550,7 +550,7 @@ Item 5 of the amendment of 2026-12-14 ended the mentor's request two hours after
    - After two hours, the mentor gives that comment up. The request records `HANDOFF_EXPIRED` as the outcome for the work, apart from the outcome for the practice page.
 3. **A work place's review and a team's review keep two hours.** They have no private feedback.
 
-**Consequence.** A person's request can stay open through an outage for up to 24 hours. A newer review of the same work still replaces it.
+**Consequence.** A person's request can stay open through an outage for up to 24 hours. A call that cost nothing does not count as a try. A call that reached the AI provider and got no answer counts, because the provider can bill it. A newer review of the same work still replaces it.
 
 **Confirmation of this amendment:**
 

@@ -465,8 +465,8 @@ class MentorReviewRunner {
             case null -> submit(lease, review, work, null);
             case Step decided -> submit(lease, review, work, decided);
             case Refused(ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, var earlier) -> {
-                // A claim without any answer never decides the page: it is given back.
-                if (lease.workKept() && !unanswered(refused, earlier)) {
+                // A claim that cost nothing never decides the page: it is given back.
+                if (lease.workKept() && !unpaid(refused, earlier)) {
                     // Nothing is committed, and a later claim asks for the page alone.
                     if (!lease.last() && ReviewCallRefusals.later(refused))
                         yield refusals.end(
@@ -485,16 +485,16 @@ class MentorReviewRunner {
     private @Nullable CommitResult refused(
             Work lease, ReviewModelCalls.Call call, ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
         var result = refusals.end(call, refused, outcome -> commit(lease, outcome));
-        if (unanswered(refused, earlier)) lease.returnClaim().run();
+        if (unpaid(refused, earlier)) lease.returnClaim().run();
         return result;
     }
 
     /**
-     * Whether the session got no answer at all, so its claim is given back and an outage spends none. A session that
-     * paid for an earlier answer spends its claim: the next one pays for that answer again.
+     * Whether the session cost nothing, so its claim is given back and an outage spends none. A session that paid for an
+     * earlier answer, or whose refused call the provider can bill, spends its claim: the next one can pay again.
      */
-    private static boolean unanswered(ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
-        return earlier == null && ReviewCallRefusals.unanswered(refused);
+    private static boolean unpaid(ReviewModelCalls.Answer.Refused refused, @Nullable Step earlier) {
+        return earlier == null && ReviewCallRefusals.unpaid(refused);
     }
 
     private static ReviewModelCalls.Call call(

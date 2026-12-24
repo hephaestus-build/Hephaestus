@@ -38,6 +38,7 @@ import de.tum.cit.aet.hephaestus.testconfig.PostgreSQLTestContainer;
 import de.tum.cit.aet.hephaestus.workspaces.WorkspaceRepository;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
@@ -52,6 +53,7 @@ import java.util.concurrent.TimeUnit;
 import java.util.function.LongConsumer;
 import mockwebserver3.MockResponse;
 import mockwebserver3.MockWebServer;
+import mockwebserver3.SocketEffect;
 import org.jspecify.annotations.Nullable;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -670,6 +672,54 @@ class MentorReviewModelCallIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "NOTHING_TO_SAY");
         assertThat(refusals()).containsExactly(Map.entry("passing", (double) outage));
         assertThat(providerFailures()).isEqualTo(outage);
+    }
+
+    /**
+     * A provider that accepts no connection bills nothing: the request waits, and none of its calls keeps a cost bound
+     * that the workspace's monthly budget would count.
+     */
+    @Test
+    void shouldHoldNoBudgetWhileTheProviderCannotBeReached() throws Exception {
+        upstream.close();
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS + 1; claim++) {
+            assertThat(runner.run(seeds.account())).isZero();
+            var leased = attempt();
+            assertThat(leased).containsEntry("state", "LEASED");
+            assertThat(number(leased, "claims")).isZero();
+            lapse(leased);
+            assertThat(control()).isZero();
+        }
+
+        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS + 1).allSatisfy(call -> {
+            assertThat(call).containsEntry("call_state", "ENDED").containsEntry("pricing_state", "PRICED");
+            assertThat((BigDecimal) call.get("cost_usd")).isZero();
+        });
+        assertThat(providerFailures()).isEqualTo(MentorAttempt.MAX_CLAIMS + 1);
+    }
+
+    /**
+     * The provider took each call and closed the connection without an answer, so it can bill the calls. They keep their
+     * cost bound and spend the claims: a long outage of that kind does not pay again and again.
+     */
+    @Test
+    void shouldSpendTheClaimOfACallThatTheProviderTookAndDidNotAnswer() {
+        for (int claim = 1; claim <= MentorAttempt.MAX_CLAIMS; claim++) {
+            upstream.enqueue(answer().newBuilder()
+                    .onResponseStart(new SocketEffect.CloseSocket())
+                    .build());
+            assertThat(runner.run(seeds.account())).isZero();
+            var leased = attempt();
+            assertThat(number(leased, "claims")).isEqualTo(claim);
+            lapse(leased);
+        }
+
+        assertThat(control()).isOne();
+
+        assertThat(calls(id(attempt()))).hasSize(MentorAttempt.MAX_CLAIMS).allSatisfy(call -> {
+            assertThat(call).containsEntry("pricing_state", "UNPRICED");
+            assertThat((BigDecimal) call.get("cost_bound_usd")).isPositive();
+        });
+        assertThat(request()).containsEntry("state", "FAILED").containsEntry("end_reason", "PROVIDER_UNAVAILABLE");
     }
 
     /**
