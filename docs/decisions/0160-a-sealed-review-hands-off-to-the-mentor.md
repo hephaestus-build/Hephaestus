@@ -520,7 +520,7 @@ Without it, a person hears nothing private about a practice that only one piece 
 
 1. **The server leaves the note, and no model writes it.** The note is one fixed sentence and the summary of the result, which the review already wrote and the person can read.
 2. **A review leaves at most one note.** It is about the first practice that the practice page refuses because only one piece of work shows it. A practice with a pattern belongs on the practice page, so a practice that had a card in the last 14 days gets no note.
-3. **The rules for who gets a note and when stay as they are.** Only the author of the work gets one, in the app, when the feedback controls permit it and a conversation is possible.
+3. **The rules for who gets a note and when stay as they are.** Only the author of the work gets one, in the app, when the feedback controls permit it and Hephaestus can answer them within their own AI choice. A person who never chose gets no note, because nothing but the result of a review goes to them (Felix, 2026-12-24).
    - A new note replaces a note about the same practice that still waits.
    - A note that nobody raised ends after 14 days.
    - Hephaestus raises a note only where it fits an answer. It sends no message on its own, so a note is no contact in the sense of decision 3.
@@ -534,6 +534,7 @@ This amendment replaces the sentences on conversation notes in decision 3, in it
 **Confirmation of this amendment:**
 
 - `PracticePageCompositionsAdapterTest`: which result gives a note, and which gives none.
+- `FeedbackCompositionContextServiceTest` and `DefaultConversationReadinessQueryTest`: a person whom Hephaestus cannot answer gets no note.
 - `FeedbackPreparationReceiptIntegrationTest`: a note after the seal is ready for the conversation and replaces the one that waits.
 
 ## Amendment of 2026-12-23: the private feedback has a day
