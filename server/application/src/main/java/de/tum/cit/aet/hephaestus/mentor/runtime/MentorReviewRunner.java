@@ -120,7 +120,6 @@ class MentorReviewRunner {
     private final MentorCounts counts;
 
     private final ReviewCallRefusals refusals;
-    private final ReviewCheckRefusals checks;
 
     MentorReviewRunner(
             MentorAttempts attempts,
@@ -149,7 +148,6 @@ class MentorReviewRunner {
         this.questionWork = questionWork;
         this.counts = new MentorCounts(meters);
         this.refusals = new ReviewCallRefusals(counts);
-        this.checks = new ReviewCheckRefusals(counts);
     }
 
     /**
@@ -435,7 +433,8 @@ class MentorReviewRunner {
         }
         if (result instanceof CommitResult.WorkKept) settled(work.outcome());
         else if (settles(result)) settled(ReviewOutcome.NOT_RUN);
-        if (work.refusal() != null) checks.work(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
+        if (work.refusal() != null)
+            refusals.checkedWork(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
         return result;
     }
 
@@ -498,9 +497,9 @@ class MentorReviewRunner {
             return submit(lease, review, Step.of(refusal(refused.reason())), page);
         }
         if (work != null && work.refusal() != null)
-            checks.work(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
+            refusals.checkedWork(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
         if (page != null && page.refusal() != null)
-            checks.page(lease.attemptId(), lease.leaseEpoch(), review, page.refusal(), result);
+            refusals.checkedPage(lease.attemptId(), lease.leaseEpoch(), review, page.refusal(), result);
         return result;
     }
 

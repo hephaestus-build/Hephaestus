@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -13,7 +16,8 @@ import org.slf4j.event.Level;
 
 /**
  * Ends the attempt of a review call that the model gateway refused, in the same way for a person, a work place and a
- * team. Each refusal is counted by what it became, and its log line names the gateway's reason.
+ * team. Each refusal is counted by what it became, and its log line names the gateway's reason. It also records the last
+ * answer of a session that the check refused.
  */
 public final class ReviewCallRefusals {
     private static final Logger log = LoggerFactory.getLogger(ReviewCallRefusals.class);
@@ -134,6 +138,70 @@ public final class ReviewCallRefusals {
             case "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE" -> ReviewOutcome.ANSWER_INVALID;
             default -> answer.ended() ? ReviewOutcome.PROVIDER_REFUSED : ReviewOutcome.PROVIDER_UNAVAILABLE;
         };
+    }
+
+    /**
+     * An answer for the work that the check refused: the request stores {@code CHECK_REFUSED} with the step that refused
+     * it, when the commit answers the request. The counter counts only a stored step; the line also says when the commit
+     * did not record it, as when a newer claim holds the attempt.
+     */
+    void checkedWork(
+            UUID attemptId, long leaseEpoch, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        boolean stored = result instanceof CommitResult.WorkKept || answered(result);
+        if (stored) counts.checkRefused(reason);
+        logCheck(
+                attemptId,
+                leaseEpoch,
+                review,
+                reason,
+                result,
+                stored
+                        ? "The work place refused the mentor's answer; the request records why"
+                        : "The work place refused the mentor's answer; the commit did not record it");
+    }
+
+    /**
+     * An answer for the page that the check refused: the request stores {@code CHECK_REFUSED} without the step, so only
+     * the line names it.
+     */
+    void checkedPage(
+            UUID attemptId, long leaseEpoch, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        logCheck(
+                attemptId,
+                leaseEpoch,
+                review,
+                reason,
+                result,
+                answered(result)
+                        ? "The practice page refused the mentor's answer; the request records the refusal"
+                        : "The practice page refused the mentor's answer; the commit did not record it");
+    }
+
+    private static boolean answered(CommitResult result) {
+        return result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    }
+
+    private static void logCheck(
+            UUID attemptId,
+            long leaseEpoch,
+            SealedReviewRef review,
+            CheckRefusal reason,
+            CommitResult result,
+            String message) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.check_refused")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", attemptId)
+                .addKeyValue("mentor.attempt.epoch", leaseEpoch)
+                .addKeyValue("mentor.check.refusal", reason.name())
+                .addKeyValue(
+                        "mentor.attempt.end_reason",
+                        result instanceof CommitResult.Settled settled
+                                ? settled.end().name()
+                                : "NONE")
+                // What the check said can quote the model's answer, so it is not logged.
+                .log(message);
     }
 
     private static MentorAttempt.@Nullable EndReason end(@Nullable CommitResult result) {
