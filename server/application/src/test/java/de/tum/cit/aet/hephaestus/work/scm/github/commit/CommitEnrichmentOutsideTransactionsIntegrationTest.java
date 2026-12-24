@@ -35,6 +35,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.regex.Pattern;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.aop.framework.ProxyFactory;
@@ -85,6 +86,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     private final ClientGraphQlResponse response = mock(ClientGraphQlResponse.class);
     // Whether a transaction was open each time GitHub was asked.
     private final List<Boolean> askedInTransaction = new ArrayList<>();
+    // GitHub's answer for each commit, by its SHA: the service asks for commits in the order the database returns them.
+    private final Map<String, ClientResponseField> answers = new HashMap<>();
+    private String request = "";
     private CommitMetadataEnrichmentService service;
     private Repository repository;
 
@@ -106,12 +110,17 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
 
         when(clients.forScope(eq(SCOPE_ID), any())).thenReturn(client);
         var spec = mock(RequestSpec.class);
-        when(client.document(anyString())).thenReturn(spec);
+        when(client.document(anyString())).thenAnswer(invocation -> {
+            request = invocation.getArgument(0);
+            return spec;
+        });
         when(spec.execute()).thenAnswer(invocation -> {
             askedInTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
             return Mono.just(response);
         });
         when(response.isValid()).thenReturn(true);
+        when(response.field(anyString()))
+                .thenAnswer(invocation -> answers.get(requestedSha(invocation.getArgument(0))));
         service = new CommitMetadataEnrichmentService(
                 commits,
                 context.getBean(CommitContributorRepository.class),
@@ -127,7 +136,7 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     void shouldAskGitHubWithNoTransactionOpenWhenAPushedCommitIsEnriched() {
         String sha = sha();
         long commitId = commit(sha);
-        answer(0, commitData(sha, "VALID"));
+        answer(sha, commitData(sha, "VALID"));
         var listener = transactional(new CommitEnrichmentEventListener(service));
 
         listener.onCommitCreated(pushed(commitId, sha));
@@ -139,8 +148,8 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     /**
-     * A commit whose write fails keeps no contributor row, so the next run enriches it again. The commit before it
-     * in the same batch is stored whole.
+     * A commit whose write fails keeps no contributor row, so the next run enriches it again. The other commit
+     * of the same batch is stored whole.
      */
     @Test
     void shouldLeaveACommitForTheNextRunWhenItsWriteFails() {
@@ -148,9 +157,9 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
         String refused = sha();
         long storedId = commit(stored);
         long refusedId = commit(refused);
-        answer(0, commitData(stored, "VALID"));
+        answer(stored, commitData(stored, "VALID"));
         // A signature state longer than its column: the metadata update of this commit fails.
-        answer(1, commitData(refused, "X".repeat(40)));
+        answer(refused, commitData(refused, "X".repeat(40)));
 
         service.enrichCommitMetadata(repository.getId(), repository.getNameWithOwner(), SCOPE_ID);
 
@@ -230,11 +239,20 @@ class CommitEnrichmentOutsideTransactionsIntegrationTest extends BaseIntegration
     }
 
     @SuppressWarnings("unchecked")
-    private void answer(int index, Map<String, Object> commitData) {
+    private void answer(String sha, Map<String, Object> commitData) {
         var field = mock(ClientResponseField.class);
         when(field.getValue()).thenReturn(commitData);
         when(field.toEntity(any(ParameterizedTypeReference.class))).thenReturn(commitData);
-        when(response.field("repository.commit" + index)).thenReturn(field);
+        answers.put(sha, field);
+    }
+
+    /** The SHA that the request names under the alias of {@code path}, such as {@code repository.commit0}. */
+    private String requestedSha(String path) {
+        String alias = path.substring(path.lastIndexOf('.') + 1);
+        var named =
+                Pattern.compile("\\b" + alias + ": object\\(oid: \"(\\w+)\"").matcher(request);
+        assertThat(named.find()).as("%s in the request", alias).isTrue();
+        return named.group(1);
     }
 
     private static Map<String, Object> commitData(String sha, String signatureState) {
