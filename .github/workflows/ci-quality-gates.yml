@@ -196,7 +196,24 @@ jobs:
         if: github.event_name == 'pull_request'
         run: echo "sha=$(git rev-parse --verify HEAD^1)" >> "$GITHUB_OUTPUT"
 
+      # Format and policy need no compile, so a person sees their faults minutes before the step below ends.
+      # Spotless still checks the format of every file there.
+      - name: Format and policy
+        if: env.QUALITY_LEG == 'server'
+        id: static
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          PR_BASE_SHA: ${{ steps.pr_base.outputs.sha }}
+        run: |
+          status=0
+          node scripts/ci-deadline.ts 180 vp run --no-bail ci:server:static || status=$?
+          vp run --last-details | node scripts/report-task-run.ts "Format and policy" || status=1
+          exit "$status"
+
+      # A fault in format or policy keeps the job red and does not hide what the compile and PMD find.
       - name: Quality gates
+        id: gates
+        if: ${{ success() || (!cancelled() && steps.static.outcome == 'failure') }}
         env:
           GITHUB_TOKEN: ${{ github.token }}
           LEG: ${{ env.QUALITY_LEG }}
@@ -214,7 +231,7 @@ jobs:
           # A half of the tooling tests runs one suite after the other: beside each other, half of the runner waits
           # once the shorter one ends. A failure in one suite does not hide the result of the other.
           case "$LEG" in
-            server) deadline vp run ci:server ;;
+            server) deadline vp run ci:server:java ;;
             tooling) if [ -n "$HEPHAESTUS_NODE_TEST_SHARD" ]; then VP_RUN_CONCURRENCY_LIMIT=1 deadline vp run --no-bail ci:tooling-tests; elif [ "$ALERT_RULES_CHANGED" != false ]; then deadline vp run ci:tooling-and-alerts; else deadline vp run ci:tooling; fi ;;
             webapp) deadline vp run ci:webapp ;;
             webapp-tests) deadline vp run ci:webapp-tests ;;
@@ -250,12 +267,12 @@ jobs:
           if-no-files-found: ignore
 
       - name: PMD canary
-        if: env.QUALITY_LEG == 'server' && inputs.pmd_canary == 'true'
+        if: env.QUALITY_LEG == 'server' && inputs.pmd_canary == 'true' && !cancelled() && steps.gates.outcome == 'success'
         run: vp run gate:pmd-canary
 
       # Gradle only adds verification entries. The pull request decides drift, so a merge group skips it.
       - name: Gradle verification metadata
-        if: env.QUALITY_LEG == 'server' && inputs.gradle_dependencies == 'true' && github.event_name == 'pull_request'
+        if: env.QUALITY_LEG == 'server' && inputs.gradle_dependencies == 'true' && github.event_name == 'pull_request' && !cancelled() && steps.gates.outcome == 'success'
         run: node scripts/check-gradle-verification-metadata.ts
 
       # CI installs with --ignore-scripts, so prepare never runs: both hooks are dispatched here instead.

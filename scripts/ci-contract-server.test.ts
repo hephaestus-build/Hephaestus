@@ -925,7 +925,10 @@ void describe("ci-contract: server", () => {
 		assert.match(packageJob, /^ +vp run build:webapp \|\| web=\$\?$/mu);
 		assert.match(packageJob, /^ +wait "\$compile"\n +\[ "\$web" = 0 \]$/mu);
 		const config = await readFile("vite.config.ts", "utf8");
-		assert.match(config, /"ci:server": group\(\[[^\]]*"gate:server-test-analysis"/u);
+		assert.match(
+			config,
+			/"ci:server:java": group\(\["gate:server", "gate:server-test-analysis"\]\)/u,
+		);
 		assert.match(
 			config,
 			/"gate:server-test-analysis": run\(`\$\{gradlew\} :application:compileTestJava --quiet`, \{\s*dependsOn: \["gate:server"\],/u,

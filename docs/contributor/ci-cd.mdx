@@ -95,6 +95,10 @@ A task that hangs past it is listed with its processes and their command lines, 
 Then the step stops the task and fails with exit code 124.
 The job's own limit cancels the run and can lose its log, so the list is the evidence of which task hung.
 
+The server leg has a first step, **Format and policy**, with a deadline of 3 minutes.
+It runs the text checks and the format check of the changed Java files, which need no compile.
+A fault there keeps the job red, and the next step still compiles and runs Spotless and PMD on every file.
+
 | Job                                                                     | Checks                                                                                                                                                                                                    | Local command                                                            |
 | ------------------------------------- | ----------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Quality → Server | The text checks of the server and of the repository: ADR confirmations, retired terms, docs addresses, API pagination and architecture debt. Spotless and PMD on main and test sources, which compiles the tests with their analysis. NullAway policy, the PMD canary when PMD inputs changed, source-use contracts, setting delivery per runtime role. On a pull request that changes Gradle inputs, the verification metadata check | `vp run gate:server`, `gate:java-nullness`, `gate:contracts`, `gate:env`, `node scripts/check-gradle-verification-metadata.ts` |
@@ -187,12 +191,13 @@ The quality servers in `ci-quality-gates.yml` share native YAML step aliases. Jo
 legs before a runner is allocated. In a pull request, selected legs do not cancel each other on failure.
 In a merge group, a failed leg cancels the run when its stage ends: [Fail fast in the merge queue](#fail-fast-in-the-merge-queue).
 
-Each runs `vp run ci:<leg>`, then pipes `vp run --last-details` through `scripts/report-task-run.ts`.
+Each runs `vp run ci:<leg>`, and the server leg runs `ci:server:static` and then `ci:server:java`. Each then pipes `vp run --last-details` through `scripts/report-task-run.ts`.
+
 Each crossed task gets a notice: `unpassed, cause unavailable`, with its reproduction command.
 The runner's text report does not distinguish a task failure from a task that it stopped.
 The report order does not identify the cause.
 The job summary links the run attempt and keeps the report, including cache hits and miss reasons.
-Open the quality job and its **Quality gates** step to read the task output.
+Open the quality job and the step that the summary names to read the task output.
 
 The quality step keeps its native failure verdict.
 The report also exits nonzero for unpassed tasks.

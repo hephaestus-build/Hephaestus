@@ -15,7 +15,7 @@ export const NOT_CHECKED = 75;
 const root = path.resolve(import.meta.dirname, "..");
 
 // The formatter and what it needs at run time. Only the formatter's own version decides the format.
-const libraries = [
+export const formatterLibraries = [
 	"org.functionaljava/functionaljava",
 	"com.google.guava/failureaccess",
 	"com.google.guava/guava",
@@ -38,7 +38,7 @@ export function formatterClassPath(
 	for (const module of [
 		`com.palantir.javaformat/palantir-java-format/${version}`,
 		`com.palantir.javaformat/palantir-java-format-spi/${version}`,
-		...libraries,
+		...formatterLibraries,
 	]) {
 		const [group = "", name = "", pinned] = module.split("/");
 		const versions = directories(path.join(cache, group, name)).toSorted((left, right) =>
