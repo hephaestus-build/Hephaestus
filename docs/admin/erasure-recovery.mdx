@@ -217,7 +217,7 @@ Rules for these kinds:
   For `SESSION`, `BROWSER_SESSION`, `TOKEN` and `MCP_GRANT`, give `sessionId`, `browserSessionId`, `tokenId` or `grantId`.
   `BROWSER_SESSION` is one signed-in browser. Recovery revokes every token of it in the restored database that has not expired.
   For `ACCOUNT`, give `keepTokenId` or `keepSessionId` when the fact has one.
-- `AI_CHOICE_NARROWED`: a person chose less AI than before, or answered **No AI** first. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
+- `AI_CHOICE_NARROWED`: a person chose less AI than before, or first answered **No AI** or **In-house**. `choice` is `NO_AI` or `IN_HOUSE_ONLY`, and `decidedAt` is the time of the choice.
   If you have only the event, give `NO_AI` as the `choice`, and the recording time as `decidedAt`.
   Then AI stays off for the person until they choose again.
   `wording` is the version of the wording that the person saw. Leave it out if you do not have it.

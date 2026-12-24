@@ -4,6 +4,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.Account;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.jwt.IssuedJwtRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIssuanceHolds;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.CommittedConsentQuery;
@@ -42,7 +43,8 @@ import org.springframework.transaction.annotation.Transactional;
 @WorkspaceAgnostic("Account status and choices span all workspaces")
 @RequiredArgsConstructor
 public class AccountDirectoryService
-        implements AccountDirectory,
+        implements AccountAiChoiceExport,
+                AccountDirectory,
                 AccountIssuanceHolds,
                 CommittedConsentQuery,
                 FirstAgreementAnswers,
@@ -184,8 +186,14 @@ public class AccountDirectoryService
 
     @Override
     @Transactional(readOnly = true)
-    public Optional<String> aiChoiceWording(long accountId) {
-        return accounts.findById(accountId).map(Account::getAiChoiceWording);
+    public AccountAiChoiceExport.@Nullable Choice choice(long accountId) {
+        return accounts.findById(accountId)
+                .filter(account -> account.getAiChoice() != null)
+                .map(account -> new AccountAiChoiceExport.Choice(
+                        Objects.requireNonNull(account.getAiChoice()).name(),
+                        Objects.requireNonNull(account.getAiChoiceAt()),
+                        account.getAiChoiceWording()))
+                .orElse(null);
     }
 
     @Override

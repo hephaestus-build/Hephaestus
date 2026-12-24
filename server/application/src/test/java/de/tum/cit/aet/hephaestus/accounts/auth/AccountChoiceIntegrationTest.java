@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.accounts.auth.domain.AccountRepository;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.AiChoice;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.Identity;
 import de.tum.cit.aet.hephaestus.accounts.auth.domain.IdentityRepository;
+import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountAiChoiceExport;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountDirectory;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountIdentityQuery;
 import de.tum.cit.aet.hephaestus.accounts.identity.IdentityProvider;
@@ -26,6 +27,9 @@ import org.springframework.jdbc.core.JdbcTemplate;
 class AccountChoiceIntegrationTest extends BaseIntegrationTest {
     @Autowired
     private AccountDirectory directory;
+
+    @Autowired
+    private AccountAiChoiceExport exports;
 
     @Autowired
     private AccountRepository accounts;
@@ -68,7 +72,8 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         var saved = directory.find(accountId).orElseThrow();
         assertThat(saved.aiChoice()).isEqualTo(AiChoice.NO_AI);
         assertThat(saved.aiChoiceAt()).isNotNull();
-        assertThat(directory.aiChoiceWording(accountId)).contains("2026-12-23");
+        assertThat(Objects.requireNonNull(exports.choice(accountId)).wordingVersion())
+                .isEqualTo("2026-12-23");
         directory.setAiChoice(accountId, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         directory.setFeedbackDeliveryEnabled(accountId, true);
         assertThat(aiPreferences.forDeveloper(accountId).choice()).isEqualTo(AiChoice.IN_HOUSE_ONLY);
@@ -76,17 +81,16 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         directory.setAiChoice(accountId, null, "2026-12-23");
         assertThat(directory.find(accountId).orElseThrow().aiChoice()).isNull();
         assertThat(directory.find(accountId).orElseThrow().aiChoiceAt()).isNull();
-        assertThat(directory.aiChoiceWording(accountId)).isEmpty();
+        assertThat(exports.choice(accountId)).isNull();
     }
 
     /** #7445: a restore repeats only a choice that permits less, so only that choice is a privacy fact. */
     @Test
     void shouldRecordAPrivacyFactOnlyWhenAChoicePermitsLess() {
         long narrowed = accountId("Narrowing developer");
-        directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
         directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
         assertThat(narrowings(narrowed))
-                .as("a first answer that serves AI, and a wider one")
+                .as("a first answer that rules nothing out")
                 .isEmpty();
 
         directory.setAiChoice(narrowed, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
@@ -95,11 +99,11 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
         assertThat(narrowings(narrowed)).containsExactly("IN_HOUSE_ONLY", "NO_AI");
 
-        long refused = accountId("Refusing developer");
-        directory.setAiChoice(refused, AiChoice.NO_AI, "2026-12-23");
-        assertThat(narrowings(refused))
-                .as("a first No AI stops the team reviews that ran without an answer")
-                .containsExactly("NO_AI");
+        for (var first : List.of(AiChoice.NO_AI, AiChoice.IN_HOUSE_ONLY)) {
+            long answered = accountId("Developer who answers " + first);
+            directory.setAiChoice(answered, first, "2026-12-23");
+            assertThat(narrowings(answered)).as("a first answer").containsExactly(first.name());
+        }
     }
 
     private long accountId(String name) {

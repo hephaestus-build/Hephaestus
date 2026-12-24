@@ -17,10 +17,9 @@ public enum AiChoice {
     public static final String WORDING_VERSION = "\\d{4}-\\d{2}-\\d{2}";
 
     /**
-     * Whether this choice permits less than the answer before it. Without an answer, only the reviews of a team
-     * workspace run, and only {@link #NO_AI} stops those.
+     * Whether this choice permits less than the answer before it, or is the first answer and rules something out.
      */
     public boolean permitsLessThan(@Nullable AiChoice before) {
-        return before == null ? this == NO_AI : compareTo(before) < 0;
+        return before == null ? this != CLOUD : compareTo(before) < 0;
     }
 }

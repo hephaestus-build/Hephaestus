@@ -223,7 +223,7 @@ The release that published it has the words: `data-handling-defs.ts`, `AiChoiceS
 The value is empty for a choice from before Hephaestus recorded it, or from a client that sends no version.
 The account export then leaves out the choice's `wordingVersion`.
 
-`privacy_journal` also gets a fact when a person answers **No AI** first, or permits less than before.
+`privacy_journal` also gets a fact when a person permits less AI than before, or first answers **No AI** or **In-house**.
 The fact has the account ID, the choice, its time and its wording version.
 [Erasure recovery](../erasure-recovery) applies it again after a restore. A choice that permits more has no such fact.
 
