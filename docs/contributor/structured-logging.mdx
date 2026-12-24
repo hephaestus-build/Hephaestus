@@ -62,7 +62,7 @@ through Logback. Boot supports both MDC and the [SLF4J key-value API](https://ww
 Two customizers in `observability/` complete the format:
 
 - `LogContextCustomizer` writes the MDC and the event's key-value pairs as one nested `context` object.
-- `CredentialMaskingCustomizer` masks credential formats in every value.
+- `CredentialMaskingCustomizer` masks the credential forms of `CredentialForm` in every value.
 
 Put a scope identifier in MDC. Use the key names in the
 [log record contract](/admin/log-records#fields) and `StructuredLogKeys` where the module boundary permits it.

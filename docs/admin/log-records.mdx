@@ -166,7 +166,15 @@ No log level writes it.
 For a next-day investigation, use the server's bounded debug session transcripts ([retention decision](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0041-compose-1x-kubernetes-2.md#update--2026-10-09-debug-transcripts)).
 
 The formatter masks secret field names (for example `token`, `authorization`, `PRIVATE-TOKEN`, `X-Gitlab-Token` and `privateKey`) and known credential formats.
-These formats are bearer and basic credentials, GitHub, GitLab and Slack tokens (including `xoxe-` and `xapp-`), JWTs, credentials in a URL, and signed or token query parameters.
+These formats are:
+
+- bearer and basic credentials
+- GitHub, GitLab and Slack tokens, including `xoxe-` and `xapp-`
+- JWTs
+- credentials in a URL, and signed or token query parameters
+- private keys
+- keys of AI providers that start with `sk-`, and access keys of AWS, Google and Stripe
+
 This masking is defense in depth, not redaction.
 It does not detect names, email addresses or private text that a call site writes into a message.
 

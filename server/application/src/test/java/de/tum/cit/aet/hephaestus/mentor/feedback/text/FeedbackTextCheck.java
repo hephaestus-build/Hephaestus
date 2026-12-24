@@ -20,11 +20,10 @@ public final class FeedbackTextCheck {
     public static @Nullable FeedbackTextRefusedException refusal(
             Map<String, String> textsByField, Collection<String> quotes, Set<String> verified) {
         var policy = FeedbackTextPolicy.suppliedBy(quotes);
-        for (var text : textsByField.entrySet()) {
-            var rule = policy.broken(text.getValue(), verified);
-            if (rule != null)
-                return new FeedbackTextRefusedException(FeedbackDestination.ON_WORK, rule.name(), text.getKey());
-        }
-        return null;
+        var refusal = policy.refusal(textsByField, verified);
+        return refusal == null
+                ? null
+                : new FeedbackTextRefusedException(
+                        FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field(), refusal.kind());
     }
 }

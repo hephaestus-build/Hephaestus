@@ -1,5 +1,6 @@
 package de.tum.cit.aet.hephaestus.mentor.feedback.text;
 
+import de.tum.cit.aet.hephaestus.platform.security.CredentialForm;
 import de.tum.cit.aet.hephaestus.reviews.spi.AdmittedResultSnapshot;
 import de.tum.cit.aet.hephaestus.reviews.spi.EvidenceCitation;
 import de.tum.cit.aet.hephaestus.work.evidence.HiddenCharacters;
@@ -9,6 +10,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Supplier;
 import java.util.regex.Pattern;
@@ -33,12 +35,14 @@ import org.jspecify.annotations.Nullable;
  * links, so a composed text carries no link that a cited quote of the work did not supply, no provider mention, no raw
  * HTML, no image and no hidden or bidirectional control character. It states no count that no cited quote supplies
  * either: a wrong number about a person's own work costs trust, and the server verified none that a model computed.
- * Code spans and code blocks render as text, so they may quote code; Slack syntax is refused in them too. Delivery
- * still sanitizes each copy for its provider ({@code ScmFeedbackFormatter}); this policy refuses the text before
- * anything is prepared.
+ * Nor does it repeat a key, token or password of a known form that the work holds: a comment, a message and a page live
+ * longer than the committed secret. Code spans and code blocks render as text, so they may quote code; Slack syntax and
+ * a credential are refused in them too. Delivery still sanitizes each copy for its provider
+ * ({@code ScmFeedbackFormatter}); this policy refuses the text before anything is prepared.
  */
 public final class FeedbackTextPolicy {
     public enum Rule {
+        CREDENTIAL,
         HIDDEN_CHARACTER,
         MENTION,
         HTML,
@@ -47,11 +51,14 @@ public final class FeedbackTextPolicy {
         COUNT
     }
 
-    /** The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. */
-    public record Refusal(Rule rule, String field) {
-        /** What the model must rewrite: it names the rule and the field, never the text. */
+    /**
+     * The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. {@code kind} names
+     * the kind of a refused credential, such as "GitHub token", never its value; every other rule has none.
+     */
+    public record Refusal(Rule rule, String field, @Nullable String kind) {
+        /** What the model must rewrite: it names the rule, the kind and the field, never the text. */
         public String correction() {
-            return FeedbackTextPolicy.correction(rule.name(), field);
+            return FeedbackTextPolicy.correction(rule.name(), field, kind);
         }
     }
 
@@ -133,14 +140,25 @@ public final class FeedbackTextPolicy {
     public Refusal refusal(Map<String, String> textsByField, Set<String> verified) {
         for (var text : textsByField.entrySet()) {
             var rule = broken(text.getValue(), verified);
-            if (rule != null) return new Refusal(rule, text.getKey());
+            if (rule != null)
+                return new Refusal(
+                        rule,
+                        text.getKey(),
+                        rule == Rule.CREDENTIAL
+                                ? credential(text.getValue(), Reading.of(text.getValue()))
+                                        .map(CredentialForm::label)
+                                        .orElse(null)
+                                : null);
         }
         return null;
     }
 
     /** The words of a correction, for a {@link Rule} name or for {@code ONLY_REVIEW_TERMS}. */
-    static String correction(String rule, String field) {
+    static String correction(String rule, String field, @Nullable String kind) {
         String broken = switch (rule) {
+            case "CREDENTIAL" ->
+                "repeats a key, token or password" + (kind == null ? "" : " (" + kind + ")")
+                        + ". Leave its value out. Name its kind, and write its place in backticks, such as `Config.java:12`";
             case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
             case "COUNT" ->
                 "states a number that no cited quote supplies. Leave the count out, or state only a number that a cited quote has";
@@ -169,9 +187,10 @@ public final class FeedbackTextPolicy {
 
     @Nullable
     Rule broken(String text, Set<String> verified) {
+        var read = Reading.of(text);
+        if (credential(text, read).isPresent()) return Rule.CREDENTIAL;
         if (HiddenCharacters.hides(text)) return Rule.HIDDEN_CHARACTER;
         if (SLACK_SYNTAX.matcher(text).find()) return Rule.MENTION;
-        var read = Reading.of(text);
         // CommonMark decodes character references outside code, so `&#x202E;` renders the character the raw scan
         // missed.
         if (HiddenCharacters.hides(read.prose.toString())) return Rule.HIDDEN_CHARACTER;
@@ -185,6 +204,11 @@ public final class FeedbackTextPolicy {
                         .allMatch(count ->
                                 verified.contains(count) || suppliedCounts().contains(count))) return Rule.COUNT;
         return null;
+    }
+
+    /** A credential as written, or as rendered: {@code ghp\_…} and {@code ghp_**…**} show the reader the whole token. */
+    private static Optional<CredentialForm> credential(String text, Reading read) {
+        return CredentialForm.in(text).or(() -> CredentialForm.in(read.prose.toString()));
     }
 
     /** The links in the verified quotes that the policy's results and their problems cite. */
