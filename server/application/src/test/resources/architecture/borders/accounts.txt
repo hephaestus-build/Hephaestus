@@ -11,6 +11,7 @@ Mentor conversation_turn database-reads x3
 Mentor conversation_turn database-writes x3
 Mentor feedback database-reads x1
 Mentor feedback_copy database-reads x1
+Mentor feedback_copy_location database-writes x3
 Work user key x1
 Workspaces workspace database-reads x3
 Workspaces workspace key x3

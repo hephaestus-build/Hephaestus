@@ -193,7 +193,7 @@ After a rename, change the name in the line. Remove a line that has no use. `vp 
 The same lists hold the uses of the tables of other modules.
 `ModuleBordersArchTest` reads the SQL in the source. `ForeignKeyDirectionDatabaseTest` reads the functions, the triggers and the foreign keys of the migrated schema.
 
-The test counts the classes and the triggers that use a table, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one follows the rules for a class. A new foreign key to a table of a higher module is refused.
+The test counts the classes that use a table, and the tables whose triggers use it, not their statements. A new class that writes a table of another module is refused in both directions. A new class that reads one follows the rules for a class. A new foreign key to a table of a higher module is refused.
 
 If the owner of the table is lower, call its contract. If it is higher, declare an interface as above. Instead of a foreign key, store the plain ID. The comment of `TableUses` names the SQL that the test does not see.
 

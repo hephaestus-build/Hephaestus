@@ -9,6 +9,3 @@ Reviews WorkspaceReviewDefaults x5
 Reviews WorkspaceReviewDefaultsProvider x6
 Reviews result reads x1
 Reviews result writes x1
-Reviews review reads x1
-Reviews review writes x1
-Reviews review_practice reads x2

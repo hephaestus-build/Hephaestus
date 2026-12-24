@@ -26,8 +26,19 @@ import org.springframework.modulith.core.ApplicationModules;
 
 /**
  * Finds the tables of other modules that SQL reads and writes, and names the uses that must go for {@link Borders}. A use
- * is a class and a table, so a further statement in the same class adds none. It does not see a table whose name is in a
- * constant or an argument, a table after a subquery or a function in a comma list, and SQL without a keyword in capitals.
+ * names a table and its place: a class, or the table whose trigger runs the SQL. A further statement in the same place
+ * adds none.
+ *
+ * <p>It does not see:
+ *
+ * <ul>
+ *   <li>a table name in a constant or an argument, and a store of {@link PersonDataStores} that has another name than its
+ *       table
+ *   <li>a table after a subquery or a function in a comma list, or in a join in parentheses
+ *   <li>SQL without a keyword in capitals, outside a query annotation
+ *   <li>SQL that a function builds as text, a view, and a function that only a constraint, a policy or a default calls
+ *   <li>a path in JPQL that joins without the name of the entity
+ * </ul>
  */
 final class TableUses {
     static final String READS = "reads";
@@ -121,8 +132,8 @@ final class TableUses {
 
     /**
      * The SQL and JPQL of each top-level production class: its string literals, and the compiled value of each query
-     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} is a
-     * deletion, because its contributor builds the SQL from the name of the table.
+     * annotation, because a constant in an annotation is whole only there. Each store of {@link PersonDataStores} that
+     * has the name of a table counts as a write to it, because its contributor builds the SQL from an argument.
      */
     static Map<String, List<String>> statements(Iterable<JavaClass> classes) throws IOException {
         var statements = new TreeMap<String, List<String>>();
