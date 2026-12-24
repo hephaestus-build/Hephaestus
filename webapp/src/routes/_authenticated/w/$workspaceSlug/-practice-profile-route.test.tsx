@@ -2389,6 +2389,45 @@ describe("Get started", () => {
 		expect(screen.queryByRole("button", { name: /^Get started/u })).toBeNull();
 	});
 
+	it("sends the next answer only after the server answered the one before", async () => {
+		const media = window.matchMedia.bind(window);
+		using _narrow = vi
+			.spyOn(window, "matchMedia")
+			.mockImplementation((query) =>
+				Object.assign(media(query), { matches: query === "(max-width: 767px)" }),
+			);
+		server.use(dayOneOverview(READY_REVIEW_READINESS));
+		const firstAnswer = deferred();
+		const asked: boolean[] = [];
+		server.use(
+			http.get("*/workspaces/acme/onboarding/me", () =>
+				HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: false }),
+			),
+			http.put<never, UpdateGetStartedData["body"]>(
+				"*/workspaces/acme/onboarding/me/get-started",
+				async ({ request }) => {
+					const { hidden } = await request.json();
+					asked.push(hidden);
+					if (asked.length === 1) {
+						await firstAnswer.promise;
+					}
+					return HttpResponse.json({ ...workspaceOnboarding(), getStartedHidden: hidden });
+				},
+			),
+		);
+		const { queryClient } = renderRouteAtWithRouter(PAGE);
+		const hide = await screen.findByRole("button", { name: "Hide Get started" }, ROUTE_RENDER_WAIT);
+		fireEvent.click(hide);
+		fireEvent.click(hide);
+		await waitFor(() => expect(asked).toHaveLength(1));
+		expect(queryClient.isMutating()).toBe(2);
+		await nextFrame();
+		expect(asked).toEqual([true]);
+		firstAnswer.resolve();
+		await waitFor(() => expect(queryClient.isMutating()).toBe(0));
+		expect(asked).toEqual([true, true]);
+	});
+
 	it("shows again from the Get started page on a device where the reader never hid it", async () => {
 		server.use(dayOneOverview(READY_REVIEW_READINESS));
 		const kept = keepGetStartedChoice(true);

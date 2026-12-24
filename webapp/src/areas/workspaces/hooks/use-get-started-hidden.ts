@@ -24,8 +24,11 @@ export function useGetStartedHidden(workspaceSlug: string) {
 		await queryClient.cancelQueries({ queryKey });
 		queryClient.setQueryData(queryKey, data);
 	};
+	// One write at a time, so the answer to the last press is the one that stays.
+	const scope = { id: `get-started:${workspaceSlug}` };
 	const showing = useMutation({
 		...updateGetStartedMutation(),
+		scope,
 		onSuccess: updateCache,
 		onError: (error) =>
 			toast.error("We could not show Get started", { description: problemDetailOf(error) }),
@@ -33,6 +36,7 @@ export function useGetStartedHidden(workspaceSlug: string) {
 	const show = () => showing.mutate({ path, body: { hidden: false } });
 	const hiding = useMutation({
 		...updateGetStartedMutation(),
+		scope,
 		onSuccess: async (data, variables) => {
 			await updateCache(data, variables);
 			toast.info("Get started is hidden. Get started in your account menu shows it again.", {
