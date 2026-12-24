@@ -6,6 +6,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ProviderPersonLookup;
 import de.tum.cit.aet.hephaestus.work.scm.domain.user.UserRepository;
 import java.util.Collection;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
@@ -49,12 +50,12 @@ public class ScmPersonMirrorLookup implements ProviderPersonLookup {
         if (mirrorIds.isEmpty()) return List.of();
         // A review reads a committer's name as Git records it, and that can differ from the profile.
         var ids = new SqlArrayValue("bigint", mirrorIds.toArray());
-        return jdbc.queryForList("""
+        return jdbc.query("""
                 SELECT DISTINCT BTRIM(stored.name) FROM (
                     SELECT login AS name FROM "user" WHERE id=ANY(?)
                     UNION ALL SELECT name FROM "user" WHERE id=ANY(?)
                     UNION ALL SELECT name FROM commit_contributor WHERE user_id=ANY(?)
                 ) stored WHERE BTRIM(stored.name)<>''
-                """, String.class, ids, ids, ids);
+                """, (rs, row) -> Objects.requireNonNull(rs.getString(1)), ids, ids, ids);
     }
 }
