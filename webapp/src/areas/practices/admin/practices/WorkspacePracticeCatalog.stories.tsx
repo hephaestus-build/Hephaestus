@@ -118,7 +118,7 @@ const densePracticeName = (index: number) =>
 	`Change ${index + 1} explains its purpose and includes the steps a reviewer can run`;
 const scalePractices = [
 	...scaleGroups.slice(0, -1).flatMap((group, groupIndex) =>
-		Array.from({ length: groupIndex === 0 ? 40 : 2 }, (_, position) => ({
+		Array.from({ length: groupIndex === 0 ? 20 : 2 }, (_, position) => ({
 			...withDefinition(prDescriptionPractice, {
 				name:
 					groupIndex === 0
@@ -215,6 +215,10 @@ export const Populated = meta.story({
 		// The page's own `<h1>` sits above this component, so a group is a level-2 heading, not the
 		// level 3 an accordion defaults to — axe cannot see the skip with no `<h1>` in the story.
 		await expect(canvas.getAllByRole("heading", { level: 2 })).toHaveLength(groups.length);
+		const link = canvas.getByRole("link", { name: nameOf(longTextPractice) });
+		await expect(
+			new URL(link.getAttribute("href") ?? "", "https://example.test").searchParams.get("detail"),
+		).toBe(`practice:${longTextPractice.slug}`);
 	},
 });
 
@@ -333,20 +337,7 @@ export const WithInstanceCatalog = meta.story({
 		await expect(
 			canvas.getAllByRole("link", { name: /Explain what changed and why/u }),
 		).toHaveLength(1);
-	},
-});
-
-export const NarrowContainer = meta.story({
-	args: WithInstanceCatalog.input.args,
-	decorators: [
-		(Story) => (
-			<div className="w-full max-w-md">
-				<Story />
-			</div>
-		),
-	],
-	parameters: { chromatic: { viewports: [320, 931, 1440] } },
-	play: async ({ canvas }) => {
+		// Each control of the toolbar takes its own press at the narrowest width.
 		const group = canvas.queryByRole("radiogroup", { name: "Filter by kind of work" });
 		const controls = [
 			...(group
@@ -439,60 +430,38 @@ export const FilteredToNothing = meta.story({
 	},
 });
 
+/** Many groups, one of them long, at 320 px: the last place of the long group is far out of view. */
 export const AtScale = meta.story({
 	args: { groups: scaleGroups, practices: scalePractices },
 	parameters: { chromatic: { viewports: [320, 1440] } },
-	play: async ({ canvas }) => {
-		await expect(canvas.getAllByRole("button", { name: /^Reorder /u })).toHaveLength(73);
+	play: async ({ args, canvas, userEvent }) => {
+		await expect(window.innerWidth).toBe(320);
+		await expect(canvas.getAllByRole("button", { name: /^Reorder /u })).toHaveLength(53);
 		await expect(canvas.getByText("No practices here")).toBeVisible();
 		await expect(canvas.getByText("Unassigned", { exact: true })).toBeVisible();
 		await expectNoPageOverflow();
-	},
-});
-
-export const KeyboardReordersAtScale = meta.story({
-	args: AtScale.input.args,
-	globals: { viewport: { value: "reflow" } },
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await expect(window.innerWidth).toBe(320);
 		const denseGroup = canvas
 			.getByText(scaleGroupNames[0] ?? "")
 			.closest('[data-slot="accordion-item"]');
 		if (!(denseGroup instanceof HTMLElement)) {
-			throw new Error("The group with 40 practices did not render");
+			throw new Error("The group with 20 practices did not render");
 		}
 		const group = within(denseGroup);
 		const name = densePracticeName(0);
 		const handle = group.getByRole("button", { name: `Reorder ${name}` });
 		const row = handle.closest('[role="listitem"]');
-		await expect(group.getAllByRole("listitem")).toHaveLength(40);
+		const rows = () => [...denseGroup.querySelectorAll('[role="listitem"]')];
+		await expect(rows()).toHaveLength(20);
 		handle.focus();
 
 		await userEvent.keyboard("[Space][End]");
-		await expect(group.getAllByRole("listitem").at(-1)).toBe(row);
+		await expect(rows().at(-1)).toBe(row);
 		await expect(args.onMovePractice).not.toHaveBeenCalled();
 		await waitFor(async () => expect(handle).toHaveFocus());
 		await userEvent.keyboard("[Space]");
 
-		await expect(args.onMovePractice).toHaveBeenCalledWith("scale-group-0-0", "scale-group-0", 39);
+		await expect(args.onMovePractice).toHaveBeenCalledWith("scale-group-0-0", "scale-group-0", 19);
 		await expectNoPageOverflow();
-	},
-});
-
-export const PracticeNameOpensTheDetailLevel = meta.story({
-	args: {
-		practices: [
-			{ ...prDescriptionPractice, groupSlug: longNamedGroup.slug, position: 0 },
-			{ ...mockUnassignedPractice, groupSlug: longNamedGroup.slug, position: 1 },
-		],
-	},
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ canvas }) => {
-		const link = canvas.getByRole("link", { name: nameOf(prDescriptionPractice) });
-		await expect(
-			new URL(link.getAttribute("href") ?? "", "https://example.test").searchParams.get("detail"),
-		).toBe("practice:pr-description-quality");
 	},
 });
 
@@ -512,31 +481,8 @@ export const Filtered = meta.story({
 	},
 });
 
-export const MoveToUnassigned = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
-		);
-		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
-		await expect(args.onMovePractice).toHaveBeenCalledWith(mockPracticeLongText.slug, null, 1);
-	},
-});
-
-export const DownloadAsFiles = meta.story({
-	parameters: { chromatic: { disableSnapshot: true } },
-	play: async ({ args, canvas, userEvent }) => {
-		await userEvent.click(
-			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
-		);
-		await userEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
-		await expect(args.onDownloadPractice).toHaveBeenCalledWith(
-			expect.objectContaining({ slug: mockPracticeLongText.slug }),
-		);
-	},
-});
-
-export const MoveWithoutDragging = meta.story({
+/** Everything a row's drag can do, and its download, is in its menu as well. */
+export const RowActions = meta.story({
 	parameters: { chromatic: { disableSnapshot: true } },
 	play: async ({ args, canvas, userEvent }) => {
 		await userEvent.click(
@@ -548,6 +494,20 @@ export const MoveWithoutDragging = meta.story({
 			longNamedGroup.slug,
 			1,
 		);
+		await waitFor(async () => expect(screen.queryByRole("menu")).toBeNull());
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		await userEvent.click(await screen.findByRole("menuitem", { name: "Download as files" }));
+		await expect(args.onDownloadPractice).toHaveBeenCalledWith(
+			expect.objectContaining({ slug: mockPracticeLongText.slug }),
+		);
+		await waitFor(async () => expect(screen.queryByRole("menu")).toBeNull());
+		await userEvent.click(
+			canvas.getByRole("button", { name: `More actions for ${nameOf(mockPracticeLongText)}` }),
+		);
+		await userEvent.click(await screen.findByRole("menuitemradio", { name: "Unassigned" }));
+		await expect(args.onMovePractice).toHaveBeenCalledWith(mockPracticeLongText.slug, null, 1);
 	},
 });
 

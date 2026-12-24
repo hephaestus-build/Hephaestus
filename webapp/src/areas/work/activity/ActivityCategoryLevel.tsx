@@ -9,7 +9,7 @@ import { ACTIVITY_CATEGORY_DEFS, type ActivityCategory } from "./activity-kind-d
 import { ActivityEmpty, HistoryMark } from "./ActivityEmpty";
 import { ActivityTrendChart } from "./ActivityTrendChart";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
-import { CopyMarkdownButton } from "./CopyMarkdownButton";
+import { CopyWorkAction } from "./CopyWorkAction";
 
 export interface ActivityCategoryLevelProps {
 	nested?: boolean;
@@ -59,8 +59,8 @@ export function ActivityCategoryLevel({
 							actions={
 								workLog.status === "ready" &&
 								workLog.items.length > 0 &&
-								workLog.onCopy !== undefined ? (
-									<CopyMarkdownButton onCopy={workLog.onCopy} />
+								workLog.copy !== undefined ? (
+									<CopyWorkAction {...workLog.copy} />
 								) : undefined
 							}
 						>

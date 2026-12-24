@@ -506,6 +506,17 @@ erDiagram
         BYTEA private_key "NOT NULL"
     }
 
+    ReviewFeedback {
+        UUID id PK
+        BIGINT workspace_id FK "NOT NULL"
+        UUID review_id FK,UK "NOT NULL"
+        VARCHAR(16) audience UK "NOT NULL"
+        BIGINT account_id FK,UK
+        VARCHAR(16) state "NOT NULL"
+        VARCHAR(32) reason
+        TIMESTAMPTZ changed_at "NOT NULL"
+    }
+
     SlackChannelConsentEvent {
         BIGINT id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -636,14 +647,6 @@ erDiagram
         INTEGER ordinal "NOT NULL"
     }
 
-    TeamFeedback {
-        UUID review_id PK,FK
-        BIGINT workspace_id FK "NOT NULL"
-        VARCHAR(16) state "NOT NULL"
-        VARCHAR(32) stop_reason
-        TIMESTAMPTZ recorded_at "NOT NULL"
-    }
-
     TeamMessage {
         UUID id PK,UK
         BIGINT workspace_id FK,UK "NOT NULL"
@@ -735,7 +738,6 @@ erDiagram
     Account ||--|| MentorContactSetting : has
     Review ||--|| MentorEvent : has
     MentorSource ||--|| MentorRequest : references
-    Review ||--|| TeamFeedback : has
     Review ||--|| TeamThread : has
 
     %% One-to-Many relationships
@@ -799,6 +801,8 @@ erDiagram
     ProjectTeam ||--o{ MentorRequest : has
     Review ||--o{ MentorSource : has
     ProjectTeam ||--o{ MentorSource : has
+    Account ||--o{ ReviewFeedback : reviewed
+    Review ||--o{ ReviewFeedback : reviewed
     Account ||--o{ SlackChannelConsentEvent : has
     Workspace ||--o{ SlackChannelConsentEvent : has
     Membership ||--o{ SlackMessage : references

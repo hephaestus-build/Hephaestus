@@ -137,8 +137,7 @@ class WorkPlaceShadowComparisonTest {
                 assertThat(verdict.errors()).as(name).isEqualTo(parsed.errors());
                 continue;
             }
-            boolean refused = CompositionPackages.review(composed, null).composition().stream()
-                    .anyMatch(piece -> publicQuotes.refusal(piece) != null);
+            boolean refused = publicQuotes.refusal(WorkPlaceComposer.texts(composed, legacyTurn.restable())) != null;
             assertThat(verdict.draft()).as(name).isEqualTo(refused ? null : composed);
         }
     }
@@ -194,6 +193,57 @@ class WorkPlaceShadowComparisonTest {
                     .as(hostile)
                     .isNull();
         }
+    }
+
+    /** The summary rests on the second result and the note on the first, so neither may state the other's number. */
+    @Test
+    void shouldTakeANumberOnlyFromThePublicObservationThatTheTextRestsOn() throws Exception {
+        var replay = ComposerReplay.load("pull-request-published");
+        var basis = ComposerReplay.basis(replay);
+        var admission = (ObjectNode) basis.admission().deepCopy();
+        var admitted = (ArrayNode) admission.path("admitted");
+        ((ObjectNode) admitted.get(0)).put("explanation", "The catch hides the failure from 17 callers.");
+        ((ObjectNode) admitted.get(1)).put("explanation", "It leaves out why the name changes in 31 files.");
+        ((ObjectNode) admitted.get(1)).put("summary", "No reason is given for 8 new names");
+        ((ObjectNode) admitted.get(1).path("problems").get(0)).put("explanation", "No reason covers the 23 modules.");
+        var hidden = (ObjectNode) admitted.get(1).deepCopy();
+        hidden.put("resultId", "30000000-0000-4000-8000-00000000000f");
+        hidden.put("explanation", "The name also changes in 43 notes.");
+        hidden.put("publicEligible", false);
+        ((ArrayNode) hidden.path("problems")).removeAll();
+        admitted.add(hidden);
+        var changed = with(basis, admission);
+        var session = WorkPlaceComposer.session(handoff(changed), history(changed));
+        var draft = (ObjectNode) onWorkChecks(replay).getFirst();
+
+        assertThat(summary(session, draft, "Say why the name changes in 31 files."))
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the name changes in thirty-one files."))
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the change has 8 new names."))
+                .as("the number of the summary of the observation")
+                .isEmpty();
+        assertThat(summary(session, draft, "Say why the change covers 23 modules."))
+                .as("the number of a problem of the observation")
+                .isEmpty();
+        for (String unsupplied : List.of(
+                "Say why the name changes in 43 notes.",
+                "Say why the catch hides the failure from 17 callers.",
+                "Say why the name changes in 30 of 31 files."))
+            assertThat(summary(session, draft, unsupplied))
+                    .as(unsupplied)
+                    .singleElement()
+                    .asString()
+                    .startsWith("The summary states a number");
+        var noted = draft.deepCopy();
+        ((ObjectNode) noted.path("inline").get(0)).put("body", "This catch hides the failure from 17 callers.");
+        assertThat(WorkPlaceComposer.check(session, noted).errors()).isEmpty();
+    }
+
+    private static List<String> summary(WorkPlaceComposer.Session session, ObjectNode draft, String body) {
+        var copy = draft.deepCopy();
+        ((ObjectNode) copy.path("summary")).put("body", body);
+        return WorkPlaceComposer.check(session, copy).errors();
     }
 
     // ---------------------------------------------------------------- fixtures

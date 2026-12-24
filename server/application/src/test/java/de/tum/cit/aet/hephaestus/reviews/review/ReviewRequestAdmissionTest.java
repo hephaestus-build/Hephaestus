@@ -1,0 +1,117 @@
+package de.tum.cit.aet.hephaestus.reviews.review;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
+
+import de.tum.cit.aet.hephaestus.practices.PracticeItemOptions;
+import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewBudget;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewModelBindings;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewRequest;
+import de.tum.cit.aet.hephaestus.testconfig.BaseUnitTest;
+import de.tum.cit.aet.hephaestus.testconfig.WorkspacePortFixtures;
+import de.tum.cit.aet.hephaestus.work.evidence.ClasspathSourceCatalogRegistry;
+import de.tum.cit.aet.hephaestus.work.spi.ReviewRequestReason;
+import de.tum.cit.aet.hephaestus.workspaces.Workspace;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
+import java.util.List;
+import java.util.Optional;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import tools.jackson.databind.json.JsonMapper;
+
+class ReviewRequestAdmissionTest extends BaseUnitTest {
+    private final ReviewRequestPolicy policy = mock(ReviewRequestPolicy.class);
+    private final ReviewBudget budget = mock(ReviewBudget.class);
+    private final ProductItemQuery items = mock(ProductItemQuery.class);
+    private final ReviewModelBindings bindings = mock(ReviewModelBindings.class);
+    private final WorkspaceQueries workspaces = mock(WorkspaceQueries.class);
+    private final ReviewRequestAdmission admission = new ReviewRequestAdmission(
+            mock(ReviewRepository.class),
+            policy,
+            new ReviewGate(
+                    mock(ReviewPracticeQueries.class),
+                    mock(PracticeItemOptions.class),
+                    new JsonMapper(),
+                    mock(ClasspathSourceCatalogRegistry.class)),
+            mock(PracticeTrialProperties.class),
+            budget,
+            items,
+            bindings,
+            workspaces);
+    private final Workspace workspace = new Workspace();
+
+    @BeforeEach
+    void setUp() {
+        workspace.setId(1L);
+        workspace.resume();
+        workspace.getFeatures().setPracticesEnabled(true);
+        workspace.getFeatures().setPracticeReviewRequestEnabled(true);
+        workspace.getFeatures().setPracticeReviewEventEnabled(true);
+    }
+
+    /** The pin follows the admission, and the pin of a document or a thread reads the choices of its writers. */
+    @ParameterizedTest
+    @EnumSource(ReviewOrigin.class)
+    void shouldRefuseEachReviewOfAnItemForAMissingModelBeforeAnythingElse(ReviewOrigin origin) {
+        when(bindings.noModelReady(1)).thenReturn(true);
+
+        assertThatThrownBy(() -> admission.admit(request(origin), WorkspacePortFixtures.reviewWorkspace(workspace)))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+        verifyNoInteractions(policy, budget, items);
+    }
+
+    @Test
+    void shouldAnswerWithAMissingModelForTheWorkspace() {
+        workspaceIsStored();
+        when(bindings.noModelReady(1)).thenReturn(true);
+
+        assertThatThrownBy(() -> admission.refusalOfTheWorkspace(1))
+                .isInstanceOfSatisfying(
+                        ReviewRequestRejected.class,
+                        rejected -> assertThat(rejected.reason())
+                                .isEqualTo(ReviewRequestRejected.Reason.MODEL_UNAVAILABLE));
+    }
+
+    @Test
+    void shouldAnswerWithTheGateBeforeAMissingModel() {
+        workspace.getFeatures().setPracticeReviewRequestEnabled(false);
+        workspaceIsStored();
+
+        assertThat(admission.refusalOfTheWorkspace(1)).contains(ReviewRequestReason.GATE_WITHHELD);
+        verifyNoInteractions(bindings);
+    }
+
+    @Test
+    void shouldRefuseNothingForAWorkspaceWithAReadyModel() {
+        workspaceIsStored();
+
+        assertThat(admission.refusalOfTheWorkspace(1)).isEmpty();
+    }
+
+    private void workspaceIsStored() {
+        var stored = WorkspacePortFixtures.reviewWorkspace(workspace);
+        when(workspaces.findById(1)).thenReturn(Optional.of(stored));
+    }
+
+    private static ReviewRequest request(ReviewOrigin origin) {
+        return ReviewRequest.builder()
+                .workspaceId(1)
+                .itemId(3)
+                .kind(ReviewKind.ITEM)
+                .origin(origin)
+                .requestedById(7L)
+                .practiceIds(List.of())
+                .build();
+    }
+}

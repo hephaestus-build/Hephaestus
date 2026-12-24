@@ -10,7 +10,7 @@
 
 **Supersedes:** [ADR 0083](0083-each-purpose-uses-one-governed-model-and-every-call-is-counted.md) decisions 5 and 9–11. R6 keeps the price rules of decision 5. A model needs a declared price and starts disabled. A bound model cannot be repriced to unpriced or deleted.
 
-**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06, which stays proposed. The [amendment of 2026-12-09](#amendment-of-2026-12-09-institutional-reviews-no-latch-and-four-rules-not-to-build) (accepted, a coordinator decision): institutional reviews use the workspace's model, no latch, and four rules not to build.
+**Amended by:** the [amendment of 2026-12-06](#amendment-of-2026-12-06-proposed-a-sponsorship-has-a-scope) (proposed: the sponsorship scope and who pays, one Part B input and one R12 declaration). The [amendment of 2026-12-07](#amendment-of-2026-12-07-one-mentor-two-processing-scopes) (accepted, Felix 2026-12-07, voice): one Mentor, two processing scopes, the migration and retention. [ADR 0180](0180-a-workspace-ends-on-one-date-and-its-archive-stays-readable.md) (accepted, Felix 12-05 call) sets the sponsorship period through the amendment of 2026-12-06, which stays proposed. The [amendment of 2026-12-09](#amendment-of-2026-12-09-institutional-reviews-no-latch-and-four-rules-not-to-build) (accepted, a coordinator decision): institutional reviews use the workspace's model, no latch, and four rules not to build. The [amendment of 2026-12-24](#amendment-of-2026-12-24-in-house-limits-team-reviews) (accepted, 2026-12-24): In-house limits team reviews.
 
 ## Context
 
@@ -283,7 +283,7 @@ Felix has not accepted the text himself.
 **Confirmation of this amendment:** `MemberAiRoutingAdapterTest` and the review claim integration test fail in each of these cases:
 
 - A team review does not use the workspace's model because a person has no choice.
-- A team review does not use the workspace's model because a person's ceiling excludes it.
+- A team review does not use the workspace's model because a person's ceiling excludes it. The amendment of 2026-12-24 replaces this case for In-house.
 - A person with No AI gets a review.
 - A workspace Ask runs for a person with no choice.
 
@@ -381,6 +381,67 @@ If Hephaestus does not know one of these people, nobody can say what that person
 - **Rejected: a refusal that does not wait.** The author can link the address later, and the review must then start by itself.
 
 **Confirmation of this update:** `ScmRangeAuthorsTest`, `ScmItemSourceIntegrationTest`, `ScmItemFetchIntegrationTest` and `ScmEventReviewIntegrationTest`.
+
+## Amendment of 2026-12-24: In-house limits team reviews
+
+**Status of this amendment:** Accepted. The maintainer decided on 24 December 2026 that In-house limits team reviews, and that nothing changes for a person who never chose.
+The owner of this change decided the details and the open limit. The maintainer has not accepted these.
+
+A person who chose In-house expects that no outside provider processes the reviews of their work.
+The amendment of 2026-12-09 did not keep that expectation in a team workspace.
+
+1. **In-house is a ceiling for team reviews.** A practice review about a person who chose In-house runs only on a model that is declared In-house.
+   The model must also be in the In-house slot of **Practice reviews**.
+   A model without a declaration is not In-house.
+   The mentor's work on the review follows the same rule ([ADR 0160](0160-a-sealed-review-hands-off-to-the-mentor.md#amendment-of-2026-12-23-the-mentors-feedback-follows-the-terms-of-the-review)).
+   If the workspace has no ready In-house review model, that person gets no review.
+   The choice of the person who wrote the work covers each practice, also a practice about somebody else or about nobody.
+   The choice of another person, such as the person who merged the work, covers only the practices about them.
+   Hephaestus withholds those practices, as for No AI, and the other practices run.
+   More than one person can write a Slack thread. The choice of one writer withholds the thread only if nobody else wrote in it.
+2. **Nothing changes for the other choices.** Cloud and a missing choice do not filter the workspace's model. No AI and erasure stop the review.
+3. **Who reads the reason.** The person reads that their choice is the cause, and how to change it.
+   Admins read the general rule beside the review model, with no name and no number.
+   For any other reader, the event, the request and the batch give the same answer as for No AI, because the choice is private ([ADR 0125](0125-hephaestus-is-never-a-performance-instrument.md) decision 1).
+   If the workspace has no ready review model, each request, batch and event waits or is refused for that, before anybody's choice.
+   The rule covers these answers, and not each trace that a review leaves.
+   For example, an admin who assigns an In-house model later can see that reviews of a person start. This tells the admin that the person did not choose No AI.
+   A person who chose In-house can ask for a review of a teammate's work, and a person who chose No AI cannot. On a pull request, the reply to such a request is public.
+4. **A later change counts.** The claim and each model call of the review check the choice and the model's declaration again.
+   They check the people whom the assigned practices are about.
+   Each attempt also checks the person who wrote the work against the model of the attempt, before it reads the work.
+   A result that a model already returned stays, because a new answer recalls no request.
+
+**Open limit.** This amendment covers the author of the work and the people whom a review is about.
+A review of another person's work can still read a commit or a comment of a person who chose In-house, and it uses the workspace's model.
+For No AI, the [update of 2026-12-22](#update--2026-12-22-a-refusal-leaves-out-only-the-persons-words) leaves out the comment, and withholds the diff and the tree with the commit.
+Capture does not know which model will run, so an equal rule for In-house needs a separate decision.
+If no practice of a review is about the author, no model call checks the author's choice.
+Then a change during an attempt counts from the next attempt.
+
+**This amendment replaces:** in item 1 of the amendment of 2026-12-09, the rule that In-house does not filter the model, and its confirmation case about a person's ceiling, for In-house.
+
+**Confirmation of this amendment:** `ServingRequestTest`, `MemberAiRoutingAdapterTest`, `MemberAiReadinessAdapterTest` and `ReviewJobPolicyIntegrationTest` fail if a review about a person who chose In-house runs on another model, or if a person without a choice loses the review.
+`ReviewEndToEndIntegrationTest` fails if another person's request or the public reply to a comment is different for In-house than for No AI.
+`DefaultReviewExecutionHandlerTest` fails if an attempt reads the work of an author whose choice refuses the model of the attempt.
+
+## Update — 2026-12-24: team review or personal help
+
+**Status of this update:** The maintainer decided on 24 December 2026 what a person who never chose gets. The rule in this section puts that into practice.
+
+The people who may read the result decide, not who started the run.
+
+- It is part of a team review if the workspace keeps the result as its record, so that its admins may read it.
+  This holds also for a review that one person requests, for a review about one person, and for the trial of a practice.
+- The private text that tells one person the result of a team review belongs to that review.
+  It uses only what the review already read and that person's earlier results and feedback in the workspace.
+- Everything else whose result only one person may read is personal help, whether the person asks for it or Hephaestus starts it.
+  The full AI choice of that person applies, and a person who never chose must choose first.
+  If it reads shared work of a team, the workspace's switch for AI on that work applies too.
+
+The rules for the people who wrote the source still apply where the source proves who wrote it.
+
+The work of a team project and its reviews keep the course rule of [ADR 0165](0165-a-team-reviews-immutable-submitted-versions-within-its-own-scope.md): no member's choice stops such a review or selects its model.
 
 ## Revisit trigger
 

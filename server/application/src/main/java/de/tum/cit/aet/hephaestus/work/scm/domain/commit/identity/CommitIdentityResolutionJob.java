@@ -143,8 +143,7 @@ public class CommitIdentityResolutionJob {
     private void queueUnlinkedAuthors() {
         var providerIds = providers.stream()
                 .filter(CommitIdentityProvider::asksAboutNewAuthors)
-                .flatMap(provider -> origins.findByType(provider.kind().scmProviderType()).stream())
-                .map(IdentityProviderLookup.Provider::id)
+                .flatMap(provider -> origins.findIdsByType(provider.kind().scmProviderType()).stream())
                 .toList();
         if (providerIds.isEmpty()) return;
         var repositories = resolutions.findRepositoriesWithUnlinkedAuthors(providerIds);

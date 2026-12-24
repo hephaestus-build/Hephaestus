@@ -209,10 +209,13 @@ class CascadeTableTest extends BaseUnitTest {
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
                                     + "shouldStoreAndReplayTheNoteOfAContextToolResultWhenTheAgentSentItsOutput",
                             "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
-                                    + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote"),
+                                    + "shouldReplayAResultThatAnOlderServerStoredWithItsOutputAsItsNote",
+                            "mentor.conversation.ConversationContextPathBuilderIntegrationTest#"
+                                    + "shouldStartTheNextTurnFromTheQuestionWhenTheTurnSummarizedWhatItHadRead"),
                     "A Slack disconnect erases every tool result that could have copied a message. A turn stores a"
                             + " context tool's result as its note, never its output, and this release's path renders an"
-                            + " older row's output as its note (ADR 0154). A running turn stores no summary after the"
+                            + " older row's output as its note (ADR 0154). A turn stores no summary that it wrote after"
+                            + " its question, because that summary can quote an output. A running turn stores no summary after the"
                             + " erasure commits, because its sandbox is revoked. Rows that an earlier release stored"
                             + " keep their output until the migration of ADR 0154 decision 5 converts them, or the copy"
                             + " retention erases them."),
@@ -666,6 +669,7 @@ class CascadeTableTest extends BaseUnitTest {
             "PostgreSQL provider event inbox",
             "PostgreSQL recovery facts",
             "PostgreSQL repository readers",
+            "PostgreSQL review feedback",
             "PostgreSQL runtime",
             "PostgreSQL sign-in rate limits",
             "PostgreSQL team discussion",
@@ -827,6 +831,7 @@ class CascadeTableTest extends BaseUnitTest {
             "review_attempt_input",
             "review_batch",
             "review_composition_basis",
+            "review_feedback",
             "review_item_copied_identity",
             "review_job",
             "review_schedule",

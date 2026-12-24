@@ -634,6 +634,7 @@ de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.countAwaitingMarkRe
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.expiredConversationWorkspaces(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.oldestWaitingOnWorkSeconds()
 de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRepository.workspacesWithExpiredFeedback(java.time.Instant)
+de.tum.cit.aet.hephaestus.mentor.feedback.ReviewFeedbackRepository.workspacesWithExpired(java.time.Instant)
 de.tum.cit.aet.hephaestus.mentor.feedback.WorkCopyGenerationRepository.absorbAccount(long, long)
 de.tum.cit.aet.hephaestus.mentor.feedback.delivery.ConversationFeedbackTtlSweeper.sweep()
 de.tum.cit.aet.hephaestus.operations.research.ResearchDatasetRepository.cutoff()

@@ -3,7 +3,10 @@ package de.tum.cit.aet.hephaestus.mentor.feedback;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceRecord;
 import de.tum.cit.aet.hephaestus.mentor.provenance.ProvenanceSigner;
+import de.tum.cit.aet.hephaestus.mentor.spi.FeedbackDraft;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
+import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackState;
+import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.time.Instant;
 import java.util.Collection;
 import java.util.List;
@@ -29,6 +32,7 @@ public class FeedbackLedgerRecorder {
     private final ProvenanceSigner provenance;
     private final FeedbackOutcomes outcomes;
     private final FeedbackCopiedIdentities copiedIdentities;
+    private final ReviewFeedbackRecords records;
 
     /**
      * The people to record for a new piece, as {@link FeedbackCopiedIdentities#of} gives them. Call it before the
@@ -59,6 +63,17 @@ public class FeedbackLedgerRecorder {
         copies.flush();
         copiedIdentities.record(row, copied);
         outcomes.created(row);
+    }
+
+    /** Records for each audience of the review that these drafts are stored, each in the state that its row has now. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void recordForReview(long workspaceId, UUID reviewId, List<FeedbackDraft> drafts) {
+        boolean forTheWork = drafts.stream()
+                .filter(draft -> draft.destination() == FeedbackDestination.ON_WORK)
+                .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
+                        .filter(row -> row.getState() != FeedbackState.WITHHELD)
+                        .isPresent());
+        records.stored(workspaceId, reviewId, drafts, forTheWork);
     }
 
     /**

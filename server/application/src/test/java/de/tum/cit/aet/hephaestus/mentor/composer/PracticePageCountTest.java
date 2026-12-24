@@ -88,6 +88,8 @@ class PracticePageCountTest extends BaseUnitTest {
         lenient().when(candidate.developerId()).thenReturn(5L);
         lenient().when(candidate.practiceId()).thenReturn(31L);
         lenient().when(candidate.itemId()).thenReturn(7L);
+        lenient().when(candidate.summary()).thenReturn("The menu view loads its own data");
+        lenient().when(candidate.explanation()).thenReturn("The view requests and decodes the menu.");
         lenient().when(candidate.evidence()).thenReturn(new ResultEvidence(List.of(), null, null, List.of()));
         var earlier = mock(ResultHistoryEntry.class);
         lenient().when(earlier.resultId()).thenReturn(UUID.fromString(prior));

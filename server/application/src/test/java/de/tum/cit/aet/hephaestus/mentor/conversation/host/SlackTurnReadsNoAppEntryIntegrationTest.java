@@ -138,16 +138,16 @@ class SlackTurnReadsNoAppEntryIntegrationTest extends AbstractWorkspaceIntegrati
         String detail = DeliveredFeedbackContentSource.resourceOf(piece.getId());
         seededResources.add(detail);
 
-        // In the app: a question and its answer, with a compaction that summarizes them, and a thread on the question.
+        // In the app: a compaction, a question and its answer, and a thread on the question.
         ConversationTurnService.Submission asked = ask(workspace, main, "In the app: " + CANARY + " question");
         ConversationTurn app = start(workspace, main);
         String question = ConversationLedgerFixtures.piId();
         end(
                 app,
-                ConversationLedgerFixtures.user(question, "In the app: " + CANARY + " question"),
-                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer about " + CANARY),
                 ConversationLedgerFixtures.compaction(
-                        ConversationLedgerFixtures.piId(), "Summary of " + CANARY, question));
+                        ConversationLedgerFixtures.piId(), "Summary of " + CANARY, question),
+                ConversationLedgerFixtures.user(question, "In the app: " + CANARY + " question"),
+                ConversationLedgerFixtures.answer(ConversationLedgerFixtures.piId(), "Answer about " + CANARY));
         Conversation thread =
                 conversations.openThread(workspace.getId(), asked.question().getId());
         ask(workspace, thread, "Thread on " + CANARY);
