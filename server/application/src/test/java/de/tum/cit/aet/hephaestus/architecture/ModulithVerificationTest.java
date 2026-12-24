@@ -19,6 +19,7 @@ import java.util.Collection;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.ConcurrentHashMap;
@@ -142,7 +143,9 @@ class ModulithVerificationTest {
         var declared = declaredDependencies();
 
         assertThat(withAllBelow(
-                        "connections", module -> declared.get(module).stream().map(ModulithVerificationTest::moduleOf)))
+                        "connections",
+                        module -> Objects.requireNonNull(declared.get(module)).stream()
+                                .map(ModulithVerificationTest::moduleOf)))
                 .isEqualTo(withAllBelow(
                         "connections",
                         module -> MODULES.getModuleByName(module)
