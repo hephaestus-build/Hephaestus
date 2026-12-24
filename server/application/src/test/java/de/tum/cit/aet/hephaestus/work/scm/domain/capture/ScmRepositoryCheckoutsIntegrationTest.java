@@ -268,7 +268,7 @@ class ScmRepositoryCheckoutsIntegrationTest extends BaseIntegrationTest {
 
         String index = loader.index(workspace.getId(), reader);
         assertThat(index)
-                .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: #7")
+                .contains("`repos/gitlab.checkouts.example/owner/repo`, default branch `main`, open: !7")
                 .contains("@merge-request/<number>")
                 .doesNotContain("owner/hidden", "other/repo", "owner/unmonitored");
 
