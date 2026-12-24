@@ -5,6 +5,7 @@
 **Authors:** Felix T.J. Dietrich
 **Amended:** 2026-11-29: decisions 2, 3 and 5 hold during a rolling upgrade ([#5158](https://github.com/hephaestus-build/Hephaestus/issues/5158))
 **Amended:** 2026-12-24: decision 4 also covers the usage of the answers after a dropped summary
+**Amended:** 2026-12-24: decision 5 marks every unredacted summary
 
 **Amended by:** [ADR 0163](0163-the-mentor-builds-a-context-packet-from-current-source-refs.md) (exact coverage and freshness for mentor place summaries)
 
@@ -81,15 +82,14 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
    A summary that the attempt appends before its question reads only stored entries, and is stored.
 5. One migration converts the stored rows, in batches by id:
    - It rewrites each unredacted context-tool result, `fetch_context` included, to its note, and removes its `details`. It takes the call by `toolCallId` from the nearest assistant entry before the result, as decision 3 does. A result with no such call there, or with two, gets the note with `an earlier path` or an empty command. A redacted row stays as it is.
-   - Each unredacted summary that can quote such a result gets a marker as its text, in the payload and in `text`.
-     The marker is ``[This summary quoted tool outputs that are no longer stored. Read the sources again for current data.]``
-     The summary keeps its `firstKeptEntryId`, and the row stays unredacted.
+   - Each unredacted summary that does not hold the marker yet gets it as its text, in the payload and in `text`.
+     The marker is ``[This summary could quote tool outputs that are no longer stored. Read the sources again for current data.]``
+     No row says which summaries quote an output.
+     A summary can quote an earlier summary, and the server stores the summary of a failed turn without the tool results of that turn.
+     So the rule has no condition on ranges or on results, and a summary that quotes none also loses its text.
+     The summary keeps its range and its `firstKeptEntryId`, and the row stays unredacted.
      So the replay still starts at that summary, and its size stays bounded.
      The next compaction updates the summary from the marker.
-   - A summary can quote such a result when its range covers the result.
-     A thread reads its main conversation up to its parent entry.
-     So a thread summary can quote any result of its main conversation.
-     This matches the rule of `ConversationRedaction`.
    - It ships in the release after the one whose server stores notes, so no live server stores output after it.
    - A restored database runs it again before the server serves, because the migrator applies every changeset that the database lacks.
    - It cannot be undone: the old outputs are the copies that this decision removes.
@@ -115,12 +115,12 @@ Each design for it on #5118 opened a new interleaving. [#5158](https://github.co
 - Bad: a turn reads a file again when the previous turn read it. This costs one tool call and its tokens.
   Every later turn already pays this cost today.
 - Bad: no running check measures answer quality. The release evaluation cases of [ADR 0142](0142-a-maintainer-signs-a-manual-release-check-and-an-offline-simulation-checks-contact.md) include short multi-turn cases, but `eval:golden` does not exist yet. We accept the risk until they run. Then one case asks a follow-up question about a file that the previous turn read.
-- Bad: the migration removes stored outputs for good.
+- Bad: the migration removes stored outputs and older summaries for good.
+  The messages stay. Hephaestus knows less about the older part of a long conversation until it reads the sources again.
 
 ## Confirmation
 
-The server tests below enforce decisions 1 to 4.
-Not enforced yet: the pull request with the migration of decision 5 adds the database test.
+The tests below enforce decisions 1 to 5.
 
 - A server test: `turn/end` stores the note for a context-tool result with output, with `details` and with unknown fields, and keeps `durationMs`.
   It stores a `context_edit` replacement without the agent's text and keeps a null replacement.
@@ -128,9 +128,11 @@ Not enforced yet: the pull request with the migration of decision 5 adds the dat
 - A server test: `turn/end` drops an overflow summary and keeps a pre-prompt summary. The next turn's context holds the question, and a turn forced over its threshold compacts again.
 - A server test: `turn/end` takes each note from the call in the nearest assistant message.
   It does so also when an earlier message used the same call id.
-- A database test: on seeded rows, each context-tool output, a truncated `read` with `details` and a `fetch_context` result become notes. A covering summary and a thread summary hold the marker and keep their `firstKeptEntryId`.
-  The next turn's context starts at the covering summary.
+- A database test (`StoredToolOutputMigrationTest`): the migration and `ContextToolNotes` write the same note for the same rows, for each context tool, a result with `details` and a `fetch_context` result.
+  Each unredacted summary holds the marker and keeps its range and its `firstKeptEntryId`, also a thread summary and the summary of a failed turn with no stored result.
   A redacted row stays, and no other row changes.
+  A run that stopped between two batches finishes on its next start, and a further run changes nothing.
+- A server test: a person erasure that started before the migration and goes on after it redacts the converted rows and the marked summaries.
 - An agent test: a turn whose request overflowed is answered. The next turn is past the trigger and compacts before its prompt, although the summary of that overflow is not stored.
 - `CascadeTableTest`: the `SOURCE_ERASURE × CONVERSATION_COPY` cell cites these tests for the scope that they prove.
 

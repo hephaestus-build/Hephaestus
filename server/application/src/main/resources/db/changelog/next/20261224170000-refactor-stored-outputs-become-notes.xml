@@ -1,0 +1,128 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798131600000-1" author="hephaestus" runInTransaction="false">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="conversation_entry" columnName="kind"/>
+            <columnExists tableName="conversation_entry" columnName="payload"/>
+            <columnExists tableName="conversation_entry" columnName="redacted_at"/>
+            <columnExists tableName="conversation_entry" columnName="text"/>
+        </preConditions>
+        <comment>Rows to correct: each summary in conversation_entry that is not redacted. Earlier releases stored the output of the context tools, and also a summary that was written during an answer, so a summary can quote an output (ADR 0154, decision 5). No row says which summary does: a failed turn keeps its summary without its tool results. So each summary gets the same marker as its text, in text and in the payload. It keeps its range and its first kept entry, so the next answer still starts at it, and it stays unredacted. The change set commits after each batch of 1,000 rows and locks only those rows. A run that stops can run again: a summary that holds the marker does not change.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $$
+DECLARE
+    marker CONSTANT text := '[This summary could quote tool outputs that are no longer stored. Read the sources again for current data.]';
+    last uuid := '00000000-0000-0000-0000-000000000000';
+    batch uuid[];
+BEGIN
+    LOOP
+        SELECT array_agg(id ORDER BY id) INTO batch FROM (
+            SELECT id FROM conversation_entry
+            WHERE id > last AND kind = 'SUMMARY' AND redacted_at IS NULL
+              AND (text <> marker OR payload ->> 'summary' <> marker)
+            ORDER BY id LIMIT 1000 FOR NO KEY UPDATE) AS summaries;
+        EXIT WHEN batch IS NULL;
+        UPDATE conversation_entry
+        SET text = marker, payload = jsonb_set(payload, '{summary}', to_jsonb(marker), false)
+        WHERE id = ANY (batch);
+        last := batch[cardinality(batch)];
+        COMMIT;
+    END LOOP;
+END
+$$;
+        ]]></sql>
+        <rollback>
+            <stop>The replaced summaries cannot be made again. Restore the verified pre-upgrade database backup to bring them back.</stop>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798131600000-2" author="hephaestus" runInTransaction="false">
+        <preConditions onFail="HALT" onError="HALT">
+            <columnExists tableName="conversation_entry" columnName="conversation_id"/>
+            <columnExists tableName="conversation_entry" columnName="kind"/>
+            <columnExists tableName="conversation_entry" columnName="payload"/>
+            <columnExists tableName="conversation_entry" columnName="redacted_at"/>
+            <columnExists tableName="conversation_entry" columnName="seq"/>
+        </preConditions>
+        <comment>Rows to correct: each result of read, bash, load_context and fetch_context in conversation_entry that is not redacted. Earlier releases stored the output of the tool there, and a conversation stores only a note of what was read and when (ADR 0154, decision 5). The note is the one that the server writes (ContextToolNotes), from the call with the same id in the nearest answer before the result. The message keeps its call, its tool, whether it failed, its time and its duration, and loses every other field. A row that holds its note already does not change. The change set commits after each batch of 1,000 rows and locks only those rows, so a run that stops can run again.</comment>
+        <sql splitStatements="false"><![CDATA[
+DO $$
+DECLARE
+    -- What String.strip() of Java removes.
+    space CONSTANT text := E'\t\n\u000B\f\r\u001C\u001D\u001E\u001F \u1680\u2000\u2001\u2002\u2003\u2004\u2005\u2006\u2008\u2009\u200A\u2028\u2029\u205F\u3000';
+    instant CONSTANT text := '^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,9})?)?(Z|[+-]\d{2}:\d{2})$';
+    last uuid := '00000000-0000-0000-0000-000000000000';
+    batch uuid[];
+BEGIN
+    LOOP
+        SELECT array_agg(id ORDER BY id) INTO batch FROM (
+            SELECT id FROM conversation_entry
+            WHERE id > last AND kind = 'TOOL_RESULT' AND redacted_at IS NULL
+              AND payload -> 'message' ->> 'toolName' IN ('read', 'bash', 'load_context', 'fetch_context')
+            ORDER BY id LIMIT 1000 FOR NO KEY UPDATE) AS results;
+        EXIT WHEN batch IS NULL;
+        UPDATE conversation_entry entry
+        SET payload = noted.payload
+        FROM (
+            SELECT result.id, jsonb_set(result.payload, '{message}', jsonb_strip_nulls(jsonb_build_object(
+                'role', 'toolResult',
+                'toolCallId', old.call_id,
+                'toolName', old.tool,
+                'content', jsonb_build_array(jsonb_build_object('type', 'text', 'text', CASE old.tool
+                    WHEN 'bash' THEN '[bash `' || shown.argument || '`, run at ' || shown.time
+                        || '. This result is from an earlier turn and may be out of date; run it again for current data.]'
+                    WHEN 'load_context' THEN '[load_context ' || shown.path || ', loaded at ' || shown.time
+                        || '. Each turn has a new context folder: load it again before you read the repository.]'
+                    WHEN 'fetch_context' THEN '[fetch_context, run at ' || shown.time
+                        || '. This result is from an earlier turn; read the context folder for current data.]'
+                    ELSE '[read ' || shown.path || ', read at ' || shown.time
+                        || '. This result is from an earlier turn and may be out of date; read it again for current data.]'
+                    END)),
+                'isError', old.message -> 'isError' IS NOT DISTINCT FROM 'true'::jsonb,
+                'timestamp', floor(extract(epoch FROM ended.at) * 1000)::bigint,
+                'durationMs', CASE jsonb_typeof(old.message -> 'durationMs')
+                    WHEN 'number' THEN old.message -> 'durationMs' END))) AS payload
+            FROM conversation_entry result
+            CROSS JOIN LATERAL (
+                SELECT result.payload -> 'message' AS message,
+                       result.payload -> 'message' ->> 'toolName' AS tool,
+                       coalesce(result.payload -> 'message' ->> 'toolCallId', '') AS call_id) AS old
+            CROSS JOIN LATERAL (
+                SELECT CASE
+                    WHEN jsonb_typeof(old.message -> 'timestamp') = 'number' THEN 'epoch'::timestamptz
+                        + trunc((old.message ->> 'timestamp')::numeric)::bigint * interval '1 millisecond'
+                    WHEN result.payload ->> 'timestamp' ~ instant
+                        AND pg_input_is_valid(result.payload ->> 'timestamp', 'timestamptz')
+                        THEN (result.payload ->> 'timestamp')::timestamptz END AS at) AS ended
+            -- An answer that names the call id twice has no arguments for it, as one that does not name it.
+            CROSS JOIN LATERAL (
+                SELECT CASE count(*) WHEN 1 THEN (array_agg(
+                    block -> 'arguments' -> CASE old.tool WHEN 'bash' THEN 'command' ELSE 'path' END))[1] END AS argument
+                FROM (SELECT answer.payload -> 'message' -> 'content' AS content FROM conversation_entry answer
+                      WHERE answer.conversation_id = result.conversation_id AND answer.seq < result.seq
+                        AND answer.kind = 'ANSWER' ORDER BY answer.seq DESC LIMIT 1) AS nearest
+                CROSS JOIN LATERAL jsonb_array_elements(
+                    CASE jsonb_typeof(content) WHEN 'array' THEN content ELSE '[]'::jsonb END) AS block
+                WHERE block ->> 'type' = 'toolCall' AND coalesce(block ->> 'id', '') = old.call_id) AS call
+            CROSS JOIN LATERAL (
+                SELECT CASE jsonb_typeof(call.argument) WHEN 'string' THEN btrim(call.argument #>> '{}', space)
+                    ELSE '' END AS argument) AS stripped
+            CROSS JOIN LATERAL (
+                SELECT CASE WHEN char_length(stripped.argument) > 200 THEN left(stripped.argument, 200) || '…'
+                    ELSE stripped.argument END AS argument) AS cut
+            CROSS JOIN LATERAL (
+                SELECT cut.argument, coalesce(nullif(cut.argument, ''), 'an earlier path') AS path,
+                       coalesce(to_char(ended.at AT TIME ZONE 'UTC', 'Dy YYYY-MM-DD HH24:MI') || ' UTC',
+                                'an earlier time') AS time) AS shown
+            WHERE result.id = ANY (batch)) AS noted
+        WHERE entry.id = noted.id AND entry.payload IS DISTINCT FROM noted.payload;
+        last := batch[cardinality(batch)];
+        COMMIT;
+    END LOOP;
+END
+$$;
+        ]]></sql>
+        <rollback>
+            <stop>The removed tool outputs cannot be made again. Restore the verified pre-upgrade database backup to bring them back.</stop>
+        </rollback>
+    </changeSet>
+</databaseChangeLog>
