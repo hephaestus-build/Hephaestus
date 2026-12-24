@@ -9,32 +9,28 @@ SET session_replication_role = replica;
 DO $$
 DECLARE
     converted boolean := EXISTS (SELECT FROM databasechangelog WHERE id = '1798075082000-1');
-    person text := (SELECT column_name FROM information_schema.columns
-                    WHERE table_schema = 'public' AND table_name = 'feedback'
-                      AND column_name IN ('developer_id', 'person_account_id'));
 BEGIN
-    EXECUTE format($insert$
-        INSERT INTO feedback (id, workspace_id, review_id, item_id, %I, destination, state, stop_reason, delivered_at,
-                              checks)
-        SELECT ('00000000-0000-0000-0000-00000097960' || n)::uuid, 979600, '00000000-0000-0000-0000-000000979699',
-               979600, 979600, destination, CASE WHEN $1 AND n IN (1, 2) THEN 'REJECTED' ELSE state END,
-               CASE WHEN $1 AND n IN (1, 2) THEN NULL ELSE stop_reason END, delivered_at::timestamptz,
-               CASE WHEN n = 2 THEN '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:21:59Z"}}'::jsonb
-                    WHEN NOT $1 AND n = 4 THEN
-                        '{"APPROVED": {"checks": [{"stage": "APPROVED", "allowed": false}],
-                                       "evaluatedAt": "2026-10-03T00:25:59Z"}}'::jsonb
-                    WHEN $1 AND n = 3 THEN
-                        '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:25:00.000000Z"}}'::jsonb
-                    WHEN $1 AND n = 5 THEN
-                        '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:27:00.000000Z"}}'::jsonb
-                    ELSE '{}'::jsonb END
-        FROM (VALUES (1, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),
-                     (2, 'PRACTICE_PAGE', 'READY', NULL, NULL),
-                     (3, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),
-                     (4, 'ON_WORK', 'REJECTED', NULL, NULL),
-                     (5, 'PRACTICE_PAGE', 'DELIVERED', NULL, '2026-10-02T00:00:00Z'),
-                     (6, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL))
-             AS seeded (n, destination, state, stop_reason, delivered_at)$insert$, person) USING converted;
+    INSERT INTO feedback (id, workspace_id, review_id, item_id, person_account_id, destination, state, stop_reason,
+                          delivered_at, checks)
+    SELECT ('00000000-0000-0000-0000-00000097960' || n)::uuid, 979600, '00000000-0000-0000-0000-000000979699',
+           979600, 979600, destination, CASE WHEN converted AND n IN (1, 2) THEN 'REJECTED' ELSE state END,
+           CASE WHEN converted AND n IN (1, 2) THEN NULL ELSE stop_reason END, delivered_at::timestamptz,
+           CASE WHEN n = 2 THEN '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:21:59Z"}}'::jsonb
+                WHEN NOT converted AND n = 4 THEN
+                    '{"APPROVED": {"checks": [{"stage": "APPROVED", "allowed": false}],
+                                   "evaluatedAt": "2026-10-03T00:25:59Z"}}'::jsonb
+                WHEN converted AND n = 3 THEN
+                    '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:25:00.000000Z"}}'::jsonb
+                WHEN converted AND n = 5 THEN
+                    '{"APPROVED": {"checks": [], "evaluatedAt": "2026-10-03T00:27:00.000000Z"}}'::jsonb
+                ELSE '{}'::jsonb END
+    FROM (VALUES (1, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),
+                 (2, 'PRACTICE_PAGE', 'READY', NULL, NULL),
+                 (3, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL),
+                 (4, 'ON_WORK', 'REJECTED', NULL, NULL),
+                 (5, 'PRACTICE_PAGE', 'DELIVERED', NULL, '2026-10-02T00:00:00Z'),
+                 (6, 'ON_WORK', 'WITHHELD', 'RESULT_MARKED_INCORRECT', NULL))
+         AS seeded (n, destination, state, stop_reason, delivered_at);
     INSERT INTO feedback_copy (id, workspace_id, feedback_id, kind, position, state, stop_reason, write_key,
                                write_started_at, external_ref, posted_at)
     VALUES ('00000000-0000-0000-0000-000000979616', 979600, '00000000-0000-0000-0000-000000979606', 'SUMMARY', 0,
