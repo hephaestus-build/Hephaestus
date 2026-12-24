@@ -104,6 +104,7 @@ Each adapter knows the exceptions of its provider's client, and it returns a ref
 GitLab and Outline answer `401` or `403` when they refuse the credential. The repair is then NEEDS_AUTHORIZATION.
 An exception that leaves an adapter is a fault of Hephaestus.
 Before the dispatch permit, nothing was sent. The removal returns to PENDING, and nobody must confirm it.
+A token gets one request. If an earlier attempt had the permit for it, the removal keeps the outcome of that request: NEEDS_AUTHORIZATION or AWAITING_CONFIRMATION.
 After the permit, the outcome is unknown, so the removal stays AWAITING_CONFIRMATION.
 The log and the metric outcome `internal_error` record the fault. The log has its type, but not its message, which can hold a token.
 
