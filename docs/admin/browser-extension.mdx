@@ -33,6 +33,7 @@ cosign verify-blob \
   "$PACKAGE"
 gh attestation verify "$PACKAGE" \
   --bundle "release-v$VERSION.intoto.jsonl" \
+  --signer-workflow hephaestus-build/Hephaestus/.github/workflows/release.yml \
   --predicate-type https://in-toto.io/attestation/release/v0.1 \
   --repo hephaestus-build/Hephaestus
 ```

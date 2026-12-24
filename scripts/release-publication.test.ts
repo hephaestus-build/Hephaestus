@@ -93,12 +93,16 @@ const jobSteps = (job: string, names: readonly string[]) => {
 		return script;
 	});
 };
-const publication = jobSteps("publish-release", [
-	"Verify k3s host smoke records",
-	"Verify durable assets from a clean environment",
-	"Publish immutable release",
-	"Promote verified image digests",
-]);
+const publish = jobSteps("publish-release", ["Publish immutable release"]);
+const promote = jobSteps("publish-release", ["Promote verified image digests"]);
+const publication = [
+	...jobSteps("publish-release", [
+		"Verify k3s host smoke records",
+		"Verify durable assets from a clean environment",
+	]),
+	...publish,
+	...promote,
+];
 // The draft writer runs after the evidence gate, under the promotion lock that publication holds.
 const writer = jobSteps("tag-images", [
 	"Create the draft release",
@@ -127,176 +131,7 @@ const remoteState: ReadonlySet<string> = new Set([
 
 // Only remote services are fixtures. The steps run the real lock, checksum, SBOM and policy
 // verifiers. Synthetic signatures authenticate fixture bytes; they make no claim about Sigstore.
-const transport = String.raw`#!/usr/bin/env node
-const fs = require('node:fs');
-const path = require('node:path');
-const crypto = require('node:crypto');
-const tool = path.basename(process.argv[1]);
-const args = process.argv.slice(2);
-const store = process.env.ARCHIVE;
-const read = name => JSON.parse(fs.readFileSync(path.join(store, name), 'utf8'));
-const state = () => read('state');
-const option = flag => args[args.indexOf(flag) + 1];
-const write = (name, value) => fs.writeFileSync(path.join(store, name), JSON.stringify(value));
-fs.appendFileSync(process.env.CALL_LOG, JSON.stringify([tool, ...args]) + '\n');
-if (tool === 'git') {
-  // The release commit has no owned source: grep finds nothing, and the tree lists no links.
-  if (args.includes(read('manifest.json').commit)) process.exit(args[0] === 'grep' ? 1 : 0);
-  // The release before this one. Its tree links this checkout's tooling: the scenarios here are about
-  // publication, and scripts/check-previous-verifier.test.ts owns the refusal.
-  if (args[0] === 'rev-parse') process.exit(0);
-  if (args[0] === 'worktree') {
-    if (args[1] === 'add') {
-      fs.mkdirSync(args.at(-2), {recursive: true});
-      fs.symlinkSync(path.join(process.cwd(), 'scripts'), path.join(args.at(-2), 'scripts'));
-    }
-    process.exit(0);
-  }
-  throw new Error('Unexpected git command');
-} else if (tool === 'gh') {
-  if (args[0] === 'attestation') {
-    if (args[2].startsWith('oci://')) {
-      const source = process.env.NATIVE_SOURCE_COMMIT ?? read('manifest.json').commit;
-      const predicate = process.env.NATIVE_PREDICATE ?? 'https://slsa.dev/provenance/v1';
-      if (args.includes('--source-digest') && option('--source-digest') !== source) { console.error('source digest does not match'); process.exit(1); }
-      if (args.includes('--deny-self-hosted-runners') && process.env.NATIVE_SELF_HOSTED === 'true') { console.error('self-hosted runner refused'); process.exit(1); }
-      if ((args.includes('--predicate-type') ? option('--predicate-type') : 'https://slsa.dev/provenance/v1') !== predicate) { console.error('predicate type does not match'); process.exit(1); }
-    }
-    // The chart package has no release attestation in this scenario; images keep theirs.
-    if (process.env.CHART_ATTESTATION_MISSING === 'true' && args[2].endsWith('.tgz')) { console.error('no matching attestations found'); process.exit(1); }
-    process.exit(0);
-  }
-  if (args[0] === 'api') {
-    if (process.env.AUTHORITY_UNAVAILABLE === 'true') throw new Error('Release authority unavailable');
-    const endpoint = args.find(arg => arg.startsWith('repos/')) ?? '';
-    let response;
-    if (endpoint.endsWith('/commits/main')) {
-      console.log(process.env.MAIN_SHA ?? read('manifest.json').commit); process.exit(0);
-    } else if (endpoint.endsWith('/releases?per_page=100')) {
-      if (!args.includes('--paginate') || !args.includes('--jq') || args.includes('--slurp')) throw new Error('Expected projected paginated release listing');
-      // The release before every scenario's: published and immutable, so its verifier runs.
-      response = [{tag_name:'v0.92.0', draft:false, prerelease:false, immutable:true}, ...read('releases')].map(release => ({target_commitish:'main', ...release}));
-    } else if (endpoint.includes('/git/matching-refs/tags/')) {
-      if (!args.includes('--paginate') || !args.includes('--jq')) throw new Error('Expected projected paginated tag listing');
-      const prefix = 'refs/tags/' + endpoint.split('/git/matching-refs/tags/')[1];
-      response = Object.entries(read('tags')).map(([name, object]) => ({ref:'refs/tags/' + name, object})).filter(({ref}) => ref.startsWith(prefix));
-    } else if (endpoint.includes('/git/tags/')) {
-      response = read('tag-objects')[endpoint.split('/git/tags/')[1]];
-      if (response === undefined) { console.error('gh: Not Found (HTTP 404)'); process.exit(1); }
-    } else throw new Error('Unexpected API endpoint');
-    const projected = require('node:child_process').spawnSync('jq', ['-c', option('--jq')], {input:JSON.stringify(response), encoding:'utf8'});
-    if (projected.status !== 0) throw new Error(projected.stderr);
-    process.stdout.write(projected.stdout);
-    process.exit(0);
-  }
-  const current = state();
-  if (args[1] === 'view' && process.env.RELEASE_UNAVAILABLE === 'true') { console.error('HTTP 502: Bad Gateway'); process.exit(1); }
-  if (['view', 'upload', 'edit'].includes(args[1]) && current === null) { console.error('release not found'); process.exit(1); }
-  if (args[1] === 'download') {
-    for (const file of fs.readdirSync(store)) {
-      if (!['state', 'aliases', 'releases', 'tags', 'tag-objects', 'chart-registry', 'chart-metadata', 'chart-tags', 'chart-signatures'].includes(file)) fs.copyFileSync(path.join(store, file), path.join(option('--dir'), file));
-    }
-  } else if (args[1] === 'view') {
-    if (args.includes('--jq')) {
-      const field = option('--jq');
-      if (!['.isDraft', '.isImmutable', '.isPrerelease'].includes(field)) throw new Error('Unexpected release query');
-      console.log(field === '.isPrerelease' ? (current.isPrerelease ?? false) : current[field.slice(1)]);
-    } else if (args.includes('--json')) {
-      const fields = option('--json').split(',');
-      if (!fields.every(field => ['isDraft', 'targetCommitish'].includes(field))) throw new Error('Unexpected release fields');
-      console.log(JSON.stringify(Object.fromEntries(fields.map(field => [field, current[field]]))));
-    } else console.log(current.isDraft ? 'draft' : 'published');
-  } else if (args[1] === 'create') {
-    if (current !== null) throw new Error('a release with the same tag name already exists');
-    write('state', {isDraft:true, isImmutable:false, isPrerelease:args.includes('--prerelease'), targetCommitish:option('--target')});
-  } else if (args[1] === 'upload') {
-    if (!current.isDraft) throw new Error('Immutable assets cannot be overwritten');
-    for (const file of args.slice(3, args.indexOf('--clobber'))) fs.copyFileSync(file, path.join(store, path.basename(file)));
-  } else if (args[1] === 'edit') {
-    if (!current.isDraft) throw new Error('Published releases cannot be edited');
-    write('state', {...current, isDraft:false, isPrerelease:args.includes('--prerelease=true'), isImmutable:process.env.PUBLISH_MUTABLE !== 'true'});
-    // Publication creates a missing tag at the draft's target, as GitHub does.
-    const tags = read('tags');
-    if (!(args[2] in tags)) write('tags', {...tags, [args[2]]: {type:'commit', sha:current.targetCommitish}});
-  } else throw new Error('Unexpected gh command');
-} else if (tool === 'cosign') {
-  // A synthetic bundle is a JSON object naming the signed bytes, as keyless-sign.ts requires one.
-  if (args[0] === 'verify-blob') {
-    const bytes = fs.readFileSync(args.at(-1));
-    const signedHash = JSON.parse(fs.readFileSync(option('--bundle'), 'utf8')).sha256;
-    if (crypto.createHash('sha256').update(bytes).digest('hex') !== signedHash) throw new Error('Signature mismatch');
-  } else if (args[0] === 'sign-blob') {
-    const bytes = fs.readFileSync(args.at(-1));
-    fs.writeFileSync(option('--bundle'), JSON.stringify({sha256: crypto.createHash('sha256').update(bytes).digest('hex')}));
-  } else if (args[0] === 'verify-attestation') {
-    const subject = read('manifest.json').subjects.find(subject => args.at(-1).endsWith(subject.digest));
-    const predicate = read('server-' + subject.platform.replace('/', '-') + '.spdx.json');
-    console.log(JSON.stringify({payload:Buffer.from(JSON.stringify({predicate})).toString('base64')}));
-  } else if (args[0] === 'sign') {
-    // The registry keeps a signature beside the chart digest that the release signed.
-    write('chart-signatures', [...read('chart-signatures'), args.at(-1)]);
-  } else if (args[0] === 'verify') {
-    // A chart digest verifies only with its registry signature; image signatures are not modelled.
-    if (args[1] in read('chart-registry') && !read('chart-signatures').includes(args[1])) { console.error('Error: no signatures found'); process.exit(1); }
-  } else throw new Error('Unexpected cosign command');
-} else if (tool === 'helm') {
-  // The registry holds chart packages by manifest reference; a pull by any other digest misses.
-  if (args[0] === 'pull') {
-    const packages = read('chart-registry');
-    const reference = args[1].replace(/^oci:\/\//, '');
-    if (!(reference in packages)) { console.error('Error: ' + reference + ': not found'); process.exit(1); }
-    const name = reference.split('/').at(-1).replace(':', '-') + '.tgz';
-    fs.writeFileSync(path.join(option('--destination'), name), Buffer.from(packages[reference].bytes, 'base64'));
-    console.log('Digest: ' + reference.split('@')[1]);
-  } else if (args[0] === 'show' && args[1] === 'chart') {
-    process.stdout.write(fs.readFileSync(path.join(store, 'chart-metadata'), 'utf8'));
-  } else if (args[0] === 'show' && args[1] === 'values') {
-    // A package holds the values.yaml it was made from, after one line that names the package. Helm
-    // prints its parse as JSON; this tree has no YAML parser, and the release lines are flat.
-    const text = fs.readFileSync(args[2], 'utf8');
-    const group = name => Object.fromEntries([...new RegExp('^' + name + ':\n((?:  .*\n)+)', 'm').exec(text)[1].matchAll(/^  (\S+): (".*")$/gm)].map(([, key, value]) => [key, JSON.parse(value)]));
-    console.log(JSON.stringify({release: group('release'), images: group('images')}));
-  } else if (args[0] === 'version' || (args[0] === 'registry' && args[1] === 'login')) {
-    fs.readFileSync(0);
-  } else if (args[0] === 'package') {
-    fs.writeFileSync(path.join(option('--destination'), 'hephaestus-' + option('--version') + '.tgz'), 'packaged at ' + option('--app-version') + '\n' + fs.readFileSync(path.join(args[1], 'values.yaml'), 'utf8'));
-    fs.writeFileSync(path.join(store, 'chart-metadata'), 'apiVersion: v2\nname: hephaestus\nversion: ' + option('--version') + '\nappVersion: ' + option('--app-version') + '\n');
-  } else if (args[0] === 'push') {
-    // A push writes the version tag; the registry answers with the manifest digest on stdout.
-    const bytes = fs.readFileSync(args[1]);
-    const digest = 'sha256:' + crypto.createHash('sha256').update(bytes).digest('hex');
-    const packages = read('chart-registry');
-    const name = args[2].replace(/^oci:\/\//, '') + '/hephaestus';
-    const version = path.basename(args[1]).replace(/^hephaestus-|\.tgz$/g, '');
-    write('chart-registry', {...packages, [name + '@' + digest]: {version, bytes: bytes.toString('base64')}});
-    write('chart-tags', {...read('chart-tags'), [name + ':' + version]: digest});
-    console.log('Pushed: ' + name + ':' + version + '\nDigest: ' + digest);
-  } else throw new Error('Unexpected helm command');
-} else if (tool === 'docker') {
-  if (args.includes('--raw')) {
-    const evidence = read('manifest.json');
-    console.log(JSON.stringify({manifests:[...evidence.subjects, ...evidence.platformSubjects].map(subject => ({digest:subject.digest, platform:{os:'linux', architecture:subject.platform.split('/')[1]}}))}));
-  } else if (args.includes('inspect')) {
-    const reference = args[3];
-    const digest = reference.includes('@') ? reference.split('@')[1] : read('aliases')[reference];
-    // As \`docker buildx imagetools inspect\` answers for a tag that does not exist yet: an error, exit 1.
-    if (digest === undefined) {
-      process.stderr.write('ERROR: ' + reference + ': not found\n');
-      process.exit(1);
-    }
-    console.log(JSON.stringify({digest}));
-  } else if (args.includes('create')) {
-    if (!state().isImmutable) throw new Error('Aliases require immutable publication');
-    const aliases = read('aliases');
-    for (let i = 0; i < args.length; i++) {
-      if (args[i] !== '-t') continue;
-      aliases[args[++i]] = args.at(-1).split('@')[1];
-      fs.writeFileSync(path.join(store, 'aliases'), JSON.stringify(aliases));
-      if (process.env.FAIL_PARTIAL === 'true') process.exit(23);
-    }
-  } else throw new Error('Unexpected docker command');
-} else throw new Error('Unexpected tool');
-`;
+const tools = path.join(root, "scripts/fixtures/release-tools.sh");
 
 /** The packages that every build of the web app bundles, as the server's jar carries them (ADR 0100). */
 const webAppPackages = [
@@ -497,8 +332,18 @@ async function writeFixture(directory: string, source: string, fixtureRelease: s
 	await symlink(path.join(root, "scripts"), path.join(directory, "scripts"), "dir");
 	await symlink(path.join(root, "deploy"), path.join(directory, "deploy"), "dir");
 	for (const tool of ["gh", "cosign", "docker", "helm", "git"]) {
-		await writeFile(path.join(bin, tool), transport, { mode: 0o755 });
+		await symlink(tools, path.join(bin, tool));
 	}
+	// What the registry answers for the index of every image: all subjects.
+	await writeFile(
+		path.join(bin, "index.json"),
+		JSON.stringify({
+			manifests: [...subjects, ...platformSubjects].map(({ digest, platform }) => ({
+				digest,
+				platform: { os: "linux", architecture: platform.slice("linux/".length) },
+			})),
+		}),
+	);
 	await json("manifest.json", manifest);
 	await json("platform-images.json", { schemaVersion: 1, images: [platformImage] });
 	const identity = { type: "file", name: "hephaestus-build/Hephaestus", version: source };
@@ -797,7 +642,7 @@ const refusalReasons = new Map([
 	["unsigned-chart", /no signatures found/u],
 	["unpinned-chart", /hephaestus@sha256-b+\.tgz does not pin the v0\.93\.0 images/u],
 	["unlocked-chart-digest", /not found/u],
-	["missing-joint-lock", /ENOENT/u],
+	["missing-joint-lock", /open evidence\/[^:]+: no such file or directory/u],
 	["lock-image-mismatch", /lock and evidence disagree/u],
 	["foreign-chart-version", /is not the hephaestus chart 0\.93\.0/u],
 	["chart-attestation-missing", /no matching attestations found/u],
@@ -878,6 +723,40 @@ async function tamperChartAssets(
 	}
 }
 
+/**
+ * The scenarios that a later step refuses: they run that step alone, on the assets that the step before it
+ * downloads. `draft` and `retry` prove that every step before it passes from the same states.
+ */
+const refusingSteps = new Map([
+	["mutable-publication", publish],
+	["tampered-smoke", publish],
+	["missing-smoke", publish],
+	["newer-patch", promote],
+	["newer-minor", promote],
+	["authority-empty", promote],
+	["authority-inconsistent", promote],
+	["authority-malformed", promote],
+	["authority-malformed-draft", promote],
+	["version-mismatch", promote],
+]);
+
+const immutableRelease = {
+	tag_name: release,
+	draft: false,
+	prerelease: false,
+	immutable: true,
+	target_commitish: commit,
+};
+
+/** What GitHub lists as the releases, in the scenarios where that list decides. */
+const authorityReleases = new Map<string, object[]>([
+	["authority-empty", []],
+	["authority-inconsistent", [{ tag_name: release, draft: false, prerelease: true }]],
+	["authority-malformed", [immutableRelease, { tag_name: "v0.93.1", draft: false }]],
+	["authority-malformed-draft", [immutableRelease, { tag_name: "v0.93.1", prerelease: false }]],
+	["version-mismatch", [{ tag_name: "v0.93.1", draft: false, prerelease: false }]],
+]);
+
 /** The scenarios that watch the first publication; every other one retries after a partial one. */
 const firstPublications = new Set(["draft", "mutable-publication"]);
 
@@ -918,6 +797,7 @@ for (const scenario of [
 			t.after(async () => rm(directory, { recursive: true, force: true }));
 			const start = firstPublications.has(scenario) ? fixture : partlyPublished;
 			const { archive, smoke, json, run, assets } = await start(directory);
+			const steps = refusingSteps.get(scenario) ?? publication;
 			if (scenario === "draft") {
 				const result = await run();
 				assert.equal(result.status, 0, result.output);
@@ -960,7 +840,7 @@ for (const scenario of [
 				return;
 			}
 			if (scenario === "mutable-publication") {
-				const result = await run({ PUBLISH_MUTABLE: "true" });
+				const result = await run({ PUBLISH_MUTABLE: "true" }, steps);
 				assert.notEqual(result.status, 0);
 				assert.match(result.output, /published release is not immutable/u);
 				assert.doesNotMatch(result.calls, /"create"/u);
@@ -997,40 +877,19 @@ for (const scenario of [
 					[`${repository}:0.93`]: `sha256:${"f".repeat(64)}`,
 				});
 			}
-			if (scenario === "authority-empty") {
-				await json("releases", []);
-			}
-			if (scenario === "authority-inconsistent") {
-				await json("releases", [{ tag_name: release, draft: false, prerelease: true }]);
-			}
-			if (scenario === "authority-malformed") {
-				await json("releases", [
-					{
-						tag_name: release,
-						draft: false,
-						prerelease: false,
-						immutable: true,
-						target_commitish: commit,
-					},
-					{ tag_name: "v0.93.1", draft: false },
-				]);
-			}
-			if (scenario === "authority-malformed-draft") {
-				await json("releases", [
-					{
-						tag_name: release,
-						draft: false,
-						prerelease: false,
-						immutable: true,
-						target_commitish: commit,
-					},
-					{ tag_name: "v0.93.1", prerelease: false },
-				]);
-			}
-			if (scenario === "version-mismatch") {
-				await json("releases", [{ tag_name: "v0.93.1", draft: false, prerelease: false }]);
+			const authority = authorityReleases.get(scenario);
+			if (authority !== undefined) {
+				await json("releases", authority);
 			}
 			await tamperChartAssets(scenario, archive, json);
+			if (steps !== publication) {
+				const evidence = path.join(directory, "evidence");
+				await rm(evidence, { recursive: true });
+				await cp(archive, evidence, {
+					recursive: true,
+					filter: (file) => !remoteState.has(path.basename(file)),
+				});
+			}
 			const before = await assets();
 			const aliasesBefore = await readFile(path.join(archive, "aliases"), "utf8");
 			const retry = await run(
@@ -1040,9 +899,10 @@ for (const scenario of [
 							AUTHORITY_UNAVAILABLE: String(scenario === "authority-unavailable"),
 							CHART_ATTESTATION_MISSING: String(scenario === "chart-attestation-missing"),
 						},
+				steps,
 			);
 			assert.equal(retry.status === 0, scenario === "retry", retry.output);
-			assert.match(retry.calls, /"verify-blob"/u);
+			assert.equal(retry.calls.includes('"verify-blob"'), steps === publication);
 			assert.doesNotMatch(retry.calls, /"upload"|"edit"/u);
 			if (scenario === "retry") {
 				assert.match(retry.calls, /"verify-attestation"/u);
@@ -1252,7 +1112,9 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 			const before = await assets();
 			const stateBefore = await releaseState(directory);
 			const aliasesBefore = await readFile(path.join(archive, "aliases"), "utf8");
-			const result = await run();
+			// The step that publishes checks the source itself, so a refusal needs no step before it.
+			const reason = sourceRefusals.get(scenario);
+			const result = await run({}, reason === undefined ? publication : publish);
 			assert.doesNotMatch(result.calls, /"upload"|"edit"/u);
 			assert.deepEqual(
 				await assets(),
@@ -1260,7 +1122,6 @@ for (const scenario of ["annotated-tag-retry", ...sourceRefusals.keys()]) {
 				"publication must not change another source's assets",
 			);
 			assert.equal(await releaseState(directory), stateBefore);
-			const reason = sourceRefusals.get(scenario);
 			if (reason === undefined) {
 				assert.equal(result.status, 0, result.output);
 				assert.equal(

@@ -860,6 +860,7 @@ jobs:
           node scripts/verify-release-evidence.ts evidence --verify-signatures
           gh attestation verify "evidence/$lock" \
             --bundle "evidence/release-${TAG_NAME}.intoto.jsonl" \
+            --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
             --predicate-type https://in-toto.io/attestation/release/v0.1 \
             --repo "${{ github.repository }}"
           # The k3s bundle of the one-host install and the Chrome extension package, with the same identity.
@@ -870,6 +871,7 @@ jobs:
               --certificate-oidc-issuer 'https://token.actions.githubusercontent.com' "evidence/$asset" >/dev/null
             gh attestation verify "evidence/$asset" \
               --bundle "evidence/release-${TAG_NAME}.intoto.jsonl" \
+              --signer-workflow "${{ github.repository }}/.github/workflows/release.yml" \
               --predicate-type https://in-toto.io/attestation/release/v0.1 \
               --repo "${{ github.repository }}"
           done

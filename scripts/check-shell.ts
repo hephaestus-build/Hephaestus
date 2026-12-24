@@ -1,6 +1,7 @@
 /**
- * `gate:shell`: the pinned ShellCheck on every tracked `.sh` script and the Git hooks. These run
- * where Node is not available: on an operator's host, in a container image, or in a chart Job.
+ * `gate:shell`: the pinned ShellCheck on every tracked `.sh` script and the Git hooks. A script is
+ * in shell because it runs where Node is not available: on an operator's host, in a container image, or
+ * in a chart Job. `scripts/fixtures/release-tools.sh` is a test fake that starts too often for Node.
  */
 import { readFile } from "node:fs/promises";
 import path from "node:path";
