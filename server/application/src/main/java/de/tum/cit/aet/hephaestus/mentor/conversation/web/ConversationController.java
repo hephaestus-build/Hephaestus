@@ -82,7 +82,8 @@ public class ConversationController {
             summary = "Delete the developer's whole conversation in this workspace",
             description = "Erases every message of the conversation and its threads, every summary that read them, and "
                     + "every answer that Hephaestus derived from them. A question Hephaestus has not answered yet is not "
-                    + "answered. Messages in Slack stay in Slack. A team discussion is not part of the conversation. "
+                    + "answered. The developer's messages stay in Slack. An answer that Hephaestus posted there less than 24 hours "
+                    + "ago is deleted. A team discussion is not part of the conversation. "
                     + "Deleting an empty conversation changes nothing.")
     @ApiResponse(
             responseCode = "204",

@@ -61,6 +61,8 @@ Other hidden and unrelated people return not found.
 It uses the opaque cursor and page-size bounds.
 Each later page keeps the first page's range end.
 It checks contributor visibility without computing their aggregate.
+Each work endpoint for members also has `/list`, which returns the whole range in one response, with its coverage.
+Above 1,000 items, the response says that the range is too long and lists nothing.
 The bundled webapp reads personal counts from the per-person endpoint.
 Workspace views share one current aggregate and at most one previous-period aggregate.
 Team-key resolution reads the teams data, not another activity aggregate.

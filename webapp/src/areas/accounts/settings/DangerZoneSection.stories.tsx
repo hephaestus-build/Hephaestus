@@ -148,7 +148,8 @@ export const ConfirmDeletion = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		const confirm = dialog.getByRole("button", { name: "Delete account" });
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my acc");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my acc");
 		await expect(confirm).toBeDisabled();
 		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "ount");
 		await userEvent.click(confirm);
@@ -188,7 +189,8 @@ export const DeleteAsTheOnlyOwner = meta.story({
 		// A suspended workspace opens no Members page.
 		await expect(dialog.getByText("Spring School (suspended)")).toBeVisible();
 		await expect(dialog.getAllByRole("link")).toHaveLength(1);
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
 		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
 		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
 	},
@@ -209,7 +211,8 @@ export const DeleteWhileCheckingOwnership = meta.story({
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
 		await expectSettledVisible(dialog.getByText("Checking which workspaces only you own…"));
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
 		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
 		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
 	},
@@ -243,7 +246,8 @@ export const DeleteWhenTheOwnershipCheckFailed = meta.story({
 		await expect(dialog.getByRole("status")).toBeEmptyDOMElement();
 		await userEvent.click(dialog.getByRole("button", { name: "Retry" }));
 		await expect(retryOwnershipCheck).toHaveBeenCalledOnce();
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
 		await userEvent.click(dialog.getByRole("button", { name: "Delete account" }));
 		await expect(args.deletion.onDelete).toHaveBeenCalledOnce();
 	},
@@ -328,7 +332,8 @@ export const DeletionUnavailable = meta.story({
 	play: async ({ canvas, userEvent }) => {
 		await userEvent.click(canvas.getByRole("button", { name: "Delete account" }));
 		const dialog = within(await screen.findByRole("alertdialog"));
-		await userEvent.type(dialog.getByLabelText("Confirmation phrase"), "delete my account");
+		await userEvent.click(dialog.getByLabelText("Confirmation phrase"));
+		await userEvent.paste("delete my account");
 		await expect(dialog.getByRole("button", { name: "Delete account" })).toBeDisabled();
 	},
 });

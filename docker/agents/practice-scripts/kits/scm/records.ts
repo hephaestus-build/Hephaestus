@@ -43,9 +43,10 @@ export const pullRequestRecordSchema = z.object({
 	created_at: z.string().optional(),
 	closed_at: z.string().optional(),
 	merged_at: z.string().optional(),
-	additions: z.int(),
-	deletions: z.int(),
-	changed_files: z.int(),
+	/** The provider's counts. Absent means not known. */
+	additions: z.int().optional(),
+	deletions: z.int().optional(),
+	changed_files: z.int().optional(),
 	author: z.string().optional(),
 	author_id: z.int().optional(),
 	author_bot: z.literal(true).optional(),

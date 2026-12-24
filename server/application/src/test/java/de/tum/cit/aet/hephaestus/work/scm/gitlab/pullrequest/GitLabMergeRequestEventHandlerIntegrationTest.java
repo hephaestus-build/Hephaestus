@@ -264,6 +264,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 assertThat(pr.getAuthor().getLogin()).isEqualTo(FIXTURE_AUTHOR_LOGIN);
 
                 assertThat(pr.isPullRequest()).isTrue();
+                assertThat(pr.countsKnown()).isFalse();
             });
 
             // Domain event
@@ -285,6 +286,25 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                             String.class,
                             NATIVE_MR3_ID))
                     .containsExactly("ISSUE", "PULL_REQUEST");
+        }
+
+        @Test
+        void shouldKnowTheCountsOnceASyncReadTheVersionThatAWebhookStored() throws Exception {
+            receive(update("2026-01-31 19:10:00 +0100", null));
+            PullRequest received = pullRequestRepository
+                    .findByRepositoryIdAndNumber(savedRepo.getId(), MR2_IID)
+                    .orElseThrow();
+            assertThat(received.getUpdatedAt()).isEqualTo("2026-01-31T18:10:00Z");
+            assertThat(received.countsKnown()).isFalse();
+
+            PullRequest synced = Objects.requireNonNull(mergeRequestProcessor
+                    .processFromSync(
+                            syncedMergeRequest(true, "MERGEABLE", List.of(), List.of()),
+                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB))
+                    .item());
+
+            assertThat(synced.countsKnown()).isTrue();
+            assertThat(synced.getCommits()).isOne();
         }
 
         @Test

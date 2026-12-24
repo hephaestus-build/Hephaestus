@@ -32,8 +32,10 @@ import de.tum.cit.aet.hephaestus.work.evidence.SourceAbsenceReason;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCaptureState;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceCompleteness;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceContentState;
+import de.tum.cit.aet.hephaestus.work.evidence.SourceFingerprint;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceKind;
 import de.tum.cit.aet.hephaestus.work.evidence.SourceUsePurpose;
+import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureContribution;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.CaptureRequest;
 import de.tum.cit.aet.hephaestus.work.evidence.capture.LeftOutWords;
 import de.tum.cit.aet.hephaestus.work.scm.context.WorkspaceScmProjection;
@@ -67,6 +69,7 @@ import java.nio.charset.StandardCharsets;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -413,6 +416,62 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                     assertThat(metadataJson.has("provider_id")).isFalse();
                 }
             }
+        }
+
+        /** A review captures the core record with the diff. The check before it starts reads the core record alone. */
+        @ParameterizedTest
+        @ValueSource(booleans = {true, false})
+        void shouldFingerprintTheCoreRecordAlikeWithAndWithoutTheDiff(boolean countsKnown) {
+            stubGit();
+            PullRequest pr = pullRequest();
+            pr.setCommits(countsKnown ? 1 : 0);
+            pr.setAdditions(countsKnown ? 90 : 0);
+            pr.setDeletions(countsKnown ? 9 : 0);
+            pr.setChangedFiles(countsKnown ? 9 : 0);
+            mirroredPullRequest = pr;
+
+            var withDiff = provider.capture(request(sampleMetadata()), Set.of(CORE, DIFF));
+            var alone = provider.capture(request(sampleMetadata()), Set.of(CORE));
+
+            assertThat(withDiff.files()).containsKey("context/change.json");
+            assertThat(alone.files()).doesNotContainKey("context/change.json");
+            assertThat(coreFingerprint(withDiff)).isNotNull().isEqualTo(coreFingerprint(alone));
+        }
+
+        private @Nullable String coreFingerprint(CaptureContribution captured) {
+            var files = new HashMap<>(captured.files());
+            files.keySet().removeIf(path -> !provider.sourceKindFor(path).equals(CORE));
+            return SourceFingerprint.of(objectMapper, CORE, captured.stateFor(CORE, Instant.EPOCH), files);
+        }
+
+        @Test
+        void shouldGiveTheProvidersCountsAndNoneWhileTheyAreUnknown() throws Exception {
+            assertThat(core().propertyNames()).doesNotContain("additions", "deletions", "changed_files");
+
+            PullRequest read = pullRequest();
+            read.setReadWholeAt(Instant.parse("2026-04-10T09:00:00Z"));
+            mirroredPullRequest = read;
+            JsonNode record = core();
+
+            assertThat(record.get("additions").asInt()).isZero();
+            assertThat(record.get("deletions").asInt()).isZero();
+            assertThat(record.get("changed_files").asInt()).isZero();
+        }
+
+        @Test
+        void shouldGiveWorkWithAMergeTimeAsMergedAlsoWithoutTheFlag() throws Exception {
+            PullRequest pr = pullRequest();
+            pr.setState(Issue.State.CLOSED);
+            pr.setMergedAt(Instant.parse("2026-04-10T09:00:00Z"));
+            mirroredPullRequest = pr;
+
+            assertThat(core().get("is_merged").asBoolean()).isTrue();
+        }
+
+        private JsonNode core() throws Exception {
+            return objectMapper.readTree(provider.capture(request(sampleMetadata()), Set.of(CORE))
+                    .files()
+                    .get("context/metadata.json"));
         }
 
         @Test
@@ -1051,6 +1110,22 @@ class PullRequestContentSourceTest extends BaseUnitTest {
                         .doesNotContain("refusing", "Fix authentication bug", "This PR fixes the login issue"));
         assertThat(captured.completeness()).containsEntry(CORE, SourceCompleteness.PARTIAL);
         assertThat(captured.captureLimitations().get(CORE)).contains(LeftOutWords.LIMITATION);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"", " \n"})
+    void shouldKeepAnEmptyDescriptionOfARefusingAuthorAsEmpty(String body) throws Exception {
+        var author = user("refusing");
+        author.setId(11L);
+        Objects.requireNonNull(mirroredPullRequest).setAuthor(author);
+
+        var captured = provider.capture(
+                ScmCaptureFixtures.leavingOut(request(sampleMetadata().put("body", body)), 11L), Set.of(CORE));
+
+        JsonNode record = objectMapper.readTree(captured.files().get("context/metadata.json"));
+        assertThat(record.path("title").asString()).isEqualTo(LeftOutWords.MARKER);
+        assertThat(record.path("body").asString()).isEqualTo(body);
+        assertThat(captured.files().get("context/description.md")).isEqualTo(body.getBytes(StandardCharsets.UTF_8));
     }
 
     private ScmCaptureContext coreWithDiffPlan() {

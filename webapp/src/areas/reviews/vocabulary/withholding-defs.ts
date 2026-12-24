@@ -130,7 +130,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	ITEM_MERGED: "The work was already merged, so a note on it would arrive too late.",
 	ITEM_STATE_INELIGIBLE: "The work was in a state that takes no feedback, such as a draft.",
 	ISSUE_SNAPSHOT_CHANGED: "The issue changed before this feedback could be posted.",
-	REVIEWED_VERSION_CHANGED: "The work changed before this feedback could be posted.",
+	REVIEWED_VERSION_CHANGED:
+		"The work or the practice changed before this feedback could be posted.",
 	SOURCE_BRANCH_MISSING: "The open merge request’s source branch is missing.",
 	REVIEW_CANCELLED: "The review was cancelled before another write could start.",
 	VOLUME_CAPPED: "Over the limit on how much feedback one person gets from a single review.",
@@ -141,7 +142,8 @@ export const WITHHOLDING_REASON_DEFS: Record<WithholdingReason, string> = {
 	FEEDBACK_ON_REQUEST:
 		"The practice’s feedback mode is On request, so its feedback is not sent on its own.",
 	WORKSPACE_DISABLED: "Practice feedback is not enabled for this workspace.",
-	WORKSPACE_DELIVERY_PAUSED: "Sending feedback is paused for this workspace.",
+	WORKSPACE_DELIVERY_PAUSED:
+		"Sending feedback was paused for this workspace, so this feedback was not sent.",
 	STALE_ROLLOUT_REVISION:
 		"Review settings changed after this review started, so its feedback was not sent.",
 	OUTSIDE_CURRENT_SCOPE:

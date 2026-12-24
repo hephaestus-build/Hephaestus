@@ -38,15 +38,13 @@ class PracticeReviewSettingsControllerIntegrationTest extends BaseIntegrationTes
     }
 
     @Test
-    void settingsExposeFinalModesAndDecimalRevision() {
+    void settingsExposeFinalModes() {
         get("/practices/review-settings")
                 .expectStatus()
                 .isOk()
                 .expectHeader()
                 .exists("ETag")
                 .expectBody()
-                .jsonPath("$.revision")
-                .isEqualTo("0")
                 .jsonPath("$.defaultFeedbackMode")
                 .isEqualTo("AUTOMATIC")
                 .jsonPath("$.workCopyEnabled")

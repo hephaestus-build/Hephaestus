@@ -58,6 +58,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -566,15 +567,15 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
             assertThat(Objects.requireNonNull(retainedComment.getIssue()).getId())
                     .isEqualTo(stubbed.getId());
             assertThat(stored(30).getNativeId()).isEqualTo(PULL_REQUEST_ID);
-            // An older or equally old payload repairs the id and leaves the content it would have
-            // overwritten.
-            assertThat(hydrated.getBody()).isEqualTo(seconds > 0 ? "full body" : "stub body");
-            assertThat(hydrated.getTitle()).isEqualTo(seconds > 0 ? "Test PR #30" : "Comment-first title");
-            assertThat(hydrated.getState()).isEqualTo(seconds > 0 ? Issue.State.OPEN : Issue.State.CLOSED);
+            // An older read repairs the id and leaves the content that it would have overwritten. A sync read at the
+            // stored version began after the stored write, so it replaces the content.
+            assertThat(hydrated.getBody()).isEqualTo(seconds >= 0 ? "full body" : "stub body");
+            assertThat(hydrated.getTitle()).isEqualTo(seconds >= 0 ? "Test PR #30" : "Comment-first title");
+            assertThat(hydrated.getState()).isEqualTo(seconds >= 0 ? Issue.State.OPEN : Issue.State.CLOSED);
             assertThat(hydrated.getHeadRefOid()).isEqualTo("a".repeat(40));
             assertThat(hydrated.getUpdatedAt())
-                    .isEqualTo(seconds > 0 ? stubUpdatedAt.plusSeconds(seconds) : stubUpdatedAt);
-            if (seconds <= 0) {
+                    .isEqualTo(seconds >= 0 ? stubUpdatedAt.plusSeconds(seconds) : stubUpdatedAt);
+            if (seconds < 0) {
                 assertThat(eventListener.inRepository(ScmDomainEvent.PullRequestUpdated.class, testRepository.getId()))
                         .isEmpty();
             }
@@ -756,8 +757,9 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
     }
 
     @ParameterizedTest
-    @ValueSource(longs = {0, 60})
-    void shouldKeepStoredPullRequestWhenReplayHasAnEqualOrOlderVersion(long secondsNewer) {
+    @CsvSource({"0, true", "60, true", "60, false"})
+    void shouldKeepStoredPullRequestWhenAWebhookReplaysItsVersionOrAnyPayloadIsOlder(
+            long secondsNewer, boolean webhook) {
         Instant replayVersion = Instant.parse("2025-11-01T21:42:45Z");
         GitHubPullRequestDTO replay = createBasicPullRequestDto(9_801L, 62, "Old body", replayVersion);
         PullRequest stored = processor.process(replay, createContext());
@@ -768,7 +770,12 @@ class GitHubPullRequestProcessorIntegrationTest extends BaseIntegrationTest {
         pullRequestRepository.saveAndFlush(stored);
         eventListener.clear();
 
-        processor.process(replay, createContext());
+        processor.process(
+                replay,
+                webhook
+                        ? ProcessingContext.forWebhook(
+                                testWorkspace.getId(), testRepository, "edited", IdentityProviderType.GITHUB)
+                        : createContext());
 
         PullRequest actual = pullRequestRepository
                 .findByRepositoryIdAndNumber(testRepository.getId(), 62)

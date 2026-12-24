@@ -26,41 +26,26 @@ export interface RichText {
 }
 
 /**
- * Copies content that may still be on its way, as plain text and HTML together, so a rich editor
- * pastes a formatted list and a plain field pastes the text. The one `ClipboardItem` is written in
- * the same task as the press that asked for it, holding each format as a promise: Safari refuses a
- * write that starts after the user gesture has gone, and the content may take several requests to
- * gather. Where the rich write is unsupported or refused, the plain text is written instead.
- * Settles once the reader has been told how it went.
+ * Copies plain text and HTML together, so a rich editor pastes a formatted list and a plain field
+ * pastes the text. Where the rich write is unsupported or refused, the plain text is written instead.
+ * Tells the reader how it went, and resolves to whether it was copied.
  */
-export async function copyRichText<T extends RichText>(
-	content: Promise<T>,
-	copied: (content: T) => string,
-): Promise<void> {
+export async function copyRichText({ text, html }: RichText, copied: string): Promise<boolean> {
 	try {
 		try {
-			await writeRich(content);
+			await navigator.clipboard.write([
+				new ClipboardItem({
+					"text/plain": new Blob([text], { type: "text/plain" }),
+					"text/html": new Blob([html], { type: "text/html" }),
+				}),
+			]);
 		} catch {
-			const { text } = await content;
 			await navigator.clipboard.writeText(text);
 		}
-		toast.success(copied(await content));
+		toast.success(copied);
+		return true;
 	} catch {
 		toast.error(COPY_FAILED);
+		return false;
 	}
-}
-
-/** Everything before the first `await` runs in the caller's task, which is what keeps the gesture. */
-async function writeRich(content: Promise<RichText>): Promise<void> {
-	if (typeof ClipboardItem === "undefined") {
-		throw new TypeError("This browser copies plain text only.");
-	}
-	const blob = async (type: string, pick: (resolved: RichText) => string) =>
-		new Blob([pick(await content)], { type });
-	const text = blob("text/plain", (resolved) => resolved.text);
-	const html = blob("text/html", (resolved) => resolved.html);
-	// A write refused before the browser reads the formats leaves their rejections unread; the
-	// caller reports a failed gather from `content` itself.
-	void Promise.allSettled([text, html]);
-	await navigator.clipboard.write([new ClipboardItem({ "text/plain": text, "text/html": html })]);
 }

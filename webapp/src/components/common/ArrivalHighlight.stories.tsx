@@ -2,6 +2,7 @@ import { expect, fn, waitFor } from "storybook/test";
 import preview from "#.storybook/preview";
 
 import { withAnimationTime } from "@/stories/animation-time";
+import { holdTimers } from "@/stories/held-timers";
 import { withMotionPreference } from "@/stories/motion-preference";
 
 import { ARRIVAL_STILL_MS, ArrivalHighlight } from "./ArrivalHighlight";
@@ -42,18 +43,19 @@ export const SweepsOnce = meta.story({
 	},
 });
 
+const stillWash = holdTimers(ARRIVAL_STILL_MS);
+
 export const StillWashUnderReducedMotion = meta.story({
-	beforeEach: withMotionPreference(true),
+	beforeEach: [withMotionPreference(true), stillWash.beforeEach],
 	play: async ({ args, canvasElement }) => {
 		const highlight = canvasElement.querySelector("[data-arrival-highlight]");
 		await expect(highlight).toHaveAttribute("data-arrival-highlight", "still");
 		await expect(highlight?.getAnimations({ subtree: true })).toHaveLength(0);
-		await waitFor(
-			async () => {
-				await expect(highlight?.isConnected).toBe(false);
-				await expect(args.onDone).toHaveBeenCalledOnce();
-			},
-			{ timeout: ARRIVAL_STILL_MS + 1500 },
-		);
+		await expect(args.onDone).not.toHaveBeenCalled();
+		stillWash.elapse();
+		await waitFor(async () => {
+			await expect(highlight?.isConnected).toBe(false);
+			await expect(args.onDone).toHaveBeenCalledOnce();
+		});
 	},
 });

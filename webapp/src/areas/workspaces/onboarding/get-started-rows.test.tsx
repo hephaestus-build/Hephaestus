@@ -138,6 +138,7 @@ describe("Get started's rows", () => {
 
 	it.each([
 		"NO_AI",
+		"NO_IN_HOUSE_MODEL",
 		"REVIEWS_OFF",
 		"NO_MODEL",
 		"OUTSIDE_REVIEW_SCOPE",

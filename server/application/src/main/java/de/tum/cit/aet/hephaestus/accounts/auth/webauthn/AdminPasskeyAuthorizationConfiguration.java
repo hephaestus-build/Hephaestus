@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.accounts.auth.webauthn;
 
 import de.tum.cit.aet.hephaestus.accounts.access.AdminAccess;
+import de.tum.cit.aet.hephaestus.accounts.access.EarlierPasskeyCheckSuffices;
 import de.tum.cit.aet.hephaestus.accounts.access.RequiresRecentSignIn;
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.WorkspaceAdminAssurance;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
@@ -39,7 +40,8 @@ public class AdminPasskeyAuthorizationConfiguration {
             Object target = invocation.getThis();
             AdminAccess.@Nullable Scope scope =
                     scope(method, target == null ? method.getDeclaringClass() : target.getClass());
-            boolean sensitive = !AnnotatedElementUtils.hasAnnotation(method, GetMapping.class)
+            boolean sensitive = (!AnnotatedElementUtils.hasAnnotation(method, GetMapping.class)
+                            && !AnnotatedElementUtils.hasAnnotation(method, EarlierPasskeyCheckSuffices.class))
                     || AnnotatedElementUtils.hasAnnotation(method, RequiresRecentSignIn.class);
             if (scope == AdminAccess.Scope.INSTANCE) {
                 policy.getObject().requireInstanceAdmin(authentication.get(), sensitive);

@@ -297,7 +297,9 @@ public class MergeReadinessContentSource implements ContentSource {
         node.put("url", pr.getHtmlUrl());
         node.put("state", pr.getState().name());
         node.put("isDraft", pr.isDraft());
-        node.put("isMerged", pr.isMerged());
+        if (pr.mergeKnown()) {
+            node.put("isMerged", pr.isMerged());
+        }
         if (pr.getMergedAt() != null) {
             node.put("mergedAt", pr.getMergedAt().toString());
         }
@@ -538,7 +540,10 @@ public class MergeReadinessContentSource implements ContentSource {
         Instant reviewersObservedAt = pr.getReviewersObservedAt();
         node.put("reviewersObservedAt", reviewersObservedAt == null ? "UNKNOWN" : reviewersObservedAt.toString());
 
-        node.put("commitsOnProvider", pr.getCommits());
+        if (pr.countsKnown()) {
+            node.put("commitsOnProvider", pr.getCommits());
+            node.put("changedFilesOnProvider", pr.getChangedFiles());
+        }
         List<Commit> commits = queryRepository.findCommitsOfPullRequest(pr.getId(), PageRequest.of(0, MAX_COMMITS + 1));
         ArrayNode commitArray = node.putArray("commits");
         for (Commit commit : commits.subList(0, Math.min(commits.size(), MAX_COMMITS))) {
@@ -576,12 +581,12 @@ public class MergeReadinessContentSource implements ContentSource {
         ArrayNode fileArray = node.putArray("files");
         files.values().stream().limit(MAX_FILES).forEach(fileArray::add);
         filesCut |= files.size() > MAX_FILES;
-        node.put("changedFilesOnProvider", pr.getChangedFiles());
         node.put(
                 "filesCoverage",
                 coverage.getCaptured() == 0
                         ? "NOT_CAPTURED"
                         : coverage.getCaptured() == coverage.getStored()
+                                        && pr.countsKnown()
                                         && coverage.getStored() >= pr.getCommits()
                                         && !filesCut
                                 ? "COMPLETE"

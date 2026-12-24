@@ -55,10 +55,12 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.BiFunction;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.core.ParameterizedTypeReference;
+import org.springframework.data.domain.Limit;
 import org.springframework.graphql.client.ClientGraphQlResponse;
 import org.springframework.graphql.client.HttpGraphQlClient;
 import org.springframework.stereotype.Service;
@@ -107,6 +109,8 @@ public class GitHubPullRequestSyncService {
     private final GitHubGraphQlSyncCoordinator graphQlSyncHelper;
 
     private static final int MAX_RETRY_ATTEMPTS = 3;
+
+    private static final int MAX_UNKNOWN_COUNT_READS = 20;
 
     /**
      * PRs needing additional review pagination. Stores PR ID rather than an entity reference so
@@ -629,6 +633,15 @@ public class GitHubPullRequestSyncService {
      *     again; nothing is stored
      */
     public boolean refreshPullRequest(@Nullable Long scopeId, Repository repository, int number, EventAttempt attempt) {
+        return readByNumber(scopeId, repository, number, attempt, pullRequestProcessor::process);
+    }
+
+    private boolean readByNumber(
+            @Nullable Long scopeId,
+            Repository repository,
+            int number,
+            EventAttempt attempt,
+            BiFunction<GitHubPullRequestDTO, ProcessingContext, @Nullable PullRequest> store) {
         String nameWithOwner = repository.getNameWithOwner();
         String safeNameWithOwner = Objects.requireNonNullElse(sanitizeForLog(nameWithOwner), "<unknown>");
         Optional<RepositoryOwnerAndName> parsedName = GitHubRepositoryNameParser.parse(nameWithOwner);
@@ -677,7 +690,7 @@ public class GitHubPullRequestSyncService {
                 if (repo == null) {
                     return false;
                 }
-                return pullRequestProcessor.process(
+                return store.apply(
                                 dto,
                                 ProcessingContext.forSync(scopeId, repo, IdentityProviderType.GITHUB)
                                         .withObservedAt(fetchedAt))
@@ -692,6 +705,28 @@ public class GitHubPullRequestSyncService {
                     number,
                     e.getClass().getSimpleName());
             return false;
+        }
+    }
+
+    /**
+     * Reads pull requests with unknown counts again by number
+     * ({@link PullRequestRepository#findNumbersWithUnknownCounts}), at most {@link #MAX_UNKNOWN_COUNT_READS} in one call.
+     * The window of {@link #syncForRepository} does not reach one that has not changed since. Best effort, as
+     * {@link #refreshPullRequest} is: one that could not be read stays unknown, and a later sync can choose it again.
+     */
+    public void readUnknownCounts(Long scopeId, Repository repository) {
+        int read = 0;
+        for (int number : pullRequestRepository.findNumbersWithUnknownCounts(
+                repository.getId(), Limit.of(MAX_UNKNOWN_COUNT_READS))) {
+            if (graphQlClientProvider.isRateLimitCritical(scopeId)) break;
+            if (readByNumber(scopeId, repository, number, EventAttempt.none(), pullRequestProcessor::processFill))
+                read++;
+        }
+        if (read > 0) {
+            log.info(
+                    "Read pull requests with unknown counts again: repoName={}, prCount={}",
+                    sanitizeForLog(repository.getNameWithOwner()),
+                    read);
         }
     }
 

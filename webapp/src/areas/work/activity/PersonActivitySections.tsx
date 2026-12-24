@@ -13,7 +13,7 @@ import { type ActivityPeriod, periodLabel } from "./activity-period";
 import { STALE } from "./activity-tones";
 import { ActivityRepositoryTable, type ActivityRepositoryRow } from "./ActivityRepositoryTable";
 import { ActivityWorkLog, type ActivityWorkLogState, type WorkLogSubject } from "./ActivityWorkLog";
-import { CopyMarkdownButton } from "./CopyMarkdownButton";
+import { CopyWorkAction } from "./CopyWorkAction";
 
 export type ActivityRepositoryState = PanelState<{
 	rows: readonly ActivityRepositoryRow[];
@@ -110,8 +110,8 @@ export function PersonActivitySections({
 				size="lg"
 				title="Timeline"
 				actions={
-					workLog.status === "ready" && workLog.items.length > 0 && workLog.onCopy !== undefined ? (
-						<CopyMarkdownButton onCopy={workLog.onCopy} />
+					workLog.status === "ready" && workLog.items.length > 0 && workLog.copy !== undefined ? (
+						<CopyWorkAction {...workLog.copy} />
 					) : undefined
 				}
 			>

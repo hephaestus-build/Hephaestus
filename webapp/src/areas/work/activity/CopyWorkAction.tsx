@@ -1,0 +1,98 @@
+import { CopyIcon } from "lucide-react";
+
+import type { PanelState } from "@/components/common/panel-state";
+import { QueryErrorAlert } from "@/components/common/QueryErrorAlert";
+import { Button } from "@/components/ui/button";
+import {
+	Dialog,
+	DialogBody,
+	DialogClose,
+	DialogContent,
+	DialogDescription,
+	DialogFooter,
+	DialogHeader,
+	DialogTitle,
+	DialogTrigger,
+} from "@/components/ui/dialog";
+import { Skeleton } from "@/components/ui/skeleton";
+
+import { type CopiedList, itemCount } from "./work-log-markdown";
+
+/** `tooLong`: the range holds more than the server lists at once, so nothing is copied. */
+export type WorkCopyState = PanelState<{ copy: CopiedList }> | { status: "tooLong" };
+
+export interface CopyWorkActionProps {
+	open: boolean;
+	onOpenChange: (open: boolean) => void;
+	state: WorkCopyState;
+	onCopy: (copy: CopiedList) => void;
+}
+
+/**
+ * A work log's section action: the whole range as text for a standup note or a report. The dialog
+ * shows exactly what will be pasted, with its range and what is missing, before anything is copied.
+ */
+export function CopyWorkAction({ open, onOpenChange, state, onCopy }: CopyWorkActionProps) {
+	return (
+		<Dialog open={open} onOpenChange={onOpenChange}>
+			<DialogTrigger render={<Button variant="outline" size="sm" />}>
+				<CopyIcon data-icon="inline-start" />
+				Copy as text
+			</DialogTrigger>
+			<DialogContent className="sm:max-w-2xl">
+				<DialogHeader>
+					<DialogTitle>Copy as text</DialogTitle>
+					<DialogDescription>
+						Everything that this list holds for the range, for a note, a message or a report.
+					</DialogDescription>
+				</DialogHeader>
+				<DialogBody>
+					<WorkCopyBody state={state} />
+				</DialogBody>
+				<DialogFooter>
+					<DialogClose render={<Button variant="outline" />}>Close</DialogClose>
+					{state.status === "ready" && state.copy.count > 0 && (
+						<Button onClick={() => onCopy(state.copy)}>Copy {itemCount(state.copy.count)}</Button>
+					)}
+				</DialogFooter>
+			</DialogContent>
+		</Dialog>
+	);
+}
+
+function WorkCopyBody({ state }: Pick<CopyWorkActionProps, "state">) {
+	switch (state.status) {
+		case "loading": {
+			return (
+				<div aria-busy="true">
+					<span className="sr-only">Loading the text…</span>
+					<Skeleton className="h-64 w-full" />
+				</div>
+			);
+		}
+		case "error": {
+			return (
+				<QueryErrorAlert
+					error={state.error}
+					title="We could not load the text"
+					pending={state.pending}
+					onRetry={state.onRetry}
+				/>
+			);
+		}
+		case "tooLong": {
+			return (
+				<p className="text-sm">
+					This range has more than 1,000 items. Choose a shorter range to copy them.
+				</p>
+			);
+		}
+		case "ready": {
+			return state.copy.count === 0 ? (
+				<p className="text-sm">No activity in this range.</p>
+			) : (
+				<pre className="font-mono text-xs break-words whitespace-pre-wrap">{state.copy.text}</pre>
+			);
+		}
+	}
+}

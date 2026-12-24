@@ -3,9 +3,9 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.issue;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A stored issue that holds its number.
+ * A stored issue, or a pull request, that holds its number.
  *
- * @param nativeId the ID of the issue in its tool
+ * @param nativeId its ID in the tool
  * @param authorNativeId the ID of its author in the tool, null if the author is not known
  * @param type the name of its type in the tool, null if the type is not known
  */
