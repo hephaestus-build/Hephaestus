@@ -1,7 +1,7 @@
 import { fireEvent, screen, within } from "@testing-library/react";
 import { assert, describe, expect, it, vi } from "vitest";
 
-import type { WorkspaceLlmUsageReport } from "@/api/types.gen";
+import type { LlmBudgetChoice, WorkspaceLlmUsageReport } from "@/api/types.gen";
 import { renderWithRouter } from "@/test/router-harness";
 
 import { eurRate, usageReport, withOwnProvider } from "./fixtures";
@@ -160,14 +160,14 @@ describe("WorkspaceLlmUsagePage", () => {
 					ownProviderTotalCostUsd: 10,
 				},
 				"Your provider cap is reached",
-				"Paused until 1 August (UTC), or until you raise or remove the cap.",
+				"Paused until 1 August (UTC), or until you raise the cap or choose No limit.",
 				null,
 			],
 			[
 				"an unenforceable provider cap",
 				{ ownProviderPaused: true, ownProviderBudgetVerdict: "UNVERIFIABLE" },
 				"Your provider cap cannot be enforced",
-				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; removing the cap also resumes calls.",
+				"Your provider is paused because some usage has no confirmed cost. Rates may be missing or measurements unverified. Adding rates repairs only verified usage; choosing No limit also resumes calls.",
 				"/w/acme/admin/models",
 			],
 			[
@@ -261,16 +261,37 @@ describe("WorkspaceLlmUsagePage", () => {
 	});
 
 	describe("provider card", () => {
-		it("offers a provider cap once the provider is in use, before its first call", async () => {
+		it("asks for a provider cap once the provider is in use, before its first call", async () => {
+			const onEditOwnProviderCap = vi.fn<WorkspaceLlmUsagePageProps["onEditOwnProviderCap"]>();
+			await renderPage(
+				{
+					...baseReport,
+					ownProviderMonthlyBudgetUsd: undefined,
+					ownProviderBudgetChoice: "NOT_CHOSEN",
+					ownProviderTotalCostUsd: 0,
+					byJobType: [],
+					byDay: [],
+				},
+				{ onEditOwnProviderCap },
+			);
+
+			screen.getByText("Choose a cap for your own provider");
+			fireEvent.click(screen.getByRole("button", { name: "Choose provider cap" }));
+			expect(onEditOwnProviderCap).toHaveBeenCalledOnce();
+		});
+
+		it.each<[LlmBudgetChoice, string]>([
+			["NOT_CHOSEN", "Choose provider cap"],
+			["NO_LIMIT_NOT_CHOSEN_BY_PERSON", "Choose provider cap"],
+			["NO_LIMIT", "Change provider cap"],
+		])("names the cap's editor for a cap without an amount: %s", async (choice, label) => {
 			await renderPage({
 				...baseReport,
 				ownProviderMonthlyBudgetUsd: undefined,
-				ownProviderTotalCostUsd: 0,
-				byJobType: [],
-				byDay: [],
+				ownProviderBudgetChoice: choice,
 			});
 
-			screen.getByRole("button", { name: "Set provider cap" });
+			screen.getByRole("button", { name: label });
 		});
 
 		it("names the purse its cap belongs to", async () => {
@@ -286,7 +307,11 @@ describe("WorkspaceLlmUsagePage", () => {
 
 		it.each<[string, Partial<WorkspaceLlmUsageReport>, string]>([
 			["a cap in force", {}, "Change provider cap"],
-			["no cap yet", { ownProviderMonthlyBudgetUsd: undefined }, "Set provider cap"],
+			[
+				"no cap chosen yet",
+				{ ownProviderMonthlyBudgetUsd: undefined, ownProviderBudgetChoice: "NOT_CHOSEN" },
+				"Choose provider cap",
+			],
 		])(
 			"withdraws the editor on a closed month and says where to change it, with %s",
 			async (_name, patch, label) => {

@@ -95,7 +95,11 @@ public class WorkspaceQueriesAdapter implements WorkspaceQueries, WorkspaceProvi
         return workspaces
                 .findById(workspaceId)
                 .map(workspace -> new LlmBudgets(
-                        workspace.getId(), workspace.getMonthlyLlmBudgetUsd(), workspace.getMonthlyByoLlmBudgetUsd()));
+                        workspace.getId(),
+                        workspace.getMonthlyLlmBudgetUsd(),
+                        workspace.getMonthlyLlmBudgetUnlimitedOrigin(),
+                        workspace.getMonthlyByoLlmBudgetUsd(),
+                        workspace.getMonthlyByoLlmBudgetUnlimitedOrigin()));
     }
 
     @Override
