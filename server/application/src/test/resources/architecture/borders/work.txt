@@ -7,7 +7,6 @@ Mentor MentorWorkspaceErasure x1
 Mentor Producer x1
 Mentor SlackChannelLocks x1
 Mentor SlackChannelMessageHandler x1
-Mentor SlackConversationIdentityResolver x1
 Mentor SlackIngestService x3
 Mentor SlackMessageService x6
 Mentor SlackMessageTime x1

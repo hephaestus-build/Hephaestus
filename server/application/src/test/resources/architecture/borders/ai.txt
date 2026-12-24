@@ -1,6 +1,5 @@
 # debt: shrink-only
 Work CapturedSource x1
-Work ClasspathSourceCatalogRegistry x1
 Work EvidenceDirectory x2
 Work JobFolderIndex x1
 Work PreparedEvidence x1
