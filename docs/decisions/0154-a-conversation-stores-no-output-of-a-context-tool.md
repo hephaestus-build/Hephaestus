@@ -125,7 +125,7 @@ Not enforced yet: the pull request with the migration of decision 5 adds the dat
 - A server test: `turn/end` stores the note for a context-tool result with output, with `details` and with unknown fields, and keeps `durationMs`.
   It stores a `context_edit` replacement without the agent's text and keeps a null replacement.
   The next turn's path renders a result that an earlier server stored with its output as its note.
-- A server test: `turn/end` drops an overflow summary and keeps a pre-prompt summary. The next turn's context holds the question, and a turn forced over its threshold compacts again.
+- A server test: `turn/end` drops an overflow summary and keeps a pre-prompt summary. The next turn's context holds the question.
 - A server test: `turn/end` takes each note from the call in the nearest assistant message.
   It does so also when an earlier message used the same call id.
 - A database test: on seeded rows, each context-tool output, a truncated `read` with `details` and a `fetch_context` result become notes. A covering summary and a thread summary hold the marker and keep their `firstKeptEntryId`.
