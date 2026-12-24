@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
 import de.tum.cit.aet.hephaestus.delivery.action.CheckResult;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.action.RestoreFollowUp;
 import de.tum.cit.aet.hephaestus.delivery.spi.FeedbackSendAction;
 import de.tum.cit.aet.hephaestus.mentor.feedback.FeedbackRestoreCheck;
@@ -42,6 +43,18 @@ public record FeedbackSendAdapter(
     @Override
     public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
         return true;
+    }
+
+    /**
+     * A withdrawn copy is removed after the resume. New text is withheld. A send that writes no copy only reads back an
+     * earlier write, which an erasure waits for.
+     */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        if (FeedbackSendQueue.actionOf(idempotencyKey) == FeedbackSendAction.RETRACT) return InactiveWorkspace.WAITS;
+        return payload.hasNonNull(FeedbackSendQueue.COPY_LANE)
+                ? InactiveWorkspace.WITHHELD
+                : InactiveWorkspace.ADAPTER_DECIDES;
     }
 
     @Override

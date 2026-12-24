@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.delivery.action;
 
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
+import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceSummaryQuery;
 import io.micrometer.core.instrument.simple.SimpleMeterRegistry;
 import java.time.Duration;
 import java.time.Instant;
@@ -35,6 +36,7 @@ public final class ActionTestSupport {
         return new ActionExecutor(
                 context.getBean(ActionStore.class),
                 context.getBean(ObjectMapper.class),
+                context.getBean(WorkspaceSummaryQuery.class),
                 adapters(context, replacement),
                 new SimpleMeterRegistry());
     }
@@ -245,6 +247,11 @@ public final class ActionTestSupport {
             @Override
             public boolean sourceIsCurrent(@Nullable Long workspaceId, JsonNode payload, boolean writeStarted) {
                 return true;
+            }
+
+            @Override
+            public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+                return InactiveWorkspace.ADAPTER_DECIDES;
             }
 
             @Override

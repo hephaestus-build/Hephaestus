@@ -4,10 +4,12 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.tuple;
 import static org.assertj.core.api.Assumptions.assumeThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyLong;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import de.tum.cit.aet.hephaestus.connections.provider.github.GitHubCalls;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
@@ -77,6 +79,7 @@ class GitHubReadbackLiveTest {
         var gitHub = mock(GitHubCalls.class);
         var access = mock(GitHubCalls.Access.class);
         when(gitHub.ofWorkspace(1L)).thenReturn(access);
+        when(gitHub.ofWorkspace(anyLong(), any(ConnectionPurpose.class))).thenReturn(access);
         when(access.graphQl(any())).thenReturn(client);
         when(access.graphQl(any(), any())).thenReturn(client);
         var nodeIds = mock(GitHubPrNodeIdResolver.class);

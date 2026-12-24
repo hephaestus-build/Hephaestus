@@ -381,8 +381,8 @@ foreign key or ordinary trigger stops. Those checks stay on for the sessions of 
 `vp run test:server:selection` runs dedicated Gradle/JUnit inventory tasks without executing tests.
 They use the same tier and shard selectors as the execution tasks.
 The command proves that non-live tests belong to a required tier and that integration shards are disjoint and complete.
-Required PR verification and `vp run verify` run this proof before the real suites. Discovery writes
-only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
+`vp run verify` runs this proof before the real suites, and the CI job `Architecture` runs it beside its tests.
+Discovery writes only to `application/build/test-selection/`, leaving execution reports and coverage untouched.
 
 A dry run does not expand a `@ParameterizedClass`, so the inventory counts the whole class as one test.
 The inventory finds the class by its name. Do not put `@DisplayName` on such a class.

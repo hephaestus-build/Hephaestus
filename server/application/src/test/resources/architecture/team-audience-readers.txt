@@ -42,7 +42,7 @@ FeedbackCopyRepository#lockByFeedbackId ALL_ROWS NEVER_SERVED writers lock a pie
 FeedbackCopyRepository#lockCopiesAndFindHeld ALL_ROWS NEVER_SERVED retention locks the copies it deletes and finds the feedback whose copy another transaction holds; ids only
 FeedbackCopyRepository#lockThreadsAndFindHeld ALL_ROWS NEVER_SERVED retention locks the threads it deletes and finds the feedback whose thread another transaction holds; ids only
 FeedbackCopyRepository#otherWriteMarkers ALL_ROWS NEVER_SERVED a restore check reads other feedback's stored write-marker keys on the same work to skip their copies; keys only, no row reaches a reader
-FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate asks which pieces have a copy being written; ids only
+FeedbackCopyRepository#writeFencedFeedbackIds ALL_ROWS NEVER_SERVED the gate and the purge ask which pieces have a copy being written; ids only
 FeedbackDecisionRepository#findCurrentVisibilityForFeedbackIds CHECKED_IN_JAVA callers pass pieces from guarded reads (findReadablePracticePage, the history and list reads under feedbackShown, and the card's on-work feedback (the row of the review whose practice-page feedback findShownByIds returned, or a row that findSuperseded returned under TeamAudience.FEEDBACK)) and only drop withdrawn ones or name who withdrew; decisions, never text
 FeedbackExportRepository#findPostedPieces ALL_ROWS OWN_EXPORT_E2 the person's own export: the pieces of feedback addressed to the account (decision E2)
 FeedbackExportRepository#findReceived ALL_ROWS OWN_EXPORT_E2 the person's own export: feedback addressed to the account, from every audience (decision E2)
@@ -52,7 +52,6 @@ FeedbackPublicationRepository#itemOf ALL_ROWS NEVER_SERVED the delivery writer r
 FeedbackQueryRepository#contentDigest ALL_ROWS NEVER_SERVED the gate, preparation, repair and decisions compare a piece's content hash before they write; a hash, never shown
 FeedbackQueryRepository#issueReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#pullRequestReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
-FeedbackQueryRepository#repositoryReceipts ALL_ROWS NEVER_SERVED sync marks provider comments that Hephaestus posted on the work; native comment ids that every reader of the work already sees
 FeedbackQueryRepository#threadIds CHECKED_IN_JAVA FeedbackHistoryQueryService passes the viewer's own conversation pieces from rows it read under TeamFeedbackAudience.feedbackShown
 FeedbackPersonDataStore#lineagesOf ALL_ROWS NEVER_SERVED erasure selects every version of edited feedback by id
 FeedbackRepository#awaitingMarkRestoration ALL_ROWS NEVER_SERVED mark recovery selects only the feedback ids waiting in its workspace; no content is served
@@ -180,6 +179,7 @@ ReviewItemRepository#lockAssignment ALL_ROWS NEVER_SERVED writers lock a pair be
 ReviewItemRepository#owedAtVersion ALL_ROWS NEVER_SERVED closure and readiness read which pairs a version still owes; ids only
 ReviewItemRepository#pending ALL_ROWS NEVER_SERVED the scan store reads the review's pending pairs to run them
 ReviewItemRepository#pendingReuse ALL_ROWS NEVER_SERVED listed reuse reads the review's pairs that wait for reuse
+ReviewItemRepository#people ALL_ROWS NEVER_SERVED the mentor's authority check reads whose No AI choice stops a call about the review; account ids only
 ReviewItemRepository#practiceCounts ONE_REVIEW per-practice counts of reviews whose summary the caller shows; R3-1b-i withholds per-practice counts of a TEAM review the reader may not read
 ReviewItemRepository#progress ALL_ROWS AGGREGATE_NO_TEXT review progress counts pairs by state; a count, no text and no outcome
 ReviewItemRepository#stateCounts ALL_ROWS NEVER_SERVED the command listener and the scan store count pairs by state; a count, no text

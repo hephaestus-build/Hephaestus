@@ -66,8 +66,7 @@ public class MentorReviewSealedIntake {
         var consent = consents.committedConsent(account).orElse(null);
         if (consent == null || consent.status() != Account.Status.ACTIVE)
             return new Outcome.Refused(Refusal.AUTHOR_INACTIVE);
-        if (consent.aiChoice() == null || consent.aiChoice() == AiChoice.NO_AI)
-            return new Outcome.Refused(Refusal.AUTHOR_NOT_CONSENTING);
+        if (consent.aiChoice() == AiChoice.NO_AI) return new Outcome.Refused(Refusal.AUTHOR_NOT_CONSENTING);
         if (!memberships.holdActiveVisibleMember(sealed.workspaceId(), account))
             return new Outcome.Refused(Refusal.AUTHOR_NOT_MEMBER);
         owners.ofJob(account);

@@ -17,7 +17,6 @@ import {
 	job,
 	limitMinutes,
 	namedStep,
-	needsOf,
 	packagesLoadedBy,
 	parseDocument,
 	pathFilter,
@@ -433,11 +432,6 @@ void describe("ci-contract: tooling", () => {
 		assert.equal(quality.getIn(["on", "workflow_call", "secrets"]), undefined);
 
 		const orchestrator = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
-		assert.equal(
-			orchestrator.getIn(["jobs", "Visual-review", "uses"]),
-			"./.github/workflows/ci-visual-review.yml",
-		);
-		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
 		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
 		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
 			contents: "read",
@@ -876,6 +870,7 @@ void test("unchanged quality legs are skipped before runner allocation", async (
 						should_skip: skip,
 						pmd_canary: "false",
 						windows_changed: "true",
+						clean_install_changed: "true",
 					},
 				}),
 				expected,

@@ -1,3 +1,0 @@
-# debt: shrink-only
-# Classes outside connections.connection that use the repository or change a connection.
-# Remove a line when it no longer holds.

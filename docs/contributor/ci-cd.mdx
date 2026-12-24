@@ -111,7 +111,7 @@ The job's own limit cancels the run and can lose its log, so the list is the evi
 | Quality → Swift format and iOS | Swift format on Linux and the app build and Swift Testing on the iOS simulator on macOS | [iOS app commands](https://github.com/hephaestus-build/Hephaestus/blob/main/ios/AGENTS.md) |
 | Quality → Clean install                                                 | `vp install --frozen-lockfile` on a runner with Node and the launcher and nothing else, then `gate:toolchain` and the hooks path                                                                          | `vp install`                                                             |
 | Build → Server package                                             | `./gradlew :application:bootJar :application:testClasses`. Uploads the classes and JARs once                                                                                                              | —                                                                        |
-| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous stable release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
+| Build → Generated API                                 | `generate:api` diff against the packaged JAR ([Generated file drift](#generated-file-drift)). [API compatibility](#api-compatibility) with the previous release. The [OpenAPI lint](#openapi-lint). `db:check-drift`, which replays `master.xml` and diffs the JPA model. ERD diff | `vp run generate:api`, `gate:api-compatibility`, `gate:openapi-lint`, `db:check-drift`, `db:generate-erd-docs` |
 | Build → Database migrations                                            | Gradle `databaseTest` task in four JVMs in CI, each with its own PostgreSQL container                                                                                                                                            | —                                                                        |
 | Build → PostgreSQL drills                                   | `test:postgres-restore`, then `test:postgres-pitr` and `test:postgres-init`, in one job beside `databaseTest`. **Re-run failed jobs** repeats all three drills                                         | `vp run test:postgres-restore`, `test:postgres-pitr`, `test:postgres-init` |
 | Browser tests → Webapp                                                     | Playwright against the packaged JAR. A [server watch](#a-server-that-stops-answering) stops a hung run                                                                                                    | `vp run --filter webapp test:e2e`                                        |
@@ -197,21 +197,35 @@ Open the quality job and its **Quality gates** step to read the task output.
 The quality step keeps its native failure verdict.
 The report also exits nonzero for unpassed tasks.
 
-A leg runs when the change
-detection in `cicd.yml` says its scope changed. The Windows leg uses the tooling scope.
-Both it and the tooling leg prove the Git hooks on rejected and accepted commits.
+A leg runs when the change detection in `cicd.yml` says that its scope changed.
+Both the Windows leg and the tooling leg prove the Git hooks on rejected and accepted commits.
 
-A pull request that changes only server files, documentation, changesets or `AGENTS.md` and `CLAUDE.md` files usually defers the Windows leg.
-This includes the practice catalog and guidance.
-Changes to workflow or tooling files still select Windows through its path filter.
-The queue tier and `ci:full` also select it.
-Other paths select it when the tooling scope runs.
-A draft skips it until it is ready for review ([Draft tier](#draft-tier)).
+### Windows leg
 
-The merge group keeps the complete Windows leg for that scope.
-The `ci:full` label also runs it on the pull request.
-An unreadable label or a missing selection output runs it too.
-A Windows failure first found in the merge group removes the entry from the queue.
+The Windows leg repeats gates that the Linux legs also run.
+It proves that the scripts, the tool settings and the packages work on Windows.
+Thus, it runs only when a change can behave differently there.
+A pull request and a merge group use the same selection.
+
+The `windows` filter leaves out the server, the app sources, the chart, the images, the docs, the load tests, changesets and Markdown files.
+It also leaves out `security/**`, the agent skills and the workflows.
+A `.js` or `.ts` file below these trees still selects the leg, except in the app sources.
+A `package.json` of the docs or of an image selects it too.
+Each path of the tooling scope that the filter does not leave out selects the leg, also a new one.
+
+A change to `cicd.yml`, `ci-quality-gates.yml` or the shared setup selects it too.
+A version bump on `main`, a manual run, a path that no leg names and a missing selection output run it.
+The light tier and the [draft tier](#draft-tier) skip it.
+
+The checkout on Windows refuses a file name that Windows does not accept.
+`gate:no-legacy` refuses such a name in the push hook and in the server, web app, extension and tooling legs.
+
+### Clean install
+
+**Clean install** runs when a package manifest, the lockfile, a pnpm setting, a patch or one of its two scripts changes.
+A change to `vite.config.ts`, or to a file that it loads, runs it too.
+The runs that select every leg also run it.
+`gate:toolchain` runs in the tooling leg for each change of that scope.
 
 ### Alert rule cases
 
@@ -258,7 +272,7 @@ To check one story, build Storybook and run `node scripts/ci-browser.ts node scr
 
 `vp run gate:public-contract` protects what the [compatibility policy](/admin/compatibility-policy#the-public-contract) promises outside the REST API.
 The `Verify changesets` job runs it for each pull request.
-It compares the checkout with the highest stable `vX.Y.Z` tag on `origin`, as [API compatibility](#api-compatibility) does.
+It compares the checkout with the highest stable `vX.Y.Z` tag on `origin`.
 
 Below `v1.0.0` the gate refuses nothing.
 It only warns about a file that it can no longer find.
@@ -329,13 +343,25 @@ You can also run the generator where you can build the server: `vp run generate:
 
 ### API compatibility
 
+From `v1.0.0`, `server/openapi.yaml` must stay compatible with the previous stable release.
 A browser tab can run the SPA of one release against the server of the next release for days.
 The Chrome extension can be older.
-Thus, `server/openapi.yaml` must stay compatible with the previous stable release.
 `vp run gate:api-compatibility` compares the two specs with
 [`oasdiff breaking`](https://github.com/oasdiff/oasdiff/blob/main/docs/BREAKING-CHANGES.md).
 It fails on each change at the `ERR` level.
 It shows `WARN` changes, but they do not fail it.
+
+Before `v1.0.0`, the gate compares only the operations of the Chrome extension, with the newest release candidate.
+[1.0 keeps nothing for a 0.x client](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0096-1-0-is-one-stopped-cutover-from-1-0-0-rc-1-and-keeps-nothing-for-0-x.md), so a break of any other operation needs no accepted entry.
+
+The extension is the exception, because each release ships its package and an installed one does not update itself.
+The script reads its operations from the imports of its generated client, in the code of that release.
+Thus, a new call through a generated function is covered from the next release candidate on.
+Call an API operation only through its generated function: the script does not see a request that names its address.
+
+In this comparison, a removed optional response property is no break.
+A removed operation, parameter or request property is one, also after a deprecation.
+At any version, the gate fails on a `null` type in a schema that a public operation's responses reach.
 
 - **Where it runs.** `Build → Generated API` runs it on the spec that the job generates from the packaged JAR.
   The job runs for each pull request and merge group that changes the contracts.
@@ -343,9 +369,9 @@ It shows `WARN` changes, but they do not fail it.
   The release workflow does not run the check again.
 - **The base.** The base is the highest `vX.Y.Z` tag on `origin`.
   A release creates its tag only when it is published.
-  The pattern does not select a pre-release tag such as `v0.10.0-rc.1`.
+  Before `v1.0.0`, the base is the newest tag with the release candidates included.
   The CI checkout has one commit and no tags, so the script fetches the base tag with `--depth=1`.
-  To compare with a different release, add `--base vX.Y.Z`.
+  To compare every operation with a different release or release candidate, add `--base vX.Y.Z` or `--base vX.Y.Z-rc.N`.
 - **The tool.** The script downloads oasdiff from its GitHub release into a cache directory that Git ignores.
   Before each use, it verifies the archive against the SHA-256 that `scripts/check-api-compatibility.ts` pins for each platform.
   To update oasdiff, change the version and all checksums together.
@@ -370,14 +396,13 @@ The gate changes the level of some oasdiff rules. `scripts/check-api-compatibili
   From 1.0.0, the web app also shows an unknown value without a route error.
   It offers a reload after an upgrade and keeps the current page until the reader chooses it.
   A public operation's open enums carry no `enum` in the spec, so a new value changes only their `examples`.
-- From a base of `v1.0.0`, the gate fails on a public response enum that changes against the rules of
+- From `v1.0.0`, the gate fails on a public response enum that changes against the rules of
   [ADR 0103](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0103-the-public-api-grows-only-by-addition-and-every-client-tolerates-what-it-does-not-know.md).
   The gate fails when a closed enum gains a value or becomes open.
   It also fails when an open enum becomes closed or drops a known value.
-- For any base, the gate fails on a `null` type in a schema that a public operation's responses reach.
-- From a base of `v1.0.0`, a removed optional response property is an `ERR` change.
+- From `v1.0.0`, a removed optional response property is an `ERR` change.
   A changed response media type is an `ERR` change too.
-- From a base of `v1.0.0`, the gate fails on a removed operation or parameter.
+- From `v1.0.0`, the gate fails on a removed operation or parameter.
   It also fails when the base release marks that operation or parameter `deprecated`.
   oasdiff alone accepts these removals, and the [deprecation policy](/admin/compatibility-policy#deprecation-policy) does not.
 
@@ -385,8 +410,9 @@ oasdiff does not compare operation IDs or tags. The policy does not promise them
 
 #### Accept a deliberate break
 
-A break of the API needs a major release.
-When the base is `v1.0.0` or later, the gate fails on an entry that accepts a break, unless the change heads for a major release.
+From `v1.0.0`, a break of the API needs a major release.
+The gate then fails on an entry that accepts a break, unless the change heads for a major release.
+Before `v1.0.0`, a break of an operation of the extension needs only the accepted entry.
 
 Before the Version PR, a pending changeset with `"hephaestus": major` marks the major release.
 From the Version PR on, the major of the `package.json` version is higher than the major of the base.
@@ -410,8 +436,6 @@ The diff of each new file shows its accepted break in review.
 The gate reads all `.txt` files in the directory as one set.
 It joins them into a temporary ignore file for oasdiff.
 A duplicate entry accepts no additional break.
-The existing `legacy-*` filenames stay fixed.
-New entries do not continue their sequence.
 
 An entry is obsolete when no break against the current base has that line.
 This occurs when the release that contains the break is published, because that release becomes the base.
@@ -713,7 +737,7 @@ The queue removes an entry when a required check fails or does not report within
 `CI Status Gate` needs every leg, so it cannot fail before the slowest leg ends.
 Two rules end a failed merge group early and free its runners.
 Pull requests keep independent legs running after failure.
-A failed `Security` scan blocks the image builds, everything that installs an image, and `Visual review`.
+A failed `Security` scan blocks the image builds and everything that installs an image.
 
 **A failed stage cancels the run.**
 Each stage and each top-level job of `cicd.yml` after `Changes` has a dependent cancel job.
@@ -751,7 +775,7 @@ A fork's token cannot write statuses, so a fork's run publishes no `All CI Passe
 Its `CI Status Gate` job ends in the verdict instead.
 
 **Only what publishes waits for Security.**
-`Images` and `Visual review` start only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
+`Images` starts only after `Security / Dependencies, secrets and policy` succeeded or skipped, in every event.
 `Kubernetes`, `Chart upgrade`, `Sandbox qualification`, `Server image startup`, the seeded upgrade and `Release evidence preflight` wait through `Images`.
 Thus, no image is built or published from a tree that the scan refused ([ADR 0174](https://github.com/hephaestus-build/Hephaestus/blob/main/docs/decisions/0174-a-change-fails-on-the-advisories-it-introduces-and-a-release-fails-on-every-advisory.md)).
 
@@ -906,7 +930,7 @@ The required checks are job names, so a display name does not change them.
 | `pull-request.yml`                    | PR opened, edited, synchronized, reopened, ready for review                   | Records the pull request number and event action as an artifact, with read access only. Checks out and runs only the upload action, from the default branch                                                                                                               |
 | `pull-request-policy.yml`             | `pull-request.yml` completed successfully                                     | From the default branch: validates the title against the exported policy in `commitlint.config.ts`, applies the commit identity and attribution policies, and posts the `Validate PR` check. Approves a listed maintainer's pull request. Assigns the author when the pull request opens |
 | `ci-quality-gates.yml`                | Called by cicd.yml                                                            | Selects quality legs, clean-install verification and story tests                                                                                                                                                                 |
-| `ci-visual-review.yml` | Called by cicd.yml on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
+| `ci-visual-review.yml` | `visual-review` label on a pull request from this repository | Publishes the Storybook preview, diffs the affected stories and posts the preview comment and status, outside CI Status Gate |
 | `cache-toolchain.yml`                 | Main push changing install inputs or setup                                    | Seeds trusted Linux x64, Linux arm64 and Windows install caches without repeating quality gates                                                                                                                                  |
 | `cache-gradle.yml`                    | Main push changing Gradle inputs, daily, or dispatch                          | The only Gradle cache producer: builds what the server jobs restore                                                                                                                                                              |
 | `cache-images.yml` | Main push changing the image actions or the job, daily, or dispatch | Writes the cache entries of the digest-pinned Docker Hub images that jobs run |
@@ -1422,7 +1446,7 @@ A layer that does not compile or that breaks a unit test fails on its own run.
 
 Webapp stories builds the Storybook of the layer but skips the interaction tests and the render checks.
 Its summary says that they did not run and that the merge group runs them.
-The [Visual review](#visual-review) job still publishes the preview of the layer, its review of record.
+A [Visual review](#visual-review) on request publishes the preview of the layer.
 The layer runs no Architecture, integration or database suite, no artifact gate, no image build and no cluster leg.
 `CI Status Gate` evaluates the selected checks.
 
@@ -1452,7 +1476,6 @@ Thus, a draft runs the **draft tier** until it is marked ready for review:
   These are format, lint, types, prose and the quality legs' own tests.
 - The unit and route tests of the changed packages, for example the webapp test shards and the extension tests.
 - For a server change, `Server package`, Unit, Architecture and the generated-artifact checks.
-- The [Visual review](#visual-review), which gives the reviewer a preview and is not a gate.
 
 Unlike the light tier, a draft also runs Architecture and the generated-artifact checks.
 A draft that changes only migrations runs no server test job, because the [migration exception](#migration-checks-on-prs) skips Unit and Architecture.
@@ -1519,7 +1542,6 @@ These legs always run in the ready run:
 - `Server package`, because `review` and the image builds need its artifact.
 - `Webapp stories`, because a draft skips its browser checks.
 - Every leg that a draft does not run, for example `review` and Windows.
-- The [Visual review](#visual-review).
 
 Every leg runs when the lookup fails or finds no such run.
 A fork, a stacked layer, a release candidate, `ci:full` and **Re-run all jobs** also run every leg.
@@ -1569,11 +1591,12 @@ Any other pull request builds no image. The merge group builds every changed ima
 | Quality → Swift format and iOS | Only `ios/**`. Both jobs use the Swift toolchain directly. Shared task changes and the `unfiltered` flag do not select them. |
 | Quality → Server       | `server/**` except `AGENTS.md` and `CLAUDE.md`, `scripts/run-gradlew.ts`, `scripts/check-gradle-verification-metadata.ts`, root package files                                                                                                                                                                                                                                                                                     |
 | Quality → Tooling and docs | `scripts/**`, `figma-plugin/**`, `evals/**`, `docker/agents/**`, `server/application/src/{main,test}/resources/agent/**`, `load-tests/**`, `docs/**`, tsconfigs, oxlint and oxfmt configs, `.changeset/**`, `.migration/**`, `commitlint.config.ts`, each server module's `package-info.java`, instruction files, `.github/renovate.json`                                                                                                                                                                                                                               |
+| Quality → Windows | The Tooling and docs paths without the trees that the [Windows leg](#windows-leg) section names |
+| Quality → Clean install | The workspace's `package.json` files, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`, `.pnpmfile.*`, `patches/**`, `scripts/enable-hooks.ts`, `scripts/check-toolchain.ts`, `vite.config.ts`, their imports and `.oxfmtrc.json` ([Clean install](#clean-install)) |
 | Quality → Evals tests        | `evals/**`                                                                                                                                                                                                                                                                                                      |
 | Quality → Webapp story plays | `webapp/.storybook/**`, `webapp/vite.config.ts`, `scripts/check-story-plays.ts`, `.github/playwright-image.json`, `ci-quality-gates.yml`. Never on a push to `main`: its merge group ran the plays, and `CI / Story plays nightly` repeats them ([Story plays in a plain frame](#story-plays-in-a-plain-frame)) |
 | Feedback eval gate | `server/application/src/main/resources/agent/*.md`, `agent/conversation/**`, `agent/review-composer*.ts`, the `mentor/composer` and `reviews/composer` packages, `practices/**`, the `CompositionEval*` tests, `docs/contributor/practice-feedback-language.mdx`, `docs/contributor/composition-label-rubric.mdx`, `scripts/feedback-eval-gate.ts`, `scripts/feedback-eval/**`, `docker/agents/practice-scripts/**` |
 | Quality jobs that use the shared toolchain | `vite.config.ts`, `scripts/lib/push-gates.ts`, `.vite-hooks/**`, `.java-version`, `cicd.yml`, `ci-quality-gates.yml` and the setup actions. This includes Android, which uses the repository JDK. |
-| Visual review              | `webapp/**`, `cicd.yml`, `ci-visual-review.yml`, `setup-toolchain`, `setup-browsers`, and the visual review, comment and publication scripts with their shared library and tests |
 | Build artifact gates       | contracts: the Server paths, `docker/postgres/**`, or a generated client and its generator config (`api-clients`). E2E: webapp source and the server main sources. Extension E2E: `extension/**`, `scripts/promises/**`, `server/openapi.yaml`, the vocabulary registries and the server main sources. Image: `server/application/src/main/**`, the Gradle build scripts, catalog, locks and wrapper, `server/application/project.toml`, `server/generated-clients/**` |
 | Docker images              | `server-image`: the server sources and, because the server packages the web app (ADR 0100), the web app's build inputs and non-test source. `agent-images`: `docker/agents/**` and the agent runtime files that the agent image copies. `postgres-image`: `docker/postgres/**`                                                                                                                                                                                                                                                                                           |
 | CI config                  | one filter per leg naming its own workflow files and actions. Any `.github/workflows/**` or `.github/actions/**` change runs Actionlint and Zizmor                                                                                                                                                                                                                                                                                |
@@ -1833,9 +1856,9 @@ A commit from before an image was renamed or added published nothing under that 
   uploads its artifact. `Quality` and `Server package` start after `Changes`, beside `Security`:
   [Network access in a merge group](#network-access-in-a-merge-group).
 - The unit and the architecture tier run in separate jobs, `Unit` and `Architecture`.
-  The unit tier runs in two test JVMs, which is the cap that `org.gradle.workers.max` sets.
-  In one job, its JVMs would share those two servers with the architecture tier.
-  `Architecture` also runs `vp run test:server:selection`.
+  The unit tier runs in four test JVMs, one for each core of the runner.
+  Locally, `org.gradle.workers.max` allows two.
+  `Architecture` checks the test selection (`vp run test:server:selection`) in the same Gradle start as its tests.
 - `Integration` has the `review` shard and numbered shards. [Integration shards](#integration-shards) says how the classes are split.
   Each shard runs in its own JVM and Testcontainers database. The static shard jobs run independently. No matrix cancels a sibling.
   A failed merge-group server calls the isolated cancel helper. `CI Status Gate` requires the aggregate result.
@@ -2566,10 +2589,18 @@ A render or interaction error fails this required job.
 The light tier defers these checks to the merge group, and the [draft tier](#draft-tier) to the ready run.
 Pixel differences, preview publication and service failures do not change the result.
 
-The **Visual review** job renders affected stories from the pull request and from the base branch it merges into.
+The **Visual review** job starts when a person adds the `visual-review` label.
+`/land-pr` § Upload visual evidence says which changes need it.
+The job reviews the head at that moment. To review a later head, remove the label and add it again.
+Any other label starts no review.
+
+The same workflow first scans that commit for secrets, because the review publishes a build of it.
+A failed scan stops the review.
+
+The job renders affected stories from the pull request and from the base branch it merges into.
 It follows imports to find stories that a shared component affects.
 The job builds the Storybook of the merge commit and of its first parent, the tip of the base branch, for each run.
-It runs beside the required jobs and is not part of **CI Status Gate**, so it does not delay a merge.
+It runs in a workflow of its own and is not part of **CI Status Gate**, so it does not delay a merge.
 
 It renders up to 150 stories in four variants.
 It uses light and dark themes at 1440 × 900 and 320 × 568 pixels.

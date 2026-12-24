@@ -44,7 +44,12 @@ on:
         type: string
         default: "false"
       windows_changed:
-        description: "Whether the pull request changes Windows inputs or requests the queue tier"
+        description: "Whether the change can behave differently on Windows"
+        required: false
+        type: string
+        default: "true"
+      clean_install_changed:
+        description: "Whether the change reaches a first install"
         required: false
         type: string
         default: "true"
@@ -516,7 +521,7 @@ jobs:
 
   windows:
     name: Windows
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && (github.event_name != 'pull_request' || inputs.windows_changed != 'false')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.windows_changed != 'false'
     runs-on: windows-latest
     timeout-minutes: 20
     permissions:
@@ -532,7 +537,7 @@ jobs:
 
   clean-install:
     name: "Clean install"
-    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && !contains(inputs.verified_legs, '"Quality / Clean install"')
+    if: inputs.should_skip != 'true' && inputs.tooling_changed == 'true' && inputs.clean_install_changed != 'false' && !contains(inputs.verified_legs, '"Quality / Clean install"')
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:

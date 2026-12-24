@@ -72,6 +72,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceProviderAccounts;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -334,6 +335,46 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         });
     }
 
+    /** GitHub shows another repository at the path of a copy, as after a deletion and a new one of the same name. */
+    @Test
+    void shouldStoreARepositoryAtThePathThatTheCopyOfAnotherOneHolds() {
+        long nativeId = 4_500_000L + gitHubId;
+        long providerId = Objects.requireNonNull(
+                IdentityProviderFixtures.gitHub(providers).getId());
+        String path = Objects.requireNonNull(
+                jdbc.queryForObject("SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId));
+        jdbc.update(
+                "INSERT INTO repository_to_monitor(workspace_id, generated_paths, name_with_owner, native_id)"
+                        + " VALUES (?, '[]', ?, ?)",
+                workspaceId,
+                path,
+                repositoryNativeId);
+        serve("""
+                {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
+                "url":"https://github.com/%s","isPrivate":false,"isArchived":false,"isDisabled":false}}}
+                """.formatted(RATE_LIMIT, nativeId, path, path));
+        var read = context.getBean(SyncTargetProvider.class)
+                .beginRepositoryReads(workspaceId, providerId)
+                .forRepository(nativeId);
+
+        var synced = repositories().syncRepository(workspaceId, path, providerId, nativeId, read);
+
+        assertThat(synced).get().satisfies(repository -> {
+            assertThat(repository.getNativeId()).isEqualTo(nativeId);
+            assertThat(repository.getNameWithOwner()).isEqualTo(path);
+        });
+        assertThat(List.of(
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT name_with_owner FROM repository WHERE id = ?", String.class, repositoryId)),
+                        Objects.requireNonNull(jdbc.queryForObject(
+                                "SELECT name_with_owner FROM repository_to_monitor WHERE workspace_id = ? AND native_id = ?",
+                                String.class,
+                                workspaceId,
+                                repositoryNativeId))))
+                .as("the older copy and its monitor leave the path together")
+                .containsOnly(path + "~" + repositoryNativeId);
+    }
+
     private void serveRepositoryMetadata(Repository repository, Repository.Visibility visibility) {
         serve("""
             {"data":{%s,"repository":{"databaseId":%d,"name":"repo","nameWithOwner":"%s",
@@ -567,6 +608,52 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
                         stored,
                         repositoryId))
                 .isEqualTo(1L);
+    }
+
+    @Test
+    void shouldStoreNoTeamMemberWhoWasErasedAndRemoveTheirStoredMembershipWhenGitHubListsThem() {
+        Organization organization = organization();
+        String slug = "erased-team-" + repositoryId;
+        String kept = "kept-member-" + repositoryId;
+        String erased = "erased-member-" + repositoryId;
+        String neverStored = "never-stored-" + repositoryId;
+        long erasedNativeId = 8_500_000L + gitHubId;
+        long neverStoredNativeId = 8_600_000L + gitHubId;
+        var known = Map.of(kept, 8_550_000L + gitHubId, erased, erasedNativeId);
+        serve(teamListing(organization, slug, known, false, List.of(repositoryNativeId), false));
+        teams().syncTeamsForOrganization(workspaceId, organization.getLogin());
+        long team = Objects.requireNonNull(jdbc.queryForObject(
+                "SELECT id FROM team WHERE organization_id = ? AND slug = ?", Long.class, organization.getId(), slug));
+        assertThat(teamMembers(team)).containsExactlyInAnyOrder(kept, erased);
+        for (long nativeId : List.of(erasedNativeId, neverStoredNativeId)) {
+            jdbc.update(
+                    "INSERT INTO identity_restriction(id,provider_id,provider_user_key,provider_team_id,kind)"
+                            + " VALUES (?,?,?,'','ERASED')",
+                    UUID.randomUUID(),
+                    organization.getProviderId(),
+                    Long.toString(nativeId));
+        }
+
+        var listed = new HashMap<>(known);
+        listed.put(neverStored, neverStoredNativeId);
+        serve(teamListing(organization, slug, listed, false, List.of(repositoryNativeId), false));
+        assertThat(teams().syncTeamsForOrganization(workspaceId, organization.getLogin()))
+                .hasValue(1);
+
+        assertThat(teamMembers(team)).containsExactly(kept);
+        assertThat(jdbc.queryForObject(
+                        "SELECT count(*) FROM \"user\" WHERE native_id = ? AND provider_id = ?",
+                        Long.class,
+                        neverStoredNativeId,
+                        organization.getProviderId()))
+                .isZero();
+    }
+
+    private List<@Nullable String> teamMembers(long teamId) {
+        return jdbc.queryForList(
+                "SELECT u.login FROM team_membership tm JOIN \"user\" u ON u.id = tm.user_id WHERE tm.team_id = ?",
+                String.class,
+                teamId);
     }
 
     /**
@@ -1728,6 +1815,10 @@ class GitHubSyncOutsideTransactionsIntegrationTest extends BaseIntegrationTest {
         var partial = Objects.requireNonNull(organizations.syncOrganization(workspaceId, login));
 
         assertThat(partial.rosterComplete()).isFalse();
+        assertThat(jdbc.queryForList("SELECT native_id FROM \"user\" WHERE id = ANY(?)", Long.class, (Object)
+                        partial.listedUserIds().toArray(Long[]::new)))
+                .as("the stored member whom GitHub omits is not among the listed ones")
+                .containsExactlyInAnyOrder(shown, firstShown);
         assertThat(jdbc.queryForList(
                         "SELECT role FROM organization_membership WHERE organization_id=?",
                         String.class,

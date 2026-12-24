@@ -7,6 +7,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionVariants;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressGuard;
 import de.tum.cit.aet.hephaestus.delivery.egress.OutboundEgressSuppressedException;
 import de.tum.cit.aet.hephaestus.delivery.notification.email.EmailDeliveryResult.Outcome;
@@ -165,6 +166,12 @@ public class EmailAdapter implements ActionAdapter {
         return true;
     }
 
+    /** An email needs no connection of the workspace, and each notice names its own recipients. */
+    @Override
+    public InactiveWorkspace whileInactive(String idempotencyKey, JsonNode payload) {
+        return InactiveWorkspace.ADAPTER_DECIDES;
+    }
+
     @Override
     public ActionResult execute(ActionAttempt attempt) {
         EmailKind kind = EmailKind.valueOf(attempt.payload().path(PAYLOAD_KIND).asString());
@@ -217,6 +224,7 @@ public class EmailAdapter implements ActionAdapter {
             case ActionResult.Defer defer -> Outcome.RATE_LIMITED;
             case ActionResult.Uncertain uncertain -> Outcome.UNCONFIRMED;
             case ActionResult.Reread reread -> Outcome.UNCONFIRMED;
+            case ActionResult.Unreadable unreadable -> Outcome.UNCONFIRMED;
             case ActionResult.Cancelled cancelled ->
                 switch (cancelled.reason()) {
                     case EXPIRED -> Outcome.EXPIRED;

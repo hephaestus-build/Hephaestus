@@ -343,6 +343,38 @@ class GitHubMembershipEventHandlerIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
+    void shouldRemoveTheStoredMembershipOfAnErasedPersonWhenGitHubStillReportsThemInTheTeam() throws Exception {
+        GitHubMembershipEventDTO added = loadPayload("membership.added");
+        createTestTeam(
+                required(required(added.team()).id()), required(added.team()).name());
+        handle(added);
+        assertThat(memberIsStored(added)).isTrue();
+        databaseTestUtils.erase(
+                required(gitProvider.getId()),
+                Long.toString(required(required(added.member()).id())),
+                null);
+
+        handle(added);
+
+        assertThat(memberIsStored(added)).isFalse();
+    }
+
+    @Test
+    void shouldStoreNobodyWhenAnErasedPersonWhomTheMirrorNeverHeldJoinsTheTeam() throws Exception {
+        GitHubMembershipEventDTO added = loadPayload("membership.added");
+        createTestTeam(
+                required(required(added.team()).id()), required(added.team()).name());
+        databaseTestUtils.erase(
+                required(gitProvider.getId()),
+                Long.toString(required(required(added.member()).id())),
+                null);
+
+        handle(added);
+
+        assertNoMemberIsStored(added);
+    }
+
+    @Test
     void shouldKeepARemovedTeamMemberRemovedWhenTheirOldAdditionIsDeliveredAgain() throws Exception {
         GitHubMembershipEventDTO added = loadPayload("membership.added");
         createTestTeam(

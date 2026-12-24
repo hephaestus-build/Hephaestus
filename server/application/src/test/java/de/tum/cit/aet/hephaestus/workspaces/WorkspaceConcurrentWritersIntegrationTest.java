@@ -399,7 +399,7 @@ class WorkspaceConcurrentWritersIntegrationTest extends AbstractWorkspaceIntegra
                             Membership.WorkspaceRole.ADMIN,
                             newcomer,
                             Membership.WorkspaceRole.MEMBER));
-            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer));
+            return workspaceMembershipService.ensureMemberships(sync, Set.of(newcomer), Set.of(newcomer));
         }));
 
         assertThat(added).isZero();

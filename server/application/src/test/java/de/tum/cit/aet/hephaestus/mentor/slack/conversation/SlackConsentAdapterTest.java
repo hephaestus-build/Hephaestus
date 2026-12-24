@@ -11,7 +11,6 @@ import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.lenient;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
-import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
 
 import com.slack.api.model.Message;
@@ -20,6 +19,7 @@ import de.tum.cit.aet.hephaestus.delivery.action.ActionAttempt;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionKind;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionResult;
 import de.tum.cit.aet.hephaestus.delivery.action.ActionStopReason;
+import de.tum.cit.aet.hephaestus.delivery.action.InactiveWorkspace;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackChannelActivation;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentAnnouncement;
 import de.tum.cit.aet.hephaestus.mentor.slack.channel.SlackConsentBlocks;
@@ -240,14 +240,8 @@ class SlackConsentAdapterTest extends BaseUnitTest {
 
     @Test
     void shouldWaitWithTheAnnouncementUntilTheWorkspaceResumes() {
-        when(client.postAdmitted(eq(WS), any(), any()))
-                .thenAnswer(admittedPost(_ -> new SlackMessageService.Posted(CHANNEL, "101.123456")));
-        WorkspaceSummaryFixtures.suspend(workspaces, WS);
-        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Defer(Duration.ofMinutes(5)));
-        verifyNoInteractions(client);
-
-        WorkspaceSummaryFixtures.resume(workspaces, WS);
-        assertThat(adapter.execute(attempt(false, false))).isEqualTo(new ActionResult.Done("101123456"));
+        assertThat(adapter.whileInactive("consent", attempt(false, false).payload()))
+                .isEqualTo(InactiveWorkspace.WAITS);
     }
 
     @Test

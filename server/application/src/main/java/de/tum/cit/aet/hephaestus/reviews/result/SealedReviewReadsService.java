@@ -111,6 +111,14 @@ public class SealedReviewReadsService implements SealedReviewReads {
         return snapshots(workspaceId, owned);
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public boolean onlyAbout(long workspaceId, UUID reviewId, long accountId) {
+        return results.findByWorkspaceIdAndReviewIdOrderByRecordedAtAscIdAsc(workspaceId, reviewId).stream()
+                .filter(Result::isAdmissibleProof)
+                .allMatch(result -> Objects.equals(result.getDeveloperId(), accountId));
+    }
+
     /**
      * Whether an erasure froze or already deleted one of the rows, which voids the review as an ended version does. An
      * active erasure deletes a frozen result in a later step than the rows that name its people (#5223). One that

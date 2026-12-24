@@ -90,7 +90,7 @@ A second delivery of the same preview changes nothing. Its entry has `first` set
    - **I could not confirm that every copy is gone**: the erasure completes.
      Hephaestus records that a copy can still exist.
      [Remove feedback from a provider](./remove-feedback-from-a-provider) tells when to select it.
-     An example is a Slack reply that you did not find.
+     Examples are a Slack reply that you did not find, and work that neither Hephaestus nor you can open.
      Keep the result for each copy in your incident record.
 5. Enter `ERASE`.
 6. Select **Erase data**.
@@ -222,7 +222,7 @@ An earlier release can have linked an erased person to an issue or pull request 
 The first passes of the restricted-identity sweep after the upgrade remove such a link.
 If the person's erasure is still running or stopped, the link can stay for that erasure.
 
-An earlier release can also have written an erased person's item text again ([issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208)).
+An earlier release can also have written an erased person's item text again ([issue #7456](https://github.com/hephaestus-build/Hephaestus/issues/7456)).
 The upgrade to the release that adds the mark corrects these items:
 
 - It marks each item that still holds the output of an erasure.
@@ -246,10 +246,52 @@ It does not remove a copy that Hephaestus made from them in that time, such as a
 
 Commit processing cannot attribute a commit to the person again either.
 It stores them as no author, committer or contributor of a commit.
-When GitHub commit enrichment finds the person among a commit's authors or its committer, it does not write that commit's text or signer again.
-A push, a sync or a local Git capture can still store commit text that names the person, without a link to them.
-The sweep does not repair this text, or commit links that a race or an earlier release stored.
-They stay until [issue #6208](https://github.com/hephaestus-build/Hephaestus/issues/6208) repairs them.
+The erasure marks the commits that were linked to the person.
+A sync, a push or a local Git capture cannot write the erased message, author or committer of a marked commit again.
+If the person wrote or co-wrote the commit, they cannot write its file list again either.
+The message and the file list belong to the whole commit, so the erasure of a co-author removes them for each author.
+
+GitHub names the accounts of a commit when Hephaestus asks for its details.
+If it names an erased person then, Hephaestus marks the commit and removes that person's part.
+
+These limits apply:
+
+- A commit without a link to the person keeps their email, message and file list.
+  On GitHub, this ends when Hephaestus asks for the details of the commit and GitHub names the person.
+  Hephaestus asks only while it has no record of the people who contributed to the commit.
+  On GitLab, they stay.
+- One commit can hold the person more than once, for example as its author and as a co-author.
+  An entry that has an email but no link to the person can stay.
+  This happens when an entry with another role or another email has the link.
+- The name or email of the person in the message of another person's commit stays.
+  The exception is a person whom Hephaestus stored as a co-author.
+  If the person was only the committer, a later capture can store the email of their `Co-authored-by` line.
+- On a commit whose message an erasure removed, Hephaestus does not store a co-author without a linked profile.
+  Such a co-author can be the erased person, but also another person.
+- The marks are part of the stored commit and go with it.
+  If a repository is removed and added again, a sync or a Git capture stores its commits without marks.
+  Such a commit can hold the person's email, the message and the file list again.
+- While an erasure waits, the provider can link a commit to another person.
+  The erasure then keeps the commit of that person.
+  It still removes the message and the file list if an author or co-author of the commit has no link.
+  That can be the erased person.
+  In two cases, the erasure still removes the part of the other person.
+  In the first case, a sync, a push or a Git capture writes the commit before the correction.
+  The erasure has already started then.
+  In the second case, the correction is saved after the removal of the message has started.
+- An earlier release set no marks.
+  A sync, a push or a local Git capture can write the data of a commit that it erased again.
+- A write that started just before the erasure can store a link to the person after it.
+  An earlier release can also have stored such a link.
+  The sweep does not repair commits.
+  The commit itself can name the person as author or committer.
+  The next sync, push or capture of that commit then removes their part.
+  If the provider's answer about the email clears that link first, the rest stays.
+  A link that only the record of a contributor holds stays, for example the link of a co-author.
+- The record of a contributor can name the person while the commit names another person in the same role.
+  The erasure deletes the record and keeps the other person on the commit, so it does not mark that role.
+  If the commit holds the email of the erased person beside the other person, this email stays.
+  A later sync can store the name and email of the erased person as a contributor again.
 
 One more limit applies until provider syncs take the erasure locks in one order ([issue #6190](https://github.com/hephaestus-build/Hephaestus/issues/6190)).
 A GitHub installation or a personal access token setup can wait for a lock timeout.
@@ -537,7 +579,7 @@ Once the answer has a receipt, the erasure redacts the answer, and the preview l
 ### A feedback copy has an unresolved provider write
 
 **Cause:** Hephaestus started to post a copy of feedback on GitHub or GitLab, and no receipt confirmed the post or proved it absent.
-The erasure cannot tell whether the comment is on the work, so it waits for the copy.
+The erasure cannot tell whether the comment is on the work, so it waits for a check of the copy.
 A copy of feedback of migrated history stops the erasure of every person who was active in its workspace, not only of its developer.
 Feedback retention and the workspace purge wait for the copy in the same way.
 
@@ -559,22 +601,37 @@ The server log event `person_data.erasure.failed` holds the refusal in `person_d
 The refusal also names the review and the workspace of the copy.
 A person who deleted their own account sees only that an administrator must finish the deletion.
 
+When the erasure stops, Hephaestus checks the work for the comment by itself, also in a suspended workspace.
+A workspace purge that stops for the copy starts the same check.
+The check usually ends within ten minutes.
+It can prove a comment absent only one hour after the write, so it then takes longer.
+While silent mode is on, the check waits.
+
 **Fix:**
 
-1. Find the workspace from the workspace id of the listed copy.
-2. As an administrator of that workspace, open the named feedback and select **Check delivery**.
-   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
-   While the feedback says that Hephaestus is confirming whether a comment appeared, wait for that check to end.
-   If the feedback shows no **Check delivery** after that, report the ids from the refusal to the maintainers.
-3. Wait until the feedback no longer shows **Delivery unconfirmed**.
-   The check confirms the copy or proves it absent.
-   A confirmed copy then appears in the erasure report, for you to delete on the work.
-4. Select **Resume erasure…** on the stopped request.
-   While the copy is unresolved, Resume refuses and names the copy again.
+1. Wait until the check has ended, and select **Resume erasure…** on the stopped request.
+   While the check runs, Resume refuses and names the copy again.
    For a preview that you did not confirm, select **Preview data** again.
-5. The check can answer "No copy of this feedback has unknown visibility to recheck".
-   Then report the ids from the refusal to the maintainers.
+2. Read the list of copies again:
+   - The copy is gone from the list: the check proved it absent.
+   - The list shows a comment: the check found it. Delete it on the work.
+   - The line says that **Hephaestus could not check this work**: the provider gave no answer.
+     For example, GitHub suspended the app, or somebody uninstalled it.
+3. For work that Hephaestus could not check, open the link of the line.
+   Look for a comment of the Hephaestus app, and delete it.
+   A line without a link names only the copy. [Find every copy](./remove-feedback-from-a-provider#find-every-copy) finds its work.
+   If the provider answers again, a workspace administrator can open the feedback and select **Check delivery** instead.
+   [Check delivery](/user/practice-reviews#check-delivery) describes the check.
+4. Select **Resume erasure…** again, and select what happened to the listed copies, as in step 4 of [Erase the data](#erase-the-data).
+   If you cannot see the work, select **I could not confirm that every copy is gone**.
+   Hephaestus offers this choice for the copy only after its check got no answer.
+   Tell the person that a comment can still be on the work.
+5. If Resume still names the copy as unresolved after two hours, report the ids from the refusal to the maintainers.
    Do not edit the rows: the erasure, retention and purge rely on them.
+
+This choice is only for the erasure of a person.
+A purge and retention still wait for a copy that Hephaestus could not check.
+Restore the app's access or resume the workspace, and then select **Check delivery**.
 
 To find all such copies of migrated history before an erasure, run this read-only query:
 
