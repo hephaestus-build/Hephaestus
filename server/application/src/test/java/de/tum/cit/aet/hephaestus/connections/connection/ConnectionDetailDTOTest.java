@@ -24,7 +24,7 @@ class ConnectionDetailDTOTest {
         Connection connection = outlineConnection(new OutlineConfig("https://o.test", null));
 
         assertThat(mapper.writeValueAsString(ConnectionDetailDTO.from(
-                        connection, ConnectionProblemDTO.from(connection.problem(), List.of()))))
+                        connection, false, ConnectionProblemDTO.from(connection.problem(), List.of()))))
                 .contains("\"kind\":\"OUTLINE\"")
                 .doesNotContain("https://o.test");
     }
@@ -41,7 +41,7 @@ class ConnectionDetailDTOTest {
         ConnectionFixtures.report(connection, ConnectionProblemType.WEBHOOK_CONNECTION_ERROR, checked);
         stampPersistenceFields(connection);
         ConnectionDetailDTO dto =
-                ConnectionDetailDTO.from(connection, ConnectionProblemDTO.from(connection.problem(), List.of()));
+                ConnectionDetailDTO.from(connection, false, ConnectionProblemDTO.from(connection.problem(), List.of()));
         assertThat(dto.tokenExpiresAt()).isEqualTo(expiry);
         assertThat(dto.tokenExpiryCheckedAt()).isEqualTo(checked);
         assertThat(dto.problem())

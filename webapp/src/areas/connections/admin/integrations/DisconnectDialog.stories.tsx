@@ -49,7 +49,7 @@ export const GitLabTokenThatEnds = meta.story({
 		const dialog = await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" });
 		await expectSettledVisible(dialog);
 		await expect(dialog).toHaveAccessibleDescription(
-			/revokes its access token in GitLab\. Everything else that uses this token loses access\./u,
+			/revokes its access token in GitLab, but not while silent mode is on\. Everything else that uses a revoked token loses access\./u,
 		);
 		await expect(within(dialog).queryByText("Still to do in GitLab")).toBeNull();
 	},

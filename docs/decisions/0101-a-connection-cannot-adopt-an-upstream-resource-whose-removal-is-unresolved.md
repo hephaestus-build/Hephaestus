@@ -104,5 +104,6 @@ Hephaestus preserves each other token, a shared token, and a token whose kind or
 
 The request is sent again only if GitLab refused it for the rate limit. It is never sent in silent mode, and not while Hephaestus still tries to remove a webhook with the token.
 The holders are compared at the disconnect and again before the request.
+The comparison covers each stored GitLab token, because two connections can name one server differently.
 A `401` is terminal proof, also after an uncertain attempt: a revoked token stays revoked, and GitLab does not issue its value again.
 That is an automatic release under rule 3. Each other uncertain result keeps the fence for rule 9.

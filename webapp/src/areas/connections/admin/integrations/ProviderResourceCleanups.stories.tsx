@@ -132,7 +132,7 @@ export const GitLabTokenRefused = meta.story({
 		await expect(canvas.getByText("Access token")).toBeVisible();
 		await expect(
 			canvas.getByText(
-				/^Hephaestus could not revoke this token.*First check whether another workspace uses this token\..*Settings → Access tokens/u,
+				/^Hephaestus could not revoke this token.*First check that no workspace uses this token\..*Settings → Access tokens/u,
 			),
 		).toBeVisible();
 	},
@@ -146,8 +146,18 @@ export const GitLabTokenUnconfirmed = meta.story({
 	play: async ({ canvas }) => {
 		await expect(
 			canvas.getByText(
-				/^GitLab has not confirmed.*First check whether another workspace uses this token\..*Settings → Access tokens/u,
+				/^GitLab has not confirmed.*First check that no workspace uses this token\..*Settings → Access tokens/u,
 			),
+		).toBeVisible();
+	},
+});
+
+/** The words are also true after a lost answer, when Hephaestus only asks and sends no second request. */
+export const GitLabTokenChecked = meta.story({
+	args: { state: { status: "ready", cleanups: [{ ...gitLabToken, state: "CHECKING" }] } },
+	play: async ({ canvas }) => {
+		await expect(
+			canvas.getByText("Hephaestus is asking GitLab whether this token still works."),
 		).toBeVisible();
 	},
 });

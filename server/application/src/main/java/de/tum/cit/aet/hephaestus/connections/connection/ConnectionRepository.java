@@ -237,18 +237,19 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
     List<Connection.StoredToken> findStoredTokens(String kind);
 
     /**
-     * As {@link #findStoredTokens}, with each connection of {@code origin} that still needs its token: an ended connection
-     * needs it while the removal of one of its webhooks is open. A row without an origin can belong to any server.
+     * As {@link #findStoredTokens}, with each connection that still needs its token: an ended connection needs it while the
+     * removal of one of its webhooks is open. An ended one of {@code owners} does not count, because its token is the one
+     * that may end. Also a row without an origin counts.
      */
     @NativeQuery(Connection.SELECT_STORED_TOKENS + """
-             WHERE kind = :kind AND credentials_encrypted IS NOT NULL AND (origin IS NULL OR origin = :origin)
-               AND (state = 'ACTIVE' OR EXISTS (
+             WHERE kind = :kind AND credentials_encrypted IS NOT NULL
+               AND (state = 'ACTIVE' OR id NOT IN (:owners) AND EXISTS (
                    SELECT 1 FROM provider_resource_operation_owner removal
                    JOIN provider_resource_operation resource ON resource.id = removal.operation_id
                    WHERE removal.workspace_id = connection.workspace_id AND removal.connection_id = connection.id
                      AND resource.resource_type <> 'BOT_TOKEN'))
             """)
-    List<Connection.StoredToken> findNeededTokens(String kind, String origin);
+    List<Connection.StoredToken> findNeededTokens(String kind, Collection<Long> owners);
 
     @WorkspaceAgnostic("Connect checks shared ownership; webhook admission locks the shared source before fan-out")
     List<Connection> findAllByKindAndProviderAccountIdAndStateIn(

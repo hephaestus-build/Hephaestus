@@ -215,8 +215,9 @@ public class ProviderResourceCleanupDispatcher {
                 || operation.getNextAttemptAt().isAfter(clock.instant())
                 || operation.getState() == ProviderResourceOperationState.CONFIRMATION_REQUIRED) return null;
         var owners = ownersOf(operation);
+        var before = operation.getState();
         operation.transition(ProviderResourceOperationState.CHECKING, clock.instant());
-        return new Attempt(operation.resource(), owners, operation.getAttemptEpoch());
+        return new Attempt(operation.resource(), owners, operation.getAttemptEpoch(), before);
     }
 
     private boolean permitDispatch(UUID id, Attempt attempt) {
@@ -290,7 +291,13 @@ public class ProviderResourceCleanupDispatcher {
                 : (outcome == Removal.NEEDS_AUTHORIZATION
                         ? ProviderResourceOperationState.NEEDS_AUTHORIZATION
                         : ProviderResourceOperationState.AWAITING_CONFIRMATION);
-        if (outcome == Removal.LIMITED) operation.limited(clock.instant());
+        // An attempt that only asked about the token does not undo an earlier decision about it.
+        boolean keepsDecision = coordination.isPastedToken(resource)
+                && attempt.before() == ProviderResourceOperationState.NEEDS_AUTHORIZATION
+                && operation.getState() == ProviderResourceOperationState.CHECKING
+                && next == ProviderResourceOperationState.AWAITING_CONFIRMATION;
+        if (keepsDecision) operation.transition(attempt.before(), clock.instant());
+        else if (outcome == Removal.LIMITED) operation.limited(clock.instant());
         else operation.transition(next, clock.instant());
         log.info(
                 "Provider resource operation remains unresolved: operationId={}, kind={}, outcome={}",
@@ -309,7 +316,11 @@ public class ProviderResourceCleanupDispatcher {
         }
     }
 
-    private record Attempt(ProviderResource resource, List<WorkspaceConnectionRef> owners, long epoch) {
+    private record Attempt(
+            ProviderResource resource,
+            List<WorkspaceConnectionRef> owners,
+            long epoch,
+            ProviderResourceOperationState before) {
         @Override
         public String toString() {
             return "Attempt[kind=" + resource.kind() + "]";

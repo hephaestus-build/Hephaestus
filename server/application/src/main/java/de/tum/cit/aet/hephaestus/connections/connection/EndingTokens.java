@@ -8,6 +8,7 @@ import de.tum.cit.aet.hephaestus.connections.provider.CredentialBundle.BearerTok
 import de.tum.cit.aet.hephaestus.connections.provider.ProviderResource;
 import de.tum.cit.aet.hephaestus.connections.provider.WorkspaceConnectionRef;
 import java.util.List;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
@@ -35,7 +36,19 @@ class EndingTokens implements PastedTokenHolders {
                 .findFirst()
                 .orElse(null);
         String digest = own == null ? null : credentials.readTokenDigest(kind, own);
-        return own != null && digest != null && !isNeededBesides(kind, own.getOrigin(), digest, Set.of(connectionId));
+        return own != null
+                && digest != null
+                && connections.findNeededTokens(kind.name(), Set.of(connectionId)).stream()
+                        .filter(other -> other.getId() != connectionId)
+                        .noneMatch(other -> canHold(other, kind, own.getOrigin(), digest));
+    }
+
+    /**
+     * Names what an admin confirms with a disconnect. The answer about the token is part of it: it can change while the
+     * lifecycle stays, and nobody may end a token whose end the page did not announce.
+     */
+    static String disconnectTag(long lifecycleGeneration, boolean tokenEnds) {
+        return tokenEnds ? lifecycleGeneration + "-token-ends" : Long.toString(lifecycleGeneration);
     }
 
     @Override
@@ -47,20 +60,23 @@ class EndingTokens implements PastedTokenHolders {
     @Override
     @Transactional(readOnly = true)
     public boolean isNeededElsewhere(ProviderResource token, List<WorkspaceConnectionRef> owners) {
-        return !(removals.removalCredential(token, owners).orElse(null) instanceof BearerToken stored)
-                || isNeededBesides(
-                        token.kind(),
-                        token.origin(),
-                        TokenDigest.of(stored.token()),
-                        owners.stream()
-                                .map(WorkspaceConnectionRef::connectionId)
-                                .collect(Collectors.toSet()));
+        if (!(removals.removalCredential(token, owners).orElse(null) instanceof BearerToken stored)) return true;
+        String digest = TokenDigest.of(stored.token());
+        Set<Long> ended =
+                owners.stream().map(WorkspaceConnectionRef::connectionId).collect(Collectors.toSet());
+        // An owner that is active again counts: a server that does not know this removal can have connected it.
+        return connections.findNeededTokens(token.kind().name(), ended).stream()
+                .anyMatch(holder -> canHold(holder, token.kind(), token.origin(), digest));
     }
 
-    private boolean isNeededBesides(IntegrationKind kind, String origin, String digest, Set<Long> owners) {
-        return connections.findNeededTokens(kind.name(), origin).stream()
-                .filter(other -> !owners.contains(other.getId()))
-                .map(other -> credentials.readTokenDigest(kind, other))
-                .anyMatch(other -> other == null || other.equals(digest));
+    /**
+     * An equal digest proves the same token, also if the two connections name its server differently. A token that nobody
+     * can read may be the same one if its server is the same or unknown.
+     */
+    private boolean canHold(StoredToken holder, IntegrationKind kind, String origin, String digest) {
+        String held = credentials.readTokenDigest(kind, holder);
+        return held == null
+                ? origin.equals(Objects.requireNonNullElse(holder.getOrigin(), origin))
+                : held.equals(digest);
     }
 }

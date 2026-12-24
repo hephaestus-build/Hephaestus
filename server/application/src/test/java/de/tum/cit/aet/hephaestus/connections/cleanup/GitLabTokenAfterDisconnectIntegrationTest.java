@@ -79,6 +79,9 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
     /** No other test connects this server, so no other test holds a token of it. */
     private static final String ORIGIN = "https://gitlab-token-end.example.test";
 
+    /** Another name of the same GitLab. */
+    private static final String SECOND_ORIGIN = "https://gitlab-token-end-second.example.test";
+
     private static final String HOOK_URL = "https://receiver.example.test/webhooks/gitlab/connections/5/key/route";
 
     @Autowired
@@ -313,6 +316,46 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         assertThat(changes).as("the last holder ends it").containsExactly("webhook", "webhook", token);
     }
 
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldNotRevokeATokenThatAnotherWorkspaceUsesUnderAnotherNameOfTheServer(boolean sinceTheDisconnect) {
+        Connection owner = connect(true);
+        if (!sinceTheDisconnect) connect(true, converter, SECOND_ORIGIN);
+        disconnect(owner);
+        if (sinceTheDisconnect) connect(true, converter, SECOND_ORIGIN);
+
+        dispatchAll(owner);
+
+        assertThat(changes).containsExactly("webhook");
+    }
+
+    /** Else one unreadable token would keep the tokens of every server. */
+    @Test
+    void shouldRevokeATokenWhileATokenOfAnotherServerCannotBeRead() {
+        Connection owner = connect(true);
+        connect(true, new CredentialBundleConverter("fedcba9876543210fedcba9876543210"), SECOND_ORIGIN);
+
+        disconnect(owner);
+        dispatchAll(owner);
+
+        assertThat(changes).containsExactly("webhook", token);
+    }
+
+    /** A server of an earlier version can connect the same connection again with the same token. */
+    @Test
+    void shouldNotRevokeTheTokenOfAConnectionThatIsActiveAgain() {
+        Connection owner = connect(true);
+        disconnect(owner);
+        dispatcher.dispatch(operation(owner, false));
+        transactions.executeWithoutResult(
+                status -> ConnectionFixtures.reachState(current(owner), ConnectionState.ACTIVE));
+
+        dispatchToken(owner);
+
+        assertThat(changes).containsExactly("webhook");
+        assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
+    }
+
     /** The digest beside a token can be of an earlier one, so it does not tell that the token is another. */
     @ParameterizedTest
     @ValueSource(booleans = {false, true})
@@ -357,7 +400,7 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         dispatchAll(owner);
 
         assertThat(changes).containsExactly("webhook", token);
-        assertThat(states(owner)).hasSize(1);
+        assertThat(states(owner)).containsExactly("NEEDS_AUTHORIZATION");
     }
 
     @Test
@@ -543,15 +586,19 @@ class GitLabTokenAfterDisconnectIntegrationTest extends BaseIntegrationTest {
         return connect(issuedToBot, converter);
     }
 
-    /** A second connection stores no digest, because the index refuses it. The comparison reads the token itself. */
     private Connection connect(@Nullable Boolean issuedToBot, CredentialBundleConverter writer) {
+        return connect(issuedToBot, writer, ORIGIN);
+    }
+
+    /** A second connection stores no digest, because the index refuses it. The comparison reads the token itself. */
+    private Connection connect(@Nullable Boolean issuedToBot, CredentialBundleConverter writer, String origin) {
         long group = id();
         long hook = id();
         hooks.put(group, hook);
         boolean first = connected.isEmpty();
         Connection owner = Objects.requireNonNull(transactions.execute(status -> {
             var workspace = workspaces.save(WorkspaceTestFixtures.activeWorkspace("token-end-" + UUID.randomUUID()));
-            var config = new GitLabConfig(ORIGIN, group, new TokenMetadata(null, Instant.EPOCH, issuedToBot));
+            var config = new GitLabConfig(origin, group, new TokenMetadata(null, Instant.EPOCH, issuedToBot));
             var connection = new Connection(workspace.getId(), IntegrationKind.GITLAB, config);
             connection.setCredentials(new BearerToken(token, null), writer);
             if (!first) ConnectionFixtures.forgetToken(connection);

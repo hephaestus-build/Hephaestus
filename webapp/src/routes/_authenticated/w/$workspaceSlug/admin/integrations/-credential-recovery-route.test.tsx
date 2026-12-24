@@ -819,6 +819,50 @@ describe("return from GitHub", () => {
 	});
 });
 
+describe("GitLab disconnect that the server refuses", () => {
+	it("shows that the token ends when that changed after the page was read", async () => {
+		const { entry } = mockConnection("GITLAB");
+		const sent: (string | null)[] = [];
+		server.use(
+			http.delete("*/workspaces/acme/connections/7", ({ request }) => {
+				sent.push(request.headers.get("If-Match"));
+				server.use(
+					http.get("*/workspaces/acme/connections/catalog", () =>
+						HttpResponse.json([
+							{
+								...entry,
+								connectionEtag: '"4-token-ends"',
+								disconnectEffects: { ...DISCONNECT_EFFECTS.GITLAB, atProvider: [] },
+							},
+						]),
+					),
+				);
+				return HttpResponse.json({ detail: "Reload this page." }, { status: 412 });
+			}),
+		);
+		renderRouteAt(scmUrl);
+		const user = userEvent.setup();
+		const open = { name: "Disconnect GitLab…" };
+		await user.click(await screen.findByRole("button", open, ROUTE_RENDER_WAIT));
+		const before = within(await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" }));
+		before.getByText("Revoke the access token yourself if nothing else uses it.");
+		await user.click(before.getByRole("button", { name: "Disconnect GitLab" }));
+
+		await waitFor(() => expect(sent).toStrictEqual(['"4"']));
+		await waitFor(() => expect(screen.queryByRole("alertdialog")).toBeNull());
+		// The button works again only after the page read the connection again.
+		await waitFor(() =>
+			expect(screen.getByRole("button", open)).not.toHaveAttribute("aria-disabled", "true"),
+		);
+		await user.click(screen.getByRole("button", open));
+		const after = within(await screen.findByRole("alertdialog", { name: "Disconnect GitLab?" }));
+		after.getByText(/It also revokes its access token in GitLab/u);
+		expect(after.queryByText(/Revoke the access token yourself/u)).toBeNull();
+		await user.click(after.getByRole("button", { name: "Disconnect GitLab" }));
+		await waitFor(() => expect(sent).toStrictEqual(['"4"', '"4-token-ends"']));
+	});
+});
+
 describe("GitHub disconnect", () => {
 	it("disconnects the app and then opens its installation again", async () => {
 		const { entry, workspace } = mockConnection("GITHUB", 42);

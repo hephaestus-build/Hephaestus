@@ -59,7 +59,7 @@ export const TOOL_WORDS: Readonly<Record<DisconnectTool, ToolWords>> = {
 		name: "GitLab",
 		stops: "Hephaestus stops syncing GitLab.",
 		stopsWithToken:
-			"Hephaestus stops syncing GitLab and revokes its access token in GitLab. Everything else that uses this token loses access.",
+			"Hephaestus stops syncing GitLab. It also revokes its access token in GitLab, but not while silent mode is on. Everything else that uses a revoked token loses access.",
 		again:
 			"Hephaestus syncs the work again. If you used selected projects, select them again. Erased results and feedback do not come back.",
 		answerSource: "this feedback",
