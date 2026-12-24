@@ -45,7 +45,7 @@ export function useWorkspaceDangerZone(
 	};
 	const purge = useMutation({
 		// The status tells a finished deletion from one that goes on, and the generated mutation drops it.
-		mutationFn: () => purgeWorkspace({ path: { workspaceSlug }, throwOnError: true }),
+		mutationFn: async () => purgeWorkspace({ path: { workspaceSlug }, throwOnError: true }),
 		onSuccess: ({ response }) => {
 			if (response.status === 202) {
 				deletionGoesOn("Hephaestus is still deleting the workspace");

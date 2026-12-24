@@ -56,8 +56,8 @@ export function SuspendedWorkspaceCard({
 						Hephaestus is deleting {workspaceName}
 					</CardTitle>
 				</CardHeader>
-				<CardContent className="text-sm leading-relaxed text-muted-foreground">
-					<p>
+				<CardContent>
+					<p className="text-sm leading-relaxed text-muted-foreground">
 						An owner deleted this workspace. The deletion finishes by itself, and nobody can stop
 						it. Until then, members cannot open the workspace.
 					</p>
