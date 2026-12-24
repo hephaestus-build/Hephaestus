@@ -48,7 +48,12 @@ public final class FeedbackTextPolicy {
     }
 
     /** The rule that a text broke, and the field of the piece that holds it, such as {@code notes[1]}. */
-    public record Refusal(Rule rule, String field) {}
+    public record Refusal(Rule rule, String field) {
+        /** What the model must rewrite: it names the rule and the field, never the text. */
+        public String correction() {
+            return FeedbackTextPolicy.correction(rule.name(), field);
+        }
+    }
 
     private static final Parser MARKDOWN = Parser.builder().build();
 
@@ -131,6 +136,29 @@ public final class FeedbackTextPolicy {
             if (rule != null) return new Refusal(rule, text.getKey());
         }
         return null;
+    }
+
+    /** The words of a correction, for a {@link Rule} name or for {@code ONLY_REVIEW_TERMS}. */
+    static String correction(String rule, String field) {
+        String broken = switch (rule) {
+            case "LINK" -> "has a link that no cited quote supplies. Write no links: Hephaestus adds its own";
+            case "COUNT" ->
+                "states a number that no cited quote supplies. Leave the count out, or state only a number that a cited quote has";
+            case "MENTION" ->
+                "has an @-mention or Slack mention. Mention no one, and put code such as `@Override` in backticks";
+            case "HTML" -> "has raw HTML. Put code such as `List<String>` in backticks";
+            case "IMAGE" -> "has an image. Write no images";
+            case "HIDDEN_CHARACTER" -> "has a hidden or direction-changing character. Remove it";
+            case "ONLY_REVIEW_TERMS" ->
+                "has only sentences with internal review terms, such as a severity or a threshold, which Hephaestus removes. Say what to change in the work";
+            default -> "breaks the feedback text rules";
+        };
+        String name;
+        if (field.equals("summary")) name = "The summary";
+        else if (field.startsWith("notes[") && field.endsWith("]"))
+            name = "Inline note " + (Integer.parseInt(field.substring(6, field.length() - 1)) + 1);
+        else name = "The card's " + (field.equals("page.nextStep") ? "next step" : field.replaceFirst("^page\\.", ""));
+        return name + " " + broken + ".";
     }
 
     /** The first rule that the text breaks, or null when it may be prepared. */

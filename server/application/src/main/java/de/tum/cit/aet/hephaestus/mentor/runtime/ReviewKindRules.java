@@ -152,14 +152,19 @@ class ReviewKindRules implements MentorRequestKindRules {
         return seal.readCurrent(team, reviewId, read);
     }
 
+    @Override
+    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+        submit(request, attempt, outcome, state);
+        if (state.settled()) decided(request);
+    }
+
     /**
      * Submits the checked feedback for the work, then for the practice page, each when the decision submits it and this
      * commit answered the request. A refusal of the work's feedback throws {@link OnWorkFeedback.Refused}, and one of
      * the page's throws {@link PageRefused}; either rolls the commit back, and the runner commits again with the refusal
      * as that outcome. Every other decision writes nothing but the request's outcome codes.
      */
-    @Override
-    public void committed(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
+    private void submit(MentorRequest request, MentorAttempt attempt, Outcome outcome, MentorRequest.State state) {
         if (outcome instanceof Outcome.TeamReviewed reviewed) {
             // The post goes with the answer: a fenced or already answered request writes none.
             if (state == MentorRequest.State.ANSWERED && request.getState() != MentorRequest.State.ANSWERED) {
@@ -196,6 +201,7 @@ class ReviewKindRules implements MentorRequestKindRules {
         @Nullable SealedReviewRef review = sealed(request);
         if (review == null) throw new IllegalStateException("A held review request names no sealed review");
         submitWork(review, work.decision(), work.work());
+        onWork.decided(review.workspaceId(), review.reviewId());
     }
 
     private void submitWork(SealedReviewRef review, ReviewDecision decision, List<FeedbackDraft> work) {
@@ -233,7 +239,15 @@ class ReviewKindRules implements MentorRequestKindRules {
 
     /** A review that settled with no outcome records it as not run, which the settlement writes. */
     @Override
-    public void settled(MentorRequest request, MentorRequest.State state) {}
+    public void settled(MentorRequest request, MentorRequest.State state) {
+        decided(request);
+    }
+
+    /** Nothing more comes for the work from this request. A team's review never posts on the work. */
+    private void decided(MentorRequest request) {
+        if (request.owner() instanceof ReviewScope.Team) return;
+        source(request).ifPresent(review -> onWork.decided(review.getWorkspaceId(), review.getReviewId()));
+    }
 
     /**
      * The reviews that a team's commit locks before its request: the request's own review. A decision that rests on
@@ -255,13 +269,16 @@ class ReviewKindRules implements MentorRequestKindRules {
     /** The sealed review that the request answers, read under the binding of the request's owner. */
     @Nullable
     SealedReviewRef sealed(MentorRequest request) {
-        var found = switch (request.owner()) {
+        return source(request).flatMap(ReviewKindRules::ref).orElse(null);
+    }
+
+    private Optional<MentorReviewRepository.Sealed> source(MentorRequest request) {
+        return switch (request.owner()) {
             case ReviewScope.Personal(long account) -> rows.sealedOf(account, request.getId());
             case ReviewScope.WorkPlace(long workspace, long place) ->
                 places.sealedOf(workspace, place, request.getId());
             case ReviewScope.Team(long workspace, UUID team) -> rows.sealedOfTeam(workspace, team, request.getId());
         };
-        return found.flatMap(ReviewKindRules::ref).orElse(null);
     }
 
     /** The sealed review of a request row, while its event still names the admission that the seal recorded. */

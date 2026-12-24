@@ -232,6 +232,9 @@ pmd {
     ruleSets = emptyList()
     ruleSetFiles = files(rootProject.file("pmd-ruleset.xml"))
     isConsoleOutput = true
+    // The default is one thread. The number is an input of the task, so it is the same everywhere:
+    // otherwise CI could not reuse the output of its cache job.
+    threads = 4
 }
 
 tasks.withType<Pmd>().configureEach {
@@ -503,9 +506,12 @@ fun Test.selectTestTier(tag: String) {
 tasks.test {
     selectTestTier(testTiers.getValue("test"))
     // The unit tier is the longest chain after packaging. Unit tests share no container or port, so
-    // two JVMs split it; org.gradle.workers.max caps forks at two anyway. A profile keeps one JVM:
-    // both forks would dump to the one recording file, and its history compares one JVM's runs.
-    maxParallelForks = if (profileTests.get()) 1 else 2
+    // four JVMs split it. org.gradle.workers.max caps them at two; the CI job raises it to its four
+    // cores. A profile keeps one JVM: all forks would dump to the one recording file, and its
+    // history compares one JVM's runs.
+    maxParallelForks = if (profileTests.get()) 1 else 4
+    // Four JVMs share the runner's memory. The one JVM of a profile keeps the default.
+    if (!profileTests.get()) maxHeapSize = "2g"
     finalizedBy("jacocoTestReport")
 }
 

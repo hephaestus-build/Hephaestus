@@ -8,7 +8,8 @@ import { minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
 import { importClosure } from "./ci-contract-support.ts";
-import { asArray, asString } from "./lib/json.ts";
+import { asArray, asRecord, asString } from "./lib/json.ts";
+import { output as commandOutput } from "./lib/process.ts";
 
 const cicd = parseDocument(await readFile(".github/workflows/cicd.yml", "utf8"));
 const quality = parseDocument(await readFile(".github/workflows/ci-quality-gates.yml", "utf8"));
@@ -225,5 +226,151 @@ void test("each script and action that the client generator job runs selects it"
 			globs.some((glob) => minimatch(file, glob, { dot: true })),
 			file,
 		);
+	}
+});
+
+function variants(outputs: Record<string, string>) {
+	return evaluate(cicd.getIn(["jobs", "Kubernetes", "with", "variants"]), {
+		needs: { "detect-changes": { outputs } },
+	});
+}
+
+function pathsOf(name: string) {
+	const listed = filters.get(name, true);
+	assert.ok(isSeq(listed), name);
+	const globs = asArray(listed.toJSON(), name).map((glob) => asString(glob, `${name} path`));
+	const included = globs.filter((glob) => !glob.startsWith("!"));
+	const excluded = globs.filter((glob) => glob.startsWith("!")).map((glob) => glob.slice(1));
+	return {
+		included,
+		excluded,
+		matches: (file: string) =>
+			included.some((glob) => minimatch(file, glob, { dot: true })) &&
+			!excluded.some((glob) => minimatch(file, glob, { dot: true })),
+	};
+}
+
+void test("a file that decides the isolation of a sandbox runs the lowest minor and Calico", async () => {
+	const narrow = pathsOf("cluster-variants");
+	const stage = pathsOf("kubernetes");
+	const chart = "deploy/chart/hephaestus";
+	const java = "server/application/src/main/java/de/tum/cit/aet/hephaestus";
+	for (const file of [
+		...(await importClosure("scripts/sandbox-isolation.ts")),
+		// The isolation script reads these four by name and runs them in the sandbox.
+		"scripts/sandbox-isolation-hold.ts",
+		"scripts/sandbox-isolation-listen.ts",
+		"scripts/sandbox-isolation-listening.ts",
+		"scripts/sandbox-isolation-probe.ts",
+		"scripts/kubernetes-cluster.ts",
+		"scripts/host-firewall.ts",
+		...(await importClosure("scripts/prepare-kubernetes-runner.ts")),
+		"scripts/lib/ci-tool-catalog.ts",
+		"scripts/lib/ci-tool-resolver.ts",
+		`${chart}/values.yaml`,
+		`${chart}/profiles/dev.yaml`,
+		`${chart}/profiles/small.yaml`,
+		`${chart}/templates/networkpolicy.yaml`,
+		`${chart}/templates/sandbox.yaml`,
+		`${chart}/templates/sandbox-templates.yaml`,
+		"deploy/platform/k3s-agent-sandbox.yaml",
+		"docker/agents/pi/Dockerfile",
+		"docker/postgres/Dockerfile",
+		`${java}/agentruns/gateway/SandboxGatewayConnector.java`,
+		`${java}/agentruns/gateway/SandboxGatewayPeerValve.java`,
+		`${java}/agentruns/gateway/SandboxGatewayProperties.java`,
+		`${java}/agentruns/sandbox/SandboxProperties.java`,
+		`${java}/mentor/gateway/CompositionController.java`,
+		"server/application/src/main/resources/application.yml",
+		// The `small` profile, the external PostgreSQL or Calico's host name gives these classes another value.
+		`${java}/accounts/auth/AuthProperties.java`,
+		`${java}/agentruns/AgentCapacityProperties.java`,
+		`${java}/agentruns/job/AgentProperties.java`,
+		`${java}/operations/release/ReleaseProperties.java`,
+		`${java}/platform/backup/BackupScheduleProperties.java`,
+		`${java}/platform/persistence/DatabaseVolumeProperties.java`,
+		`${java}/platform/web/ApplicationProperties.java`,
+		`${java}/platform/web/CorsProperties.java`,
+		`${java}/work/scm/domain/workdir/GitRepositoryProperties.java`,
+		`${java}/workspaces/addresses/PublicWorkspaceHostProperties.java`,
+		// The node images and the version of Calico.
+		".github/workflows/ci-kubernetes.yml",
+		".github/actions/docker-hub-mirror/k3s-registries.yaml",
+		".github/actions/setup-kubernetes-tools/action.yml",
+		".github/ci-tools/kind.json",
+	]) {
+		assert.ok(existsSync(file), file);
+		assert.ok(narrow.matches(file), file);
+	}
+
+	const tracked = await commandOutput("git", ["ls-files"]);
+	const files = tracked.split("\n");
+	for (const glob of [...narrow.included, ...narrow.excluded]) {
+		assert.ok(
+			files.some((file) => minimatch(file, glob, { dot: true })),
+			`${glob} names no file`,
+		);
+	}
+	// The legs run inside the stage, so each selected file must also start it.
+	for (const file of files.filter((name) => narrow.matches(name))) {
+		assert.ok(stage.matches(file), file);
+	}
+
+	// Each Java file that this test names must run it, or a move of the file would fail the next change instead.
+	const tooling = pathsOf("tooling");
+	for (const file of files.filter((name) => name.endsWith(".java") && narrow.matches(name))) {
+		assert.ok(tooling.matches(file), file);
+	}
+
+	// The two clusters install neither the dashboards nor the alert rules, which the filter leaves out.
+	const { observability } = asRecord(
+		parseDocument(await readFile(`${chart}/values.yaml`, "utf8")).toJSON(),
+		"values",
+	);
+	const { alertRules, dashboards, stack } = asRecord(observability, "observability");
+	assert.equal(asRecord(alertRules, "alertRules").configMap, false);
+	assert.equal(asRecord(alertRules, "alertRules").prometheusRule, false);
+	assert.equal(asRecord(dashboards, "dashboards").namespace, "");
+	assert.equal(asRecord(stack, "stack").enabled, false);
+	const upgrade = pathsOf("chart-upgrade");
+	assert.ok(upgrade.matches(`${chart}/values.yaml`));
+	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.yml`));
+	assert.ok(!upgrade.matches(`${chart}/files/hephaestus-alerts.test.yml`));
+	for (const profile of ["dev", "small"]) {
+		const values = parseDocument(await readFile(`${chart}/profiles/${profile}.yaml`, "utf8"));
+		assert.equal(values.has("observability"), false, profile);
+	}
+
+	for (const file of [
+		`${java}/connections/provider/slack/client/SlackProperties.java`,
+		"server/application/src/main/resources/agent/turn.ts",
+	]) {
+		assert.ok(stage.matches(file) && existsSync(file) && !narrow.matches(file), file);
+		assert.ok(tooling.matches(file), file);
+	}
+
+	// Only the latest k3s runs what these two packages do: the turn drills call the model through the
+	// proxy, and the release history drill reads the revisions of the rollouts.
+	for (const name of ["aimodels/proxy", "operations/release/kubernetes"]) {
+		const members = files.filter((file) => file.startsWith(`${java}/${name}/`));
+		assert.ok(members.length > 0, name);
+		for (const file of members) {
+			assert.ok(stage.matches(file) && !narrow.matches(file), file);
+			assert.ok(tooling.matches(file), file);
+			assert.equal(pathsOf("release-history").matches(file), name.startsWith("operations/"), file);
+		}
+	}
+});
+
+void test("a missing selection runs the lowest minor and Calico", () => {
+	assert.equal(variants({ "cluster-variants": "false", unfiltered: "false" }), "false");
+	assert.equal(variants({ "cluster-variants": "true", unfiltered: "false" }), "true");
+	assert.equal(variants({ "cluster-variants": "false", unfiltered: "true" }), "true");
+	assert.equal(variants({ "cluster-variants": "", unfiltered: "false" }), "true");
+	assert.equal(variants({ unfiltered: "false" }), "true");
+	const selected = cicd.getIn(["jobs", "detect-changes", "outputs", "cluster-variants"]);
+	for (const value of ["true", "false", ""]) {
+		const filtered = { filter: { outputs: { "cluster-variants": value } } };
+		assert.equal(evaluate(selected, { steps: filtered }), value);
 	}
 });

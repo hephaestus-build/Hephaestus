@@ -15,8 +15,10 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
 import de.tum.cit.aet.hephaestus.connections.inbox.EventAttempt;
+import de.tum.cit.aet.hephaestus.mentor.scm.gitlab.issuecomment.GitLabNoteEventHandler;
 import de.tum.cit.aet.hephaestus.testconfig.BaseIntegrationTest;
 import de.tum.cit.aet.hephaestus.testconfig.GraphQlResponses;
+import de.tum.cit.aet.hephaestus.testconfig.HeldTransaction;
 import de.tum.cit.aet.hephaestus.testconfig.ScriptedGraphQlClient;
 import de.tum.cit.aet.hephaestus.testconfig.SharedEventRecorder;
 import de.tum.cit.aet.hephaestus.testconfig.WorkspaceTestFixtures;
@@ -45,6 +47,7 @@ import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvi
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlResponseHandler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabWebhookContextResolver;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.GitLabIssueCommentProcessor;
+import de.tum.cit.aet.hephaestus.work.scm.gitlab.issuecomment.dto.GitLabNoteEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequest.dto.GitLabMergeRequestEventDTO;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreview.GitLabReviewReconciler;
 import de.tum.cit.aet.hephaestus.work.scm.gitlab.pullrequestreviewcomment.GitLabDiscussionSyncService;
@@ -65,6 +68,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -126,6 +130,9 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
 
     @Autowired
     private GitLabMergeRequestEventHandler handler;
+
+    @Autowired
+    private GitLabNoteEventHandler noteHandler;
 
     @Autowired
     private GitLabMergeRequestProcessor mergeRequestProcessor;
@@ -2227,6 +2234,66 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
             assertThat(thread.getNodeId()).isNull();
         }
 
+        @Test
+        void shouldRecordWhoResolvedADiscussionWhileAFullSyncWritesThem() throws Exception {
+            GitLabDiscussionSyncService sync = discussionSync(() -> discussions(true));
+            var read = Objects.requireNonNull(
+                    sync.readThreadResolutions(savedWorkspace.getId(), FIXTURE_REPO_FULL_NAME, MR2_IID, NATIVE_MR2_ID));
+
+            besideAFullSync(() -> transactionTemplate.executeWithoutResult(
+                    status -> sync.applyThreadResolutions(savedRepo, MR2_IID, read, savedWorkspace.getId())));
+
+            transactionTemplate.executeWithoutResult(status -> {
+                PullRequestReviewThread thread = thread();
+                assertThat(thread.getState()).isEqualTo(PullRequestReviewThread.State.RESOLVED);
+                assertThat(Objects.requireNonNull(thread.getResolvedBy()).getNativeId())
+                        .isEqualTo(NATIVE_AUTHOR_ID);
+            });
+        }
+
+        @Test
+        void shouldRecordAReviewDecisionNoteWhileAFullSyncWritesItsAuthor() throws Exception {
+            GitLabNoteEventDTO note = objectMapper.readValue(
+                    new ClassPathResource("gitlab/note.mergerequest.system.requested_changes.json")
+                            .getContentAsString(StandardCharsets.UTF_8),
+                    GitLabNoteEventDTO.class);
+
+            besideAFullSync(() -> onRoute(note, () -> {
+                transactionTemplate.executeWithoutResult(status -> handle(noteHandler, note));
+                return null;
+            }));
+
+            long nativeId = GitLabReviewReconciler.generateChangesRequestedNativeId(
+                    "gid://gitlab/Note/4538603", NATIVE_AUTHOR_ID);
+            assertThat(reviewRepository.findByNativeIdAndProviderId(nativeId, persistedId(savedProvider)))
+                    .map(PullRequestReview::getState)
+                    .contains(PullRequestReview.State.CHANGES_REQUESTED);
+        }
+
+        /**
+         * Runs {@code writer} while a full sync holds MR !2 and has not yet written its author, whom {@code writer}
+         * writes too. A writer that held the author's row while it waits for the merge request would deadlock with the
+         * sync.
+         */
+        private void besideAFullSync(Runnable writer) throws Exception {
+            var fullSync = HeldTransaction.holdIn(
+                    transactionTemplate,
+                    jdbcTemplate,
+                    () -> mergeRequestProcessor.storedVersion(savedRepo, MR2_IID, NATIVE_MR2_ID),
+                    () -> mergeRequestProcessor.processFromSync(
+                            syncedMergeRequest(false, null, null, null),
+                            ProcessingContext.forSync(null, savedRepo, IdentityProviderType.GITLAB)));
+            var writing = CompletableFuture.runAsync(writer);
+
+            fullSync.commitAfter(
+                    writing,
+                    () -> assertThat(writing)
+                            .as("the writer waits for the merge request")
+                            .isNotDone());
+
+            writing.get(20, TimeUnit.SECONDS);
+        }
+
         private GitLabMergeRequestEventDTO unchangedUpdate() throws IOException {
             ObjectNode payload =
                     (ObjectNode) objectMapper.readTree(new ClassPathResource("gitlab/merge_request.update.json")
@@ -2282,26 +2349,30 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
         }
 
         private GitLabMergeRequestEventHandler handlerReadingDiscussions(Supplier<ClientGraphQlResponse> answer) {
-            GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
-            when(clients.forScope(any(), any()))
-                    .thenReturn(ScriptedGraphQlClient.of(request -> Mono.fromSupplier(answer)));
             return new GitLabMergeRequestEventHandler(
                     mergeRequestProcessor,
                     mergeRequestReadiness,
                     webhookContextResolver,
                     mock(GitLabClosingIssueClient.class),
                     mock(GitLabMergeRequestReadinessReader.class),
-                    new GitLabDiscussionSyncService(
-                            clients,
-                            graphQlResponseHandler,
-                            threadProcessor,
-                            reviewCommentProcessor,
-                            issueCommentProcessor,
-                            reviewReconciler,
-                            gitLabProperties,
-                            projectAdmission,
-                            mock(PullRequestRepository.class)),
+                    discussionSync(answer),
                     transactionTemplate);
+        }
+
+        private GitLabDiscussionSyncService discussionSync(Supplier<ClientGraphQlResponse> answer) {
+            GitLabGraphQlClientProvider clients = mock(GitLabGraphQlClientProvider.class);
+            when(clients.forScope(any(), any()))
+                    .thenReturn(ScriptedGraphQlClient.of(request -> Mono.fromSupplier(answer)));
+            return new GitLabDiscussionSyncService(
+                    clients,
+                    graphQlResponseHandler,
+                    threadProcessor,
+                    reviewCommentProcessor,
+                    issueCommentProcessor,
+                    reviewReconciler,
+                    gitLabProperties,
+                    projectAdmission,
+                    mock(PullRequestRepository.class));
         }
 
         private PullRequestReviewThread thread() {
@@ -2609,7 +2680,7 @@ class GitLabMergeRequestEventHandlerIntegrationTest extends BaseIntegrationTest 
                 reviewers,
                 approvers,
                 null, // syncParticipants
-                null, // milestoneIid
+                null, // milestone
                 headPipeline,
                 null,
                 null); // closingIssueNumbers

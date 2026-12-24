@@ -95,7 +95,7 @@ These two rulings are settled. Do not ask again.
 - **Pattern checks.** Follow `references/testing.md` of the `ui-sdk` skill.
   An interface built only from shipped parts gets no `checkPattern` and no server check, because UI SDK already tests its own parts.
   A new primitive gets `checkPattern`, `checkServer`, `checkDirection` and mutants, because no other test proves its pattern.
-  Strict mode and the agent test go in every PR, because they catch a development warning and a control that an agent cannot use.
+  Each interface gets one agent test in strict mode, which catches a development warning and a control that an agent cannot use.
 - **File style.** Two rules of § 3 do not apply here: "exports listed once at the end", and the comment rule for prop JSDoc.
   Keep the export style of the file.
   Keep the JSDoc on props, because Storybook autodocs publishes it as the docs page of the component.

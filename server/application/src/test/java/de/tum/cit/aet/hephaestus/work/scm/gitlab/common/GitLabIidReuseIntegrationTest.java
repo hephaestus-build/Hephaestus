@@ -751,7 +751,7 @@ class GitLabIidReuseIntegrationTest extends BaseIntegrationTest {
                 null, // syncReviewers
                 null, // syncApprovers
                 null, // syncParticipants
-                null, // milestoneIid
+                null, // milestone
                 GitLabHeadPipeline.NOT_CAPTURED,
                 null, // closingIssueNumbers
                 null); // approvalRows

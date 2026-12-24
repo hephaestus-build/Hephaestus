@@ -4,7 +4,10 @@ import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCount;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorCounts;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
+import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
+import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
 import java.util.Set;
+import java.util.UUID;
 import java.util.function.Function;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -13,7 +16,8 @@ import org.slf4j.event.Level;
 
 /**
  * Ends the attempt of a review call that the model gateway refused, in the same way for a person, a work place and a
- * team. Each refusal is counted by what it became, and its log line names the gateway's reason.
+ * team. Each refusal is counted by what it became, and its log line names the gateway's reason. It also records the last
+ * answer of a session that the check refused.
  */
 public final class ReviewCallRefusals {
     private static final Logger log = LoggerFactory.getLogger(ReviewCallRefusals.class);
@@ -58,21 +62,22 @@ public final class ReviewCallRefusals {
                 refusal == null
                         ? "The mentor's review call was refused for a passing reason, which ends no attempt"
                         : end == null
-                                ? "The mentor's review call was refused, and the commit stored nothing"
+                                ? result instanceof CommitResult.WorkKept
+                                        ? "The mentor's review call was refused; the practice page is still decided"
+                                        : "The mentor's review call was refused, and the commit stored nothing"
                                 : "The mentor's review call was refused; the attempt and its request ended");
         return result;
     }
 
     /**
-     * A refusal of the practice page's call that leaves the work ({@link #leavesTheWork}), final or passing: {@code
-     * commit} ends the attempt with the refusal as the page's outcome, beside the stored work. No later claim calls for
-     * the page again.
+     * A final refusal of the practice page's call that leaves the work ({@link #leavesTheWork}): {@code commit} ends the
+     * attempt with the refusal as the page's outcome, beside the stored work.
      */
     CommitResult page(
             ReviewModelCalls.Call call,
             ReviewModelCalls.Answer.Refused answer,
             Function<ReviewOutcome, CommitResult> commit) {
-        var page = pageOutcome(answer);
+        var page = outcome(answer);
         counts.increment(pageCount(page));
         var result = commit.apply(page);
         MentorAttempt.@Nullable EndReason end = end(result);
@@ -86,6 +91,22 @@ public final class ReviewCallRefusals {
                         : "The mentor's practice-page call was refused; the attempt ended without practice-page"
                                 + " feedback");
         return result;
+    }
+
+    /**
+     * Whether a later claim can make the page's call that this one could not, beside the stored work: the reason is
+     * passing, or the page had only the time that the work's calls left of the lease.
+     */
+    static boolean later(ReviewModelCalls.Answer.Refused answer) {
+        return !answer.ended() || answer.reason().equals("WORK_TIME");
+    }
+
+    /**
+     * Whether the provider refused what this one call sent, so the person's practice page can still be asked for. Any
+     * other client error, such as a revoked key, would meet the page's call too.
+     */
+    static boolean onlyThisCall(ReviewModelCalls.Answer.Refused answer) {
+        return answer.reason().equals("STATUS_413") || answer.reason().equals("STATUS_400");
     }
 
     /**
@@ -104,10 +125,10 @@ public final class ReviewCallRefusals {
     }
 
     /**
-     * The advice outcome of a page call that the gateway refused while the work's feedback was kept. A provider that
+     * The outcome of a call that the gateway refused while the other session's feedback is kept. A provider that
      * refuses a long prompt with a plain 400 cannot be told apart from its other client errors.
      */
-    static ReviewOutcome pageOutcome(ReviewModelCalls.Answer.Refused answer) {
+    static ReviewOutcome outcome(ReviewModelCalls.Answer.Refused answer) {
         return switch (answer.reason()) {
             case "BUDGET", "BUDGET_HELD", "WORK_SPENT" -> ReviewOutcome.LIMIT_REACHED;
             case "WORK_TIME", "STATUS_408", "STATUS_504" -> ReviewOutcome.TIMED_OUT;
@@ -117,6 +138,70 @@ public final class ReviewCallRefusals {
             case "RESPONSE_UNREADABLE", "RESPONSE_TOO_LARGE" -> ReviewOutcome.ANSWER_INVALID;
             default -> answer.ended() ? ReviewOutcome.PROVIDER_REFUSED : ReviewOutcome.PROVIDER_UNAVAILABLE;
         };
+    }
+
+    /**
+     * An answer for the work that the check refused: the request stores {@code CHECK_REFUSED} with the step that refused
+     * it, when the commit answers the request. The counter counts only a stored step; the line also says when the commit
+     * did not record it, as when a newer claim holds the attempt.
+     */
+    void checkedWork(
+            UUID attemptId, long leaseEpoch, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        boolean stored = result instanceof CommitResult.WorkKept || answered(result);
+        if (stored) counts.checkRefused(reason);
+        logCheck(
+                attemptId,
+                leaseEpoch,
+                review,
+                reason,
+                result,
+                stored
+                        ? "The work place refused the mentor's answer; the request records why"
+                        : "The work place refused the mentor's answer; the commit did not record it");
+    }
+
+    /**
+     * An answer for the page that the check refused: the request stores {@code CHECK_REFUSED} without the step, so only
+     * the line names it.
+     */
+    void checkedPage(
+            UUID attemptId, long leaseEpoch, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
+        logCheck(
+                attemptId,
+                leaseEpoch,
+                review,
+                reason,
+                result,
+                answered(result)
+                        ? "The practice page refused the mentor's answer; the request records the refusal"
+                        : "The practice page refused the mentor's answer; the commit did not record it");
+    }
+
+    private static boolean answered(CommitResult result) {
+        return result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
+    }
+
+    private static void logCheck(
+            UUID attemptId,
+            long leaseEpoch,
+            SealedReviewRef review,
+            CheckRefusal reason,
+            CommitResult result,
+            String message) {
+        log.atWarn()
+                .addKeyValue("event.name", "mentor.review.check_refused")
+                .addKeyValue("workspace.id", review.workspaceId())
+                .addKeyValue("review.id", review.reviewId())
+                .addKeyValue("mentor.attempt.id", attemptId)
+                .addKeyValue("mentor.attempt.epoch", leaseEpoch)
+                .addKeyValue("mentor.check.refusal", reason.name())
+                .addKeyValue(
+                        "mentor.attempt.end_reason",
+                        result instanceof CommitResult.Settled settled
+                                ? settled.end().name()
+                                : "NONE")
+                // What the check said can quote the model's answer, so it is not logged.
+                .log(message);
     }
 
     private static MentorAttempt.@Nullable EndReason end(@Nullable CommitResult result) {
@@ -166,7 +251,7 @@ public final class ReviewCallRefusals {
         };
     }
 
-    /** The series of a page refusal. {@link #pageOutcome} gives no other outcome than the ones that have one. */
+    /** The series of a page refusal. {@link #outcome} gives no other outcome than the ones that have one. */
     private static MentorCount pageCount(ReviewOutcome page) {
         return switch (page) {
             case LIMIT_REACHED -> MentorCount.REVIEW_CALL_REFUSED_PAGE_LIMIT_REACHED;

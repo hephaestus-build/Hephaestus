@@ -333,3 +333,13 @@ In § Confirmation, the state table test covers the rows above, and the owner-on
 - **Retention.** A person's own records stay until the person deletes them or the account is erased.
 
 **Open (Felix):** whether an operator can still set a maximum retention of at least three years for own records (ADR 0132 decision 10).
+
+## Update — 2026-12-24: The distress reply is fixed only for clear English words in Slack
+
+Decision 12 says that the distress reply stays fixed, with the support resources that the operator set.
+That holds in a Slack direct message with clear English words.
+
+In every other case the model answers.
+Its instructions hold the reply, in English and in German, with crisis lines and the emergency number.
+It does not give the support resources of the operator.
+[Mentoring behaviour](../contributor/mentoring-behaviour.mdx#hard-cases) has the rule.

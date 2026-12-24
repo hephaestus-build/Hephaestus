@@ -267,6 +267,20 @@ public class GitLabRepositorySync {
             Long rtmId = syncTargetIdsByNameWithOwner.get(repo.getNameWithOwner());
 
             if (rtmId == null) continue;
+            try {
+                graphQl.waitIfRateLimitLow(session.scopeId());
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+                log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
+                GitLabSyncReports.warn(
+                        handle,
+                        SyncResult.Status.ABORTED_RATE_LIMIT,
+                        SyncPhase.REPOSITORIES,
+                        "Repository sync",
+                        repo.getNameWithOwner());
+                break;
+            }
+            // After the wait, because the token can be renewed during it.
             var read = admission
                     .capture(session.scopeId(), repo, providers)
                     .filter(captured -> captured.monitorId() == rtmId)
@@ -284,21 +298,6 @@ public class GitLabRepositorySync {
                         "Repository sync",
                         repo.getNameWithOwner());
                 continue;
-            }
-
-            try {
-                graphQl.waitIfRateLimitLow(session.scopeId());
-            } catch (InterruptedException e) {
-                Thread.currentThread().interrupt();
-                log.info("Rate limit wait interrupted, stopping repo sync: scopeId={}", session.scopeId());
-                if (!admission.current(read)) break;
-                GitLabSyncReports.warn(
-                        handle,
-                        SyncResult.Status.ABORTED_RATE_LIMIT,
-                        SyncPhase.REPOSITORIES,
-                        "Repository sync",
-                        repo.getNameWithOwner());
-                break;
             }
 
             // Capture updatedAfter ONCE per repo before any sync phase
@@ -419,22 +418,16 @@ public class GitLabRepositorySync {
                 }
             }
 
-            // Each kind from here on is a listing of its own. It starts with the token of now, also if the token was
-            // renewed during an earlier kind. What it proves is written with that token.
+            // The milestones, issues, merge requests and collaborators are listings of their own. Each starts with the
+            // token of now, also if the token was renewed during an earlier one. What it proves is written with that
+            // token.
 
             // Milestones
             if (milestoneSync != null) {
                 try {
-                    var first = admission.renewed(read);
-                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, first);
-                    if (!admission.current(read)) continue;
-                    // An issue is stored without a milestone that is not known yet, and the next sync does not read it
-                    // again. So a renewal that can have refused milestones lists them once more before the issues.
                     var listing = admission.renewed(read);
-                    if (!listing.equals(first)) {
-                        r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
-                        if (!admission.current(read)) continue;
-                    }
+                    SyncResult r = milestoneSync.syncMilestonesForRepository(session.scopeId(), repo, listing);
+                    if (!admission.current(read)) continue;
                     totalMilestones += r.count();
                     if (r.status() != SyncResult.Status.COMPLETED) {
                         if (error == null) {

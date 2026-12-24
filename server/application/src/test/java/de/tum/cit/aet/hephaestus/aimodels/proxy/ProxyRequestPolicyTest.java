@@ -232,17 +232,17 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verify(routing, never()).allows(anyLong(), any(), any());
+        verify(routing, never()).allowsInReview(anyLong(), any(), any());
         verifyNoInteractions(reviews, turns);
     }
 
-    /** A person's review call is sent only while their own AI choice permits its model, read again for each call. */
+    /** A person's review call is sent only while a review job may put their work on its model, read for each call. */
     @Test
-    void shouldSendAPersonalReviewCallOnlyWhileThePersonsChoicePermitsItsModel() {
+    void shouldSendAPersonalReviewCallOnlyWhileAReviewOfThePersonMayUseItsModel() {
         UUID review = UUID.randomUUID();
         when(mentorCalls.source(id, 0)).thenReturn(Optional.of(new MentorCallSources.Source.Personal(5L, 1L, review)));
         when(teamAi.permits(1L, review)).thenReturn(true);
-        when(routing.allows(1L, 5L, model)).thenReturn(true, false);
+        when(routing.allowsInReview(1L, 5L, model)).thenReturn(true, false);
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
@@ -273,14 +273,14 @@ class ProxyRequestPolicyTest extends BaseUnitTest {
                 .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(1L, review)))
                 .thenReturn(Optional.of(new MentorCallSources.Source.WorkPlace(2L, review)));
         when(teamAi.permits(1L, review)).thenReturn(true, true, false);
-        when(routing.allows(1L, null, model)).thenReturn(true, false);
+        when(routing.allowsInReview(1L, null, model)).thenReturn(true, false);
 
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isNull();
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT)))
                 .isEqualTo(ProxyRefusal.TEAM_AI_NOT_PERMITTED);
         assertThat(policy.refusal(request(UsageSourceType.MENTOR_ATTEMPT))).isEqualTo(ProxyRefusal.AI_CHOICE);
-        verify(routing, times(2)).allows(1L, null, model);
+        verify(routing, times(2)).allowsInReview(1L, null, model);
     }
 
     /**

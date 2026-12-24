@@ -81,11 +81,12 @@ a nullness contract.
 Live-test credential gates and setup: [Testing Guide](../docs/contributor/testing.mdx#live-external-service-tests).
 What each test must protect, and when a golden file is acceptable: [What a test protects](../docs/contributor/testing.mdx#what-a-test-protects).
 
-**JUnit tags, not filename patterns, select tests.** Keep descriptive `*Test` and `*IntegrationTest`
-names for readers. `vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
+Test the cases of a rule in `unit`. Use `integration` for what needs the context or PostgreSQL:
+a query, a transaction, access, or one journey through the parts.
+
+**JUnit tags, not filename patterns, select tests.**
+`vp run test:server:selection` rejects an untagged test: every test that JUnit discovers must be in a tier.
 It also proves actual tier coverage and disjoint integration shards.
-It uses Gradle's test dry-run reports in one invocation, without executing Spring contexts. Its inventories
-write only to `application/build/test-selection/`, never execution or coverage reports.
 
 Name tests `should[ExpectedBehavior]When[Condition]`. Controller-level integration tests extend `AbstractWorkspaceIntegrationTest` or a domain-specific base.
 They exercise access control through `WebTestClient` + `TestAuthUtils`.

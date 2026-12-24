@@ -95,7 +95,6 @@ public final class GitLabAdmissionTestFixtures {
                                 && Objects.equals(candidate.getNameWithOwner(), path)),
                         any()))
                 .thenReturn(Optional.of(read));
-        lenient().when(admission.renewed(read)).thenReturn(read);
         grant(admission, read);
         return read;
     }
@@ -128,6 +127,7 @@ public final class GitLabAdmissionTestFixtures {
     }
 
     private static void grant(GitLabProjectAdmission admission, GitLabProjectAdmission.ProjectRead read) {
+        lenient().doReturn(read).when(admission).renewed(read);
         lenient().doReturn(true).when(admission).hold(read);
         lenient().doAnswer(invocation -> admission.hold(read)).when(admission).current(read);
         lenient()

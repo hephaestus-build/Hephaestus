@@ -25,10 +25,12 @@ import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
+import lombok.AccessLevel;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
 import lombok.Setter;
 import lombok.ToString;
+import org.hibernate.annotations.ColumnDefault;
 import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
@@ -230,6 +232,27 @@ public class Commit {
      */
     @Column(name = "committer_email", length = EMAIL_LENGTH)
     private String committerEmail;
+
+    /**
+     * What an erasure removed from this row: the message. Only the database writes the three marks: a mark never clears,
+     * and no later write fills what it stands for.
+     */
+    @Column(name = "authored_text_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authoredTextErased;
+
+    /** An erasure removed the author's link and email, and with them the message. */
+    @Column(name = "author_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean authorErased;
+
+    /** An erasure removed the committer's link and email. */
+    @Column(name = "committer_erased", nullable = false, insertable = false, updatable = false)
+    @ColumnDefault("false")
+    @Setter(AccessLevel.NONE)
+    private boolean committerErased;
 
     /**
      * Audit timestamp: when this entity was first persisted.

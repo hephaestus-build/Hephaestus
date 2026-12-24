@@ -114,6 +114,9 @@ erDiagram
         VARCHAR(32) status_check_rollup_state
         VARCHAR(255) on_behalf_of_login
         TIMESTAMPTZ git_details_captured_at
+        BOOLEAN authored_text_erased "NOT NULL"
+        BOOLEAN author_erased "NOT NULL"
+        BOOLEAN committer_erased "NOT NULL"
     }
 
     Issue {

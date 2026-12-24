@@ -174,6 +174,8 @@ async function main(): Promise<void> {
 			":application:testInventory",
 			...tierInventories.map((inventory) => `:application:${inventory}`),
 			...shardInventories.map((inventory) => `:application:${inventory}`),
+			// CI names the architecture tier here, so one Gradle start serves both.
+			...process.argv.slice(2),
 		],
 		{
 			cwd: server,

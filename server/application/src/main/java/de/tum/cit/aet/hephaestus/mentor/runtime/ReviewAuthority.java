@@ -11,6 +11,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewSeals;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.reviews.spi.FeedbackProducer;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.project.spi.ProjectTeams;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceQueries;
@@ -22,7 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Whether a scope may still act on a sealed review: database only, and it denies by default. The personal scope needs
- * what the seal needed (ADR 0160): the account's write fence, an active account with an explicit AI choice, a current,
+ * what the seal needed (ADR 0160): the account's write fence, an active account that did not choose No AI, a current,
  * visible membership, and the review still pinned to the mentor by this event's own job. Comments on the work do not
  * count: they govern only the copy on the work, which the feedback gate checks. It takes the fence, then the membership
  * row, both shared, so a leave, a hide or a change of the AI choice commits after the caller or refuses it.
@@ -44,6 +45,7 @@ class ReviewAuthority {
     private final ProjectTeams teams;
     private final WorkspaceQueries workspaces;
     private final TeamAiReviewCheck teamAi;
+    private final ReviewAssignmentQuery assignments;
 
     /** Why the scope may not act on the review now, or empty when it may. MANDATORY. */
     @Transactional(propagation = Propagation.MANDATORY)
@@ -51,12 +53,21 @@ class ReviewAuthority {
         return switch (scope) {
             case ReviewScope.Personal(long account) -> personal(account, review);
             case ReviewScope.Team team -> team(team, review);
-            // A work place has no person to ask: only the pin of this event's own job admits it.
-            case ReviewScope.WorkPlace ignored ->
-                seals.sealedFor(review, FeedbackProducer.WORK_PLACE)
-                        ? Optional.empty()
-                        : Optional.of(Reason.EVENT_MISMATCH);
+            case ReviewScope.WorkPlace ignored -> workPlace(review);
         };
+    }
+
+    /**
+     * A work place acts for no person, so the pin of this event's own job admits it. Yet its call sends the work of the
+     * people that the review is about: one who chose No AI since the seal stops it, as they stop the review's own calls.
+     */
+    private Optional<Reason> workPlace(SealedReviewRef review) {
+        if (!seals.sealedFor(review, FeedbackProducer.WORK_PLACE)) return Optional.of(Reason.EVENT_MISMATCH);
+        return assignments.people(review.workspaceId(), review.reviewId()).stream()
+                        .flatMap(person -> consents.committedConsent(person).stream())
+                        .anyMatch(consent -> consent.aiChoice() == AiChoice.NO_AI)
+                ? Optional.of(Reason.AUTHOR_NOT_CONSENTING)
+                : Optional.empty();
     }
 
     /**
@@ -101,10 +112,8 @@ class ReviewAuthority {
         if (!fence.holdForAccountWrite(account)) return Optional.of(Reason.OWNER_REFUSED);
         // The fence holds the account row, so these values hold until the caller commits.
         var consent = consents.committedConsent(account).orElse(null);
-        if (consent == null
-                || consent.status() != Account.Status.ACTIVE
-                || consent.aiChoice() == null
-                || consent.aiChoice() == AiChoice.NO_AI) return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
+        if (consent == null || consent.status() != Account.Status.ACTIVE || consent.aiChoice() == AiChoice.NO_AI)
+            return Optional.of(Reason.AUTHOR_NOT_CONSENTING);
         if (!seals.sealedFor(review, FeedbackProducer.MENTOR)) return Optional.of(Reason.EVENT_MISMATCH);
         if (!memberships.holdActiveVisibleMember(review.workspaceId(), account))
             return Optional.of(Reason.AUTHOR_NOT_MEMBER);

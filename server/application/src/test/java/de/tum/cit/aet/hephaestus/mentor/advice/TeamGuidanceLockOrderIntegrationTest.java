@@ -243,7 +243,7 @@ class TeamGuidanceLockOrderIntegrationTest extends BaseIntegrationTest {
         List<Map<String, Object>> deferred;
         try (var holder = session()) {
             number(holder, "SELECT 1 FROM (SELECT public.lock_team_redaction()) taken");
-            // The pool's lock bound is 10 s: the pass gives up on the lock, and the holder never ends during it.
+            // The pass gives up on the lock at the pool's lock bound, and the holder never ends during it.
             deferred = LoggedEvents.during(
                     PersonDataService.class,
                     "person_data.erasure.deferred",

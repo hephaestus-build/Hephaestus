@@ -220,7 +220,8 @@ class FeedbackDraftBuilderTest extends BaseUnitTest {
                         Map.of())
                 .getFirst();
         assertThat(draft.body()).isNull();
-        assertThat(draft.page()).isEqualTo(new FeedbackDraft.Page(page.title(), page.body(), page.nextStep()));
+        assertThat(draft.page())
+                .isEqualTo(new FeedbackDraft.Page(page.title(), page.body(), page.nextStep(), Set.of()));
     }
 
     /**
