@@ -22,8 +22,10 @@ import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.RouteAdmission;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
+import java.util.Collections;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
@@ -53,9 +55,10 @@ class MentorReviewRoutesTest {
     private final FrozenRunModelCheck frozenModels = mock(FrozenRunModelCheck.class);
     private final TeamAiReviewCheck teamAi = mock(TeamAiReviewCheck.class);
     private final SealedAdmissions reviews = mock(SealedAdmissions.class);
+    private final ReviewAssignmentQuery assignments = mock(ReviewAssignmentQuery.class);
     private final JsonNode reviewed = JsonNodeFactory.instance.objectNode().put("model", "reviewed");
     private final MentorReviewRoutes routes =
-            new MentorReviewRoutes(modelRoutes, models, frozenModels, teamAi, reviews);
+            new MentorReviewRoutes(modelRoutes, models, frozenModels, teamAi, reviews, assignments);
     private final ModelRoute personal = route(UsageFundingSource.WORKSPACE, 11L, 12L);
     private final ModelRoute workspace = route(UsageFundingSource.WORKSPACE, 21L, 22L);
 
@@ -65,6 +68,8 @@ class MentorReviewRoutesTest {
         when(reviews.frozenModel(REVIEW.jobId(), WORKSPACE)).thenReturn(Optional.of(reviewed));
         routesPersonTo(personal);
         when(modelRoutes.route(WORKSPACE, RunModelUse.PRACTICE_REVIEW, null)).thenReturn(Optional.of(workspace));
+        when(modelRoutes.routeForPeople(WORKSPACE, RunModelUse.PRACTICE_REVIEW, Collections.singletonList(null)))
+                .thenReturn(Optional.of(workspace));
     }
 
     /** A person's review routes to the model of the review job itself, by the same rule for their AI choice. */
@@ -73,12 +78,28 @@ class MentorReviewRoutesTest {
         assertThat(routes.admitReview(PERSON, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
     }
 
-    /** A work place has no member, so its review takes the workspace's own model, in its own workspace only. */
+    /** A review that names no linked person takes the workspace's own model, in its own workspace only. */
     @Test
     void shouldAdmitAWorkPlacesReviewOnTheWorkspacesModel() {
         assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 21L, 22L));
         assertThat(routes.admitReview(new ReviewScope.WorkPlace(WORKSPACE + 1, 5L), REVIEW))
                 .isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+    }
+
+    /**
+     * A work place writes about people without being one of them. Its route is the one of a review about them, so a rule
+     * for their AI choice that stops the review stops the work place too.
+     */
+    @Test
+    void shouldAskForAWorkPlacesReviewWhatAReviewOfItsPeopleAsks() {
+        when(assignments.people(WORKSPACE, REVIEW.reviewId())).thenReturn(List.of(ACCOUNT));
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(admitted(ModelCatalog.WORKSPACE, 11L, 12L));
+
+        routesPersonTo(null);
+
+        assertThat(routes.admitReview(PLACE, REVIEW)).isEqualTo(new RouteAdmission.Refused("NO_ROUTE"));
+        assertThat(routes.routes(PLACE, REVIEW, frozen(ModelCatalog.WORKSPACE, 11L, 12L)))
+                .isFalse();
     }
 
     /**

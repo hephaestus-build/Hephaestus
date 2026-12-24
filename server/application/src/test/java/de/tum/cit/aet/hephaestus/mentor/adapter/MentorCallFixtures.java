@@ -22,6 +22,7 @@ import de.tum.cit.aet.hephaestus.mentor.spi.PersonalModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewModelCalls;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.reviews.handler.SealedAdmissions;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewAssignmentQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewSnapshotQuery;
 import de.tum.cit.aet.hephaestus.reviews.spi.TeamAiReviewCheck;
 import de.tum.cit.aet.hephaestus.workspaces.spi.DataHandlingTier;
@@ -47,7 +48,8 @@ public final class MentorCallFixtures {
         return new MentorAttemptCalls(
                 sources,
                 fence,
-                new MentorReviewRoutes(routes, models, (route, frozen) -> true, teamAi, reviewed()),
+                new MentorReviewRoutes(
+                        routes, models, (route, frozen) -> true, teamAi, reviewed(), mock(ReviewAssignmentQuery.class)),
                 routes,
                 teamAi,
                 reviews,
