@@ -2362,6 +2362,13 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                     .isEqualTo(new PrepareResult.Refused(
                             MentorAttempt.EndReason.CONSENT_CHANGED, MentorRequest.State.FAILED));
             assertThat(onWorkFeedback(review)).isEmpty();
+            // Readers of the work never learn that somebody's choice stopped it.
+            assertThat(PostgreSQLTestContainer.ownerJdbc()
+                            .queryForList(
+                                    "SELECT reason FROM review_feedback WHERE review_id=? AND audience='WORK'",
+                                    String.class,
+                                    review.reviewId()))
+                    .containsExactly("NO_FEEDBACK");
         }
     }
 

@@ -77,8 +77,10 @@ import de.tum.cit.aet.hephaestus.reviews.proxy.dto.AdmissionRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.proxy.dto.SealResultsRequestDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewAdmissionData;
 import de.tum.cit.aet.hephaestus.reviews.review.ReviewIntegrationData;
+import de.tum.cit.aet.hephaestus.reviews.review.ReviewTermination;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.RuntimeNonResultDTO;
 import de.tum.cit.aet.hephaestus.reviews.review.admission.SubmittedResultDTO;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompletion;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStatus;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewStopReason;
@@ -276,6 +278,12 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
+    private ReviewTermination terminations;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -377,7 +385,8 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
                 signals,
-                exhausted);
+                exhausted,
+                endings);
         // The runner holds no transaction: each step of the attempt store runs in its own, as the server's bean does.
         var proxy = new ProxyFactory(store);
         proxy.setProxyTargetClass(true);
@@ -464,6 +473,63 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             assertThat(feedback(review)).isEmpty();
             drain();
             assertThat(posts(review)).isEmpty();
+        }
+    }
+
+    /**
+     * The records of what Hephaestus said follow one review from its end to the mentor's: open while the mentor still
+     * writes, then why it wrote nothing. The records of a server that stops in between stay open until a later pass.
+     */
+    @Test
+    void shouldKeepTheRecordsOpenFromTheEndOfTheReviewUntilTheMentorSaidNothing() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, metCandidate()));
+            sealForTheMentor(review);
+            assertThat(records(review)).isEmpty();
+
+            end(review);
+            assertThat(records(review)).containsExactly("PERSON OPEN", "WORK OPEN");
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            assertThat(records(review)).containsExactly("PERSON OPEN", "WORK OPEN");
+            runner.run(review.developerId());
+
+            assertThat(requests(review)).containsExactly("ANSWERED REVIEWED NOTHING_TO_SAY");
+            assertThat(records(review)).containsExactly("PERSON SILENT NOTHING_TO_SAY", "WORK SILENT NO_FEEDBACK");
+        }
+    }
+
+    /** The mentor's two texts are stored after the end, and each replaces its open record. */
+    @Test
+    void shouldRecordTheFeedbackThatTheMentorStoresAfterTheEnd() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            stage(review, request(review, notMetCandidate(SUMMARY)));
+            sealForTheMentor(review);
+            end(review);
+            assertThat(records(review)).containsExactly("PERSON OPEN", "WORK OPEN");
+            assertThat(intake.admit(review.developerId(), 20)).isOne();
+            model = this::raise;
+            pageModel = this::withholdThePage;
+
+            assertThat(runner.run(review.developerId())).isOne();
+
+            assertThat(feedback(review))
+                    .extracting(Feedback::destination)
+                    .containsExactlyInAnyOrder("ON_WORK", "PRACTICE_PAGE");
+            // A withheld text is a text: its own row says why nobody got it.
+            assertThat(records(review)).containsExactly("PERSON FEEDBACK", "WORK FEEDBACK");
+        }
+    }
+
+    /** The producer that writes while the review runs has finished when the review ends. */
+    @Test
+    void shouldRecordTheFeedbackThatWasStoredBeforeTheEnd() {
+        try (var review = claimedReview(FeedbackMode.AUTOMATIC, ReviewOrigin.REQUEST)) {
+            legacyDraft(review);
+            assertThat(records(review)).containsExactly("WORK FEEDBACK");
+
+            end(review);
+
+            assertThat(records(review)).containsExactly("PERSON SILENT NO_FEEDBACK", "WORK FEEDBACK");
         }
     }
 
@@ -716,6 +782,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
             pageModel = this::withholdThePage;
             assertThat(runner.run(review.developerId())).isOne();
 
+            assertThat(records(review)).containsExactly("PERSON FEEDBACK", "WORK FEEDBACK");
             assertThat(asked).hasSize(2);
             assertThat(readTimeless(asked.getFirst().prompt())).isEqualTo(readTimeless(before.prompt()));
             var page = (PracticePageCompositions.Prompt) asked.getLast().prompt();
@@ -1061,6 +1128,7 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
                                 String.class,
                                 review.reviewId()))
                         .containsExactly("work=HANDOFF_EXPIRED page=SUBMITTED");
+                assertThat(records(review)).containsExactly("PERSON FEEDBACK", "WORK SILENT NO_FEEDBACK");
                 var card = feedback(review).getFirst();
                 assertThat(feedback(review)).extracting(Feedback::destination).containsExactly("PRACTICE_PAGE");
                 assertThat(ownPracticePage(review)).anyMatch(read -> read.id().equals(card.id()));
@@ -2064,6 +2132,26 @@ class MentorReviewJourneyIntegrationTest extends BaseIntegrationTest {
      */
     private void close(ClaimedReview review) {
         close(review, ReviewStatus.COMPLETE, null);
+    }
+
+    /** The review ends as the completion pass ends it, so everything that its end writes is written. */
+    private void end(ClaimedReview review) {
+        RuntimeJobTestData.updateJobs(
+                jdbc,
+                "UPDATE review_job SET status = 'COMPLETED', completed_at = now() WHERE workspace_id = ? AND id = ?",
+                review.workspaceId(),
+                review.identity().jobId());
+        var now = Instant.now();
+        transactions.executeWithoutResult(status -> terminations.complete(
+                review.workspaceId(), review.reviewId(), new ReviewCompletion(ReviewStatus.COMPLETE, null, now, now)));
+    }
+
+    /** What the review left as records of the mentor's feedback: the audience, the state and the reason. */
+    private List<@Nullable String> records(ClaimedReview review) {
+        return owner.queryForList(
+                "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id = ? ORDER BY audience",
+                String.class,
+                review.reviewId());
     }
 
     /** A partial, failed or cancelled review carries its stop reason ({@code ck_review_reason}). */

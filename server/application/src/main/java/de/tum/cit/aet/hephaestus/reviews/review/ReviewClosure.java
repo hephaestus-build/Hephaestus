@@ -2,10 +2,12 @@ package de.tum.cit.aet.hephaestus.reviews.review;
 
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.spi.ReviewPracticeQueries;
+import de.tum.cit.aet.hephaestus.reviews.result.ResultRepository;
 import de.tum.cit.aet.hephaestus.reviews.review.model.Review;
 import de.tum.cit.aet.hephaestus.reviews.review.model.ReviewItem;
 import de.tum.cit.aet.hephaestus.reviews.review.report.ScanReportService;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewCompleted;
+import de.tum.cit.aet.hephaestus.reviews.spi.ReviewEnded;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewItemState;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKind;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewOrigin;
@@ -19,11 +21,14 @@ import de.tum.cit.aet.hephaestus.work.spi.FoundBy;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventInput;
 import de.tum.cit.aet.hephaestus.work.spi.ItemEventName;
 import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
+import de.tum.cit.aet.hephaestus.workspaces.spi.ReviewAudience;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Collection;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.TreeSet;
 import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.jspecify.annotations.Nullable;
@@ -46,6 +51,8 @@ class ReviewClosure {
     private final ReviewPracticeQueries practices;
     private final OffPracticeMilestones offMilestones;
     private final ItemIndexService itemLocks;
+    private final ReviewEnded ended;
+    private final ResultRepository results;
     private final Clock clock;
 
     void close(Review review, ReviewStatus status, @Nullable ReviewStopReason reason, Instant at) {
@@ -64,6 +71,33 @@ class ReviewClosure {
         if (review.getChecks().has(Review.COMMENT_ANSWER))
             events.publishEvent(new CommentRequestedReviewEnded(id, workspace));
         followUp(review);
+        // Last: it can take a person's write fence, which a send of feedback takes after the item that this end locked.
+        tellEnded(review);
+    }
+
+    private void tellEnded(Review review) {
+        // Neither gives anybody feedback, so neither has a record of what Hephaestus said.
+        if (review.getKind() != ReviewKind.ITEM || review.getOrigin() == ReviewOrigin.TRIAL) return;
+        long workspace = review.getWorkspaceId();
+        var id = review.getId();
+        var people = new TreeSet<Long>();
+        for (var member : memberships.findByWorkspaceIdAndReviewIdOrderByPracticeIdAscItemIdAsc(workspace, id)) {
+            if (member.leftOutAtSelection()) continue;
+            var detail = member.getDetail();
+            if (detail != null && detail.path("developerId").isIntegralNumber())
+                people.add(detail.path("developerId").asLong());
+        }
+        ended.reviewEnded(new ReviewEnded.End(
+                workspace,
+                id,
+                review.getAudience() == ReviewAudience.TEAM,
+                items.find(workspace, review.getItemId())
+                        .map(item -> item.kind())
+                        .orElse(null),
+                review.getStatus(),
+                review.getStopReason(),
+                people,
+                new HashSet<>(results.findPeopleOfNotMet(workspace, id))));
     }
 
     /**

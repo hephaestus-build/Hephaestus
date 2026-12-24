@@ -20,6 +20,7 @@ import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonCopyIdentity;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataCopyFence;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataWriteFence;
+import de.tum.cit.aet.hephaestus.mentor.feedback.metrics.FeedbackMetrics;
 import de.tum.cit.aet.hephaestus.mentor.metrics.MentorMetrics;
 import de.tum.cit.aet.hephaestus.mentor.runtime.MentorAttempt.WorkClass;
 import de.tum.cit.aet.hephaestus.mentor.spi.BasisKind;
@@ -122,6 +123,9 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -213,7 +217,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 rules(onWork),
                 onWork,
                 clock,
-                exhausted);
+                exhausted,
+                endings);
         dispatch = new MentorReviewDispatch(
                 callSourceRows,
                 reviews,
@@ -264,7 +269,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 mock(MentorSourceEvidence.class),
                 List.of(rules),
                 signals,
-                exhausted);
+                exhausted,
+                endings);
     }
 
     /**
@@ -367,6 +373,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(commit(lease, SILENT)).isEqualTo(new CommitResult.Lost());
         assertThat(request(lease)).containsEntry("state", "EXPIRED").containsEntry("work_outcome", "NOT_RUN");
         assertThat(attempt(lease)).containsEntry("end_reason", "REQUEST_EXPIRED");
+        assertThat(records((UUID) Objects.requireNonNull(request(lease).get("review_id"))))
+                .containsExactly("PERSON SILENT NOT_WRITTEN", "WORK SILENT NOT_WRITTEN");
     }
 
     /**
@@ -1050,6 +1058,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(request(lease)).containsEntry("work_outcome", "SUPERSEDED");
         assertThat(owner.queryForObject("SELECT count(*) FROM feedback WHERE review_id = ?", Long.class, review))
                 .isZero();
+        assertThat(records(review)).containsExactly("PERSON SILENT NEWER_REVIEW", "WORK SILENT NEWER_REVIEW");
     }
 
     /**
@@ -1131,6 +1140,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "SUBMITTED")
                 .containsEntry("advice_outcome", "NOT_RUN");
         assertThat(ended("answered", "reviewed", "submitted") - answered).isEqualTo(1);
+        assertThat(records((UUID) Objects.requireNonNull(request(lease).get("review_id"))))
+                .contains("PERSON SILENT PERSON_NOT_ELIGIBLE");
     }
 
     /**
@@ -1418,6 +1429,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(owner.queryForMap("SELECT * FROM mentor_request WHERE id = ?", late.requestId()))
                 .containsEntry("owner_kind", "WORK_PLACE")
                 .containsEntry("work_outcome", "NOTHING_TO_SAY");
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
     }
 
     /**
@@ -1443,6 +1455,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("end_reason", "REVIEW_NOT_COMPLETED")
                 .containsEntry("route_model_id", null);
         assertThat(request(lease)).containsEntry("state", "FAILED").containsEntry("end_reason", "REVIEW_NOT_COMPLETED");
+        assertThat(records(sealed.review()))
+                .containsExactly("PERSON SILENT REVIEW_NOT_FINISHED", "WORK SILENT REVIEW_NOT_FINISHED");
         var sent = new AtomicInteger();
         assertThat(dispatch.send(
                         lease.attemptId(),
@@ -1477,6 +1491,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("owner_kind", "WORK_PLACE")
                 .containsEntry("state", "FAILED")
                 .containsEntry("end_reason", "REVIEW_NOT_COMPLETED");
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT REVIEW_NOT_FINISHED");
         var sent = new AtomicInteger();
         assertThat(dispatch.send(
                         lease.attemptId(),
@@ -1533,6 +1548,47 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
             assertThat(lease.last()).as("claim " + claim).isEqualTo(claim == MentorAttempt.MAX_CLAIMS);
             lapse(lease.attemptId());
         }
+    }
+
+    /** An event that opens no request still ends the record of the work, so nobody waits for feedback on it. */
+    @Test
+    void shouldSayWhyAWorkPlacesEventThatExpiredWroteNothing() {
+        var sealed = seeds.running("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        var place = seeds.placeEvent(sealed);
+        owner.update(
+                "UPDATE mentor_event SET occurred_at = now() - interval '30 days' WHERE review_id = ?",
+                sealed.review());
+
+        double before = notWritten("on_work");
+
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+
+        assertThat(owner.queryForObject(
+                        "SELECT reason FROM mentor_event WHERE review_id = ?", String.class, sealed.review()))
+                .isEqualTo("EXPIRED");
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NOT_WRITTEN");
+        assertThat(notWritten("on_work")).isEqualTo(before + 1);
+    }
+
+    /** The control pass ends a work place's request that nobody answered in time, and the record of the work with it. */
+    @Test
+    void shouldSayWhyAWorkPlacesRequestThatExpiredWroteNothing() {
+        var sealed = seeds.running("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        owner.update(
+                "UPDATE mentor_request SET deadline = now() - interval '1 second' WHERE review_id = ?",
+                sealed.review());
+
+        double before = notWritten("on_work");
+
+        assertThat(inTransaction(() -> places.control(place, 20))).isOne();
+
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NOT_WRITTEN");
+        assertThat(notWritten("on_work")).isEqualTo(before + 1);
     }
 
     /**
@@ -1668,6 +1724,7 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
         assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
         WorkPlaceAttemptLease lease = placeClaim(place);
         assertThat(placePrepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        double before = notWritten("on_work");
 
         assertThat(placeCommit(
                         lease,
@@ -1683,6 +1740,48 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("work_outcome", "CHECK_REFUSED")
                 .containsEntry("work_refusal", "DRAFT_INVALID")
                 .containsEntry("contact_outcome", null);
+        assertThat(notWritten("on_work")).isEqualTo(before + 1);
+    }
+
+    /** Whoever reads the work sees one reason for a setting and for a cause that can be private, and nothing failed. */
+    @ParameterizedTest
+    @CsvSource({
+        "NOTHING_TO_SAY,",
+        "NOT_ENABLED,",
+        "NO_LINKED_AUTHOR,",
+        "HANDOFF_EXPIRED,",
+        "CHECK_REFUSED, COPY_UNAVAILABLE",
+        "CHECK_REFUSED, PLACE_GONE"
+    })
+    void shouldRecordOneReasonForASettingAndACauseThatCanBePrivate(
+            ReviewOutcome outcome, WorkPlaceCompositions.@Nullable CheckRefusal refusal) {
+        var sealed = seeds.sealed("WORK_PLACE");
+        seeds.receipt(sealed.job(), List.of());
+        seeds.handoff(sealed.job());
+        var place = seeds.placeEvent(sealed);
+        assertThat(inTransaction(() -> places.admit(place, 20))).isOne();
+        WorkPlaceAttemptLease lease = placeClaim(place);
+        assertThat(placePrepare(lease)).isEqualTo(new PrepareResult.Prepared(route, List.of()));
+        double before = notWritten("on_work");
+
+        var _ = placeCommit(lease, new Outcome.Reviewed(new ReviewDecision(outcome, null, null, null, refusal)));
+
+        assertThat(records(sealed.review())).containsExactly("WORK SILENT NO_FEEDBACK");
+        assertThat(notWritten("on_work")).isEqualTo(before);
+    }
+
+    private double notWritten(String destination) {
+        return registry.get(FeedbackMetrics.FEEDBACK_SETTLED)
+                .tags("destination", destination, "state", "withheld", "reason", "not_written")
+                .counter()
+                .count();
+    }
+
+    private List<@Nullable String> records(UUID review) {
+        return owner.queryForList(
+                "SELECT concat_ws(' ', audience, state, reason) FROM review_feedback WHERE review_id = ? ORDER BY audience",
+                String.class,
+                review);
     }
 
     private boolean holdForCall(AttemptLease lease) {
@@ -1789,7 +1888,8 @@ class MentorReviewCommitIntegrationTest extends BaseIntegrationTest {
                 rules(onWork),
                 onWork,
                 ahead,
-                exhausted);
+                exhausted,
+                endings);
         var sealed = seeds.running("WORK_PLACE");
         seeds.receipt(sealed.job(), List.of());
         seeds.handoff(sealed.job());

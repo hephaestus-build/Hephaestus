@@ -28,8 +28,6 @@ mentor.proxy
 mentor.review.DeliveredWorkFeedbackController
 mentor.review.DeliveredWorkFeedbackRepository
 mentor.review.DeliveredWorkFeedbackService
-mentor.review.TeamFeedback
-mentor.review.TeamFeedbackRepository
 mentor.scm
 mentor.slack
 mentor.spi.ConversationEligibility

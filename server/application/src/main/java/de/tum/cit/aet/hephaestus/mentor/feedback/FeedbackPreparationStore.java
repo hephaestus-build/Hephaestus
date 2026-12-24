@@ -90,6 +90,7 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
     private final FeedbackLedgerRecorder ledger;
     private final FeedbackContentDigest digests;
     private final FeedbackDeliveryPolicy policy;
+    private final ReviewFeedbackRecords records;
 
     @Transactional(readOnly = true)
     public void checkPackage(
@@ -249,6 +250,13 @@ public class FeedbackPreparationStore implements PreparedReviewQuery {
             review.setChecks(checks);
             reviews.saveAndFlush(review);
         }
+        // Last, after every feedback row. The state is read again, because the delivery policy can withhold a new row.
+        boolean forTheWork = drafts.stream()
+                .filter(draft -> draft.destination() == FeedbackDestination.ON_WORK)
+                .anyMatch(draft -> feedback.findByIdAndWorkspaceId(draft.id(), workspaceId)
+                        .filter(row -> row.getState() != FeedbackState.WITHHELD)
+                        .isPresent());
+        records.stored(workspaceId, reviewId, drafts, forTheWork);
         return new PreparedPackage(
                 packageDigest,
                 preparedAt,

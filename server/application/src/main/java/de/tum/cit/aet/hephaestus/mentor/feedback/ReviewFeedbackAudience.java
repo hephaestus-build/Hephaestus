@@ -1,0 +1,11 @@
+package de.tum.cit.aet.hephaestus.mentor.feedback;
+
+/** For whom a review's feedback is recorded. */
+enum ReviewFeedbackAudience {
+    /** Everybody who can read the work. */
+    WORK,
+    /** One person. Only that person may learn that the record exists. */
+    PERSON,
+    /** The team that the review names. */
+    TEAM
+}
