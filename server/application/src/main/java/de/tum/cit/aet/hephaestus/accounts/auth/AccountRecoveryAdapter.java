@@ -140,7 +140,7 @@ class AccountRecoveryAdapter implements RestoredAccounts {
         jdbc.update("""
                 UPDATE account SET ai_choice = ?, ai_choice_at = ?, ai_choice_wording = ?, ai_personal_scope_at = NULL
                 WHERE id = ? AND status <> 'DELETED' AND (ai_choice_at IS NULL OR ai_choice_at < ?)
-                  AND (ai_choice IS DISTINCT FROM 'NO_AI' OR ? = 'NO_AI')
+                  AND (? = 'NO_AI' OR ai_choice = 'CLOUD')
                 """, choice, at, wording, accountId, at, choice);
     }
 

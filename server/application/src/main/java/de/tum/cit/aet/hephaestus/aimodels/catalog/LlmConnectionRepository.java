@@ -29,6 +29,8 @@ public interface LlmConnectionRepository extends JpaRepository<LlmConnection, Lo
             + "FROM LlmConnection c WHERE c.id = :id")
     Optional<SealedProbeTarget> findProbeTargetById(@Param("id") Long id);
 
+    boolean existsByIdAndKeyRefusedAtIsNotNull(Long id);
+
     /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE LlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id")

@@ -39,6 +39,8 @@ public interface WorkspaceLlmConnectionRepository extends JpaRepository<Workspac
     Optional<SealedProbeTarget> findProbeTargetByIdAndWorkspaceId(
             @Param("id") Long id, @Param("workspaceId") Long workspaceId);
 
+    boolean existsByIdAndWorkspaceIdAndKeyRefusedAtIsNotNull(Long id, Long workspaceId);
+
     /** Not through the entity: this is no change by an administrator, so {@code updatedAt} stays. */
     @Modifying(flushAutomatically = true, clearAutomatically = true)
     @Query("UPDATE WorkspaceLlmConnection c SET c.keyRefusedAt = :at WHERE c.id = :id AND c.workspaceId = :workspaceId")

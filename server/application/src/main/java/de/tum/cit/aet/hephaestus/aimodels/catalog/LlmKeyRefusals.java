@@ -29,15 +29,16 @@ class LlmKeyRefusals {
     private final Clock clock;
 
     /**
-     * Reads the status that the provider answered a call with. It writes only when the answer changes what
-     * {@code used} says, so a call with a working key writes nothing. The answer belongs to the caller: a write that
-     * fails is logged and tried again with the next answer.
+     * Reads the status that the provider answered a call with. It compares the answer with the stored state of
+     * now, because other calls can answer while this one waits for its turn. A call with a working key writes nothing.
+     * The answer belongs to the caller: a failure here is logged, and the next answer tries again.
      */
     void answered(LlmModelResolver.ConnectionRef ref, LlmModelResolver.ProxyCredential used, int status) {
         boolean refused = status == 401;
         boolean accepted = status >= 200 && status < 300;
-        if (used.keyRefused() ? !accepted : !refused) return;
+        if (!refused && !accepted) return;
         try {
+            if (isRefused(ref) == refused) return;
             transactions.executeWithoutResult(ignored -> store(ref, used, refused ? clock.instant() : null));
         } catch (RuntimeException e) { // also a stored key that this server cannot open during a key rotation
             log.warn(
@@ -46,6 +47,15 @@ class LlmKeyRefusals {
                     ref.connectionId(),
                     e);
         }
+    }
+
+    private boolean isRefused(LlmModelResolver.ConnectionRef ref) {
+        long id = Objects.requireNonNull(ref.connectionId());
+        Long workspaceId = ref.workspaceId();
+        if (ref.scope() == UsageFundingSource.INSTANCE)
+            return instanceConnections.existsByIdAndKeyRefusedAtIsNotNull(id);
+        return workspaceId != null
+                && workspaceConnections.existsByIdAndWorkspaceIdAndKeyRefusedAtIsNotNull(id, workspaceId);
     }
 
     /** An answer to a key that an administrator replaced since says nothing about the stored one. */

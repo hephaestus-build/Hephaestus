@@ -887,8 +887,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             MockHttpServletResponse response = new MockHttpServletResponse();
             controllerProxy(response);
             return response;
@@ -923,7 +922,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             stubCredential(
                     routing,
                     new LlmModelResolver.ProxyCredential(
-                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L, false));
+                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L));
             MockHttpServletResponse response = new MockHttpServletResponse();
             controllerProxy(response);
             return response;
@@ -936,7 +935,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             stubCredential(
                     routing,
                     new LlmModelResolver.ProxyCredential(
-                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L, false));
+                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L));
             ResponseEntity<?> answer = streamingController.proxy(
                     request("POST", "/internal/llm/chat/completions"),
                     new MockHttpServletResponse(),
@@ -1252,7 +1251,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             stubCredential(
                     routing,
                     new LlmModelResolver.ProxyCredential(
-                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L, false));
+                            baseUrl, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L));
             when(routingService.band(any())).thenReturn(AgentRunBand.BATCH);
             when(streamingPermits.acquire(eq(42L), eq(AgentRunBand.BATCH), any(), any(), any()))
                     .thenReturn(permit);
@@ -1679,8 +1678,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 LlmAuthMode.BEARER,
                                 "catalog-model",
                                 "secret",
-                                42L,
-                                false));
+                                42L));
 
                 result = streamingController.proxy(
                         request("POST", "/internal/llm/chat/completions"),
@@ -1715,8 +1713,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             upstream.enqueue(new MockResponse.Builder()
                     .code(503)
                     .addHeader("Content-Type", "application/json")
@@ -1794,8 +1791,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             upstream.enqueue(new MockResponse.Builder()
                     .code(503)
                     .addHeader("Content-Type", "application/json")
@@ -1830,8 +1826,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
 
             ResponseEntity<?> result = streamingController.proxy(
                     request("POST", "/internal/llm/chat/completions"),
@@ -1862,8 +1857,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             for (int call = 0; call < 3; call++) {
                 upstream.enqueue(new MockResponse.Builder()
                         .code(400)
@@ -1913,8 +1907,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             upstream.enqueue(new MockResponse.Builder()
                     .code(502)
                     .addHeader("Content-Type", "application/json")
@@ -1979,8 +1972,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
 
             controllerProxy(new MockHttpServletResponse());
 
@@ -2001,7 +1993,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
             stubCredential(
                     routing,
                     new LlmModelResolver.ProxyCredential(
-                            closed, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L, false));
+                            closed, "openai-completions", LlmAuthMode.BEARER, "catalog-model", "secret", 42L));
 
             controllerProxy(new MockHttpServletResponse());
         }
@@ -2058,8 +2050,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             var security = SecurityContextHolder.getContext();
             CompletableFuture<@Nullable ResponseEntity<?>> call = CompletableFuture.supplyAsync(() -> {
                 SecurityContextHolder.setContext(security);
@@ -2374,8 +2365,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             controllerProxy(response);
@@ -2426,8 +2416,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.BEARER,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             MockHttpServletResponse response = new MockHttpServletResponse();
 
             streamingController.proxy(
@@ -2465,8 +2454,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                     LlmAuthMode.BEARER,
                     "catalog-model",
                     "secret",
-                    42L,
-                    false);
+                    42L);
             if (routing.attempt().sourceType() == UsageSourceType.PRODUCT_FEEDBACK_DRAFT) {
                 var ref = new LlmModelResolver.ConnectionRef(
                         routing.connectionScope(), routing.connectionId(), routing.modelId(), null);
@@ -2634,8 +2622,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                             LlmAuthMode.API_KEY,
                             "catalog-model",
                             "secret",
-                            42L,
-                            false));
+                            42L));
             authenticate(route);
             MockHttpServletResponse response = new MockHttpServletResponse();
             service.proxy(request("POST", "/internal/llm/v1/messages"), response, new HttpHeaders(), STREAM_REQUEST);
@@ -2785,8 +2772,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
                                 LlmAuthMode.BEARER,
                                 "catalog-model",
                                 "secret",
-                                42L,
-                                false));
+                                42L));
                 authenticate(routing);
                 MockHttpServletResponse response = new MockHttpServletResponse();
 
@@ -3016,13 +3002,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
         @Test
         void shouldNotInjectAuthWhenKeyIsBlank() {
             var credential = new LlmModelResolver.ProxyCredential(
-                    "https://api.example.com/v1",
-                    "openai-completions",
-                    LlmAuthMode.BEARER,
-                    "catalog-model",
-                    " ",
-                    42L,
-                    false);
+                    "https://api.example.com/v1", "openai-completions", LlmAuthMode.BEARER, "catalog-model", " ", 42L);
 
             HttpHeaders output = UpstreamHeaders.of(incomingHeaders(), credential);
 
@@ -3135,7 +3115,7 @@ class LlmProxyServiceTest extends BaseUnitTest {
 
     private static LlmModelResolver.ProxyCredential credential(String protocol, LlmAuthMode authMode) {
         return new LlmModelResolver.ProxyCredential(
-                "https://api.example.com/v1", protocol, authMode, "catalog-model", "secret", 42L, false);
+                "https://api.example.com/v1", protocol, authMode, "catalog-model", "secret", 42L);
     }
 
     private void authenticate(ProxyRouting routing) {

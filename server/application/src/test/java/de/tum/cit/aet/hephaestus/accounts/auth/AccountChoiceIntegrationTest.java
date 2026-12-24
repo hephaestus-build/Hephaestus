@@ -99,11 +99,15 @@ class AccountChoiceIntegrationTest extends BaseIntegrationTest {
         directory.setAiChoice(narrowed, AiChoice.CLOUD, "2026-12-23");
         assertThat(narrowings(narrowed)).containsExactly("IN_HOUSE_ONLY", "NO_AI");
 
-        for (var first : List.of(AiChoice.NO_AI, AiChoice.IN_HOUSE_ONLY)) {
-            long answered = accountId("Developer who answers " + first);
-            directory.setAiChoice(answered, first, "2026-12-23");
-            assertThat(narrowings(answered)).as("a first answer").containsExactly(first.name());
-        }
+        long refusing = accountId("Developer who first answers No AI");
+        directory.setAiChoice(refusing, AiChoice.NO_AI, "2026-12-23");
+        assertThat(narrowings(refusing)).containsExactly("NO_AI");
+
+        long inHouse = accountId("Developer who first answers In-house");
+        directory.setAiChoice(inHouse, AiChoice.IN_HOUSE_ONLY, "2026-12-23");
+        assertThat(narrowings(inHouse))
+                .as("an account without an answer permits no more than this")
+                .isEmpty();
     }
 
     private long accountId(String name) {

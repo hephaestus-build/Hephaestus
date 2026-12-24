@@ -587,6 +587,25 @@ class LlmProxyIntegrationTest extends AbstractWorkspaceIntegrationTest {
         }
     }
 
+    /** A call can wait for a free place while another call with the same credential gets its answer. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldCompareAnAnswerWithWhatOtherCallsStoredSinceTheCallBegan(boolean byo) throws Exception {
+        try (var upstream = new MockWebServer()) {
+            upstream.start();
+            var ref = keyedProbeModel(upstream, byo);
+            var waiting = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
+
+            modelResolver.answered(ref, Objects.requireNonNull(modelResolver.resolveProbeCredential(ref)), 401);
+            var waitingSinceTheRefusal = Objects.requireNonNull(modelResolver.resolveProbeCredential(ref));
+            modelResolver.answered(ref, waiting, 200);
+            assertThat(connectionTime(ref, "key_refused_at")).isNull();
+
+            modelResolver.answered(ref, waitingSinceTheRefusal, 401);
+            assertThat(connectionTime(ref, "key_refused_at")).isNotNull();
+        }
+    }
+
     private ConnectionRef keyedProbeModel(MockWebServer upstream, boolean byo) {
         var ref = probeModel(upstream, LlmApiProtocol.OPENAI_COMPLETIONS, byo);
         replaceKey(ref, "synthetic-stored-key");
