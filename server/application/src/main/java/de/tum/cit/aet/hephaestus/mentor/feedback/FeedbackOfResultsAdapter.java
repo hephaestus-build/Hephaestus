@@ -9,6 +9,7 @@ import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.Collection;
 import java.util.Collections;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Objects;
 import java.util.Set;
@@ -31,9 +32,14 @@ class FeedbackOfResultsAdapter implements FeedbackOfResults {
     @Override
     public List<Piece> forStaff(long workspaceId, TeamContent content, Collection<UUID> resultIds) {
         if (resultIds.isEmpty()) return List.of();
-        var rows = feedback.findReadableByResults(
-                workspaceId, resultIds, content.teamsParameter(), content.endedReviewsParameter());
-        if (rows.isEmpty()) return List.of();
+        var based = feedback.idsBasedOn(workspaceId, resultIds.toArray(UUID[]::new));
+        if (based.isEmpty()) return List.of();
+        var shared =
+                feedback.findReadableIds(workspaceId, based, content.teamsParameter(), content.endedReviewsParameter());
+        if (shared.isEmpty()) return List.of();
+        var rows = feedback.findByWorkspaceIdAndIdIn(workspaceId, shared).stream()
+                .sorted(Comparator.comparing(Feedback::getCreatedAt).thenComparing(Feedback::getId))
+                .toList();
         var ids = rows.stream().map(Feedback::getId).toList();
         var basisOf = basis.readAll(workspaceId, ids, content);
         var onWork = rows.stream()
