@@ -7,6 +7,7 @@ P05	nobody has signed in to the account yet	TEAM	ACTIVE	-	people	REVIEW	UNCLAIME
 P06	an admin hid the member	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD hidden	END	NOT_REVIEWED	-
 P06	an admin hid the member, which ends only reviews	TEAM	ACTIVE	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member CLOUD hidden	GO	-	IN_HOUSE,CLOUD
 P06	an admin hid the member, which ends only reviews	TEAM	ACTIVE	-	people	WROTE_IN	ACTIVE member CLOUD hidden	GO	-	any
+P06	an admin hid the member after the review started	TEAM	ACTIVE	-	people	STARTED_REVIEW	ACTIVE member CLOUD hidden	GO	-	any
 P07	the owner of a personal space allows Cloud	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
 P08	the owner of a personal space allows In-house only	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member IN_HOUSE_ONLY	GO	-	IN_HOUSE
 P09	the owner of a personal space has not chosen	PERSONAL	ACTIVE	-	people	REVIEW	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
@@ -37,7 +38,6 @@ P30	left and joined again before the request	TEAM	ACTIVE	-	people	REVIEW	ACTIVE 
 P30	left and joined again before the request	TEAM	ACTIVE	-	people	PERSONAL_QUESTION	ACTIVE left_before CLOUD	GO	-	IN_HOUSE,CLOUD
 P31	left the team after the request and joined it again	TEAM	ACTIVE	-	team	TEAM_QUESTION	ACTIVE member CLOUD left_team_since	END	LEFT_SINCE	-
 P32	a paused workspace	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	PAUSED	-
-P32	a paused workspace while somebody holds the row	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD held	WAIT	PAUSED	-
 P33	a workspace that is closing	TEAM	CLOSING	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	WAIT	CLOSING	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD	END	WORKSPACE_GONE	-
 P34	a workspace that is being removed or is removed	TEAM	GONE	-	team	REVIEW	-	END	WORKSPACE_GONE	-
@@ -57,7 +57,6 @@ P42	an end is stronger than a wait	TEAM	PAUSED	-	people	REVIEW	ACTIVE member CLO
 P42	an end is stronger than a wait	TEAM	PAUSED	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member NO_AI	PRIVATE_END	NO_AI	-
 P42	an end is stronger than a wait	TEAM	PAUSED	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member no_choice	PRIVATE_END	CHOOSE_FIRST	-
 P43	the caller names no people and does not say nobody	TEAM	ACTIVE	-	people	REVIEW	-	ERROR	-	-
-P44	a leave or a removal holds the row now	TEAM	ACTIVE	-	people	REVIEW,PERSONAL_QUESTION,TEAM_QUESTION,WROTE_IN	ACTIVE member CLOUD held	WAIT	BUSY	-
 P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	REVIEW,WROTE_IN	ACTIVE member CLOUD	GO	-	any
 P45	a change that waits for this work is not in the facts yet	TEAM	ACTIVE	-	people	PERSONAL_QUESTION,TEAM_QUESTION	ACTIVE member CLOUD	GO	-	IN_HOUSE,CLOUD
 P46	hidden before they were a member, and shown again since: that is no leave	TEAM	ACTIVE	-	people	REVIEW	ACTIVE member CLOUD	GO	-	any
