@@ -8,7 +8,6 @@ import de.tum.cit.aet.hephaestus.mentor.spi.OnWorkFeedback;
 import de.tum.cit.aet.hephaestus.mentor.spi.ReviewScope;
 import de.tum.cit.aet.hephaestus.mentor.spi.SealedReviewRef;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.reviews.context.JobEvidenceFiles;
 import de.tum.cit.aet.hephaestus.reviews.spi.ReviewKeyLock;
 import de.tum.cit.aet.hephaestus.workspaces.spi.WorkspaceLocks;
 import java.time.Duration;
@@ -52,7 +51,7 @@ public class MentorReviewIntakePass {
      * A person's review ends this long after its seal: when its inputs are no longer kept. After {@link #LIFETIME} only
      * the practice page is written.
      */
-    static final Duration PERSONAL_LIFETIME = JobEvidenceFiles.TRACE_RETENTION;
+    static final Duration PERSONAL_LIFETIME = Duration.ofHours(24);
 
     private static final double LIFETIME_SECONDS = (double) LIFETIME.toSeconds();
     private static final double PERSONAL_LIFETIME_SECONDS = (double) PERSONAL_LIFETIME.toSeconds();

@@ -647,7 +647,11 @@ public class MentorAttempts implements PersonalAttemptLeases {
         var found = attempts.dispatchTarget(account, credential.attemptId());
         if (found.isEmpty()) return false;
         var target = found.get();
-        var audience = audience(target);
+        var audience = new Audience(
+                Transport.valueOf(target.getAudienceTransport()),
+                target.getAudienceConnectionId(),
+                target.getAudienceContainerId(),
+                target.getAudienceThreadRoot());
         boolean checked = switch (audience.transport()) {
             case SLACK -> true;
             // No intake opens an app question yet. It refuses until the app intake (A1) brings its own checks.
@@ -750,14 +754,6 @@ public class MentorAttempts implements PersonalAttemptLeases {
     private boolean storeShowsDeleted(DispatchTarget target) {
         return evidence.deleted(
                 target.getSourceWorkspaceId(), target.getSourceContainerId(), target.getSourceMessageId());
-    }
-
-    static Audience audience(DispatchTarget request) {
-        return new Audience(
-                Transport.valueOf(request.getAudienceTransport()),
-                request.getAudienceConnectionId(),
-                request.getAudienceContainerId(),
-                request.getAudienceThreadRoot());
     }
 
     /** The stamp that intake stored with the request, rebuilt for its live recheck. */

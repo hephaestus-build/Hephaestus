@@ -736,7 +736,8 @@ class LlmProxyService {
                     if (!routing.conversationTurn())
                         log.warn("LLM upstream stalled for principal {}: {}", routing.principalDescription(), stall);
                     call.failed(new ModelCallFailure(UPSTREAM_STALLED, null));
-                    return unanswered(errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall));
+                    return ProxyStallErrors.unanswered(
+                            errors.providerError(HttpStatus.GATEWAY_TIMEOUT, UPSTREAM_STALLED, stall));
                 }
                 // An anonymous class has no simple name.
                 String failure = e.getClass().getSimpleName();
@@ -757,7 +758,7 @@ class LlmProxyService {
                     accounting.recordError(routing.apiProtocol());
                     ResponseEntity<String> unreachable =
                             ResponseEntity.status(502).body("Upstream provider unreachable");
-                    return unsent ? unreachable : unanswered(unreachable);
+                    return unsent ? unreachable : ProxyStallErrors.unanswered(unreachable);
                 }
                 if (!routing.conversationTurn())
                     log.warn(
@@ -768,7 +769,7 @@ class LlmProxyService {
                 // The work deadline is answered as such; any other failure as before.
                 if (workTimeOver(routing)) return refusal(HttpStatus.FORBIDDEN, ProxyRefusal.WORK_TIME, WORK_TIME_OVER);
                 ResponseEntity<String> failed = ResponseEntity.status(502).body("Upstream request failed");
-                return unsent ? failed : unanswered(failed);
+                return unsent ? failed : ProxyStallErrors.unanswered(failed);
             }
 
             if (upstream == null) {
@@ -776,7 +777,7 @@ class LlmProxyService {
                 poolPermit.outcome("cancelled");
                 permit.released();
                 accounting.recordError(routing.apiProtocol());
-                return unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
+                return ProxyStallErrors.unanswered(ResponseEntity.status(502).body("Upstream provider unavailable"));
             }
             poolPermit.outcome(outcome(upstream, tap, protocol));
             if (upstream.status() >= 200 && upstream.status() < 300) poolPermit.served(instanceCredential);
@@ -1204,13 +1205,6 @@ class LlmProxyService {
     private ResponseEntity<String> refusal(HttpStatus status, ProxyRefusal rule, String message) {
         accounting.refused(rule);
         return ResponseEntity.status(status).header(REFUSAL_HEADER, rule.name()).body(message);
-    }
-
-    private static ResponseEntity<String> unanswered(ResponseEntity<String> failure) {
-        return ResponseEntity.status(failure.getStatusCode())
-                .headers(failure.getHeaders())
-                .header(UNANSWERED_HEADER, "true")
-                .body(failure.getBody());
     }
 
     /** Narrow on purpose: a blanket retry on 4xx would double every bad request the runner makes. */
