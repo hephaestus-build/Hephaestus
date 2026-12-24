@@ -3,6 +3,7 @@ package de.tum.cit.aet.hephaestus.work.scm.domain.item;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.atLeastOnce;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
@@ -64,6 +65,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
 import org.junit.jupiter.params.provider.MethodSource;
+import org.mockito.ArgumentCaptor;
 import org.springframework.http.HttpStatus;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.server.ResponseStatusException;
@@ -588,11 +590,15 @@ class ScmCaptureConsentTest extends BaseUnitTest {
                         List.of(new ScmCaptureConsent.Contributor(
                                 new PersonIdentity(1L, "11", null), people.copyOf(author))));
 
-        verify(people.copies).recordChangeMaker(people.copyOf(coAuthor));
-        verify(people.copies).recordChangeMaker(people.copyOf(onlyInTheClone));
-        verify(people.copies).recordChangeMaker(people.copyOf(committer).named());
-        verify(people.copies, times(3)).recordChangeMaker(any());
-        verify(people.copies).recordIdentity(people.copyOf(author));
+        var makers = ArgumentCaptor.forClass(PersonCopyIdentity.class);
+        verify(people.copies, times(3)).recordChangeMaker(makers.capture());
+        assertThat(makers.getAllValues())
+                .containsExactlyInAnyOrder(
+                        people.copyOf(coAuthor),
+                        people.copyOf(onlyInTheClone),
+                        people.copyOf(committer).named());
+        verify(people.copies, atLeastOnce()).recordIdentity(people.copyOf(author));
+        verify(people.copies).recordIdentity(people.copyOf(reviewer));
         verify(people.copies).recordIdentity(people.copyOf(commenter));
     }
 

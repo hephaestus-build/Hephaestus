@@ -1309,6 +1309,7 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 assertThat(prompt.publicHistory()).contains(SUMMARY);
                 assertThat(prompt.historyPeople())
                         .as("the author of the earlier review, whose words its capture holds, and the reviewer")
+                        .extracting(person -> person.withMadeChange(null))
                         .containsExactlyInAnyOrder(
                                 new PersonCopyIdentity(
                                         "GITHUB",
@@ -1549,10 +1550,14 @@ class ReviewToDeliveryContractIntegrationTest extends BaseIntegrationTest {
                 .stream()
                 .map(Objects::requireNonNull)
                 .toList();
-        // A receipt can gain people after the feedback was recorded, never lose them while the job is kept.
+        // Feedback says of nobody whether they made a change: its results do. A receipt can gain people after the
+        // feedback was recorded, never lose them while the job is kept.
         assertThat(copiedIdentities.recorded(workspaceId, List.of(feedbackId)).get(feedbackId))
                 .isNotEmpty()
-                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities());
+                .allSatisfy(person -> assertThat(person.madeChange()).isNull())
+                .isSubsetOf(custody.find(workspaceId, jobs).copiedIdentities().stream()
+                        .map(person -> person.withMadeChange(null))
+                        .toList());
     }
 
     private UUID published(ClaimedReview review, String summary) {

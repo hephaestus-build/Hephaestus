@@ -1670,7 +1670,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
 
         citeOnly(result, PullRequestContentSource.CORE);
         assertThat(deliverable(result)).isTrue();
-        assertThat(standing(result)).isTrue();
+        assertThat(standing(results.findById(result.getId()).orElseThrow())).isTrue();
     }
 
     @Test
@@ -1758,12 +1758,13 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
                 copy(fixture, fixture.author()).withMadeChange(false),
                 copy(fixture, fixture.author()));
         var unnamedSource = resultOn(fixture, pullRef, person(fixture, "eighth"));
-        citeOnly(unnamedSource, PullRequestContentSource.CORE);
         var migrated = resultOn(fixture, pullRef, person(fixture, "fifth"));
         transactions.executeWithoutResult(status -> {
             jdbc.execute("SET LOCAL session_replication_role=replica");
             jdbc.update("UPDATE result SET evidence_version=0 WHERE id=?", migrated.getId());
-            jdbc.update("UPDATE result SET source_kinds=NULL WHERE id=?", unnamedSource.getId());
+            jdbc.update(
+                    "UPDATE result SET source_kinds=NULL,evidence=evidence #- '{citations,0,sourceKind}' WHERE id=?",
+                    unnamedSource.getId());
         });
         var ofOthers = resultOn(fixture, recordedPullRequest(fixture, 42), person(fixture, "sixth"));
 
@@ -1969,15 +1970,7 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
         var reviewRef = writer.upsert(new ItemRegistration(
                 pullRef.workspaceId(), ScmItemEvents.PULL_REQUEST_REVIEW, review.getId(), pullRef.itemId(), null));
         refuse(link(fixture, fixture.author(), resultData.member(pullRef.workspaceId())));
-        // A submitted review has its own event, and only its reviewer can be the person a practice is about.
-        var submitted = new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of());
-        var aboutReviewer = DefinitionTestFixtures.withAbout(
-                DefinitionTestFixtures.withReviewOn(
-                        DefinitionTestFixtures.definition(
-                                reviewRef.kind(), "Explain the review", "Check the review.", null),
-                        submitted),
-                AboutRole.REVIEWER);
-        var scenario = scenario(fixture, reviewRef, aboutReviewer);
+        var scenario = parentScenario(fixture, reviewRef);
         link(fixture, reviewer, scenario.account());
         var result =
                 resultData.result(scenario, ResultOutcome.MET, Instant.now().minusSeconds(30));
@@ -2068,11 +2061,15 @@ class ScmItemSourceIntegrationTest extends BaseIntegrationTest {
     }
 
     private ReviewIntegrationData.Scenario parentScenario(Fixture fixture, ItemRef item) {
-        return scenario(
-                fixture,
-                item,
-                DefinitionTestFixtures.definition(
-                        item.kind(), "Track parent progress", "Check tracked progress.", null));
+        var definition = DefinitionTestFixtures.definition(
+                item.kind(), "Track parent progress", "Check tracked progress.", null);
+        // A submitted review has its own event, and only its reviewer can be the person a practice is about.
+        if (item.kind().equals(ScmItemEvents.PULL_REQUEST_REVIEW))
+            definition = DefinitionTestFixtures.withAbout(
+                    DefinitionTestFixtures.withReviewOn(
+                            definition, new ReviewOn(List.of(ScmItemEvents.PULL_REQUEST_REVIEW_SUBMITTED), Map.of())),
+                    AboutRole.REVIEWER);
+        return scenario(fixture, item, definition);
     }
 
     private ReviewIntegrationData.Scenario scenario(Fixture fixture, ItemRef item, PracticeDefinition definition) {
