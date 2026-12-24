@@ -133,13 +133,13 @@ public class PracticesPersonDataCatalog
 
     // Migrated review IDs preserve producer job IDs after runtime retention removes the job pointer.
     // A result whose capture only named the person goes when it repeats their name. Its text is read last, so only
-    // for these results.
+    // for these results. OFFSET 0 keeps PostgreSQL from reading the text of every problem once instead.
     private static final String RESULT_IDS =
             "SELECT id FROM result WHERE person_account_id=:account OR (evidence_version="
                     + EvidenceVersion.MIGRATED
                     + " AND review_id=ANY(:derivedJobs)) OR " + resultsOfItems(COPIED_THE_PERSON) + " OR ("
                     + resultsOfItems(NAMED_THE_PERSON) + " AND (" + namesThePerson("to_jsonb(result)::text") + " OR "
-                    + aProblemOf("result", namesThePerson("to_jsonb(p)::text")) + "))";
+                    + aProblemOf("result", namesThePerson("to_jsonb(p)::text") + " OFFSET 0") + "))";
 
     /**
      * The feedback whose composition read the person's words: its own record decides. A record that is not complete

@@ -295,7 +295,6 @@ Felix has not accepted the text himself.
 2. A person whose words a capture only quotes is not an included subject of that result. Examples are a commenter, a reviewer or a merger on another developer's work.
    - Their later **No AI** choice or account block does not close the stored result.
    - Their erasure, or a processing suppression that covers them, closes it.
-     If the capture only names the person, as it names a merger, the result opens again when their erasure is complete, unless its text holds their name.
    - The capture still records their copied identity, so that erasure finds their words.
 3. The source check of a work item applies its own rules to the people on that item.
 
