@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonDataContributor;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
@@ -48,7 +49,8 @@ class CopiedIdentityErasureOrderTest {
                         mock(ScanReferenceErasure.class),
                         mock(FeedbackResultErasure.class),
                         new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                        mock(ConversationContextLocks.class))
+                        mock(ConversationContextLocks.class),
+                        mock(OwnerScope.class))
                 .contributors();
         int identities = stores.stream()
                 .filter(store -> store.store().equals("review_item_copied_identity"))

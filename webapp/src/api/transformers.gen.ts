@@ -127,6 +127,7 @@ import type {
 	GetReviewResponse,
 	GetReviewResultResponse,
 	GetReviewTimingResponse,
+	GetReviewTraceResponse,
 	GetSlackUserPreferencesResponse,
 	GetTeamDiscussionResponse,
 	GetTeamProjectJoinLinkResponse,
@@ -4548,6 +4549,75 @@ export const listReviewReportProblemsResponseTransformer = async (
 	data: any,
 ): Promise<ListReviewReportProblemsResponse> => {
 	data = cursorPageDtoScanReportProblemSchemaResponseTransformer(data);
+	return data;
+};
+
+const reviewTraceCommentSchemaResponseTransformer = (data: any) => {
+	if (data.postedAt) {
+		data.postedAt = new Date(data.postedAt);
+	}
+	return data;
+};
+
+const reviewTraceFeedbackOnWorkSchemaResponseTransformer = (data: any) => {
+	data.comments = data.comments.map((item: any) =>
+		reviewTraceCommentSchemaResponseTransformer(item),
+	);
+	if (data.deliveredAt) {
+		data.deliveredAt = new Date(data.deliveredAt);
+	}
+	return data;
+};
+
+const reviewTraceFeedbackSchemaResponseTransformer = (data: any) => {
+	data.onWork = data.onWork.map((item: any) =>
+		reviewTraceFeedbackOnWorkSchemaResponseTransformer(item),
+	);
+	return data;
+};
+
+const reviewTraceResultSchemaResponseTransformer = (data: any) => {
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.problems = data.problems.map((item: any) => problemSummarySchemaResponseTransformer(item));
+	data.recordedAt = new Date(data.recordedAt);
+	return data;
+};
+
+const reviewTraceResultsSchemaResponseTransformer = (data: any) => {
+	data.shown = data.shown.map((item: any) => reviewTraceResultSchemaResponseTransformer(item));
+	return data;
+};
+
+const reviewTraceContentSchemaResponseTransformer = (data: any) => {
+	if (data.completedAt) {
+		data.completedAt = new Date(data.completedAt);
+	}
+	data.createdAt = new Date(data.createdAt);
+	data.feedback = reviewTraceFeedbackSchemaResponseTransformer(data.feedback);
+	data.item = itemRefSchemaResponseTransformer(data.item);
+	data.practices = data.practices.map((item: any) => reviewPracticeSchemaResponseTransformer(item));
+	data.results = reviewTraceResultsSchemaResponseTransformer(data.results);
+	if (data.runtime) {
+		data.runtime = reviewRuntimeSchemaResponseTransformer(data.runtime);
+	}
+	if (data.startedBy) {
+		data.startedBy = itemEventSchemaResponseTransformer(data.startedBy);
+	}
+	return data;
+};
+
+const reviewTraceSchemaResponseTransformer = (data: any) => {
+	if (data.content) {
+		data.content = reviewTraceContentSchemaResponseTransformer(data.content);
+	}
+	data.day = new Date(data.day);
+	return data;
+};
+
+export const getReviewTraceResponseTransformer = async (
+	data: any,
+): Promise<GetReviewTraceResponse> => {
+	data = reviewTraceSchemaResponseTransformer(data);
 	return data;
 };
 

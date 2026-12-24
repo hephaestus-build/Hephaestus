@@ -31,7 +31,13 @@ class FeedbackLedgerRecorderTest {
         var row = Feedback.builder().build();
         doThrow(new IllegalStateException("basis constraint")).when(basis).flush();
         assertThatThrownBy(() -> new FeedbackLedgerRecorder(
-                                feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
+                                feedback,
+                                basis,
+                                copies,
+                                provenance,
+                                outcomes,
+                                mock(FeedbackCopiedIdentities.class),
+                                mock(ReviewFeedbackRecords.class))
                         .record(row, List.of(), List.of(), null, NOBODY, Instant.EPOCH))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("basis constraint");
@@ -52,7 +58,14 @@ class FeedbackLedgerRecorderTest {
         var row = Feedback.builder().body("summary").build();
         var note = FeedbackCopy.builder().body("note").build();
 
-        new FeedbackLedgerRecorder(feedback, basis, copies, provenance, outcomes, mock(FeedbackCopiedIdentities.class))
+        new FeedbackLedgerRecorder(
+                        feedback,
+                        basis,
+                        copies,
+                        provenance,
+                        outcomes,
+                        mock(FeedbackCopiedIdentities.class),
+                        mock(ReviewFeedbackRecords.class))
                 .record(row, List.of(), List.of(note), "model", NOBODY, Instant.EPOCH);
 
         assertThat(row.getProvenance()).isEqualTo("signed-summary");

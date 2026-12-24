@@ -5,6 +5,7 @@ import static org.mockito.Mockito.mock;
 
 import de.tum.cit.aet.hephaestus.accounts.auth.spi.AccountMembershipWorkspaces;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.ConversationContextLocks;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.OwnerScope;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonConversationReplies;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonFeedbackAnswerRedaction;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentityResolver;
@@ -64,7 +65,8 @@ class ReviewOperationPrivacyDatabaseTest {
                 mock(ScanReferenceErasure.class),
                 mock(FeedbackResultErasure.class),
                 new StaticListableBeanFactory().getBeanProvider(SlackReplyDeletion.class),
-                mock(ConversationContextLocks.class));
+                mock(ConversationContextLocks.class),
+                mock(OwnerScope.class));
         var stores = catalog.contributors().stream()
                 .filter(store ->
                         Set.of("review", "review_batch", "review_schedule").contains(store.store()))

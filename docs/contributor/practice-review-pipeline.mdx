@@ -524,6 +524,21 @@ A research dataset uses the first two rows too ([ADR 0141](https://github.com/he
 Detail that occurs only with some of these reasons is left out: the checks, the send and the provider error.
 Add a new private reason to the mapping in the change that adds the reason.
 
+### The trace of a review
+
+`getReviewTrace` answers for one review: the event, each planned practice, the results, the feedback and the comments on the work.
+`ReviewTraceService` reads the stored rows and stores nothing.
+
+- For a personal review, staff read only the audience, the state and the UTC day.
+  The same holds for a team review that the reader may not read.
+  It also holds for a submitted version that is not available.
+- A result whose evidence may not be read keeps its outcome. It has no summary, no problems and no places.
+  A migrated result with a citation that names no source kind has no places.
+- The trace never holds how a person reacted to feedback, and no sign that they did.
+  Feedback for a practice page shows only that it was prepared. Feedback in a conversation is absent.
+- The mentor owns feedback and answers through `FeedbackOfResults`.
+  If this read fails, `feedback.loaded` is false and the rest still shows.
+
 ## Team work and AI models
 
 A review is team work when its audience is `TEAM` or one of its items is a team item.
@@ -1931,7 +1946,7 @@ An event opens nothing and records its reason in any of these cases:
 This step does not check the team AI rule. The claim checks it once the review has ended.
 If the rule refuses then, the request ends with `TEAM_AI_NOT_PERMITTED` and the team's discussion shows the fixed line.
 
-For `OBSERVATIONS` with a team audience, the pinning seal writes one `team_feedback` row `WITHHELD` with the reason.
+For `OBSERVATIONS` with a team audience, the pinning seal ends the team's [feedback record](#one-record-for-each-audience) as `SILENT` with the reason.
 A seal of an ended version writes no such row.
 
 After it writes the results, the seal of a team review links them to the team.
@@ -2186,6 +2201,51 @@ The review on the work is decided when its package is prepared.
 A practice is decided on a private destination when a prepared piece on that destination rests on its result, whether the piece delivers or withholds.
 A page card does not decide the conversation for its practice.
 The server asks the model once more about each destination that is still open for a practice, during the same session.
+
+### One record for each audience
+
+`review_feedback` holds what Hephaestus did after a review, one row for each audience.
+`WORK` is everybody who can read the work, `PERSON` is one person, and `TEAM` is the team project of the review.
+The row holds no text. Its state is one of these:
+
+- `OPEN`: the review ended, and its mentor still writes.
+- `FEEDBACK`: at least one feedback row was stored for this audience. For a person, a withheld one counts, because it holds its own reason. For the work, a row that was withheld when it was stored does not count.
+  On the work, this state does not say that a text is there now. The text can wait, or something can stop it later.
+- `SILENT`: the audience gets nothing, for the reason of the row (`SilenceReason`).
+
+`ReviewFeedbackRecords` is the only writer besides erasure, account absorption and retention.
+Each write runs in the transaction of the fact that it records:
+
+- The end of a review adds the rows that are missing (`ReviewEnded`). If this write fails, the review does not end, and the caller tries again.
+- Storing feedback sets `FEEDBACK`.
+- The end of a mentor request, or an event that opens no request, gives the reason (`ReviewEndings`). So no row stays `OPEN` after nobody writes any more.
+
+Feedback that is stored later replaces a reason. A reason never replaces feedback or an earlier reason.
+The row of a team project is the exception: once it ended, the database refuses each change.
+A trial and a repository review write no row, because neither gives anybody feedback.
+The upgrade that added this record kept the rows of team reviews and wrote no other row for a review that had ended.
+The mentor can still add one when it works on such a review later.
+
+A reason never says more than its reader may know.
+Two codes of the row of the work are easy to confuse:
+
+- `NOT_WRITTEN`: Hephaestus failed to write it, or a rule refused the text. Only this code counts as a failure, in `practice_feedback_settled_total`.
+- `NO_FEEDBACK`: Hephaestus wrote no feedback. The review had nothing to say, or a setting kept the feedback back. The result can also name no linked author, or the cause is private.
+  An expired handoff and a refusal at the delivery gate have this code too.
+  There, the mentor cannot tell a failure from a private cause.
+
+A review that stopped has `NO_FEEDBACK` when its stop reason can hide a private cause.
+
+`NO_FEEDBACK` never says which cause it was. When feedback is due, a setting or a private cause arises only after a practice was not met.
+Its own code would thus tell each reader of the work that a result went against its author.
+Feedback on the work that was only withheld would tell the same.
+The row of a person keeps the exact reason, because only that person reads it.
+What another person chose is not on it: that is `NO_FEEDBACK` too.
+
+One reason of a person's row can be wrong.
+The row says `NOTHING_TO_SAY` when the mentor cannot read what it needs for the practice page.
+It says the same when the AI choice of the person does not allow the model for the page.
+The page's session does not say why it is empty.
 
 ### Resuming a lost attempt
 

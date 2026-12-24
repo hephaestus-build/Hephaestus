@@ -26,17 +26,18 @@ public enum RowSweepRule {
     EXPIRED_CAPTURES(false),
 
     /**
-     * KR-08: moves an unclaimed account's conversations, and the kept places of its deleted feedback copies (#5584), to
-     * the account that claimed it. Reads {@code account}, {@code agent_run}; changes {@code conversation_entry},
-     * {@code conversation_turn}, {@code conversation}, {@code feedback_copy_location}.
+     * KR-08: moves an unclaimed account's conversations, the kept places of its deleted feedback copies (#5584) and its
+     * records of what Hephaestus said after a review, to the account that claimed it. Reads {@code account},
+     * {@code agent_run}; changes {@code conversation_entry}, {@code conversation_turn}, {@code conversation},
+     * {@code feedback_copy_location}, {@code review_feedback}.
      */
     ACCOUNT_ABSORB(true),
 
     /**
      * #5090: expires an account's ready exports when an erasure, an edit, a withdrawal, a delete or a new personal goal
      * changes one of their sources. The triggers on {@code conversation_entry}, {@code team_message}, {@code feedback},
-     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision} and {@code personal_goal} call it; it
-     * takes the account's export fence shared. Changes {@code account_export}.
+     * {@code feedback_copy}, {@code feedback_response}, {@code feedback_decision}, {@code personal_goal} and
+     * {@code captured_version} call it; it takes the account's export fence shared. Changes {@code account_export}.
      */
     EXPORT_SOURCES_CHANGED(false);
 

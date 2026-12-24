@@ -134,7 +134,7 @@ Decisions 1 to 10 and 13 stay.
 - Without the course rule for AI (below), the review never seals. It ends with `TEAM_AI_NOT_PERMITTED`.
 - With the course rule, the seal records `OBSERVATIONS` when another condition fails. It starts no composer and writes no mailbox event.
 - The team then reads the observations and one fixed notice. No team view shows the reason.
-- The reason stays on the record (`team_feedback.stop_reason`) and in metrics.
+- The reason stays on the record (`review_feedback.reason`) and in metrics.
 - Under both values, the observations stay available as evidence. A person reads them in the anchored view and in a host.
 - An answer that cites an observation also lists it under **What Hephaestus used**.
 - `TEAM` is a new producer value beside those of ADR 0160 decision 1. A review of a person's work keeps the values of that decision.

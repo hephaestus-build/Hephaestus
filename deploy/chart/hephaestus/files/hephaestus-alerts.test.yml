@@ -3964,6 +3964,29 @@ tests:
               summary: At least three feedback deliveries to one destination failed in one hour
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
+  - name: three pieces of feedback that could not be written in one hour fire, two do not, nor does another reason
+    interval: 1m
+    input_series:
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="practice_page",state="withheld",reason="not_written"}'
+        values: "0 1 2 2 3x30"
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="on_work",state="withheld",reason="not_written"}'
+        values: "0 1 2x30"
+      - series: 'practice_feedback_settled_total{job="hephaestus",instance="server:9090",destination="conversation",state="withheld",reason="not_composed"}'
+        values: "0+1x30"
+    alert_rule_test:
+      - eval_time: 3m
+        alertname: HephaestusFeedbackNotWritten
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: HephaestusFeedbackNotWritten
+        exp_alerts:
+          - exp_labels:
+              severity: warning
+              destination: practice_page
+            exp_annotations:
+              summary: Hephaestus could not write at least three pieces of feedback for one destination in one hour
+              runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
+
   - name: three failed MCP tool calls in one hour fire, refusals and two failures do not
     interval: 1m
     input_series:
@@ -4002,7 +4025,7 @@ tests:
               severity: warning
               part: workspace
             exp_annotations:
-              summary: At least three reads of a pull request or issue across workspaces failed in one hour (workspace)
+              summary: At least three reads of one part of a piece of work or a review failed in one hour (workspace)
               runbook_url: https://docs.hephaestus.build/admin/production-operations-runbook#alert-response
 
   - name: thirty uses of the editor host refresh grace in one hour fire, fewer do not
