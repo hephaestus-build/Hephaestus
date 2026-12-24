@@ -35,7 +35,8 @@ class ReviewOnWorkRepeatsTest {
                     List.of(
                             new Evidence.Problem("p1", List.of(LINE, LINE), DROPPED),
                             new Evidence.Problem("p2", List.of(LINE), "scheme-1:" + "a".repeat(64)),
-                            new Evidence.Problem("p3", List.of(LINE), null))));
+                            new Evidence.Problem("p3", List.of(LINE), null)),
+                    List.of()));
     private static final String FIRST =
             "The new catch returns null and records nothing. Record or rethrow the failure so it stays visible.";
     private static final String EARLIER = "This catch hides the failure. Record it so the cause is not lost.";

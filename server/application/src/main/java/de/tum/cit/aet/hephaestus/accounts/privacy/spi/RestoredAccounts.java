@@ -54,9 +54,8 @@ public interface RestoredAccounts {
 
     /**
      * Makes the narrower AI choice again, at its original time. A choice that the restored database holds from a later
-     * time is the person's later answer, and it stays. A replay never permits more than the restored database does
-     * (ADR 0140): {@code IN_HOUSE_ONLY} replaces only {@code CLOUD}. An account without an answer then stays without
-     * one, and Hephaestus asks the person.
+     * time is the person's later answer, and it stays. {@code IN_HOUSE_ONLY} replaces {@code CLOUD} and a missing
+     * answer, which does not limit team reviews, but never {@code NO_AI} (ADR 0140, update of 2026-12-24).
      *
      * @param choice {@code NO_AI} or {@code IN_HOUSE_ONLY}
      * @param wording the version of the wording that the person saw, or {@code null} when it was not recorded

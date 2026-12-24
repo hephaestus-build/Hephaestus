@@ -94,6 +94,9 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
     private MentorReviewSignals signals;
 
     @Autowired
+    private ReviewEndings endings;
+
+    @Autowired
     private ExhaustedClaims exhausted;
 
     @Autowired
@@ -199,7 +202,8 @@ class MentorEffectProofsIntegrationTest extends BaseIntegrationTest {
                 sourceEvidence,
                 List.of(rules),
                 signals,
-                exhausted);
+                exhausted,
+                endings);
     }
 
     @Test

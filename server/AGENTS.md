@@ -105,8 +105,7 @@ response headers or cookies are needed. A non-void `returnResult` leaves the bod
 ([Testing Guide](../docs/contributor/testing.mdx#gradle-recipes)).
 
 **Rows written by earlier tests are already there.** Assert on the row you created.
-Never assert on a count or on "the only" result.
-Never write cleanup that another test depends on having run.
+`vp run gate:test-faults` refuses to clear or count a whole table, and [other faults](../docs/contributor/testing.mdx#refused-in-a-new-test).
 
 ## Things that bite
 

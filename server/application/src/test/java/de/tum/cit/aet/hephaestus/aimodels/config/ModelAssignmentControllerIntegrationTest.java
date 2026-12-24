@@ -94,7 +94,8 @@ class ModelAssignmentControllerIntegrationTest extends AbstractWorkspaceIntegrat
 
     @Test
     @WithAdminUser
-    @DisplayName("the review binding serves every member, and a conversation binding the members within its tier")
+    @DisplayName(
+            "an in-house review binding serves every member, and a conversation binding the members within its tier")
     void shouldNameTheMembersEachBindingServesWhenBindingsHaveDifferentTiers() {
         Workspace workspace = setupWorkspace("binding-served");
         LlmModel review = seedInstanceModel("binding-served-review");

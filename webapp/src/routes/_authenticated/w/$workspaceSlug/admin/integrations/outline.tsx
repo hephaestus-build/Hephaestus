@@ -41,7 +41,7 @@ function OutlineIntegrationPage() {
 			<PageHeader
 				icon={<OutlineIcon className="size-6" />}
 				title="Outline"
-				description="Mirror Outline collections so their documents reach practice reviews as context."
+				description="Mirror Outline collections so that Hephaestus can use their documents in its answers."
 			/>
 
 			{outline.isLoading && <Skeleton className="h-48 w-full" />}

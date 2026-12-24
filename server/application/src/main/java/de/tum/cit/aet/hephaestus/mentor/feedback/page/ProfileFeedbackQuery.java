@@ -104,12 +104,12 @@ class ProfileFeedbackQuery implements ProfileFeedbackFacts {
         return page.countOpen(workspaceId, developerIds);
     }
 
-    /** A change to the practice's review criteria resolves nothing on the profile. */
+    /** Neither a change to the practice's review criteria nor a disagreement resolves anything on the profile. */
     private static @Nullable ProfileChangeResolvedBy resolvedBy(FeedbackClosedBy by) {
         return switch (by) {
             case WORK -> ProfileChangeResolvedBy.WORK;
             case DEVELOPER -> ProfileChangeResolvedBy.DEVELOPER;
-            case PRACTICE_CHANGED -> null;
+            case PRACTICE_CHANGED, DISAGREED -> null;
         };
     }
 }

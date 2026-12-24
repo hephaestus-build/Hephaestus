@@ -263,6 +263,18 @@ class WebhookRegistrarTest extends BaseUnitTest {
         assertThat(connection.restored).isEqualTo(1);
     }
 
+    /** The sync that follows reads what no webhook delivered, so a second one would read the same. */
+    @Test
+    void shouldAnnounceNoEndOfAGapWhenTheCallerStartsASync() {
+        tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
+        connection.check(tool);
+
+        tool.plan = Plan.Change.of(Target.GROUP, webhook(null));
+        assertThat(connection.checkBeforeASync(tool)).isEqualTo(Outcome.COMPLETE);
+
+        assertThat(connection.restored).isZero();
+    }
+
     @Test
     void shouldAnnounceTheEndOfAGapWhenAnUnconfirmedWebhookIsConfirmedAgain() {
         connection.held = ConnectionWebhookFixtures.group(REGISTRATION, ACCOUNT_WEBHOOK);

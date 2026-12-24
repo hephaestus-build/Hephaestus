@@ -43,6 +43,7 @@ import org.springframework.transaction.annotation.Transactional;
 class LockedConnectionLookup implements ConnectionLookup {
 
     private final WorkspaceEventScope workspaces;
+    private final ConnectedRepositories repositories;
     private final ConnectionQueries queries;
     private final ConnectionRepository connections;
     private final ConnectionWebhooks webhooks;
@@ -68,10 +69,11 @@ class LockedConnectionLookup implements ConnectionLookup {
 
     private Recipients compared(IntegrationKind kind, Sender sender, boolean whilePaused) {
         var refusals = new ArrayList<String>();
-        var candidates = candidates(kind, sender, whilePaused).stream()
+        var admitted = candidates(kind, sender, whilePaused).stream()
                 .filter(candidate -> admitted(candidate.workspaceId(), whilePaused))
                 .sorted(Comparator.comparingLong(Candidate::workspaceId).thenComparingLong(Candidate::connectionId))
                 .toList();
+        var candidates = stillFollowing(admitted, sender);
         if (candidates.isEmpty()) refusals.add("no-subscription");
         // An installation can send an event for other connections only while its own connection is active.
         var senders = sender instanceof Installation installation
@@ -126,19 +128,38 @@ class LockedConnectionLookup implements ConnectionLookup {
 
     /** The connections of the workspaces that monitor the repository, or that belong to the account. */
     private List<Candidate> reading(IntegrationKind kind, Work work, boolean whilePaused) {
-        String repository = work.repository() == null ? null : work.owner() + "/" + work.repository();
-        var named = repository == null ? workspaces.ofAccount(work.owner()) : workspaces.monitoring(repository);
+        var named = work.repository() == null ? ofAccount(work.owner(), whilePaused) : following(work);
         return named.stream()
                 .distinct()
-                .filter(workspaceId -> repository == null
-                        ? standing(workspaceId, whilePaused)
-                                .map(Admitted::accountLogin)
-                                .filter(work.owner()::equals)
-                                .isPresent()
-                        : workspaces.monitoredRepositories(workspaceId).contains(repository))
                 .flatMap(workspaceId -> queries.findByWorkspaceId(workspaceId).stream()
                         .filter(connection -> connection.kind() == kind)
                         .map(connection -> new Candidate(workspaceId, connection.id())))
+                .toList();
+    }
+
+    /**
+     * Asks a second time which workspaces follow the repository. The first answer is older than the state of the
+     * workspace: in between, a paused workspace can lose the repository and then resume.
+     */
+    private List<Candidate> stillFollowing(List<Candidate> admitted, Sender sender) {
+        var work = sender instanceof Installation installation ? installation.work() : null;
+        if (admitted.isEmpty() || work == null || work.repository() == null) return admitted;
+        var following = following(work);
+        return admitted.stream()
+                .filter(candidate -> following.contains(candidate.workspaceId()))
+                .toList();
+    }
+
+    private List<Long> following(Work work) {
+        return repositories.workspacesFollowing(work.owner() + "/" + work.repository());
+    }
+
+    private List<Long> ofAccount(String login, boolean whilePaused) {
+        return workspaces.ofAccount(login).stream()
+                .filter(workspaceId -> standing(workspaceId, whilePaused)
+                        .map(Admitted::accountLogin)
+                        .filter(login::equals)
+                        .isPresent())
                 .toList();
     }
 

@@ -665,6 +665,43 @@ public interface ConnectionRepository extends JpaRepository<Connection, Long> {
             nativeQuery = true)
     List<String> findDisplayNamesForErasure(@Param("workspaceId") long workspaceId, @Param("ids") Long[] ids);
 
+    interface StoredAccount {
+        Long getConnectionId();
+
+        String getAccountId();
+    }
+
+    /** The provider's ID of the account that each token connection of the workspace stores. */
+    @Query(
+            value = "SELECT id AS \"connectionId\", config->>'accountId' AS \"accountId\" FROM connection"
+                    + " WHERE workspace_id = :workspaceId AND config->>'accountId' IS NOT NULL",
+            nativeQuery = true)
+    List<StoredAccount> findStoredAccounts(@Param("workspaceId") long workspaceId);
+
+    @WorkspaceAgnostic("A person's export and erasure find each workspace whose token connection stores their account")
+    @Query(
+            value = "SELECT DISTINCT workspace_id FROM connection WHERE kind = :kind AND server_url = :serverUrl"
+                    + " AND config->>'accountId' = :accountId ORDER BY workspace_id",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsByStoredAccount(
+            @Param("kind") String kind, @Param("serverUrl") String serverUrl, @Param("accountId") String accountId);
+
+    @WorkspaceAgnostic(
+            "A person's export and erasure leave out each workspace whose token connection stores another account")
+    @Query(
+            value =
+                    "SELECT DISTINCT workspace_id FROM connection WHERE workspace_id = ANY(:workspaceIds) AND kind = :kind"
+                            + " AND server_url = :serverUrl AND config->>'accountId' <> :accountId",
+            nativeQuery = true)
+    List<Long> findWorkspaceIdsOfAnotherAccount(
+            @Param("workspaceIds") Long[] workspaceIds,
+            @Param("kind") String kind,
+            @Param("serverUrl") String serverUrl,
+            @Param("accountId") String accountId);
+
+    @Query("SELECT c.id FROM Connection c WHERE c.workspaceId = :workspaceId AND c.kind IN :kinds ORDER BY c.id")
+    List<Long> findIdsByWorkspaceIdAndKindIn(long workspaceId, Collection<IntegrationKind> kinds);
+
     /** Also removes the ID of the account that a token connection reads: the provider names the login for it. */
     @Modifying(flushAutomatically = true)
     @Query(

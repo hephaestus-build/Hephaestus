@@ -13,7 +13,6 @@ import { parseSync } from "vite-plus";
 
 import { baselineIds, checkDebtRatchet } from "./lib/debt-ratchet.ts";
 import { asRecord, asStringArray, readJsonFileSync } from "./lib/json.ts";
-import { inAreaDebt } from "./lib/webapp-area-paths.ts";
 
 const SOURCE = "webapp/src";
 const TREES = ["areas", "components", "hooks", "lib", "runtime"] as const;
@@ -214,6 +213,6 @@ if (import.meta.main) {
 				"An area imports only itself and the shared base. Pass the part in from a route, or move it to the shared base.",
 			);
 		}
-		checkDebtRatchet([...found.keys()], BASELINE, root, inAreaDebt);
+		checkDebtRatchet([...found.keys()], BASELINE, root);
 	}
 }

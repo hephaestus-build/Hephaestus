@@ -289,7 +289,8 @@ export const AddFailedKeepsPath = meta.story({
 	},
 	play: async ({ canvas }) => {
 		const input = canvas.getByLabelText("Add a repository");
-		await userEvent.type(input, "acme/platform/api");
+		await userEvent.click(input);
+		await userEvent.paste("acme/platform/api");
 		await userEvent.click(canvas.getByRole("button", { name: /^add repository$/iu }));
 
 		await expect(input).toHaveValue("acme/platform/api");

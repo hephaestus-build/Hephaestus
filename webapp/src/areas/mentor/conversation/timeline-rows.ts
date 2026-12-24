@@ -222,6 +222,46 @@ export function timelineRows({ entries, pending, turns }: TimelineInput): Timeli
 	return rows;
 }
 
+/** The most messages a link reads back through before it says its message is not there. */
+const JUMP_READ_LIMIT = 250;
+
+/**
+ * What the conversation does about a message that a link names: read the older page while the message
+ * can still be there, up to {@link JUMP_READ_LIMIT} messages, and then say what is known about it.
+ */
+export function linkedMessageSearch({
+	loaded,
+	readCount,
+	earlier,
+}: {
+	/** Whether the messages read so far hold the linked one. */
+	loaded: boolean;
+	readCount: number;
+	/** The messages above the loaded ones. Absent before the first page arrives. */
+	earlier:
+		| { status: "available"; onLoad: () => void }
+		| { status: "none" | "loading" | "error" }
+		| undefined;
+}): { loadEarlier?: () => void; notice?: string } {
+	if (loaded || earlier === undefined) {
+		return {};
+	}
+	if (earlier.status === "none") {
+		return { notice: "We could not find that message. It may have been deleted." };
+	}
+	if (earlier.status !== "available") {
+		return {};
+	}
+	if (readCount < JUMP_READ_LIMIT) {
+		return { loadEarlier: earlier.onLoad };
+	}
+	// A read that stopped at its limit has not seen the older messages, so it says neither where the
+	// message is nor that it is gone.
+	return {
+		notice: `That message is not among the latest ${String(JUMP_READ_LIMIT)} messages. Scroll up to look further back.`,
+	};
+}
+
 /** "Today", "Yesterday", or the weekday and date, as a day separator reads it. */
 export function dayLabel(date: Date, now: Date): string {
 	const days = differenceInCalendarDays(now, date);

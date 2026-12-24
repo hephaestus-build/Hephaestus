@@ -174,7 +174,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
 
         assertThat(events(team)).isEqualTo(1);
         assertThat(teamFeedback(team)).isEmpty();
-        assertThat(teamFeedback(withheld)).containsExactly("WITHHELD:NOT_REQUESTED");
+        assertThat(teamFeedback(withheld)).containsExactly("SILENT:NOT_REQUESTED");
     }
 
     /** T5: a member's own AI choice and account status do not decide team work. */
@@ -211,7 +211,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         jdbc.update("UPDATE workspace SET team_mentor_enabled = true WHERE id = ?", workspaceId);
 
         assertThat(seal(sealing)).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, FeedbackProducerReason.INHERITED));
-        assertThat(teamFeedback(sealing)).containsExactly("WITHHELD:TEAM_AI_NOT_PERMITTED");
+        assertThat(teamFeedback(sealing)).containsExactly("SILENT:TEAM_AI_NOT_PERMITTED");
         assertThat(events(sealing)).isZero();
     }
 
@@ -294,17 +294,16 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
         var sealing = review(ReviewOrigin.REQUEST, team);
         jdbc.update("UPDATE workspace SET team_mentor_enabled = false WHERE id = ?", workspaceId);
         // A record that exists already makes the second, different one a refusal.
-        jdbc.update("UPDATE review SET feedback_producer = 'OBSERVATIONS' WHERE id = ?", sealing.review());
-        jdbc.update(
-                "INSERT INTO team_feedback(review_id, workspace_id, state, stop_reason) VALUES (?, ?, 'WITHHELD', 'X')",
+        owner.update(
+                "INSERT INTO review_feedback(id, review_id, workspace_id, audience, state, reason)"
+                        + " VALUES (gen_random_uuid(), ?, ?, 'TEAM', 'SILENT', 'X')",
                 sealing.review(),
                 workspaceId);
-        jdbc.update("UPDATE review SET feedback_producer = NULL WHERE id = ?", sealing.review());
 
         assertThatThrownBy(() -> seal(sealing)).as("T16").isInstanceOf(RuntimeException.class);
 
         assertThat(pin(sealing)).isNull();
-        assertThat(teamFeedback(sealing)).containsExactly("WITHHELD:X");
+        assertThat(teamFeedback(sealing)).containsExactly("SILENT:X");
     }
 
     /** T9: a leave waits for the seal's member locks, and the seal's answer stands. A join does not change it. */
@@ -604,7 +603,7 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
     private void assertWithheld(Sealing sealing, FeedbackProducerReason reason) {
         assertThat(seal(sealing)).as(reason.name()).isEqualTo(choice(FeedbackProducer.OBSERVATIONS, reason));
         assertThat(pin(sealing)).isEqualTo("OBSERVATIONS");
-        assertThat(teamFeedback(sealing)).containsExactly("WITHHELD:" + reason.name());
+        assertThat(teamFeedback(sealing)).containsExactly("SILENT:" + reason.name());
         assertThat(events(sealing)).isZero();
     }
 
@@ -678,8 +677,8 @@ class TeamSealIntegrationTest extends BaseIntegrationTest {
     }
 
     private List<@Nullable String> teamFeedback(Sealing sealing) {
-        return jdbc.queryForList(
-                "SELECT state || ':' || coalesce(stop_reason, 'null') FROM team_feedback WHERE review_id = ?",
+        return owner.queryForList(
+                "SELECT state || ':' || coalesce(reason, 'null') FROM review_feedback WHERE review_id = ?",
                 String.class,
                 sealing.review());
     }

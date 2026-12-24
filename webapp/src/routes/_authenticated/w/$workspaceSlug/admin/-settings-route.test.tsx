@@ -424,7 +424,7 @@ describe("the setup summary", () => {
 			body: [
 				{
 					purpose: "PRACTICE_REVIEW",
-					dataHandlingTier: "UNDECLARED",
+					dataHandlingTier: "IN_HOUSE",
 					enabled: true,
 					ready: true,
 					servedTiers: ["IN_HOUSE", "CLOUD", "UNDECLARED"],

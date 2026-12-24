@@ -22,9 +22,9 @@ import de.tum.cit.aet.hephaestus.work.spi.ItemKind;
 import de.tum.cit.aet.hephaestus.work.spi.ItemLabel;
 import de.tum.cit.aet.hephaestus.work.spi.ItemRef;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSnapshot;
-import de.tum.cit.aet.hephaestus.work.spi.ItemSource;
 import de.tum.cit.aet.hephaestus.work.spi.ItemSourceAccess;
 import de.tum.cit.aet.hephaestus.work.spi.ItemVersion;
+import de.tum.cit.aet.hephaestus.work.spi.ItemWriterSource;
 import de.tum.cit.aet.hephaestus.work.spi.SourceReadAudience;
 import de.tum.cit.aet.hephaestus.workspaces.spi.AboutRole;
 import de.tum.cit.aet.hephaestus.workspaces.spi.RoleHolder;
@@ -34,6 +34,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.data.domain.Pageable;
@@ -47,7 +48,7 @@ import tools.jackson.databind.ObjectMapper;
 @Component
 @ConditionalOnServerRole
 @ConditionalOnProperty(name = "hephaestus.integration.slack.enabled", havingValue = "true")
-public class ThreadItemSource implements ItemSource, ItemSourceAccess {
+public class ThreadItemSource implements ItemWriterSource, ItemSourceAccess {
     private final SlackThreadRepository threads;
     private final SlackMessageRepository messages;
     private final SlackThreadProjector projection;
@@ -174,9 +175,7 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
         switch (projection.threadReadability(
                 item.workspaceId(), thread.getSlackChannelId(), thread.getSlackThreadTs())) {
             case NOT_FOUND -> throw new ItemCaptureException(ItemCaptureCode.ITEM_REMOVED, "Thread was removed");
-            case CONSENT_NOT_ACTIVE ->
-                throw new ItemCaptureException(
-                        ItemCaptureCode.CONSENT_WITHHELD, "The consent of the thread's participants does not allow it");
+            case CONSENT_NOT_ACTIVE -> throw participantsRefuse();
             // The turn's current words come back with the next sync. Without them it reads as an empty reply.
             case WORDS_ERASED ->
                 throw new ItemCaptureException(ItemCaptureCode.SOURCE_NOT_READY, "A turn's words are not stored yet");
@@ -194,7 +193,8 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         thread.getSlackThreadTs(),
                         Pageable.unpaged())
                 .stream()
-                .filter(row -> row.authorAccountId() != null && row.authorSlackUserId() != null)
+                // A turn without text: its author chose No AI and gets no review.
+                .filter(row -> row.text() != null && row.authorAccountId() != null && row.authorSlackUserId() != null)
                 .map(row -> new RoleHolder(
                         AboutRole.AUTHOR,
                         new PersonIdentity(
@@ -218,6 +218,31 @@ public class ThreadItemSource implements ItemSource, ItemSourceAccess {
                         thread.getSlackChannelName(),
                         null,
                         IntegrationKind.SLACK));
+    }
+
+    /** A thread that nobody else wrote in is withheld, as one whose writers all chose No AI. */
+    @Override
+    @Transactional(readOnly = true)
+    public boolean hasOtherWriters(ItemSnapshot pinned, Set<PersonIdentity> writers) {
+        var item = pinned.item();
+        var thread = threads.findConsentedCandidateRow(item.workspaceId(), Objects.requireNonNull(item.sourceId()))
+                .orElseThrow(ThreadItemSource::participantsRefuse);
+        var refusing = writers.stream().map(PersonIdentity::subject).collect(Collectors.toSet());
+        if (messages
+                .findThreadMessages(
+                        item.workspaceId(),
+                        thread.getSlackTeamId(),
+                        thread.getSlackChannelId(),
+                        thread.getSlackThreadTs(),
+                        Pageable.unpaged())
+                .stream()
+                .allMatch(row -> refusing.contains(row.authorSlackUserId()))) throw participantsRefuse();
+        return true;
+    }
+
+    private static ItemCaptureException participantsRefuse() {
+        return new ItemCaptureException(
+                ItemCaptureCode.CONSENT_WITHHELD, "The consent of the thread's participants does not allow it");
     }
 
     @Override

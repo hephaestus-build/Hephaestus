@@ -137,9 +137,6 @@
     "commit_sha",
     "is_draft",
     "is_merged",
-    "additions",
-    "deletions",
-    "changed_files",
     "labels",
     "assignees"
   ],
