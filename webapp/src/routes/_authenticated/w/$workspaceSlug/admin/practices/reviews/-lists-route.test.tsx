@@ -468,7 +468,7 @@ describe("practice review list routes", () => {
 	/**
 	 * A practice's feedback count on the overview links here filtered to that practice, so a list that
 	 * dropped the practice would show every piece of feedback under a number that counted a few.
-	 * The number also counts feedback from personal reviews, so the list says that it leaves them out.
+	 * Both leave out feedback from personal reviews, and the list says so.
 	 */
 	it("sends the practice filter to the feedback endpoint", async () => {
 		const { feedbackUrls } = recordRequests();

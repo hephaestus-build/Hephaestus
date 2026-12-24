@@ -437,11 +437,11 @@ final class ComposerReplay {
             when(items.descriptorFor(any())).thenReturn(Optional.of(descriptor));
             when(compositionAdmissions.privateProgress(job)).thenAnswer(invocation -> progress());
             when(compositionAdmissions.compositionAdmission(job))
-                    .thenAnswer(invocation ->
-                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+                    .thenAnswer(invocation -> new CompositionAdmissions.CompositionAdmission(
+                            admissionResponse(), Set.of(), Map.of(), null));
             when(compositionAdmissions.beforeAnswers(job))
-                    .thenAnswer(invocation ->
-                            new CompositionAdmissions.CompositionAdmission(admissionResponse(), Set.of(), Map.of()));
+                    .thenAnswer(invocation -> new CompositionAdmissions.CompositionAdmission(
+                            admissionResponse(), Set.of(), Map.of(), null));
             JsonNode history = basis.history();
             if (history != null)
                 when(compositionAdmissions.publicFeedbackHistory(any()))

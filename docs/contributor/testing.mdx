@@ -338,7 +338,7 @@ Combine it with `clean` when measuring a cold build.
 
 The shared integration PostgreSQL container runs the `docker/postgres` image.
 Locally, each test JVM builds that image from its Dockerfile.
-CI integration jobs instead pull the image that CI published for the commit their images alias from.
+The CI integration and database jobs instead pull the image that CI published for the commit their images alias from.
 They name it in `HEPHAESTUS_TEST_POSTGRES_IMAGE`.
 When a change edits the image, or no published image exists, CI builds the Dockerfile once per job before the tests start.
 That build downloads packages, as a local build does.

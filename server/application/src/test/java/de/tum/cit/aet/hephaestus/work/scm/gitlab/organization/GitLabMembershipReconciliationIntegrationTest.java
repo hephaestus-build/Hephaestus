@@ -2,7 +2,6 @@ package de.tum.cit.aet.hephaestus.work.scm.gitlab.organization;
 
 import static java.util.concurrent.TimeUnit.SECONDS;
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyLong;
@@ -19,7 +18,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IdentityProviderType;
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonIdentity;
 import de.tum.cit.aet.hephaestus.connections.connection.Connection;
-import de.tum.cit.aet.hephaestus.connections.connection.ConnectionEndedException;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionLocks;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionRepository;
 import de.tum.cit.aet.hephaestus.connections.connection.ConnectionSettings;
@@ -1288,17 +1286,18 @@ class GitLabMembershipReconciliationIntegrationTest extends BaseIntegrationTest 
     }
 
     @Test
-    void shouldStoreNoTeamMemberOfAReadThatBeganBeforeTheTokenWasReplaced() {
+    void shouldStoreOnlyTheTeamMembersThatTheNewTokenReadsWhenItIsReplacedDuringTheRead() {
         long providerId = Objects.requireNonNull(gitLab.getId());
         answerTeamSync(page(false), page(false, member(STUDENT, "student", 30)));
+        answerTeamSync(page(false), page(false, member(ASSISTANT, "assistant", 40)));
         whileAnswering.put("GetGroupMembers " + COURSE + "/team-1", this::replaceToken);
 
-        assertThatThrownBy(() -> teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
-                .isInstanceOf(ConnectionEndedException.class);
+        assertThat(teamSync.syncTeamsForGroup(workspace.getId(), COURSE))
+                .isEqualTo(new GitLabTeamSyncService.Result(2, true));
 
-        assertThat(teams.findByNativeIdAndProviderId(TEAM_1, providerId))
-                .as("stored before the token was replaced")
-                .isPresent();
+        Team teamOne = teams.findByNativeIdAndProviderId(TEAM_1, providerId).orElseThrow();
+        assertThat(teamMemberships.existsByTeam_IdAndUser_Id(teamOne.getId(), userId(ASSISTANT)))
+                .isTrue();
         assertThat(users.findByNativeIdAndProviderId(STUDENT, providerId)).isEmpty();
     }
 

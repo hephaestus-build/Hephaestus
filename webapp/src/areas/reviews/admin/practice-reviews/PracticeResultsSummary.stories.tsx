@@ -46,6 +46,7 @@ export const Default = meta.story({
 		await expect(figureOf(canvas, "Observations")).toHaveTextContent("33");
 		await expect(figureOf(canvas, "Marked incorrect")).toHaveTextContent("1 of 33");
 		await expect(figureOf(canvas, "Feedback delivered")).toHaveTextContent("7 of 10");
+		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
 		await expect(canvas.getByRole("link", { name: "Edit in Practice setup" })).toBeVisible();
 	},
 });
@@ -89,8 +90,9 @@ export const NoResultsInRange = meta.story({
 	args: { counts: { status: "ready", counts: undefined, stale: false } },
 	play: async ({ canvas }) => {
 		await expect(
-			canvas.getByText("No review recorded an observation about this practice in these days."),
+			canvas.getByText("No observations to count for this practice in these days."),
 		).toBeVisible();
+		await expect(canvas.getByText("Personal reviews are not counted.")).toBeVisible();
 	},
 });
 

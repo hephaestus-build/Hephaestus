@@ -3,7 +3,7 @@ import preview from "#.storybook/preview";
 
 import { expectSettledVisible } from "@/stories/overlay";
 
-import { daysBefore, minutesBefore } from "@/stories/story-clock";
+import { daysBefore, minutesAfter, minutesBefore } from "@/stories/story-clock";
 import { RelativeTime } from "./RelativeTime";
 
 const meta = preview.meta({
@@ -23,6 +23,22 @@ export const HoverRevealsAbsoluteTime = meta.story({
 		await expectSettledVisible(
 			await screen.findByText(/^\d{1,2} \p{L}+ \d{4}, \d{2}:\d{2}:\d{2}$/u),
 		);
+	},
+});
+
+/** An event that arrived after the last tick of the page's clock is newer than that clock. */
+export const NewerThanThePageClock = meta.story({
+	args: { value: minutesAfter(1 / 3) },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("less than a minute ago")).toBeVisible();
+	},
+});
+
+/** Only `upcoming` lets a time read as later than now. */
+export const Upcoming = meta.story({
+	args: { value: minutesAfter(30), upcoming: true },
+	play: async ({ canvas }) => {
+		await expect(canvas.getByText("in 30 minutes")).toBeVisible();
 	},
 });
 

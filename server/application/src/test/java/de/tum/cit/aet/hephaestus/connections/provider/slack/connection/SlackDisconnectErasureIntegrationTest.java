@@ -711,8 +711,8 @@ class SlackDisconnectErasureIntegrationTest extends BaseIntegrationTest {
         assertThat(facts()).isEmpty();
     }
 
-    private static VerifiedEvent fromSlack(String subject, boolean endsAccess) {
-        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), endsAccess, Map.of());
+    private static VerifiedEvent fromSlack(String subject, boolean onlyRemoves) {
+        return new VerifiedEvent(subject, new Team("https://slack.com", TEAM), onlyRemoves, Map.of());
     }
 
     /** @return how many events the receiver stored */

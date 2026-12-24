@@ -231,7 +231,7 @@ class PracticeAdviceReaderIntegrationTest extends BaseIntegrationTest {
         assertThat(prior().orElseThrow().state()).isEqualTo(PriorState.HIDDEN);
         assertThat(state(revision)).isEqualTo(AdviceRevisionState.HIDDEN);
 
-        feedback(FeedbackMode.APPROVE_FIRST);
+        feedback(FeedbackMode.AUTOMATIC);
         assertThat(state(revision)).isEqualTo(AdviceRevisionState.VISIBLE);
         data.mark(seen, ResultMarkKind.INCORRECT, owner);
         assertThat(prior().orElseThrow().state()).isEqualTo(PriorState.HIDDEN);

@@ -1,6 +1,7 @@
 package de.tum.cit.aet.hephaestus.connections.provider.slack;
 
 import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
+import de.tum.cit.aet.hephaestus.accounts.privacy.spi.PersonSourceNamespace;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionConfig;
 import de.tum.cit.aet.hephaestus.connections.provider.ConnectionPurpose;
 import java.util.EnumSet;
@@ -51,6 +52,11 @@ public record SlackConfig(
     @Override
     public Optional<AccountLink> accountLink() {
         return Optional.of(new AccountLink("https://slack.com", teamId, teamName));
+    }
+
+    @Override
+    public Optional<PersonSourceNamespace> sourceNamespace(IntegrationKind kind) {
+        return Optional.of(new PersonSourceNamespace(kind.name(), PersonSourceNamespace.SLACK_URL));
     }
 
     /** Slack gives each team a subdomain. */

@@ -26,7 +26,7 @@ class TaskEnvelopeFixtureTest extends BaseUnitTest {
                 99L,
                 new Task("Review the pinned item. Read the staged inputs and submit results."));
 
-        String actual = writer.writeAsString(envelope);
+        String actual = new String(writer.write(envelope), StandardCharsets.UTF_8);
 
         String expected = readFixture();
         assertThat(mapper.readTree(actual)).isEqualTo(mapper.readTree(expected));

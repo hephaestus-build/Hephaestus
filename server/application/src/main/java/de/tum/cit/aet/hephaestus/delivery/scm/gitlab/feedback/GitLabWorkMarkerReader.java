@@ -11,7 +11,6 @@ import de.tum.cit.aet.hephaestus.accounts.identity.spi.IntegrationKind;
 import de.tum.cit.aet.hephaestus.connections.connection.SourceConnection;
 import de.tum.cit.aet.hephaestus.connections.provider.gitlab.GitLabCalls;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
-import de.tum.cit.aet.hephaestus.work.scm.gitlab.common.GitLabGraphQlClientProvider;
 import de.tum.cit.aet.hephaestus.work.scm.spi.WorkMarkerReader;
 import java.time.Duration;
 import java.util.List;
@@ -30,8 +29,7 @@ import tools.jackson.databind.JsonNode;
 class GitLabWorkMarkerReader implements WorkMarkerReader {
     private static final Duration REQUEST_TIMEOUT = Duration.ofSeconds(15);
 
-    private final GitLabGraphQlClientProvider gitlab;
-    private final GitLabCalls calls;
+    private final GitLabCalls gitlab;
 
     @Override
     public IntegrationKind kind() {
@@ -40,8 +38,8 @@ class GitLabWorkMarkerReader implements WorkMarkerReader {
 
     @Override
     public void read(long workspaceId, SourceConnection connection, Target target, Consumer<NativePart> consume) {
-        var access = calls.afterRestore(workspaceId, connection);
-        var client = gitlab.forReads(access, REQUEST_TIMEOUT);
+        var access = gitlab.afterRestore(workspaceId, connection);
+        var client = access.graphQl(REQUEST_TIMEOUT);
         long projectId = target.repositoryId();
         int number = target.number();
         String document = """

@@ -31,18 +31,15 @@ class ConnectableKindsTest extends BaseUnitTest {
     }
 
     @Test
-    void shouldReconnectOnlyAnEnabledSourceWhoseStrategyCanDoIt() {
-        var gitlab = mock(WorkspaceProviderAvailability.class);
-        when(gitlab.kind()).thenReturn(IntegrationKind.GITLAB);
-        when(gitlab.hintUrl()).thenReturn(Optional.of("https://gitlab.example.org"));
-        var strategies = strategies(IntegrationKind.GITLAB, IntegrationKind.SLACK);
-        when(strategies.require(IntegrationKind.GITLAB).reconnectsSource()).thenReturn(true);
+    void shouldReconnectASourceThatNoNewWorkspaceCanUse() {
+        var strategies = strategies(IntegrationKind.GITHUB, IntegrationKind.SLACK);
+        when(strategies.require(IntegrationKind.GITHUB).reconnectsSource(false)).thenReturn(true);
 
-        var offered = new ConnectableKinds(strategies, List.of(gitlab));
-        assertThat(offered.reconnects(IntegrationKind.GITLAB)).isTrue();
-        assertThat(offered.reconnects(IntegrationKind.SLACK)).isFalse();
-        assertThat(new ConnectableKinds(strategies, List.of()).reconnects(IntegrationKind.GITLAB))
-                .isFalse();
+        var offered = new ConnectableKinds(strategies, List.of());
+        assertThat(offered.all()).containsExactly(IntegrationKind.SLACK);
+        assertThat(offered.reconnects(IntegrationKind.GITHUB, false)).isTrue();
+        assertThat(offered.reconnects(IntegrationKind.GITHUB, true)).isFalse();
+        assertThat(offered.reconnects(IntegrationKind.GITLAB, false)).isFalse();
     }
 
     private static ConnectionStrategies strategies(IntegrationKind... kinds) {

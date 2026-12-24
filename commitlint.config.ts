@@ -4,59 +4,44 @@ import { RETIRED_NAME_MESSAGE, RETIRED_NAME_PATTERN } from "./scripts/lib/retire
 
 // Allowed commit types. Types categorize history for readers only — versioning
 // and changelog entries come from changesets (.changeset/*.md), not commit types.
-const TYPES = [
-	"feat",
-	"fix",
-	"docs",
-	"style",
-	"refactor",
-	"perf",
-	"test",
-	"build",
-	"ci",
-	"chore",
-	"revert",
+const TYPES = ["feat", "fix", "docs", "refactor", "perf", "test", "build", "ci", "chore", "revert"];
+
+// The server's modules. A module that owns the changed behavior names the change, also when the change is
+// in the web app. `pull-request-policy.test.ts` holds this list to the server's packages.
+export const MODULE_SCOPES = [
+	"accounts",
+	"agent-runs",
+	"ai-models",
+	"calibration",
+	"connections",
+	"delivery",
+	"mentor",
+	"operations",
+	"platform",
+	"practices",
+	"reviews",
+	"work",
+	"workspaces",
 ];
 
 const SCOPES = [
-	// Where the code lives.
+	...MODULE_SCOPES,
+
+	// Where the code lives, for a change that no single module owns.
 	"webapp",
 	"extension",
 	"figma-plugin",
 	"ios",
 	"android",
 	"server",
-	"docs",
-
-	// Runtime infrastructure.
-	"deps",
-	"security",
-	"db",
-	// Compose files and shared tooling under docker/. A service's own Dockerfile uses its service scope.
-	"docker",
-
-	// Tooling and process.
-	"ci",
-	// NOT for: application.yml (use 'server'), Dockerfiles (use service scope)
-	"config",
-	"deps-dev",
+	// Compose files, the Helm chart, images and the database service.
+	"deploy",
 	"scripts",
+	"deps",
 	// Release engineering, including the automated Version PR.
 	"release",
-
-	// Product areas.
-	"activity",
-	// Accounts, identity links, JWT, and OAuth sign-in.
-	"auth",
-	// The cross-provider framework: webhooks, OAuth, the registry, and the SPI.
-	"integration",
-	// Source control: GitHub and GitLab.
-	"scm",
-	// Ask Hephaestus.
-	"conversation",
-	"notifications",
-	"teams",
-	"workspace",
+	// Only for Renovate, which gives this fixed scope to the pull request that updates its own configuration.
+	"config",
 ];
 
 // A breaking change is carried by a changeset, which is what sets the next version; a marker in the
@@ -106,10 +91,10 @@ const helpfulErrorsPlugin = {
 					: `scope "${scope}" is not allowed.\n\n` +
 						`Allowed scopes:\n` +
 						`  ${SCOPES.join(", ")}\n\n` +
-						`⚠️  'config' is for developer tooling\n` +
-						`    For runtime config use 'server', for Dockerfiles use service scope\n\n` +
+						`Name the module that owns the behavior, or else where the code lives.\n` +
+						`CI and docs changes take no scope: use 'ci:' or 'docs:'.\n\n` +
 						`Format: <type>(<scope>): <description>\n` +
-						`Example: fix(server): reject invalid requests`,
+						`Example: fix(connections): a workspace holds one Outline connection`,
 			];
 		},
 		"subject-shape": (parsed: ParsedCommit): RuleOutcome => [

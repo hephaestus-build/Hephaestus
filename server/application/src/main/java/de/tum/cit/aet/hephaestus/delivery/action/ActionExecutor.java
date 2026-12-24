@@ -71,6 +71,10 @@ public class ActionExecutor implements SmartLifecycle {
      */
     static final Duration RETENTION = Duration.ofDays(30);
 
+    /** The failed ends that {@code HephaestusOutboxFailing} counts. A recipient or target that the server finds missing is a normal end. */
+    private static final List<ActionStopReason> FAILURES_TO_FIX =
+            List.of(ActionStopReason.REJECTED, ActionStopReason.NOT_CONFIGURED, ActionStopReason.ATTEMPTS_EXHAUSTED);
+
     /** Actions one replica claims and runs at the same time. */
     static final int SLOTS = 16;
 
@@ -119,11 +123,13 @@ public class ActionExecutor implements SmartLifecycle {
         for (ActionKind kind : ActionKind.values())
             if (!this.adapters.containsKey(kind)) throw new IllegalStateException("No adapter carries out " + kind);
         admission = ActionAdmission.of(adapters);
-        // Alerts read an uncertain end and a failed record. A counter that first appears at 1 shows no increase to
-        // Prometheus, so each of these series exists at 0 from the start.
-        for (ActionStopReason reason : ActionStopReason.values()) {
-            if (!reason.outcomeUnknown()) continue;
-            for (ActionKind kind : ActionKind.values()) endCounter(kind, ActionState.UNCERTAIN, reason);
+        // Alerts read a failed end, an uncertain end and a failed record. A counter that first appears at 1 shows no
+        // increase to Prometheus, so each of these series exists at 0 from the start.
+        for (ActionKind kind : ActionKind.values()) {
+            for (ActionStopReason reason : ActionStopReason.values()) {
+                if (reason.outcomeUnknown()) endCounter(kind, ActionState.UNCERTAIN, reason);
+            }
+            for (ActionStopReason reason : FAILURES_TO_FIX) endCounter(kind, ActionState.FAILED, reason);
         }
         recordFailures("end");
         recordFailures("settle");
@@ -319,6 +325,7 @@ public class ActionExecutor implements SmartLifecycle {
 
     private ActionResult attempt(ActionStore.Claim claim, ActionAdapter adapter) {
         var fenced = new AtomicBoolean();
+        var withdrawn = new AtomicBoolean();
         var payload = mapper.readTree(claim.payload());
         var attempt = new ActionAttempt(
                 claim.id(),
@@ -332,13 +339,19 @@ public class ActionExecutor implements SmartLifecycle {
                 claim.writeStarted(),
                 claim.readbackRef(),
                 additionalProof -> {
-                    boolean begun = store.beginWrite(
-                            claim,
-                            WRITE_MARGIN,
-                            () -> claim.writeStarted() || adapter.sourceIsCurrent(claim.workspaceId(), payload),
-                            additionalProof);
-                    if (begun) fenced.set(true);
-                    return begun;
+                    try {
+                        boolean begun = store.beginWrite(
+                                claim,
+                                WRITE_MARGIN,
+                                () -> adapter.sourceIsCurrent(
+                                        claim.workspaceId(), payload, claim.writeStarted() || fenced.get()),
+                                additionalProof);
+                        if (begun) fenced.set(true);
+                        return begun;
+                    } catch (ActionStore.SourceWithdrawn refused) {
+                        withdrawn.set(true);
+                        return false;
+                    }
                 },
                 claim.nativeRecipient() == null
                         ? null
@@ -346,8 +359,6 @@ public class ActionExecutor implements SmartLifecycle {
         ActionResult result;
         try {
             result = adapter.execute(attempt);
-        } catch (ActionStore.SourceWithdrawn withdrawn) {
-            result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         } catch (RuntimeException failure) {
             // The class only: a provider's exception message can carry the payload it refused.
             event(log.atWarn(), "action.attempt.failed", claim.id(), claim.workspaceId(), claim.kind())
@@ -367,6 +378,8 @@ public class ActionExecutor implements SmartLifecycle {
                 result = new ActionResult.Reread(after);
             }
         }
+        // The adapter sees only a refused fence, whatever it returns for that.
+        if (withdrawn.get()) result = new ActionResult.Cancelled(ActionStopReason.WITHDRAWN);
         if (evaluation != null) {
             String providerObjectId = result instanceof ActionResult.Done done ? done.providerObjectId() : null;
             evaluation.record(new EvaluationObservations.DeliveryAttempt(

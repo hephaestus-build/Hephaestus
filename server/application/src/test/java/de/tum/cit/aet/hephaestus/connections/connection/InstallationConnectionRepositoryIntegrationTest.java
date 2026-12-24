@@ -59,9 +59,10 @@ class InstallationConnectionRepositoryIntegrationTest extends BaseIntegrationTes
         assertThat(captured.version()).isEqualTo(connection.getVersion());
         assertThat(read.sql()).singleElement().asString().doesNotContain("credentials");
         assertThat(plans.fullScans(read.sql())).isEmpty();
+        // Two unique indexes hold the installation. On a table this small, the planner can take either one.
         assertThat(plans.indexScans(read.sql()))
-                .extracting(QueryPlans.IndexScan::index)
-                .containsExactly("uq_connection_one_github_installation");
+                .singleElement()
+                .satisfies(scan -> assertThat(scan.condition()).contains("github_installation_id"));
     }
 
     @Test

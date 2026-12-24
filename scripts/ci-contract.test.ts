@@ -409,7 +409,6 @@ void describe("ci-contract: tooling", () => {
 		assert.match(stories, /test -s webapp\/storybook-static\/preview-stats\.json/u);
 		assert.deepEqual(mapping(quality.getIn(["jobs", "webapp-stories", "permissions"])), {
 			contents: "read",
-			checks: "write",
 		});
 		assert.doesNotMatch(stories, /CHROMATIC|chromaui|createCommitStatus|preview-comment/u);
 		// The affected story check diffs a pull request from HEAD^1. Its base.sha can be older, and its `before` is
@@ -431,7 +430,6 @@ void describe("ci-contract: tooling", () => {
 		assert.ok(!needsOf(orchestrator, "all-ci-passed").includes("Visual-review"));
 		assert.equal(orchestrator.getIn(["jobs", "Quality", "secrets"]), undefined);
 		assert.deepEqual(mapping(orchestrator.getIn(["jobs", "Quality", "permissions"])), {
-			checks: "write",
 			contents: "read",
 			packages: "read",
 		});
@@ -473,8 +471,7 @@ void describe("ci-contract: tooling", () => {
 		for (const name of ["workflow-lint", "Quality", "upstream-images", "Security", "Test"]) {
 			const needs = {
 				"upstream-images": /needs: \[detect-changes, vulnerability-database\]/u,
-				Test: /needs: \[detect-changes, server-package, Security\]/u,
-				Quality: /needs: \[detect-changes, Security\]/u,
+				Test: /needs: \[detect-changes, server-package\]/u,
 			}[name];
 			assert.match(job(source, name), needs ?? /needs: \[detect-changes\]/u);
 			assert.match(
@@ -809,7 +806,7 @@ void test(
 		);
 		const script = runScript(workflow, ["jobs", "quality"], "Quality gates");
 		// The task runs under the step's deadline: `node scripts/ci-deadline.ts <seconds> <vp arguments>`.
-		const probe = `node() { printf 'deadline=%s %s\\n' "$1" "$2" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
+		const probe = `node() { printf 'deadline=%s %s\\nlimit=%s\\n' "$1" "$2" "\${VP_RUN_CONCURRENCY_LIMIT-}" >> "$GITHUB_OUTPUT"; shift 2; printf 'command=%s\\n' "$*" >> "$GITHUB_OUTPUT"; }\n${script}`;
 		// This suite itself runs in a tooling test job, so each probe sets the half explicitly.
 		for (const leg of ["server", "tooling", "webapp", "extension", "windows"]) {
 			const result = await runStep(probe, { LEG: leg, HEPHAESTUS_NODE_TEST_SHARD: "" });
@@ -824,7 +821,8 @@ void test(
 			);
 		}
 		const half = await runStep(probe, { LEG: "tooling", HEPHAESTUS_NODE_TEST_SHARD: "2/2" });
-		assert.equal(half.outputs.command, "vp run ci:tooling-tests");
+		assert.equal(half.outputs.command, "vp run --no-bail ci:tooling-tests");
+		assert.equal(half.outputs.limit, "1", "the suites of a half run one after the other");
 		const invalid = await runStep(probe, { LEG: "unknown" });
 		assert.equal(invalid.failed, true);
 		assert.deepEqual(invalid.outputs, {});

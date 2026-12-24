@@ -38,8 +38,9 @@ src/main/java/de/tum/cit/aet/hephaestus/work/scm/domain/item/ScmItemQueryReposit
 # src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java:56 i.subject=
 src/main/java/de/tum/cit/aet/hephaestus/mentor/slack/adapter/IntegrationSlackPersonDataCatalog.java | i.subject= | 88f231a49ffc6968bc84acba82bae5ab584b4531d7d3f76ec21fab34fc770eb4
 
-# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:111 rtm.native_id =
-src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id = | 655415f93a39611ddae117290d88c85e75245a453aee624216cd3a6d8d611ed8
+# src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:113 rtm.native_id in
+# MonitoredRepositoryScope.NATIVE_RTM_SOURCE_PROVIDER binds the provider in the same condition.
+src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | rtm.native_id in | 9c7b09e5efaf6627fa53b967c7bcf8d84aba99c92bbdfbaef0c19baf88f79a2d
 
 # src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java:140 r.native_id =
 src/main/java/de/tum/cit/aet/hephaestus/workspaces/RepositoryToMonitorRepository.java | r.native_id = | 1c1fbfd9370c71f60b758e66f5b891bdcbdaae5d4ac2fdeee6741f8229bb401f

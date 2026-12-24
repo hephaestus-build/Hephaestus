@@ -397,7 +397,7 @@ public class GitLabDeletionSweepService {
             Long scopeId,
             Repository repository,
             GitLabSyncReports.Cancellation cancellation,
-            GitLabProjectAdmission.ProjectRead read) {
+            GitLabProjectAdmission.ProjectRead start) {
         String fullPath = repository.getNameWithOwner();
         String safeProjectPath = Objects.requireNonNullElse(sanitizeForLog(fullPath), "<unknown>");
 
@@ -420,6 +420,9 @@ public class GitLabDeletionSweepService {
                 // An operator-requested cancel is not a degraded sweep; the job already finalizes CANCELLED.
                 break;
             }
+            if (!admission.current(start)) return SweepOutcome.NOTHING;
+            // Each kind is a listing of its own: a token that was renewed during the one before authorizes this one.
+            var read = admission.renewed(start);
             // Read the local side BEFORE the listing starts, and diff only this snapshot. The listing
             // takes many round trips; anything a webhook inserts while it runs is local but legitimately
             // absent from the pages already fetched, and diffing a post-listing read would tombstone it.
@@ -469,7 +472,8 @@ public class GitLabDeletionSweepService {
                 if (!admission.current(read)) return SweepOutcome.NOTHING;
                 skipped = true;
                 log.warn(
-                        "Skipped GitLab deletion sweep, deleted nothing: reason=repositoryNotThisScopes, entity={}, projectPath={}, scopeId={}",
+                        "Skipped GitLab deletion sweep, deleted nothing: reason={}, entity={}, projectPath={}, scopeId={}",
+                        admission.renewed(start).equals(read) ? "repositoryNotThisScopes" : "tokenRenewed",
                         entity.plural,
                         safeProjectPath,
                         scopeId);
@@ -482,9 +486,9 @@ public class GitLabDeletionSweepService {
             }
         }
 
-        var noteOutcome = noteReconciliation.reconcileRepository(scopeId, repository, cancellation, read);
+        var noteOutcome = noteReconciliation.reconcileRepository(scopeId, repository, cancellation, start);
         unverifiedNoteParents.increment(noteOutcome.unverified());
-        if (!admission.current(read)) return SweepOutcome.NOTHING;
+        if (!admission.current(start)) return SweepOutcome.NOTHING;
         return new SweepOutcome(
                 issuesTombstoned,
                 mergeRequestsTombstoned,

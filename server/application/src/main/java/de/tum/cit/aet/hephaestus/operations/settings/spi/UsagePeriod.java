@@ -74,10 +74,6 @@ public record UsagePeriod(LocalDate start) implements Comparable<UsagePeriod> {
         return end().minusDays(1);
     }
 
-    public Instant startInstant() {
-        return start.atStartOfDay(ZoneOffset.UTC).toInstant();
-    }
-
     public Instant endInstant() {
         return end().atStartOfDay(ZoneOffset.UTC).toInstant();
     }

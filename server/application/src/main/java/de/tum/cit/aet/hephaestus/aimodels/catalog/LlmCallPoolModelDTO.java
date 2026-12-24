@@ -6,8 +6,8 @@ import org.jspecify.annotations.NonNull;
 import org.jspecify.annotations.Nullable;
 
 /**
- * A model that an instance admin can put into a pool: an instance model, or a model on a workspace's own connection.
- * The host lets the admin see models that likely reach the same provider; it never puts a model into a pool.
+ * A model and its pool: an instance model, or a model on a workspace's own connection. The host lets the admin see
+ * models that likely reach the same provider.
  */
 @Schema(description = "A model and the pool its calls share")
 public record LlmCallPoolModelDTO(

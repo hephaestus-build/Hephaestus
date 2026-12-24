@@ -29,8 +29,8 @@ public class ScmSarifExporter implements ScanReportExporter {
 
     @Override
     public byte[] export(ScanExport report) {
-        if (report.active()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The scan is still running");
-        if (report.expired()) throw new ResponseStatusException(HttpStatus.GONE, "The scan's raw proof has expired");
+        if (report.active()) throw new ResponseStatusException(HttpStatus.CONFLICT, "The review is still running");
+        if (report.expired()) throw new ResponseStatusException(HttpStatus.GONE, "The review's raw proof has expired");
         var root = mapper.createObjectNode();
         root.put("version", "2.1.0");
         root.put(
@@ -110,13 +110,13 @@ public class ScmSarifExporter implements ScanReportExporter {
         if (!report.complete() || !report.listingComplete()) {
             var notice = invocation.putArray("toolExecutionNotifications").addObject();
             notice.put("level", "warning");
-            notice.putObject("message").put("text", "The scan did not review the complete selected scope.");
+            notice.putObject("message").put("text", "The review did not cover the complete selected scope.");
         }
         var provenance = run.putArray("versionControlProvenance").addObject();
         provenance.put("repositoryUri", repositoryUri(report.repositoryUrl()));
         provenance.put("revisionId", report.commit());
         var facts = run.putObject("properties").putObject("hephaestus");
-        facts.put("scanId", report.scanId().toString());
+        facts.put("reviewId", report.scanId().toString());
         facts.put("repositoryItemId", Long.toString(report.repositoryItemId()));
         facts.put("commit", report.commit());
         facts.put("listingComplete", report.listingComplete());

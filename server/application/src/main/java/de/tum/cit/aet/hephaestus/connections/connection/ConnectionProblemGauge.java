@@ -20,14 +20,19 @@ public final class ConnectionProblemGauge {
 
     private final ConnectionRepository connections;
     private final ActiveWorkspaceIds workspaces;
+    private final IntegrationCatalog tools;
 
     /** One problem of one connection. A connection with two problems counts once for each. */
     private record WaitingConnection(long workspaceId, IntegrationKind kind, ConnectionProblemType problem) {}
 
     public ConnectionProblemGauge(
-            ConnectionRepository connections, ActiveWorkspaceIds workspaces, StoredGauges gauges) {
+            ConnectionRepository connections,
+            ActiveWorkspaceIds workspaces,
+            IntegrationCatalog tools,
+            StoredGauges gauges) {
         this.connections = connections;
         this.workspaces = workspaces;
+        this.tools = tools;
         var read = gauges.read(ConnectionMetricNames.CONNECTION_PROBLEMS, this::waiting);
         for (IntegrationKind kind : IntegrationKind.values()) {
             for (ConnectionProblemType problem : ConnectionProblemType.values()) {
@@ -46,7 +51,7 @@ public final class ConnectionProblemGauge {
 
     /** A suspended workspace does not sync, and a disconnected connection needs nothing, so neither counts. */
     private List<WaitingConnection> waiting() {
-        var found = connections.findActiveRows().stream()
+        var found = connections.findActiveRows(tools.readableKinds()).stream()
                 .flatMap(connection -> connection.problems().stream()
                         .map(problem ->
                                 new WaitingConnection(connection.workspaceId(), connection.kind(), problem.type())))

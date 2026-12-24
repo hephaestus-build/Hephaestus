@@ -117,7 +117,7 @@ class ProviderWriteOnceTest extends BaseUnitTest {
             case GITLAB ->
                 GitLabCallsFixture.over(GitLabCallsFixture.connected(1L, origin, "token"), WebClient::builder)
                         .ofWorkspace(1L)
-                        .graphQl(PATIENCE, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+                        .graphQl(PATIENCE, operation -> {});
         };
     }
 }

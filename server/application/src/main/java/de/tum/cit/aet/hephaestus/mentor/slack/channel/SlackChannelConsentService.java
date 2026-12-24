@@ -361,8 +361,8 @@ public class SlackChannelConsentService {
     // Unlike transition(), these are guard-first and NEVER throw: a Slack channel-lifecycle event (the bot removed,
     // a channel archived/deleted/renamed) arrives asynchronously off the inbox consumer with no admin actor and no
     // opportunity to surface a 404/409 to anyone. Each wrapper re-reads the row inside its own short transaction,
-    // no-ops on an absent row or an edge that does not apply, and otherwise performs the same side effect + audit
-    // write as the corresponding transition() edge would.
+    // changes no channel if the row is absent or the edge does not apply, and otherwise performs the same side effect +
+    // audit write as the corresponding transition() edge would.
 
     /**
      * {@code channel_archive} / {@code channel_left} (and the {@code group_*} equivalents): stop ingestion but
@@ -399,14 +399,23 @@ public class SlackChannelConsentService {
     /**
      * {@code channel_deleted}: the channel and its Slack-side data are gone, so erase our copy too — the same
      * single choke point ({@link SlackIngestService#eraseChannel}) as {@code * → REVOKED} via {@link #transition}.
-     * No-op if the channel was never allow-listed or is already {@code REVOKED}.
+     * If the channel was never allow-listed or is already {@code REVOKED}, only its stored events go: a join of the app
+     * that still waits would list the deleted channel. A join that is stored right now holds the connection, so a
+     * deletion that finds no row waits for it and looks again.
      */
     public void revokeForPlatformEvent(
             long workspaceId, String slackChannelId, Instant erasedAt, String reason, EventAttempt attempt) {
         runInTx(() -> {
-            var channel = channelLocks.hold(workspaceId, slackChannelId).orElse(null);
+            SlackMonitoredChannel channel = channelLocks
+                    .hold(workspaceId, slackChannelId)
+                    .or(() -> {
+                        var _ = locks.holdActive(workspaceId, IntegrationKind.SLACK);
+                        return channelLocks.hold(workspaceId, slackChannelId);
+                    })
+                    .orElse(null);
             if (!attempt.claim("slack.channel.revoke." + workspaceId + "." + slackChannelId)) return;
             if (channel == null || channel.getConsentState() == ConsentState.REVOKED) {
+                ingestService.deleteChannelEvents(workspaceId, slackChannelId);
                 return;
             }
             ConsentState from = channel.getConsentState();

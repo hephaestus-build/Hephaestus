@@ -48,7 +48,7 @@ Keep PostgreSQL running until the servers have drained:
    The emptyDir data is disposable sandbox and cache data. Persistent volumes remain.
    If another workload's budget blocks the drain, follow its maintenance procedure.
 7. Complete the host work and uncordon the node: `kubectl uncordon <node>`.
-   Reapply the verified release with its saved values and `server.stopped=false`, as [Upgrade](./upgrade#upgrade-a-schema-compatible-release) describes.
+   Reapply the verified release with its saved values and `server.stopped=false`, as phase 3 of [Stopped schema upgrades](./upgrade#stopped-schema-upgrades) does.
    This restores the budgets. Verify that the Pods and budgets are ready before you resume reconciliation.
 
 If you set a longer drain in `server.drainTimeoutSeconds`, increase the wait timeout of step 2.

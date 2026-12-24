@@ -82,7 +82,7 @@ class SavePracticeDraftTool implements McpTool {
                                 + " For a practice in use, the folder becomes a version beside the current one: the"
                                 + " current version and its history do not change. Nobody is reviewed and no model is called. Check the folder first with"
                                 + " check_practice_files. Then try it with try_practice. Only a new draft practice is put in use"
-                                + " with put_practice_in_use after a finished trial. For a practice in use, the saved"
+                                + " with put_practice_in_use. For a practice in use, the saved"
                                 + " version applies only when an admin approves it in Practice setup in the web app;"
                                 + " this client cannot approve it. export_practice shows the folder of an existing"
                                 + " practice, such as one of the same kind. A"

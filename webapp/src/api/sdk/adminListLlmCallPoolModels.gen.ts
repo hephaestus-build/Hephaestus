@@ -10,7 +10,7 @@ import type {
 } from "../types.gen.js";
 
 /**
- * List every model that can join a pool, with the pool it is in
+ * List every model with the pool it is in
  */
 export const adminListLlmCallPoolModels = <ThrowOnError extends boolean = false>(
 	options?: Options<AdminListLlmCallPoolModelsData, ThrowOnError>,

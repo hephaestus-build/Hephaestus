@@ -76,7 +76,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     @Test
     void shouldReadTheNextPageWithARenewedTokenAndNothingAfterAReconnect() {
         connect(token(10L, 0L, GITLAB + "/", "first"));
-        var client = calls.ofWorkspace(1L).graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS);
+        var client = calls.ofWorkspace(1L).graphQl(LONGEST);
         read(client, LABELS);
 
         connect(token(10L, 0L, GITLAB, "renewed"));
@@ -93,7 +93,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"null", "{\"id\":\"1\"}"})
     void shouldHoldOnlyTheOperationThatGitLabLimitsAndStoreNoPartOfItsAnswer(String project) {
-        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS);
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST);
         // GitLab's text for the limit of one operation.
         answers.add(answer(HttpStatus.OK, """
                         {"data":{"project":%s},
@@ -128,10 +128,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
                 .header(HttpHeaders.RETRY_AFTER, "60")
                 .build());
 
-        assertEnds(
-                gitlab.graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS),
-                LABELS,
-                ProviderReply.ThrottleException.class);
+        assertEnds(gitlab.graphQl(LONGEST), LABELS, ProviderReply.ThrottleException.class);
 
         assertThatThrownBy(() -> gitlab.read(LONGEST, String.class, "/projects/{id}", 7))
                 .isInstanceOfSatisfying(
@@ -147,7 +144,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
 
     @Test
     void shouldRepeatAReadAfterAnOutageAndGiveUpAfterTheThirdAttempt() {
-        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS);
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST);
         answers.add(answer(HttpStatus.BAD_GATEWAY, "").build());
         assertThat(read(client, LABELS)).isNotNull();
         assertThat(asked).hasSize(2);
@@ -164,27 +161,21 @@ class GitLabGraphQlTest extends BaseUnitTest {
         var gitlab = calls.ofToken(GITLAB, "token");
         answers.add(answer(HttpStatus.BAD_GATEWAY, "").build());
 
-        assertEnds(
-                gitlab.graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, guarded::add),
-                NOTE,
-                WebClientResponseException.BadGateway.class);
+        assertEnds(gitlab.graphQl(LONGEST, guarded::add), NOTE, WebClientResponseException.BadGateway.class);
 
         assertThat(asked).hasSize(1);
         assertThat(guarded).containsExactly("scm.graphql.AddNote");
         ProviderWriteGuard silent = operation -> {
             throw new UnsupportedOperationException("Silent Mode");
         };
-        assertEnds(
-                gitlab.graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, silent),
-                NOTE,
-                UnsupportedOperationException.class);
-        assertEnds(gitlab.graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS), NOTE, IllegalStateException.class);
+        assertEnds(gitlab.graphQl(LONGEST, silent), NOTE, UnsupportedOperationException.class);
+        assertEnds(gitlab.graphQl(LONGEST), NOTE, IllegalStateException.class);
         assertThat(asked).as("a refused write leaves not at all").hasSize(1);
     }
 
     @Test
     void shouldGiveOutTheAnswerOfAWriteThatHappenedBesideALimit() {
-        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, operation -> {});
         String limit = """
                 {"data":{"createNote":%s},"errors":[{"message":"This endpoint has been requested too many times."}]}
                 """;
@@ -203,7 +194,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     /** The write may have happened, so its writer must read GitLab before it writes again. */
     @Test
     void shouldGiveTheWriterAnErrorThatNamesNoLimitAlsoWhenItSpentTheLastCall() {
-        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, operation -> {});
         answers.add(answer(HttpStatus.OK, """
                         {"data":{"createNote":null},"errors":[{"message":"Internal server error"}]}
                         """)
@@ -221,7 +212,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
     @ParameterizedTest
     @CsvSource({"429, 5", "403, 0"})
     void shouldEndAWriteThatAStatusRefusedForALimit(int status, String remaining) {
-        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS, operation -> {});
+        var client = calls.ofToken(GITLAB, "token").graphQl(LONGEST, operation -> {});
         answers.add(ClientResponse.create(HttpStatus.valueOf(status))
                 .header(HttpHeaders.CONTENT_TYPE, "application/graphql-response+json")
                 .header("RateLimit-Remaining", remaining)
@@ -242,8 +233,7 @@ class GitLabGraphQlTest extends BaseUnitTest {
                         {"errors":[{"message":"refused","extensions":{"type":"%s"}}]}
                         """.formatted(type)).build());
 
-        var failure = catchThrowable(
-                () -> read(calls.ofWorkspace(1L).graphQl(LONGEST, GitLabCallsFixture.NO_DOCUMENTS), LABELS));
+        var failure = catchThrowable(() -> read(calls.ofWorkspace(1L).graphQl(LONGEST), LABELS));
 
         assertThat(failure == null).isEqualTo(status == 200);
 

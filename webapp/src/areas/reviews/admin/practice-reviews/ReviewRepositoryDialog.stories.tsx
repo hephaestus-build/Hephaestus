@@ -1,0 +1,116 @@
+import { expect, fn, screen, within } from "storybook/test";
+import preview from "#.storybook/preview";
+
+import { expectSettledVisible } from "@/stories/overlay";
+
+import { ReviewRepositoryDialog } from "./ReviewRepositoryDialog";
+
+const meta = preview.meta({
+	component: ReviewRepositoryDialog,
+	args: {
+		workspaceSlug: "aet",
+		open: true,
+		repositories: {
+			status: "ready",
+			options: [
+				{ itemId: "300", name: "ls1intum/hephaestus" },
+				{ itemId: "301", name: "ls1intum/artemis" },
+			],
+		},
+		pending: false,
+		onSubmit: fn(),
+		onClose: fn(),
+	},
+	argTypes: { repositories: { control: false } },
+	tags: ["autodocs"],
+});
+
+const openDialog = async () => {
+	const dialog = await screen.findByRole("dialog", { name: "Review repository" });
+	await expectSettledVisible(dialog);
+	return within(dialog);
+};
+
+/** Nothing starts without a repository and a budget, and the form says what the budget limits. */
+export const Default = meta.story({
+	play: async ({ args, userEvent }) => {
+		const dialog = await openDialog();
+		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await expect(dialog.getByText("Choose a repository.")).toBeVisible();
+		await expect(dialog.getByText(/^Enter an amount in US dollars/u)).toBeVisible();
+		await expect(args.onSubmit).not.toHaveBeenCalled();
+
+		await userEvent.click(dialog.getByRole("combobox", { name: /^Repository/u }));
+		await userEvent.click(await screen.findByRole("option", { name: "ls1intum/artemis" }));
+		await userEvent.type(dialog.getByRole("textbox", { name: "Budget (USD)" }), "12.50");
+		await expect(
+			dialog.getByText(
+				"The review stops when it has spent $12.50. Its report keeps what it recorded until then.",
+			),
+		).toBeVisible();
+		await userEvent.click(dialog.getByRole("button", { name: "Review repository" }));
+		await expect(args.onSubmit).toHaveBeenCalledOnce();
+		await expect(args.onSubmit).toHaveBeenCalledWith({
+			repositoryItemId: "301",
+			budgetUsd: "12.50",
+		});
+	},
+});
+
+export const Loading = meta.story({
+	args: { repositories: { status: "loading" } },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText("Loading repositories…")).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+	},
+});
+
+export const NoRepositories = meta.story({
+	args: { repositories: { status: "ready", options: [] } },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByRole("link", { name: "Integrations" })).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Review repository" })).toBeDisabled();
+	},
+});
+
+export const RepositoriesFailed = meta.story({
+	args: {
+		repositories: { status: "error", error: { status: 500 }, pending: false, onRetry: fn() },
+	},
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText("We could not load repositories")).toBeVisible();
+		await expect(dialog.getByRole("button", { name: "Retry" })).toBeEnabled();
+	},
+});
+
+export const Requesting = meta.story({
+	args: { pending: true },
+	play: async ({ args, userEvent }) => {
+		const dialog = await openDialog();
+		await expect(dialog.getByRole("button", { name: "Requesting review…" })).toHaveAttribute(
+			"aria-disabled",
+			"true",
+		);
+		await userEvent.keyboard("{Escape}");
+		await expect(args.onClose).not.toHaveBeenCalled();
+	},
+});
+
+export const Refused = meta.story({
+	args: { error: "A repository review is already active in this workspace." },
+	play: async () => {
+		const dialog = await openDialog();
+		await expect(dialog.getByText("We could not start the review")).toBeVisible();
+		await expect(
+			dialog.getByText("A repository review is already active in this workspace."),
+		).toBeVisible();
+	},
+});
+
+export const Reflow = meta.story({
+	parameters: { chromatic: { viewports: [320] } },
+	globals: { viewport: { value: "reflow" } },
+});

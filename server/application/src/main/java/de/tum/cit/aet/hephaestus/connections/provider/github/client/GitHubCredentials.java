@@ -54,7 +54,12 @@ class GitHubCredentials {
             long workspaceId, ConnectionFencingToken began, ConnectionPurpose purpose, @Nullable Long recordedOn) {
         return left -> current(
                 recordedOn,
-                connections.follow(workspaceId, began.connectionId(), began.lifecycleGeneration(), purpose),
+                connections.follow(
+                        workspaceId,
+                        IntegrationKind.GITHUB,
+                        began.connectionId(),
+                        began.lifecycleGeneration(),
+                        purpose),
                 left);
     }
 

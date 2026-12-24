@@ -7,31 +7,27 @@ The migration Job changes the tables, the columns and the saved events by itself
 
 Before the window, change these names in your own dashboards, alert rules and scripts:
 
-| Before                                                                    | Now                                                                                |
-| ------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| `integration_consumer_poison_total`                                       | `integration_inbox_dead_letters_total`                                             |
-| `integration_consumer_inbox_*`                                            | `integration_inbox_*`                                                              |
-| `integration_consumer_*`                                                  | `integration_inbox_*`                                                              |
-| `integration_message_*`                                                   | `integration_event_*`                                                              |
-| `integration_provider_repair_*`                                           | `integration_provider_resource_cleanup_*`                                          |
-| Alert `HephaestusConsumerPoison`                                          | `HephaestusInboxDeadLetter`                                                        |
-| Alert `HephaestusConsumerHandlerTimedOut`                                 | `HephaestusInboxHandlerTimedOut`                                                   |
-| Alert `HephaestusConsumerRetryStalled`                                    | `HephaestusInboxRetryStalled`                                                      |
-| Alert `HephaestusProviderRemovalNeedsConfirmation`                        | `HephaestusProviderResourceCleanupNeedsConfirmation`                               |
-| Page **Provider removals** under **Instance administration**              | **Provider resource cleanup**                                                      |
-| Health component `integrationConsumer`                                    | `inbox`                                                                            |
-| `/admin/integration/dead-letters`                                         | `/admin/dead-letters`                                                              |
-| `/workspaces/{workspaceSlug}/integrations/dead-letters`                   | `/workspaces/{workspaceSlug}/dead-letters`                                         |
-| `/admin/provider-resource-repairs`                                        | `/admin/provider-resource-cleanup`                                                 |
-| `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs` | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup` |
-| `/workspaces/gitlab/preflight`                                            | `/workspaces/gitlab/token-validation`                                              |
-| `GET /workspaces/{workspaceSlug}/connections/outline/token`               | `GET /workspaces/{workspaceSlug}/connections/outline/api-key`                      |
-| `teamId` of an identity in `POST /admin/person-data/preview`              | `providerTeamId`                                                                   |
-| `event.name` of a log record: `integration.message.*`                     | `integration.event.*`                                                              |
+| Before                                                                                      | Now                                                                                |
+| ------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
+| `integration_consumer_inbox_*`                                                              | `integration_inbox_*`                                                              |
+| `integration_consumer_*`, but not `integration_consumer_poison_total`                       | `integration_inbox_*`                                                              |
+| `integration_message_*`                                                                     | `integration_event_*`                                                              |
+| `integration_provider_repair_*`                                                             | `integration_provider_resource_cleanup_*`                                          |
+| Alert `HephaestusConsumerHandlerTimedOut`                                                   | `HephaestusInboxHandlerTimedOut`                                                   |
+| Alert `HephaestusConsumerRetryStalled`                                                      | `HephaestusInboxRetryStalled`                                                      |
+| Alert `HephaestusProviderRemovalNeedsConfirmation`                                          | `HephaestusProviderResourceCleanupNeedsConfirmation`                               |
+| Page **Provider removals** under **Instance administration**                                | **Provider resource cleanup**                                                      |
+| Health component `integrationConsumer`                                                      | `inbox`                                                                            |
+| `/admin/provider-resource-repairs`                                                          | `/admin/provider-resource-cleanup`                                                 |
+| `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-repairs`                   | `/workspaces/{workspaceSlug}/connections/{connectionId}/provider-resource-cleanup` |
+| `/workspaces/gitlab/preflight`                                                              | `/workspaces/gitlab/token-validation`                                              |
+| `GET /workspaces/{workspaceSlug}/connections/outline/token`                                 | `GET /workspaces/{workspaceSlug}/connections/outline/api-key`                      |
+| `teamId` of an identity in `POST /admin/person-data/preview`                                | `providerTeamId`                                                                   |
+| `event.name` of a log record: `integration.message.*`, but not `integration.message.failed` | `integration.event.*`                                                              |
 
 To replace an Outline API key, send `PUT /workspaces/{workspaceSlug}/connections/{connectionId}/token`.
 The server ignores a field that it does not know. With `teamId`, a request for an Outline person runs without the team.
-The record `integration.event.captured` tells you that an event became a dead letter. Change each log alert on the old name.
+The record `integration.event.captured` tells you that an event became a failed event. Change each log alert on the old name.
 
 Fields of the API changed too. The API description of this release has the names.
 Logger names and the value of `error.type` in metrics change with the classes. A log search or a log level setting with an old name no longer matches.

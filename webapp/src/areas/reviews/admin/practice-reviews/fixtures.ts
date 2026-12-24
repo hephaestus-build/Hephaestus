@@ -354,7 +354,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Logic that lives in a controller can only be tested through HTTP, so it tends not to be tested at all.",
 		whatGoodLooksLike:
 			"The controller method reads as a list of three steps and names a service that does the work.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "2",
@@ -393,7 +393,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 		whyItMatters:
 			"A red build should say what broke before anyone opens the file; a name like testCache2 makes the reader run the test to find out.",
 		whatGoodLooksLike: "The failure line of a broken build reads as a sentence about the system.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "5",
@@ -406,7 +406,7 @@ const PRACTICE_SPECS: PracticeSpec[] = [
 			"Six months later the diff still says what changed. Nothing else records why, so the next person reverses the decision without knowing there was one.",
 		whatGoodLooksLike:
 			"A reviewer who was not in the room can tell what problem the change is answering.",
-		feedbackMode: "APPROVE_FIRST",
+		feedbackMode: "AUTOMATIC",
 	},
 	{
 		id: "6",
@@ -1333,7 +1333,7 @@ export const REVIEW_FIXTURE: ReviewSpec[] = [
 				id: "44444444-6666-6666-6666-666666666666",
 				summary: "A dropped delivery is logged at debug and never counted",
 				explanation:
-					"When the backoff gives up, the handler writes a debug line and returns. Nothing increments a counter and nothing reaches the dead-letter queue, so a provider outage looks identical to a quiet afternoon on every dashboard the team has.",
+					"When the backoff gives up, the handler writes a debug line and returns. Nothing increments a counter and nothing keeps the failed event, so a provider outage looks identical to a quiet afternoon on every dashboard the team has.",
 				practiceSlug: "errors-carry-context",
 				outcome: "NOT_MET",
 				recordedAt: "2026-07-29T08:12:00Z",
@@ -2494,10 +2494,8 @@ function toReview(review: ReviewSpec): ReviewSummary {
 		// No review stores a setup or an audience yet: each reads as older (ADR 0167).
 		setup: null,
 		versionKind: scan ? "REPOSITORY_COMMIT" : "ITEM_REVISION",
-		audience: {
-			kind: scan || originOf(review) === "TRIAL" ? "OPERATIONAL" : "PERSONAL",
-			teamProjectId: null,
-		},
+		// The server counts no outcome of a personal review: see personalReview.
+		audience: { kind: "OPERATIONAL", teamProjectId: null },
 		reviewedVersion: null,
 		coverage: coverageOf(practices),
 		change: null,
@@ -2529,6 +2527,16 @@ function hiddenRuntime(runtime: ReviewDetail["runtime"]): ReviewDetail["runtime"
 			})),
 		}
 	);
+}
+
+/** The review of one person's work, as staff read it: every practice with its state, and no outcome. */
+export function personalReview<T extends ReviewSummary>(review: T): T {
+	return {
+		...review,
+		audience: { kind: "PERSONAL", teamProjectId: null },
+		practices: review.practices.map((practice) => ({ ...practice, results: null })),
+		results: null,
+	};
 }
 
 /**
@@ -2672,7 +2680,6 @@ function detailOf(summary: ReviewSummary, jobs: ReviewJob[] | null): ReviewDetai
 		runtime: jobs === null ? null : { jobs },
 		usage: usageOf(jobs ?? []),
 		generatedPaths: null,
-		evidence: [],
 	};
 }
 

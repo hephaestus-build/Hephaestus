@@ -264,6 +264,8 @@ class OwnerFunctionsDatabaseTest {
     void shouldPurgeTheConversationsOfEveryOwnerInTheWorkspaceOnly() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_purge", SEEDED);
 
+        keptPlaces(database);
+
         sweepAsApplication(database, RowSweepRule.WORKSPACE_PURGE, 1, null);
 
         try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
@@ -272,6 +274,18 @@ class OwnerFunctionsDatabaseTest {
                     .containsExactly(BO_ELSEWHERE);
             assertThat(owner.queryForList("SELECT id FROM conversation_entry ORDER BY id", UUID.class))
                     .containsExactly(BO_ELSEWHERE_OLD, BO_TIE, BO_REDACTED);
+            assertThat(owner.queryForList("SELECT locator FROM feedback_copy_location", String.class))
+                    .containsExactly("https://places.example/2");
+        }
+    }
+
+    /** Where a deleted copy of Bo's feedback is outside Hephaestus, in each workspace. */
+    private static void keptPlaces(TestDatabase database) throws SQLException {
+        try (Connection connection = connect(PostgreSQLTestContainer.asOwner(database))) {
+            jdbc(connection).execute("""
+                    INSERT INTO feedback_copy_location (workspace_id, copy_id, locator, recorded_at, person_account_id)
+                    SELECT w, gen_random_uuid(), 'https://places.example/' || w, now(), 12 FROM generate_series(1, 2) w
+                    """);
         }
     }
 
@@ -294,6 +308,8 @@ class OwnerFunctionsDatabaseTest {
     @Test
     void shouldMergeTheAbsorbedMainAndMoveEveryOtherConversationToTheClaimingAccount() throws Exception {
         TestDatabase database = TestDatabaseCleanup.copyDatabase("hephaestus_owner_functions_absorb", SEEDED);
+
+        keptPlaces(database);
 
         sweepAsApplication(database, RowSweepRule.ACCOUNT_ABSORB, 12, 11L);
 
@@ -325,6 +341,9 @@ class OwnerFunctionsDatabaseTest {
                             ADA_MAIN))
                     .as("the Slack DM moves to the claiming main, which had none")
                     .isEqualTo("T1 U12 D12");
+            assertThat(owner.queryForList("SELECT person_account_id FROM feedback_copy_location", Long.class))
+                    .as("the kept places of deleted copies follow their account in every workspace")
+                    .containsExactly(11L, 11L);
         }
     }
 

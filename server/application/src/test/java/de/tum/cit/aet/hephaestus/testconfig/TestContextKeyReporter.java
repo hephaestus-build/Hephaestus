@@ -44,10 +44,13 @@ import org.springframework.util.ReflectionUtils;
  *
  * <p>{@code boot} says whether the cache lacked the context before the class ran, {@code dirties} whether the class
  * closes its context, and {@code order} counts the classes of this JVM.
+ *
+ * <p>Only the integration tier has shards, so only its Gradle task sets {@value #ENABLED}.
  */
 public class TestContextKeyReporter implements TestExecutionListener {
 
     private static final Logger log = LoggerFactory.getLogger(TestContextKeyReporter.class);
+    private static final String ENABLED = "hephaestus.test.context-keys";
     private static final String ROOT_PACKAGE = "de.tum.cit.aet.hephaestus";
     private static final List<Class<? extends Annotation>> CONFIGURATION =
             List.of(BootstrapWith.class, ContextConfiguration.class, ContextHierarchy.class);
@@ -59,6 +62,7 @@ public class TestContextKeyReporter implements TestExecutionListener {
 
     @Override
     public void beforeTestClass(TestContext testContext) {
+        if (!Boolean.getBoolean(ENABLED)) return;
         boot = !testContext.hasApplicationContext();
         order = classes.incrementAndGet();
     }
@@ -66,6 +70,7 @@ public class TestContextKeyReporter implements TestExecutionListener {
     // After the class, so that the scan's own log lines fall under the levels of the loaded context.
     @Override
     public void afterTestClass(TestContext testContext) {
+        if (!Boolean.getBoolean(ENABLED)) return;
         Class<?> testClass = testContext.getTestClass();
         boolean dirties = TestContextAnnotationUtils.findMergedAnnotation(testClass, DirtiesContext.class) != null
                 || Arrays.stream(ReflectionUtils.getUniqueDeclaredMethods(testClass))

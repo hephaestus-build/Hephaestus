@@ -49,7 +49,7 @@ public class ProviderEventPersonDataCatalog implements PersonDataCatalog {
                         "id",
                         "",
                         INBOX_ERASURE_ORDER),
-                // The account that replayed a dead letter. The event stays; only the attribution goes.
+                // The account that replayed a failed event. The event stays; only the attribution goes.
                 new LiveJdbcPersonDataStore(
                         jdbc,
                         mapper,

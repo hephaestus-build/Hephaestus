@@ -132,7 +132,9 @@ class ConnectionLifecycleIntegrationTest extends BaseIntegrationTest {
             var row = current(original);
             row.setCredentials(new BearerToken("new-generation", null), credentials);
             return connectionLifecycle.connect(
-                    row, new ReconnectSource(new BearerToken("new-generation", null), row.getId(), "group"), null);
+                    row,
+                    new ReconnectSource(new BearerToken("new-generation", null), row.getId(), "group", row.getConfig()),
+                    null);
         }));
         assertThat(active.getId()).isEqualTo(original.getId());
         assertThat(active.getLifecycleGeneration()).isEqualTo(original.getLifecycleGeneration() + 2);

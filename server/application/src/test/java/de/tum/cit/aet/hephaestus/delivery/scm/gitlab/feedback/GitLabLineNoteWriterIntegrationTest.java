@@ -131,8 +131,7 @@ class GitLabLineNoteWriterIntegrationTest extends AbstractFeedbackDeliveryIntegr
                     .build());
         });
         var writer = new GitLabLineNoteWriter(
-                gitlab.provider(),
-                calls,
+                GitLabCallsFixture.withGraphQlOf(gitlab.graphQl(), calls),
                 new GitLabNotesApi(guard),
                 guard,
                 targets,

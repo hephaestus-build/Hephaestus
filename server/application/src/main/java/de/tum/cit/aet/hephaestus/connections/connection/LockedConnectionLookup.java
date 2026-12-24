@@ -32,8 +32,8 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * Finds the connections that the sender of an event names, locks them, and compares them with the sender again. A
- * workspace outside the instance's scope filter receives nothing. A paused one receives only an event that ends our
- * access, and the click of a person on a button that Hephaestus sent.
+ * workspace outside the instance's scope filter receives nothing. A paused one receives only an event that only removes,
+ * and the click of a person on a button that Hephaestus sent.
  *
  * <p>The candidates are read before the locks, also those that are not active, so that each refusal has a reason.
  */

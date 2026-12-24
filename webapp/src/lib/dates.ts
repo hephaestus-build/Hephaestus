@@ -1,4 +1,4 @@
-import { format, isSameDay, isSameMonth, isSameYear } from "date-fns";
+import { format, formatDistance, isSameDay, isSameMonth, isSameYear } from "date-fns";
 
 export const DATE_LOCALE = "en-GB";
 
@@ -36,6 +36,14 @@ export function asDate(value: DateLike): Date | undefined {
 	}
 	const date = value instanceof Date ? value : new Date(value);
 	return Number.isNaN(date.getTime()) ? undefined : date;
+}
+
+/**
+ * How long ago `date` was. `now` comes from a clock that ticks, so an event that just arrived can be newer than it. Such
+ * a time still reads as past.
+ */
+export function timeAgo(date: Date, now: number): string {
+	return formatDistance(Math.min(date.getTime(), now), now, { addSuffix: true });
 }
 
 /**

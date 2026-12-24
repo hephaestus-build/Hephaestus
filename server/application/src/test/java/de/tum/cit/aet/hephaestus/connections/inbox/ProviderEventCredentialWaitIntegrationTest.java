@@ -243,14 +243,14 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
     }
 
     @Test
-    void shouldDeleteAnEventThatWaitedForTheRetentionOfADeadLetter() {
+    void shouldDeleteAnEventThatWaitedForTheRetentionOfAFailedEvent() {
         var connection = connected(IntegrationKind.GITLAB);
         var ids = new ArrayList<Long>();
         for (String name : List.of("expired", "recent", "replayed")) ids.add(stored(connection, name));
         refuse(connection);
         for (long id : ids) failures.handleFailure(claim(id), unauthorized());
         long due = stored(connection, "due");
-        long retention = properties.deadLetterRetention().toSeconds();
+        long retention = properties.failedEventRetention().toSeconds();
         age(ids.get(0), retention + 3600);
         age(ids.get(1), retention - 3600);
         age(ids.get(2), retention + 3600);
@@ -262,6 +262,38 @@ class ProviderEventCredentialWaitIntegrationTest extends BaseIntegrationTest {
 
         assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
                 .containsExactly(ids.get(1), ids.get(2), due);
+    }
+
+    @Test
+    void shouldDeleteAnEventThatWaitedAsLongForTheResumeOfItsWorkspaceButNeverARemoval() {
+        var suspended = connected(IntegrationKind.SLACK);
+        long expired = stored(suspended, "expired");
+        long recent = stored(suspended, "recent");
+        assertThat(store.store(List.of(new Arrival(
+                        suspended.getWorkspaceId(),
+                        IntegrationKind.SLACK,
+                        "slack.T1.D9.message_im",
+                        "deletion",
+                        true,
+                        Map.of(),
+                        new byte[0]))))
+                .isOne();
+        long active = stored(connected(IntegrationKind.GITLAB), "active");
+        long retention = properties.failedEventRetention().toSeconds();
+        jdbc.update(
+                "UPDATE provider_event SET received_at = now() - make_interval(secs => ?) WHERE id <> ?",
+                retention + 3600,
+                recent);
+        age(recent, retention - 3600);
+        jdbc.update("UPDATE workspace SET status = 'SUSPENDED' WHERE id = ?", suspended.getWorkspaceId());
+
+        ScheduledLocks.free(jdbc, ProviderEventConsumer.class, "deleteEnded");
+        consumer.deleteEnded();
+
+        assertThat(jdbc.queryForList("SELECT id FROM provider_event ORDER BY id", Long.class))
+                .doesNotContain(expired)
+                .contains(recent, active)
+                .hasSize(3);
     }
 
     /** Every waiting event is due at once when the credential works again. */

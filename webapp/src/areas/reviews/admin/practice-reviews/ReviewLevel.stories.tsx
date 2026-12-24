@@ -9,7 +9,11 @@ import type {
 } from "@/api/types.gen";
 import { eventLabel } from "@/areas/reviews/practice-trace/fixtures";
 import { ReviewRequestedNotice } from "@/areas/reviews/practice-trace/ReviewRequestedNotice";
-import { UTC_DAY_TITLE, WITHHELD_CONTENT } from "@/areas/reviews/vocabulary/review-content-state";
+import {
+	PERSONAL_OUTCOMES,
+	UTC_DAY_TITLE,
+	WITHHELD_CONTENT,
+} from "@/areas/reviews/vocabulary/review-content-state";
 import { DetailStackLink } from "@/components/layout/detail-drawer/DetailStackLink";
 import { REVIEW_STATUS_DEFS } from "@/components/practice-vocabulary/review-status-defs";
 import { formatCalendarDate } from "@/lib/dates";
@@ -29,6 +33,7 @@ import { levelsOpenedBy, listOpenedBy } from "@/test/detail-stack";
 
 import {
 	feedbackCounts,
+	personalReview,
 	reviewDetailBackingOff,
 	reviewDetailCancelledOnBudget,
 	reviewDetailCompleted,
@@ -198,6 +203,23 @@ export const EvidenceNoLongerAvailable = meta.story({
 	},
 });
 
+/**
+ * The review of one person's work: staff read its work, status and practices, and no outcome. No row
+ * claims that a practice recorded nothing.
+ */
+export const PersonalReview = meta.story({
+	args: { review: ready(personalReview(reviewDetailCompleted)) },
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText(PERSONAL_OUTCOMES)).toBeVisible();
+		const list = panel.getByRole("list", { name: "Every practice in this review" });
+		const done = list.querySelector('[data-practice-status="DONE"]');
+		await expect(done).toHaveTextContent("Done");
+		await expect(list).not.toHaveTextContent(/No observations|\d+ met/u);
+		await expect(panel.queryByRole("link", { name: /met|problems/iu })).toBeNull();
+	},
+});
+
 export const PracticesWithTheirState = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
@@ -273,6 +295,40 @@ export const PracticeCountsOpenTheirResults = meta.story({
 		await expect(
 			list.queryByRole("link", { name: `View problems, ${secondPractice.practiceName}` }),
 		).toBeNull();
+	},
+});
+
+/**
+ * A practice whose run produced an observation that Hephaestus refused is done, and it says why it holds no
+ * observation, so it never reads as a practice that found nothing.
+ */
+export const PracticeWithRefusedObservation = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailCompleted,
+			practices: [
+				{
+					...firstPractice,
+					status: "DONE",
+					reason: "quote_unverified",
+					results: { met: 0, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+				},
+				{
+					...secondPractice,
+					status: "DONE",
+					reason: null,
+					results: { met: 1, notMet: 0, doesNotApply: 0, couldNotDetermine: 0 },
+				},
+			],
+		}),
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		const list = panel.getByRole("list", { name: "Every practice in this review" });
+		const [refused, recorded] = list.querySelectorAll('[data-practice-status="DONE"]');
+		await expect(refused).toHaveTextContent(/failed one of Hephaestus’s checks/u);
+		await expect(recorded).toHaveTextContent(/1 met/u);
+		await expect(recorded).not.toHaveTextContent(/failed one of Hephaestus’s checks/u);
 	},
 });
 
@@ -702,12 +758,12 @@ export const ScanWithManyRuns = meta.story({
 	args: { review: ready(reviewDetailScanManyJobs), onRequestReview: undefined },
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
-		panel.getByText("Scan");
+		panel.getByText("Review of the repository");
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
 		await expect(panel.queryByText(/observations and feedback/u)).not.toBeInTheDocument();
-		await expect(panel.getByRole("link", { name: "Open the scan report" })).toHaveAttribute(
+		await expect(panel.getByRole("link", { name: "Open the report" })).toHaveAttribute(
 			"href",
-			expect.stringContaining(`/admin/practices/scans/${reviewDetailScanManyJobs.id}`),
+			expect.stringContaining(`/admin/practices/reviews/${reviewDetailScanManyJobs.id}/report`),
 		);
 		const runs = within(panel.getByRole("list", { name: "Timing" })).getAllByRole("listitem");
 		await expect(runs).toHaveLength(reviewDetailScanManyJobs.runtime?.jobs.length ?? 0);
@@ -731,6 +787,34 @@ export const PartialScan = meta.story({
 		await expect(panel.getByText("Its observations cover only the work it reached.")).toBeVisible();
 		await expect(panel.getByText("Files: 3 reviewed, 1 reused, 4 listed")).toBeVisible();
 		await expect(panel.queryByText("Feedback", { exact: true })).not.toBeInTheDocument();
+	},
+});
+
+/** A practice about the repository itself judges no file, so its row counts none. */
+export const PracticeAboutTheRepositoryItself = meta.story({
+	args: {
+		review: ready({
+			...reviewDetailScanManyJobs,
+			practices: reviewDetailScanManyJobs.practices.slice(0, 1).flatMap((practice) => [
+				{
+					...practice,
+					itemCounts: { listed: 4, reviewed: 4, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+				{
+					...practice,
+					practiceSlug: "states-its-license",
+					practiceName: "The repository states its license",
+					level: "ITEM" as const,
+					itemCounts: { listed: 1, reviewed: 1, reused: 0, withheld: 0, notReviewed: 0 },
+				},
+			]),
+		}),
+		onRequestReview: undefined,
+	},
+	play: async () => {
+		const panel = within(await settledDrawerPanel());
+		await expect(panel.getByText("The repository states its license")).toBeVisible();
+		await expect(panel.getAllByText(/^Files:/u)).toHaveLength(1);
 	},
 });
 
@@ -832,7 +916,7 @@ export const CancelledOnBudget = meta.story({
 	play: async () => {
 		const panel = within(await settledDrawerPanel());
 		within(panel.getByRole("list", { name: "History" })).getByText(
-			"The scan’s budget was used up.",
+			"The review’s budget was used up.",
 		);
 	},
 });

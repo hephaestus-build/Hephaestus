@@ -87,9 +87,10 @@ class ReviewRequestAdmission {
                     request.workspaceId(), ReviewKind.SCAN, List.of(ReviewStatus.QUEUED, ReviewStatus.RUNNING));
             if (active.isPresent()) {
                 var refusal = new ReviewRequestRejected(
-                        ReviewRequestRejected.Reason.SCAN_ACTIVE, "A scan is already active in this workspace.");
+                        ReviewRequestRejected.Reason.SCAN_ACTIVE,
+                        "A repository review is already active in this workspace.");
                 refusal.getBody()
-                        .setProperty("activeScanId", active.orElseThrow().getId());
+                        .setProperty("activeReviewId", active.orElseThrow().getId());
                 throw refusal;
             }
         }
@@ -101,7 +102,7 @@ class ReviewRequestAdmission {
     private static ReviewRequestRejected replayConflict(Review prior) {
         var refusal = new ReviewRequestRejected(
                 ReviewRequestRejected.Reason.REQUEST_CONFLICT, "This request key has a different body.");
-        if (prior.getKind() == ReviewKind.SCAN) refusal.getBody().setProperty("scanId", prior.getId());
+        if (prior.getKind() == ReviewKind.SCAN) refusal.getBody().setProperty("reviewId", prior.getId());
         return refusal;
     }
 }

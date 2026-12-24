@@ -307,7 +307,7 @@ class SlackIngestOutsideTransactionsIntegrationTest extends BaseIntegrationTest 
                 IntegrationKind.SLACK,
                 verified.subject(),
                 delivery,
-                verified.endsAccess(),
+                verified.onlyRemoves(),
                 verified.headers(),
                 payload)));
         return Objects.requireNonNull(

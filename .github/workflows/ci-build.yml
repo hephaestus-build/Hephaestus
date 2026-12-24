@@ -218,12 +218,11 @@ jobs:
     name: Database migrations
     if: inputs.contracts_changed == 'true' && (inputs.queue_tier == 'true' || inputs.migrations_changed == 'true' || inputs.database_tier == 'true')
     runs-on: ubuntu-latest
-    # Above the 30-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
-    timeout-minutes: 40
+    # Above the 20-minute limit of `databaseTest`, so the task limit ends a hang and the reports upload.
+    timeout-minutes: 30
     permissions:
       contents: read
       actions: read
-      checks: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -245,25 +244,13 @@ jobs:
         with:
           phase: wait
       - name: Run database contract tests
-        run: |
-          POSTGRES_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${POSTGRES_PASSWORD}"
-          export POSTGRES_PASSWORD
-          SPRING_LIQUIBASE_PASSWORD="$(openssl rand -hex 24)"
-          SPRING_DATASOURCE_PASSWORD="$(openssl rand -hex 24)"
-          echo "::add-mask::${SPRING_LIQUIBASE_PASSWORD}"
-          echo "::add-mask::${SPRING_DATASOURCE_PASSWORD}"
-          export SPRING_LIQUIBASE_PASSWORD SPRING_DATASOURCE_PASSWORD
-          docker run -d --name postgres-db \
-            -e POSTGRES_DB=hephaestus -e POSTGRES_PASSWORD -e POSTGRES_USER=root \
-            -p 5432:5432 hephaestus-postgres:ci
-          trap 'docker stop postgres-db 2>/dev/null; docker rm postgres-db 2>/dev/null' EXIT
-          node scripts/wait-for-postgres.ts postgres-db
-          node scripts/setup-database-roles.ts postgres-db hephaestus
-
-          export SPRING_DATASOURCE_URL="jdbc:postgresql://localhost:5432/hephaestus"
-          export SPRING_DATASOURCE_USERNAME="hephaestus_app"
-          (cd server && ./gradlew :application:databaseTest -PpackagedServer=true)
+        working-directory: server
+        env:
+          HEPHAESTUS_TEST_POSTGRES_IMAGE: hephaestus-postgres:ci
+          # As in the integration jobs: the runner is discarded after the job, so nothing removes containers.
+          TESTCONTAINERS_RYUK_DISABLED: "true"
+        # Two workers is the default for a contributor's machine; this runner has four cores for the four test JVMs.
+        run: ./gradlew :application:databaseTest -PpackagedServer=true --max-workers=4
 
       - name: Upload test results
         if: ${{ !cancelled() }}

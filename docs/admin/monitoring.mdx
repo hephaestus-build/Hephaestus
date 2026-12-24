@@ -130,13 +130,25 @@ Before you turn it on:
 
    Replace `<key>` with the key of your paging service, and `<id>` with the check ID that your dead-man service gives you.
 
+   If your mail relay accepts your server without a login, remove `auth_username` and `auth_password_file`.
+   If you have no paging service, send `critical` alerts by email too, and give their route a shorter `repeat_interval`.
+
+   If you have no dead-man service, send `HephaestusWatchdog` by email with a `repeat_interval` of `24h`.
+   A day without this email then means that the monitoring does not work.
+   This is weaker than a dead-man check: a person must notice that the email is missing.
+
+   Test the file with `amtool check-config alertmanager.yml`.
+   This checks the syntax. It does not contact a receiver.
+
 2. Put it in a Secret in the release's namespace, with any password file beside it:
    `kubectl create secret generic hephaestus-alertmanager --from-file=alertmanager.yml --from-file=smtp-password`.
+   Without a password file, leave out `--from-file=smtp-password`.
 3. Set `observability.stack.alertmanager.configSecret` to the Secret's name.
 4. Set `networkPolicy.kubernetesApi`. VictoriaMetrics finds the Pods through the Kubernetes API, with a Role in the release's namespace.
 
 Alertmanager reaches its receivers on ports 443, 465 and 587 of `networkPolicy.externalEgress`.
 Silences live only until Alertmanager restarts.
+Alertmanager reads the Secret when it starts. After you change the Secret, restart the Alertmanager Deployment of the release with `kubectl rollout restart`.
 
 The stack needs no host path and no cluster-wide access, so it does not run the node and cluster exporters.
 It can scrape a node-exporter that runs outside the release: see [Scrape node-exporter](#scrape-node-exporter).
@@ -319,8 +331,8 @@ An `increase` rule needs at least two samples.
 It cannot recover an event that occurred before its first sample.
 Scraping does not replace warning and error logs.
 
-The poison counter counts the events that became dead letters.
-The dead letters themselves stay in the provider event inbox until you replay them or their retention ends.
+`integration_inbox_failed_events_total` counts the events that became failed events.
+The events themselves stay in the provider event inbox until you replay them or their retention ends.
 See [Webhook ingestion operations](./webhook-ingestion-operations.mdx#what-to-alert-on).
 
 Prometheus evaluates rules.

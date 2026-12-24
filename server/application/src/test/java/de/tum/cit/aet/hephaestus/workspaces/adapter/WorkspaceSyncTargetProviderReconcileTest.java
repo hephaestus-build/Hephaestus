@@ -158,7 +158,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
         first.setId(SYNC_TARGET_ID);
         RepositoryToMonitor second = monitor(NATIVE_ID, OLD_NAME);
         second.setId(SYNC_TARGET_ID + 1);
-        when(repositoryToMonitorRepository.findByNativeIdOnSourceProvider(NATIVE_ID, PROVIDER_ID))
+        when(repositoryToMonitorRepository.findByNativeIdsOnSourceProvider(List.of(NATIVE_ID), PROVIDER_ID))
                 .thenReturn(List.of(first, second));
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID)).thenReturn(Optional.of(first));
         when(repositoryToMonitorRepository.findById(SYNC_TARGET_ID + 1)).thenReturn(Optional.of(second));
@@ -173,7 +173,7 @@ class WorkspaceSyncTargetProviderReconcileTest extends BaseUnitTest {
     void shouldNotRekeyByNameWhenTheWebhookCarriesNoStableId() {
         provider.reconcileMonitorsOfRepository(PROVIDER_ID, null, NEW_NAME);
 
-        verify(repositoryToMonitorRepository, never()).findByNativeIdOnSourceProvider(any(), any());
+        verify(repositoryToMonitorRepository, never()).findByNativeIdsOnSourceProvider(any(), any());
         verify(repositoryToMonitorRepository, never()).saveAndFlush(any());
     }
 

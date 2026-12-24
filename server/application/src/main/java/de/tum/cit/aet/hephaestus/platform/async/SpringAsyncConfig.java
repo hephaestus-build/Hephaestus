@@ -72,35 +72,6 @@ public class SpringAsyncConfig implements AsyncConfigurer {
         return executor;
     }
 
-    /**
-     * The two feedback-preparation lanes and approved-feedback delivery, off the shared pool.
-     *
-     * <p>Provider synchronization must not decide whether feedback is prepared. The shared pool's
-     * {@code AbortPolicy} rejects work when its queue is full, and rejected committed events are not
-     * redelivered. Recovery belongs to {@code FeedbackLanePreparationSweeper} and
-     * {@code ApprovedFeedbackRecovery}.
-     *
-     * <p>Small and deep: the work is short and bursty — one submission per finished review, one per
-     * approval — so depth absorbs a burst better than width, and width here only competes for the same
-     * Hikari connections the web tier needs. It can still reject; {@code
-     * FeedbackLanePreparationSweeper} and {@code ApprovedFeedbackRecovery} are what make that survivable,
-     * and this pool only makes it rare and unrelated to sync load.
-     */
-    @Bean(name = FeedbackLaneExecutor.BEAN_NAME)
-    public AsyncTaskExecutor feedbackLaneExecutor() {
-        ThreadPoolTaskExecutor executor = new ThreadPoolTaskExecutor();
-        executor.setCorePoolSize(2);
-        executor.setMaxPoolSize(4);
-        executor.setQueueCapacity(1000);
-        executor.setThreadNamePrefix("feedback-lane-");
-        executor.setTaskDecorator(new ContextPropagatingTaskDecorator());
-        // Same reason as applicationTaskExecutor: let in-flight DB work finish before the
-        // EntityManagerFactory closes.
-        executor.setWaitForTasksToCompleteOnShutdown(true);
-        executor.setAwaitTerminationSeconds(30);
-        return executor;
-    }
-
     /** Long-running provider reconciliations must not queue behind or starve ordinary async work. */
     @Bean(name = "syncJobExecutor")
     public AsyncTaskExecutor syncJobExecutor() {

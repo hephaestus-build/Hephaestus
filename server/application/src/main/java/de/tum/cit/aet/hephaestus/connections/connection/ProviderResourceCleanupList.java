@@ -31,6 +31,7 @@ public class ProviderResourceCleanupList {
     private final ProviderResourceCleanupAdminService cleanups;
     private final ConnectionRepository connections;
     private final ConnectionResources resources;
+    private final IntegrationCatalog tools;
     private final WorkspaceSummaryQuery workspaces;
 
     /** What an active connection holds now, except what only its credential names. */
@@ -80,9 +81,11 @@ public class ProviderResourceCleanupList {
 
     /** Read once for a page: one connection can replace several resources. */
     private List<Held> held(Collection<Long> workspaceIds, Page<ProviderResourceOperationView> removals) {
-        var kinds = removals.stream().map(ProviderResourceOperationView::kind).collect(Collectors.toSet());
-        return connections.findActiveWorkspaceConfigs(workspaceIds).stream()
-                .filter(connection -> kinds.contains(connection.kind()))
+        var kinds = removals.stream()
+                .map(ProviderResourceOperationView::kind)
+                .filter(tools.readableKinds()::contains)
+                .collect(Collectors.toSet());
+        return connections.findActiveWorkspaceConfigs(workspaceIds, kinds).stream()
                 .map(connection -> new Held(connection, resources.current(connection)))
                 .toList();
     }
