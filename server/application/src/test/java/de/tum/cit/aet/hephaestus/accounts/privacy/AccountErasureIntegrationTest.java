@@ -1195,7 +1195,31 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .containsEntry("awaiting", 0L);
     }
 
-    /** GitHub reports an installation on the erased person's account when nothing holds their login any more. */
+    /**
+     * GitHub reports an installation on the person's account while their request is stopped. The sweep removed the login
+     * from their row before, so a Resume cannot find the workspace by it. The purge takes the login, whether or not
+     * someone resumes the request.
+     */
+    @Test
+    void shouldEraseTheLoginOfAnInstallationReportedWhileTheRequestWasStopped() {
+        erasableInstallation(4948L, "installed-meanwhile", "installed-first");
+        UUID requestId = previewErasure();
+        personData.requestErasure(requestId, erasingAdministrator, false, false);
+        runStoppingAtTheAccountStep(requestId, erasedAccount);
+        beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
+
+        long connection = reportedInstallation(4948L, "installed-meanwhile");
+        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(connection).get("slug")));
+
+        assertThat(namespace(connection))
+                .containsEntry(
+                        "account_login", "erased-" + namespace(connection).get("id"))
+                .containsEntry("erased", true);
+
+        eraseAndComplete(requestId);
+    }
+
+    /** GitHub reports an installation on the erased person's account after the request ended and dropped its scope. */
     @Test
     void shouldEraseTheLoginOfAnInstallationReportedAfterTheErasureCompleted() {
         erasableInstallation(4949L, "installed-later", "installed-before");
@@ -1380,9 +1404,8 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
     }
 
     /**
-     * A Resume leaves a namespace that the installation step erased before as it is, so the name it took is no form of
-     * the person's login either (#6172). The sweep removes the login from the person's row while the request is stopped,
-     * so the Resume cannot find the workspace of an installation that arrived after it.
+     * A Resume that adds a row leaves a namespace that the installation step erased before as it is, so the name it took
+     * is no form of the person's login either (#6172).
      */
     @ParameterizedTest
     @ValueSource(strings = {"erased-%d", "Erased-%d", "erased_%d"})
@@ -1412,11 +1435,12 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 .preview(administratorId, targetId, List.of())
                 .request()
                 .getId();
-        personData.requestErasure(requestId, administratorId, false, false);
         // The user step runs after the installation step and erases the provider login. It fails once, so the first
         // pass stops after the rename, and the Resume still finds a workspace installed on the login. The trigger
         // matches the row, not a changed login: the step writes 'erased-' || user id, which is the login itself
-        // when the user id equals the workspace id (#6688).
+        // when the user id equals the workspace id (#6688). It stays until the Resume selected the person's rows,
+        // because the
+        // sweep, which can run at any time, would remove the login that finds the added workspace.
         var ownerJdbc = PostgreSQLTestContainer.ownerJdbc();
         ownerJdbc.execute("""
                 CREATE FUNCTION test_stop_user_step() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -1425,19 +1449,22 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                    FOR EACH ROW WHEN (NEW.id=%d)
                    EXECUTE FUNCTION test_stop_user_step();
                 """.formatted(userId));
+        String firstName;
+        long added;
         try {
+            personData.requestErasure(requestId, administratorId, false, false);
             personData.run(requestId);
+            assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
+            firstName = Objects.requireNonNull(
+                    jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
+            added = installation("own-name-added-" + suffix, login, AccountType.USER);
+            jdbc.update(
+                    "UPDATE workspace w SET status='PURGED' FROM connection c WHERE c.workspace_id=w.id AND c.id=?",
+                    added);
+            personData.requestErasure(requestId, administratorId, false, false);
         } finally {
             ownerJdbc.execute("DROP TRIGGER test_stop_user_step ON \"user\"; DROP FUNCTION test_stop_user_step();");
         }
-        assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.FAILED);
-        String firstName = Objects.requireNonNull(
-                jdbc.queryForObject("SELECT slug FROM workspace WHERE id=?", String.class, workspaceId));
-        beans.getBean(ScmRestrictedIdentitySweep.class).repairAll();
-        long added = reportedInstallation(nativeId, login);
-        workspaceLifecycle.purgeWorkspace(String.valueOf(namespace(added).get("slug")));
-
-        personData.requestErasure(requestId, administratorId, false, false);
         personData.run(requestId);
 
         assertThat(personData.get(requestId).request().getState()).isEqualTo(PersonDataRequest.State.COMPLETE);
@@ -1445,7 +1472,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "SELECT w.id, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",
                 added);
         assertThat(addedNamespace.get("account_login"))
-                .as("the binding left the second workspace's login to its purge")
+                .as("the Resume added the second workspace, and its pass erased it")
                 .isEqualTo("erased-" + addedNamespace.get("id"));
         var erased = jdbc.queryForMap(
                 "SELECT w.slug, w.account_login FROM connection c JOIN workspace w ON w.id=c.workspace_id WHERE c.id=?",

@@ -581,7 +581,7 @@ Person erasure removes the login from a purged workspace:
   It names no person, like the record of the Slack replies that an erasure deletes.
   It stays until the purge removes the login and deletes it, or until the workspace is deleted.
 - GitHub can report an App installation on the person's account after the erasure started.
-  Then Hephaestus makes the same record for the workspace of that installation.
+  Then Hephaestus makes the same record for the personal workspace of that installation.
   It recognizes the account by GitHub's ID, never by the login.
 - The slug and the account login become `erased-<id>`.
   If that name is taken, or is a form of the person's login such as `erased_<id>`, they become `erased-<id>-<n>`.
@@ -593,7 +593,7 @@ Person erasure removes the login from a purged workspace:
 - The workspace records when its login was removed, so it is never renamed twice.
 
 Erasure needs the system key, which the `prod` profile always has.
-Hephaestus makes no record for a workspace that someone connects to the person's account with a GitHub token after the erasure started.
+An erasure can miss a workspace that someone connects to the person's account with a GitHub token after the erasure started.
 An erasure by an older release can also have left a workspace without a record.
 [A purged workspace still holds an erased person's login](../person-data-requests.mdx#a-purged-workspace-still-holds-an-erased-persons-login) has the remedy for both.
 A slug that the workspace had for an earlier login of the account stays reserved as it was written.

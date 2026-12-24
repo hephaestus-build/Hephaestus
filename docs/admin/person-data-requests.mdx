@@ -488,10 +488,10 @@ After the server deletes a result, the query no longer lists its ID under `resul
 ### A purged workspace still holds an erased person's login
 
 **Cause:** The purge of a workspace on an erased person's own account removes the login from its slug, account login and connection names.
-It cannot do this in two cases:
+The purge can miss a workspace that Hephaestus did not mark. Examples:
 
 - An older release erased the person or purged the workspace.
-  The current release finds such a workspace only if GitHub reports its App installation again before the purge.
+  The current release marks such a workspace only if GitHub reports its App installation again before the purge.
 - Someone connected the workspace to the person's account with a GitHub token after the erasure started.
   After you purge such a workspace, do the steps below.
 
