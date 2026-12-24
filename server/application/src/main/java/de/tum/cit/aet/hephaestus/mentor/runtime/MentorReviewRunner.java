@@ -120,6 +120,7 @@ class MentorReviewRunner {
     private final MentorCounts counts;
 
     private final ReviewCallRefusals refusals;
+    private final ReviewCheckRefusals checks;
 
     MentorReviewRunner(
             MentorAttempts attempts,
@@ -148,6 +149,7 @@ class MentorReviewRunner {
         this.questionWork = questionWork;
         this.counts = new MentorCounts(meters);
         this.refusals = new ReviewCallRefusals(counts);
+        this.checks = new ReviewCheckRefusals(counts);
     }
 
     /**
@@ -433,7 +435,7 @@ class MentorReviewRunner {
         }
         if (result instanceof CommitResult.WorkKept) settled(work.outcome());
         else if (settles(result)) settled(ReviewOutcome.NOT_RUN);
-        if (work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
+        if (work.refusal() != null) checks.work(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
         return result;
     }
 
@@ -495,8 +497,10 @@ class MentorReviewRunner {
         } catch (OnWorkFeedback.Refused refused) {
             return submit(lease, review, Step.of(refusal(refused.reason())), page);
         }
-        if (work != null && work.refusal() != null) checkRefused(lease, review, work.refusal(), result);
-        if (page != null && page.refusal() != null) pageCheckRefused(lease, review, page.refusal(), result);
+        if (work != null && work.refusal() != null)
+            checks.work(lease.attemptId(), lease.leaseEpoch(), review, work.refusal(), result);
+        if (page != null && page.refusal() != null)
+            checks.page(lease.attemptId(), lease.leaseEpoch(), review, page.refusal(), result);
         return result;
     }
 
@@ -512,58 +516,6 @@ class MentorReviewRunner {
 
     private CommitResult decide(Work lease, ReviewOutcome work) {
         return commit(lease, new Outcome.Reviewed(decision(lease, Step.of(work), null)));
-    }
-
-    /**
-     * A refused answer: the request stores {@code CHECK_REFUSED} with the step that refused it, when the commit answers
-     * the request. The counter counts only a stored step; the line also says when the commit did not record it, as when
-     * a newer claim holds the attempt.
-     * What the step said can quote the model's answer, so it is not logged.
-     */
-    private void checkRefused(Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
-        boolean stored = result instanceof CommitResult.WorkKept || answered(result);
-        if (stored) counts.checkRefused(reason);
-        logCheckRefused(
-                lease,
-                review,
-                reason,
-                result,
-                stored
-                        ? "The work place refused the mentor's answer; the request records why"
-                        : "The work place refused the mentor's answer; the commit did not record it");
-    }
-
-    /** A refused page answer: the request stores {@code CHECK_REFUSED} without the step, so only the line names it. */
-    private void pageCheckRefused(Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result) {
-        logCheckRefused(
-                lease,
-                review,
-                reason,
-                result,
-                answered(result)
-                        ? "The practice page refused the mentor's answer; the request records the refusal"
-                        : "The practice page refused the mentor's answer; the commit did not record it");
-    }
-
-    private static boolean answered(CommitResult result) {
-        return result instanceof CommitResult.Settled settled && settled.end() == MentorAttempt.EndReason.ANSWERED;
-    }
-
-    private static void logCheckRefused(
-            Work lease, SealedReviewRef review, CheckRefusal reason, CommitResult result, String message) {
-        log.atWarn()
-                .addKeyValue("event.name", "mentor.review.check_refused")
-                .addKeyValue("workspace.id", review.workspaceId())
-                .addKeyValue("review.id", review.reviewId())
-                .addKeyValue("mentor.attempt.id", lease.attemptId())
-                .addKeyValue("mentor.attempt.epoch", lease.leaseEpoch())
-                .addKeyValue("mentor.check.refusal", reason.name())
-                .addKeyValue(
-                        "mentor.attempt.end_reason",
-                        result instanceof CommitResult.Settled settled
-                                ? settled.end().name()
-                                : "NONE")
-                .log(message);
     }
 
     /** The commit, counted when it settled the request: a fenced or stale attempt settled nothing. */

@@ -1106,7 +1106,7 @@ class MentorReviewRunnerTest {
                 .thenReturn(new WorkPlaceCompositions.Check.Refused(
                         WorkPlaceCompositions.CheckRefusal.NOT_JSON, List.of("not json")));
         when(attempts.keepWork(any(), any())).thenReturn(new CommitResult.Lost());
-        var logger = (Logger) LoggerFactory.getLogger(MentorReviewRunner.class);
+        var logger = (Logger) LoggerFactory.getLogger(ReviewCheckRefusals.class);
         var lines = new ListAppender<ILoggingEvent>();
         lines.start();
         logger.addAppender(lines);

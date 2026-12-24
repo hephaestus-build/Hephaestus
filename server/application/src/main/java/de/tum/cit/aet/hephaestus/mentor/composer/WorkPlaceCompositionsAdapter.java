@@ -89,7 +89,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             return Optional.empty();
         }
         var read = opened.read();
-        var scope = scope(job, handoff);
+        var scope = scope(handoff);
         // A newer review measured every practice with a problem again, so its feedback names what is left.
         if (WorkPlaceComposer.publicBasis(scope).isEmpty())
             return Optional.of(new WorkPlaceCompositions.Session.Quiet(List.of()));
@@ -152,7 +152,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
             return new Check.Refused(CheckRefusal.PLACE_GONE, List.of("The review's work place is gone"));
         // The prompt's cutoff, so the check offers what the session offered.
         var answered = Objects.requireNonNull(transactions.execute(status -> answered(job, prompt.answerCutoff())));
-        var scope = scope(job, handoff);
+        var scope = scope(handoff);
         var session = WorkPlaceComposer.session(scope, mapper.readTree(prompt.publicHistory()), answered);
         JsonNode answer;
         try {
@@ -186,7 +186,7 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
                             tool,
                             arguments),
                     drafts,
-                    advice(job, session, composed, drafts));
+                    advice(review.workspaceId(), session, composed, drafts));
         } catch (FeedbackTextRefusedException
                 | AdmissionConflictException
                 | EvidenceReceipts.CopyUnavailableException e) {
@@ -202,12 +202,12 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
     }
 
     private List<String> advice(
-            ReviewJob job,
+            long workspaceId,
             WorkPlaceComposer.Session session,
             ReviewOnWork.ComposedReview composed,
             List<FeedbackDraft> drafts) {
         var advice = new ArrayList<>(WorkPlaceComposer.repeats(session, composed));
-        if (workDrafts.repeatsLastSummary(job, drafts))
+        if (workDrafts.repeatsLastSummary(workspaceId, drafts))
             advice.add("The summary has the words of your last one on this work, so the whole review would be withheld,"
                     + " also its line notes. Leave the summary out, or write only what is new.");
         return advice;
@@ -337,9 +337,10 @@ class WorkPlaceCompositionsAdapter implements WorkPlaceCompositions {
      * withhold the whole draft as stale. The check reads this again, so a draft that cites a result which ended while the
      * model wrote is asked for once more.
      */
-    private WorkPlaceHandoff scope(ReviewJob job, WorkPlaceHandoffRow handoff) {
+    private WorkPlaceHandoff scope(WorkPlaceHandoffRow handoff) {
         var sealed = WorkPlaceScope.read(handoff.getPayload(), handoff.getPayloadDigest());
-        return sealed.without(admitted.ended(job.getWorkspaceId(), WorkPlaceScope.resultIds(sealed)));
+        return WorkPlaceScope.without(
+                sealed, admitted.ended(handoff.getWorkspaceId(), WorkPlaceScope.resultIds(sealed)));
     }
 
     private List<AdmittedResultSnapshot> rows(ReviewJob job) {

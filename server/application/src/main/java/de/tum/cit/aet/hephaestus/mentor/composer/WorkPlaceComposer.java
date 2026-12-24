@@ -2,10 +2,8 @@ package de.tum.cit.aet.hephaestus.mentor.composer;
 
 import de.tum.cit.aet.hephaestus.agentruns.runtime.SandboxLayout;
 import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextPolicy;
-import de.tum.cit.aet.hephaestus.mentor.feedback.text.FeedbackTextRefusedException;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions;
 import de.tum.cit.aet.hephaestus.mentor.spi.WorkPlaceCompositions.CheckRefusal;
-import de.tum.cit.aet.hephaestus.workspaces.spi.FeedbackDestination;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -174,12 +172,7 @@ final class WorkPlaceComposer {
         for (int index = 0; index < review.inline().size(); index++)
             texts.put("notes[" + index + "]", review.inline().get(index).body());
         var refusal = FeedbackTextPolicy.suppliedBy(session.quotes()).refusal(texts);
-        if (refusal != null)
-            return new Check(
-                    null,
-                    List.of(new FeedbackTextRefusedException(
-                                    FeedbackDestination.ON_WORK, refusal.rule().name(), refusal.field())
-                            .correction()));
+        if (refusal != null) return new Check(null, List.of(refusal.correction()));
         return new Check(review, List.of());
     }
 

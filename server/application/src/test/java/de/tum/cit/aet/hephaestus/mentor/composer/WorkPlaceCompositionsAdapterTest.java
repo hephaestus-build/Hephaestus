@@ -487,6 +487,7 @@ class WorkPlaceCompositionsAdapterTest {
         var scoped = WorkPlaceScope.of(input).orElseThrow();
         var row = mock(WorkPlaceHandoffRow.class);
         when(row.getJobId()).thenReturn(JOB);
+        when(row.getWorkspaceId()).thenReturn(WORKSPACE);
         when(row.getPayload()).thenReturn(scoped.payload());
         when(row.getPayloadDigest()).thenReturn(scoped.digest());
         when(handoffs.findByWorkspaceIdAndReviewIdAndProducerAndExpiresAtAfter(
