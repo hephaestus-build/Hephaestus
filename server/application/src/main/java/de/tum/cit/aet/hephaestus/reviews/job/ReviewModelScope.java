@@ -13,10 +13,10 @@ import org.jspecify.annotations.Nullable;
 /**
  * Whose AI choice decides the model of a review, for its request and for its run. This is the one place of the rule.
  *
- * <p>Most reviews are the workspace's: they run on its model, and of the people they are about only No AI stops them. A
- * private review is the requester's own: their full choice decides, as in a conversation, although no result names
- * them. So a missing choice serves no model, and a choice of in-house AI only serves no other. Each model must also
- * serve the work of the people that the results name.
+ * <p>Most reviews are the workspace's: they run on its model. No AI of a person they are about stops them, In-house
+ * allows only an In-house model, and a missing choice limits nothing. A private review is the requester's own: their
+ * full choice decides, as in a conversation, although no result names them. So a missing choice also serves no model.
+ * Each model must also serve the work of the people that the results name.
  *
  * @param requester the member who asked for a private review, or null for any other review
  * @param people whom the results are about; a null entry is work of nobody in particular
