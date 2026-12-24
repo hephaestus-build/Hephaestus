@@ -13,8 +13,8 @@ public interface TurnRuns {
 
     /**
      * Queues the run of a new turn of the conversation, and returns its id. It holds the owner's membership until the
-     * caller's transaction ends (ADR 0134). So the caller takes the time of the question from the database after this call,
-     * and every later leave has a later time than the question.
+     * caller's transaction ends (ADR 0134). So the caller takes the time of the question from the database
+     * after this call, and every later leave has a later time than the question.
      *
      * @throws de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException when the owner is no longer a member
      * @throws org.springframework.dao.CannotAcquireLockException when another transaction changes the membership now.

@@ -123,7 +123,8 @@ One rule now says if work for a person may go on (`ServingRequest`), so the rech
 - A mentor request in the app compares the generation of its person's account, which each leave of that person raises. It does not compare the generation of the workspace.
   So a pause refuses the request, and the request is current again after the pause. A Slack request still ends at a pause.
 - A new question holds the membership of its asker before it takes its time.
-  The question and the leave take their times from the database. So a leave after a question never has an earlier time.
+  The question takes its time from the database, and the time of a leave is at least the one of the database.
+  So a leave after a question never has an earlier time.
 - A lost workspace role ends no run, because no read of a running question or review depends on the role. Each route that needs a role asks for it at the request.
 
 The three boundaries, the order at a boundary and the rule for a write that may have started stay.

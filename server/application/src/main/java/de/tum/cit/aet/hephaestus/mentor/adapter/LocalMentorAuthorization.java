@@ -31,9 +31,9 @@ import org.springframework.transaction.annotation.Transactional;
 
 /**
  * The local authority of a mentor admission: the account generation, then the workspace and the membership for a
- * workspace or Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in a Slack DM,
- * each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in that order
- * and lock nothing else. Only a missing or a stale proof refuses.
+ * workspace or Slack scope, then the binding generation for a Slack scope, then the person's personal context grant in
+ * a Slack DM, each read under the row lock that its narrowing writers take. Capture and recheck take the same guards in
+ * that order and lock nothing else. Only a missing or a stale proof refuses.
  *
  * <p>A guard read never waits: it skips a row that a writer holds, with no error. Any write of the account, the
  * workspace or the connection row holds it, also an unrelated edit such as a profile change, and so does the receipt of
