@@ -36,8 +36,6 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 import org.jspecify.annotations.Nullable;
 import tools.jackson.databind.JsonNode;
-import tools.jackson.databind.node.JsonNodeFactory;
-import tools.jackson.databind.node.ObjectNode;
 
 @Entity
 @RawObservationAccess
@@ -192,11 +190,35 @@ public class ReviewJob {
     @RawObservationAccess
     private @Nullable JsonNode capture;
 
+    /** What the job's last attempt reported, without what the server decided about it. */
+    @Setter(AccessLevel.NONE)
     @JdbcTypeCode(SqlTypes.JSON)
     @ToString.Exclude
     @Column(name = "output", columnDefinition = "jsonb")
     @RawObservationAccess
     private @Nullable JsonNode output;
+
+    /** Why the job ended when its status does not say it. Settlement reads it; retention clears it with the output. */
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "outcome", length = 32)
+    private @Nullable RefusalOutcome outcome;
+
+    /**
+     * How the measurement ended, when it did not complete and its admitted review was handed on. The composition ends
+     * the job with it.
+     */
+    @Setter(AccessLevel.NONE)
+    @Enumerated(EnumType.STRING)
+    @Column(name = "measured_status", length = 20)
+    private @Nullable MeasuredStatus measuredStatus;
+
+    /** The error of that measurement, in the server's own words. */
+    @Setter(AccessLevel.NONE)
+    @ToString.Exclude
+    @Column(name = "measured_error", columnDefinition = "text")
+    @RawObservationAccess
+    private @Nullable String measuredError;
 
     @Column(name = "exit_code")
     private @Nullable Integer exitCode;
@@ -272,19 +294,40 @@ public class ReviewJob {
         return spentAttempts;
     }
 
-    /** Keeps the admitted results when composition cannot record all its decisions. */
+    /** Keeps an attempt's report in place of everything that an earlier attempt left. */
+    public void keepReport(JsonNode report) {
+        replaceOutput(report, null, null, null);
+    }
+
+    /** Keeps the report of a measurement that did not complete, with how it ended. */
+    public void keepReport(JsonNode report, MeasuredStatus status, @Nullable String error) {
+        replaceOutput(report, null, status, error);
+    }
+
+    /** Ends the job for {@code outcome}, in place of everything that an earlier attempt left. */
+    public void dropReport(RefusalOutcome outcome) {
+        replaceOutput(null, outcome, null, null);
+    }
+
+    /** The guarded updates of {@link ReviewJobRepository} that end a job replace the same four columns together. */
+    private void replaceOutput(
+            @Nullable JsonNode report,
+            @Nullable RefusalOutcome outcome,
+            @Nullable MeasuredStatus status,
+            @Nullable String error) {
+        this.output = report;
+        this.outcome = outcome;
+        this.measuredStatus = status;
+        this.measuredError = error;
+    }
+
+    /** Keeps the report, the measurement and the admitted results when composition cannot record all its decisions. */
     public void markCompositionUnrecorded() {
-        var terminal =
-                output instanceof ObjectNode existing ? existing.deepCopy() : JsonNodeFactory.instance.objectNode();
-        terminal.put("outcome", RefusalOutcome.COMPOSITION_UNCONFIRMED.name());
-        output = terminal;
+        outcome = RefusalOutcome.COMPOSITION_UNCONFIRMED;
     }
 
     public boolean compositionUnrecorded() {
-        return output != null
-                && RefusalOutcome.COMPOSITION_UNCONFIRMED
-                        .name()
-                        .equals(output.path("outcome").asString());
+        return outcome == RefusalOutcome.COMPOSITION_UNCONFIRMED;
     }
 
     public AgentRunRef run() {

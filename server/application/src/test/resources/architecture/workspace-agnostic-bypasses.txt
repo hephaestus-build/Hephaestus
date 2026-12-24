@@ -55,7 +55,7 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCompletionService.tick()
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.databaseClock()
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.databaseNow()
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.deleteUnreferencedTerminalRowsOlderThan(java.time.Instant, int)
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.failCompositionUnconfirmed(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.failCompositionUnconfirmed(java.util.UUID, java.util.UUID, int, java.time.Instant, de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findQueuedModels(java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findStartingModels()
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.findTerminalForProcessing(int, int)
@@ -75,7 +75,7 @@ de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.stripTerminalPayloads(
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionStatus(java.util.UUID, de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.Collection)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionStatusOwnedBy(java.util.UUID, de.tum.cit.aet.hephaestus.reviews.spi.ReviewJobStatus, java.time.Instant, java.lang.String, java.util.UUID, int)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionToCancelled(java.util.UUID, java.time.Instant, java.lang.String, de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason, java.util.Collection)
-de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionToRefused(java.util.UUID, java.util.UUID, int, java.time.Instant, tools.jackson.databind.JsonNode)
+de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRepository.transitionToRefused(java.util.UUID, java.util.UUID, int, java.time.Instant, de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome, tools.jackson.databind.JsonNode)
 de.tum.cit.aet.hephaestus.reviews.job.ReviewJobRetentionService
 de.tum.cit.aet.hephaestus.mentor.job.WorkPlaceHandoffRepository.deleteExpired(java.time.Instant, int)
 de.tum.cit.aet.hephaestus.agentruns.run.AgentRunReaper

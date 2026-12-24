@@ -13,6 +13,7 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.agentruns.run.AgentRunHold;
 import de.tum.cit.aet.hephaestus.agentruns.run.model.RunModelUsage;
 import de.tum.cit.aet.hephaestus.reviews.handler.RuntimeReviewTestData;
+import de.tum.cit.aet.hephaestus.reviews.job.RefusalOutcome;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJob;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobCancellationReason;
 import de.tum.cit.aet.hephaestus.reviews.job.ReviewJobLifecycleService;
@@ -112,7 +113,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         later.setCompletedAt(now);
         RuntimeJobTestData.persistRun(jdbc, later);
         jobs.saveAndFlush(later);
-        // Queued again, with the output of its earlier attempt.
+        // Queued again, with the outcome of its earlier attempt.
         var queued = refused(workspace.getId(), review, "TEAM_AI_NOT_PERMITTED");
         queued.setInput(earlier.getInput());
         RuntimeJobTestData.persistRun(jdbc, queued);
@@ -123,7 +124,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
 
     private ReviewJob refused(long workspace, UUID review, String outcome) {
         var job = job(workspace, review);
-        job.setOutput(new JsonMapper().createObjectNode().put("outcome", outcome));
+        job.dropReport(RefusalOutcome.valueOf(outcome));
         return job;
     }
 
@@ -272,7 +273,7 @@ class ScanReviewIntegrationTest extends BaseIntegrationTest {
         ReviewJobFixtures.withStatus(refused, ReviewJobStatus.FAILED);
         refused.setCompletedAt(Instant.now());
         refused.setProcessingStatus(ProcessingStatus.DONE);
-        refused.setOutput(new JsonMapper().createObjectNode().put("outcome", reason));
+        refused.dropReport(RefusalOutcome.valueOf(reason));
         RuntimeJobTestData.persistParent(jdbc, refused, ReviewKind.SCAN);
         jobs.saveAndFlush(refused);
         jdbc.update(

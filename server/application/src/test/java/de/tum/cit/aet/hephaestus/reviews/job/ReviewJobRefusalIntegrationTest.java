@@ -45,17 +45,19 @@ class ReviewJobRefusalIntegrationTest extends BaseIntegrationTest {
 
         ReviewJobFixtures.withStatus(job, ReviewJobStatus.RUNNING);
         job.setConfigSnapshot(mapper.createObjectNode());
+        job.keepReport(mapper.createObjectNode().put("rawOutput", "{}"), MeasuredStatus.FAILED, "An earlier error.");
         var id = jobs.saveAndFlush(RuntimeJobTestData.persistParent(jdbc, job)).getId();
-        var output = mapper.createObjectNode().put("outcome", RefusalOutcome.WORKSPACE_REFUSED.name());
+        var outcome = RefusalOutcome.WORKSPACE_REFUSED;
+        var details = mapper.createObjectNode().put("reasonCode", "WORKSPACE_BUDGET_EXCEEDED");
         Integer refused = transactions.execute(
-                status -> jobs.transitionToRefused(id, UUID.randomUUID(), 0, Instant.now(), output));
+                status -> jobs.transitionToRefused(id, UUID.randomUUID(), 0, Instant.now(), outcome, details));
         assertThat(refused).isZero();
-        Integer stale =
-                transactions.execute(status -> jobs.transitionToRefused(id, job.getRunId(), 1, Instant.now(), output));
+        Integer stale = transactions.execute(
+                status -> jobs.transitionToRefused(id, job.getRunId(), 1, Instant.now(), outcome, details));
         assertThat(stale).isZero();
         // The run ends with its job, as the executor's refusal ends it.
         Integer settled = transactions.execute(status -> {
-            int ended = jobs.transitionToRefused(id, job.getRunId(), 0, Instant.now(), output);
+            int ended = jobs.transitionToRefused(id, job.getRunId(), 0, Instant.now(), outcome, details);
             RuntimeJobTestData.agree(jdbc, id);
             return ended;
         });
@@ -65,7 +67,10 @@ class ReviewJobRefusalIntegrationTest extends BaseIntegrationTest {
         assertThat(saved.getProcessingStatus()).isEqualTo(ProcessingStatus.NONE);
         assertThat(saved.getCompletedAt()).isNotNull();
         assertThat(saved.getExecutionStartedAt()).isNull();
-        assertThat(saved.getOutput()).isEqualTo(output);
+        assertThat(saved.getOutcome()).isEqualTo(outcome);
+        assertThat(saved.getOutput()).isEqualTo(details);
+        assertThat(saved.getMeasuredStatus()).isNull();
+        assertThat(saved.getMeasuredError()).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT EXISTS(SELECT 1 FROM result WHERE workspace_id=? AND review_id=?)",
                         Boolean.class,

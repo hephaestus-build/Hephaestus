@@ -3838,7 +3838,7 @@ class AccountErasureIntegrationTest extends BaseIntegrationTest {
                 "credential-canary",
                 "sourceText",
                 "unrelated-profile-canary")));
-        job.setOutput(mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
+        job.keepReport(mapper.valueToTree(Map.of("sourceText", "unrelated-profile-canary")));
         agentJobRepository.save(job);
         var first = withProblem
                 ? modelFixtures.resultWithProblem(

@@ -649,7 +649,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("narrowed-before", Instant.now(), 0);
         // A sandbox reads only once its attempt's execution started; the claim bound the review's items to its job.
         UUID reviewId = jobRepository.findById(jobId).orElseThrow().getReviewId();
-        jdbc.update("UPDATE review_job SET execution_started_at = now() WHERE id = ?", jobId);
+        jdbc.update(
+                "UPDATE review_job SET execution_started_at = now(), output = '{\"rawOutput\": \"{}\"}',"
+                        + " measured_status = 'FAILED', measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         jdbc.update("UPDATE review_item SET job_id=? WHERE review_id=?", jobId, reviewId);
         AgentRunFence fence =
                 RuntimeJobTestData.fence(jdbc, jobRepository.findById(jobId).orElseThrow());
@@ -680,9 +683,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.FAILED);
-        assertThat(ended.getOutput()).isNotNull();
-        assertThat(Objects.requireNonNull(ended.getOutput()).path("outcome").asString())
-                .isEqualTo("AUTHORITY_CHANGED");
+        assertThat(ended.getOutcome()).isEqualTo(RefusalOutcome.AUTHORITY_CHANGED);
+        assertThat(ended.getOutput()).as("the outcome replaces the report").isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(jdbc.queryForObject(
                         "SELECT state||'/'||stop_reason FROM agent_run WHERE id=?", String.class, fence.runId()))
                 .isEqualTo("ENDED/AUTHORITY_CHANGED");
@@ -1301,6 +1305,10 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
         UUID jobId = runningJobOwnedBy("live-owner", Instant.now(), attempt);
         keepOriginalInputs(jobId, attempt, "READY", "COMPLETE", Instant.now().plus(Duration.ofHours(1)));
         spentBeforeItWasLost(jobId, 2);
+        jdbc.update(
+                "UPDATE review_job SET outcome = 'WORKSPACE_REFUSED', measured_status = 'FAILED',"
+                        + " measured_error = 'An earlier error.' WHERE id = ?",
+                jobId);
         ReviewJob running = jobRepository.findById(jobId).orElseThrow();
 
         assertThat(results()
@@ -1308,6 +1316,12 @@ class AgentOrphanRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(ReviewJobStatus.TIMED_OUT);
 
         ReviewJob ended = jobRepository.findById(jobId).orElseThrow();
+        assertThat(ended.getOutput()).as("the attempt's own report").isNotNull();
+        assertThat(ended.getOutcome())
+                .as("an earlier outcome goes with the output")
+                .isNull();
+        assertThat(ended.getMeasuredStatus()).isNull();
+        assertThat(ended.getMeasuredError()).isNull();
         assertThat(ended.getStatus()).isEqualTo(ReviewJobStatus.TIMED_OUT);
         assertThat(ended.getAttempt()).isEqualTo(attempt);
         assertThat(ended.getErrorMessage()).isEqualTo("The container timed out.");

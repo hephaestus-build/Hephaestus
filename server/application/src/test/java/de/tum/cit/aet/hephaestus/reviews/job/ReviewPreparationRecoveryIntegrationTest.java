@@ -228,9 +228,12 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                 .isEqualTo(2);
     }
 
-    @Test
-    void shouldReceiveASuccessfulMeasurementOnAColdReplicaWithoutPreparingItsInputs() throws Exception {
-        var job = running("cold-completed-result");
+    /** Only the server sets the outcome and the measurement's end: a report that carries such keys sets neither. */
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void shouldReceiveAMeasurementOnAColdReplicaWithoutPreparingItsInputs(boolean timedOut) throws Exception {
+        var job = running(timedOut ? "cold-timed-out-result" : "cold-completed-result");
+        job.dropReport(RefusalOutcome.WORKSPACE_REFUSED);
         job.setExecutionStartedAt(Instant.now());
         job.setAdmissionAttempt(0);
         job.setAdmissionDigest("a".repeat(64));
@@ -251,14 +254,22 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
         var replacement = replacement(
                 mock(DefaultReviewExecutionHandler.class),
                 mock(ResultAdmissionService.class),
-                new AgentResult(true, Map.of("runnerFinished", true)));
+                new AgentResult(
+                        true,
+                        Map.of(
+                                "runnerFinished",
+                                true,
+                                "outcome",
+                                RefusalOutcome.PROVIDER_UNAVAILABLE.name(),
+                                "measured",
+                                Map.of("status", "FAILED", "error", "The runner's own words."))));
         byte[] body = resultArchive();
         String digest = "sha-256=:"
                 + Base64.getEncoder()
                         .encodeToString(MessageDigest.getInstance("SHA-256").digest(body)) + ":";
         var received = replacement.receive(run, new ByteArrayInputStream(body), digest);
         replacement.measured(
-                run, new SandboxResult(0, received.files(), "", false, Duration.ZERO), received.receivedAt());
+                run, new SandboxResult(0, received.files(), "", timedOut, Duration.ZERO), received.receivedAt());
         var composing = jobs.findById(job.getId()).orElseThrow();
         assertThat(composing.getStatus()).isEqualTo(ReviewJobStatus.QUEUED);
         assertThat(composing.getRunId()).isNotEqualTo(fence.runId());
@@ -272,6 +283,11 @@ class ReviewPreparationRecoveryIntegrationTest extends BaseIntegrationTest {
                         .path("runnerFinished")
                         .asBoolean())
                 .isTrue();
+        assertThat(composing.getOutcome())
+                .as("the earlier outcome goes with the output")
+                .isNull();
+        assertThat(composing.getMeasuredStatus()).isEqualTo(timedOut ? MeasuredStatus.TIMED_OUT : null);
+        assertThat(composing.getMeasuredError()).isEqualTo(timedOut ? "The container timed out." : null);
         assertThat(jdbc.queryForObject(
                         "SELECT count(*) FROM review_attempt_input WHERE job_id=?", Integer.class, job.getId()))
                 .isZero();

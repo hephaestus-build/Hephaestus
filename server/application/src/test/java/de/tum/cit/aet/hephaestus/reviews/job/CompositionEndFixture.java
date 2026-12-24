@@ -39,7 +39,6 @@ import java.util.Optional;
 import java.util.UUID;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.test.util.ReflectionTestUtils;
-import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.json.JsonMapper;
 
 /** Runs terminal writes, requeues and post-commit input release against a test job. */
@@ -74,7 +73,6 @@ public final class CompositionEndFixture {
                 properties,
                 mock(ReviewJobAssignments.class),
                 receipts,
-                mapper,
                 reviewStart,
                 forReviews(repairs),
                 meters,
@@ -112,7 +110,7 @@ public final class CompositionEndFixture {
         when(jobs.failCompositionUnconfirmed(eq(job.getId()), eq(fence.runId()), eq(job.getAttempt()), any(), any()))
                 .thenAnswer(call -> {
                     ReviewJobFixtures.withStatus(job, ReviewJobStatus.FAILED);
-                    job.setOutput(call.getArgument(4, JsonNode.class));
+                    job.dropReport(call.getArgument(4, RefusalOutcome.class));
                     return 1;
                 });
         when(runs.continueAfter(eq(fence.run()), eq(fence.epoch()), eq(AgentRuns.Charge.SPEND), any(), any(), any()))
