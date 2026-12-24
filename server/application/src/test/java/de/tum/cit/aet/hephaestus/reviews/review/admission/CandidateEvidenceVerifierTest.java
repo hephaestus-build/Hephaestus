@@ -588,6 +588,21 @@ class CandidateEvidenceVerifierTest extends BaseUnitTest {
                         failure -> assertThat(failure.refusal()).isEqualTo(refusal));
     }
 
+    /** A wrong quote beside the overlap comes first: the correction hears of it, and no example is left out in silence. */
+    @Test
+    void shouldRefuseTheWrongQuoteWhenAnExampleAlsoStandsOnItsProblem() {
+        var candidate = CandidateParser.parse(MAPPER.readTree(EXAMPLE_ON_ITS_PROBLEM.replace("""
+            "citations":[{""", """
+            "citations":[{"sourceKind":"docs.document.core","sourcePath":"context/body.txt","path":"document/body",
+              "startLine":3,"endLine":3,"quote":"Not in the text"},{""")));
+        assertThat(candidate.problems().getFirst().citations()).hasSize(2);
+
+        assertThat(refusalOf(verifier(TEXT), candidate).refusals())
+                .containsExactly(new ReviewOutputService.Refused(
+                        CandidateRefusal.QUOTE_UNVERIFIED,
+                        "The quote is absent or ambiguous in the captured text at document/body:3-3"));
+    }
+
     @Test
     void shouldAcceptSeparateQuotesWhenTheirClaimedLinesOverlap() {
         var verifier = verifier(TEXT);
