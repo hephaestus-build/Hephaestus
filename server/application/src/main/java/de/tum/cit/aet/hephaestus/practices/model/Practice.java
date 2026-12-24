@@ -30,8 +30,6 @@ import lombok.ToString;
 import org.hibernate.annotations.ColumnDefault;
 import org.hibernate.annotations.CreationTimestamp;
 import org.hibernate.annotations.CurrentTimestamp;
-import org.hibernate.annotations.Filter;
-import org.hibernate.annotations.FilterDef;
 import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.annotations.SourceType;
 import org.hibernate.generator.EventType;
@@ -53,19 +51,12 @@ import org.jspecify.annotations.Nullable;
                     name = "uk_practice_workspace_slug",
                     columnNames = {"workspace_id", "slug"})
         })
-// Every session reads active practices only. Code that must see drafts loads them by id, or turns the filter off for
-// its own session (PracticeDrafts), so a draft never reaches selection, a member or a review (ADR 0118 decision 7).
-@FilterDef(name = Practice.ACTIVE, defaultCondition = "state = 'ACTIVE'", autoEnabled = true)
-@Filter(name = Practice.ACTIVE)
 @Getter
 @Setter
 @NoArgsConstructor
 @ToString
 @EqualsAndHashCode(onlyExplicitlyIncluded = true)
 public class Practice {
-    /** The name of the filter that hides draft practices from every session that does not turn it off. */
-    public static final String ACTIVE = "activePractices";
-
     @Id
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @EqualsAndHashCode.Include

@@ -38,7 +38,6 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
                 case "same" -> call.getArgument(0).equals(call.getArgument(1));
                 default -> null;
             }),
-            mock(PracticeDrafts.class),
             new PracticeIdentities(),
             digests);
 
@@ -53,7 +52,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         var practice = practice();
         var current = new PracticeVersion(practice, 1, originalTree, null, false, null, KEY, OLD);
         practice.setCurrentVersion(current);
-        when(practices.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+        when(practices.findWithDraftsByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
         when(versions.findFirstByPracticeIdOrderByNumberDesc(practice.getId())).thenReturn(Optional.of(current));
         when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
 
@@ -78,7 +77,7 @@ class PracticeVersionIdentityTest extends BaseUnitTest {
         when(digests.of(any(JsonNode.class))).thenReturn(OLD);
         var practice = practice();
         practice.setCurrentVersion(new PracticeVersion(practice, 1, stored, null, false, null, KEY, OLD));
-        when(practices.findByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
+        when(practices.findWithDraftsByIdForUpdate(practice.getId())).thenReturn(Optional.of(practice));
         when(versions.saveAndFlush(any(PracticeVersion.class))).thenAnswer(call -> call.getArgument(0));
 
         assertThat(service.definitionOf(practice.getCurrentVersion())).isEqualTo(definition);

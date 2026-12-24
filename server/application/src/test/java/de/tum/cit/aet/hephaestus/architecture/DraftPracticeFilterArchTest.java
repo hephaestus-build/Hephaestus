@@ -2,28 +2,50 @@ package de.tum.cit.aet.hephaestus.architecture;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import com.tngtech.archunit.core.domain.JavaField;
+import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
+import de.tum.cit.aet.hephaestus.practices.model.Practice;
+import de.tum.cit.aet.hephaestus.practices.model.PracticeVersion;
+import jakarta.persistence.Entity;
 import java.io.IOException;
+import java.lang.reflect.Method;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.util.Arrays;
 import java.util.Map;
+import java.util.Set;
 import java.util.TreeMap;
 import java.util.TreeSet;
 import java.util.regex.Pattern;
-import org.junit.jupiter.api.Tag;
+import java.util.stream.Collectors;
 import org.junit.jupiter.api.Test;
+import org.springframework.data.jpa.repository.Query;
 
 /**
- * The framework filter on {@code Practice} hides draft practices from every entity query, but native SQL bypasses it
- * (ADR 0118 decision 7). So every native statement that reads the practice table names its state, or has a specific
- * reason to include drafts. This test names each exception and its reason.
+ * Each query that reads practices names their state, or says that it includes drafts (ADR 0118 decision 7). In
+ * {@code PracticeRepository} the name of the method says it. For native statements this test names each exception and
+ * its reason.
  */
-@Tag("architecture")
-class DraftPracticeFilterArchTest {
+class DraftPracticeFilterArchTest extends HephaestusArchitectureTest {
 
     private static final Path SOURCES = Path.of("src/main/java/de/tum/cit/aet/hephaestus");
     /** The table name in lowercase, so neither JPQL ({@code FROM Practice p}) nor prose matches; the alias, if any. */
     private static final Pattern READS_PRACTICE = Pattern.compile(
             "\\b(?i:FROM|JOIN)\\s+practice\\b(?!_)(?:\\s+(?!(?i:WHERE|ON|JOIN|LEFT|ORDER|GROUP)\\b)(\\w+))?");
+
+    /**
+     * JPQL that reads the entity, by its name or through an association, and the class literal that a Criteria query or
+     * the entity manager needs.
+     */
+    private static final Pattern READS_ENTITY = Pattern.compile(
+            "\\b(?i:FROM|JOIN)\\s+(?i:FETCH\\s+)?(?:(?:\\w+\\.)*Practice|(?:\\w+\\.)+practice)\\b(?!\\.)|\\bPractice\\.class\\b");
+
+    private static final Set<String> INHERITED_WRITES = Set.of("save", "delete", "flush");
+
+    /** Each inherited read that production code may use, as {@code method reads name}, and why a draft may be in it. */
+    private static final Map<String, String> INHERITED_READS = Map.of();
+
+    private static final Pattern COMMENT_LINE = Pattern.compile("(?m)^\\s*(?:/?\\*|//).*$");
 
     private static final Pattern CONCATENATION = Pattern.compile("\"\\s*\\+\\s*\"");
     private static final String THROUGH_RESULTS =
@@ -71,5 +93,74 @@ class DraftPracticeFilterArchTest {
         assertThat(exemptSeen.keySet())
                 .as("an exemption whose class no longer reads practices natively must go")
                 .containsExactlyInAnyOrderElementsOf(EXEMPT.keySet());
+    }
+
+    @Test
+    void shouldNameThePracticeStateOrDraftsInEveryQueryOfThePracticeRepository() {
+        assertThat(PracticeRepository.class.getDeclaredMethods())
+                .filteredOn(method -> !method.isSynthetic())
+                .filteredOn(method -> !method.getName().contains("WithDrafts"))
+                .filteredOn(method -> !method.getName().contains("AndState"))
+                .allSatisfy(method -> assertThat(method.getAnnotation(Query.class))
+                        .as("%s returns drafts too, and its name does not say so", method.getName())
+                        .isNotNull()
+                        .extracting(Query::value)
+                        .asString()
+                        .containsPattern("\\bp\\.state = "));
+    }
+
+    @Test
+    void shouldReadPracticesInNoOtherRepositoryAndThroughNoEntityManager() throws IOException {
+        var reads = new TreeSet<String>();
+        try (var files = Files.walk(SOURCES)) {
+            for (Path file :
+                    files.filter(path -> path.toString().endsWith(".java")).toList()) {
+                if (file.endsWith("PracticeRepository.java")) continue;
+                var read = READS_ENTITY.matcher(
+                        COMMENT_LINE.matcher(Files.readString(file)).replaceAll(""));
+                while (read.find()) reads.add(file.getFileName() + ": " + read.group());
+            }
+        }
+        assertThat(reads)
+                .as("a read outside PracticeRepository; the exception reads the practices of versions its caller names")
+                .containsExactly("PracticeVersionRepository.java: JOIN FETCH v.practice");
+    }
+
+    /** They read every state, and their names cannot say so. */
+    @Test
+    void shouldUseNoInheritedReadOfPracticesWithoutAReason() {
+        var declared = Arrays.stream(PracticeRepository.class.getDeclaredMethods())
+                .map(Method::getName)
+                .collect(Collectors.toSet());
+        assertThat(classes.stream()
+                        .flatMap(type -> type.getAccessesFromSelf().stream())
+                        .filter(access -> access.getTargetOwner().isEquivalentTo(PracticeRepository.class))
+                        .filter(access ->
+                                !declared.contains(access.getName()) && !INHERITED_WRITES.contains(access.getName()))
+                        .map(access -> access.getOrigin().getFullName() + " reads " + access.getName()))
+                .containsExactlyInAnyOrderElementsOf(INHERITED_READS.keySet());
+    }
+
+    /** A collection of practices would hold drafts too, and no query of the repository could leave them out. */
+    @Test
+    void shouldLeadToPracticesOnlyFromTheirVersions() {
+        assertThat(classes.stream()
+                        .filter(type -> type.isAnnotatedWith(Entity.class))
+                        .flatMap(type -> type.getFields().stream())
+                        .filter(field -> field.getAllInvolvedRawTypes().stream()
+                                .anyMatch(type -> type.isEquivalentTo(Practice.class)))
+                        .map(JavaField::getFullName))
+                .containsExactly(PracticeVersion.class.getName() + ".practice");
+    }
+
+    /** An enabled filter makes Hibernate plan each query of the session again on every call, whatever it reads. */
+    @Test
+    void shouldEnableNoHibernateFilter() throws IOException {
+        try (var files = Files.walk(SOURCES)) {
+            assertThat(files.filter(path -> path.toString().endsWith(".java")))
+                    .allSatisfy(file -> assertThat(Files.readString(file))
+                            .doesNotContain("autoEnabled = true")
+                            .doesNotContain(".enableFilter("));
+        }
     }
 }

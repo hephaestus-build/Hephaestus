@@ -87,8 +87,7 @@ public class PracticeDraftService {
         if (!existing.getKind().equals(document.kind()))
             throw new InvalidInputException("A practice keeps the kind of work that it reviews.");
         if (existing.getState() == PracticeState.DRAFT) {
-            var draft = document;
-            var version = drafts.withDrafts(() -> practices.updateDraft(ctx, existing, draft));
+            var version = practices.updateDraft(ctx, existing, document);
             return view(existing, version, warnings);
         }
         var tried = versions.tryOut(
@@ -101,9 +100,7 @@ public class PracticeDraftService {
 
     @Transactional(readOnly = true)
     public List<PracticeDraftDTO> list(WorkspaceContext ctx) {
-        return drafts
-                .withDrafts(() -> rows.findByWorkspaceIdAndStateOrderBySlugAsc(ctx.id(), PracticeState.DRAFT))
-                .stream()
+        return rows.findByWorkspaceIdAndStateOrderBySlugAsc(ctx.id(), PracticeState.DRAFT).stream()
                 .map(draft -> view(draft, draft.getCurrentVersion(), List.of()))
                 .toList();
     }
@@ -180,7 +177,7 @@ public class PracticeDraftService {
      */
     @Transactional
     public boolean activate(WorkspaceContext ctx, String slug, @Nullable String expectedVersionId) {
-        var practice = drafts.withDrafts(() -> practices.activate(ctx, slug, expectedVersionId));
+        var practice = practices.activate(ctx, slug, expectedVersionId);
         long version = Objects.requireNonNull(practice.getCurrentVersion().getId());
         return finishedTrials(ctx, Set.of(version)).containsKey(version);
     }
@@ -193,10 +190,7 @@ public class PracticeDraftService {
         drafts.find(ctx.id(), slug)
                 .filter(practice -> practice.getState() == PracticeState.DRAFT)
                 .ifPresent(draft -> trials.deleteAll(ctx.id(), draft.getId()));
-        drafts.withDrafts(() -> {
-            practices.deleteDraft(ctx, slug);
-            return slug;
-        });
+        practices.deleteDraft(ctx, slug);
     }
 
     private PracticeDraftDTO view(Practice practice, PracticeVersion version, List<PracticeFileProblemDTO> warnings) {

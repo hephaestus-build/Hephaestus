@@ -125,7 +125,7 @@ public class PracticeService {
             @Nullable String sourceCommit) {
         lock(ctx);
         // A draft practice holds its slug too.
-        if (drafts.withDrafts(() -> practices.existsByWorkspaceIdAndSlug(ctx.id(), slug)))
+        if (practices.existsWithDraftsByWorkspaceIdAndSlug(ctx.id(), slug))
             throw new PracticeSlugConflictException("This practice slug already exists.");
         if (!slug.matches("[a-z0-9]+(?:-[a-z0-9]+)*") || slug.length() > 64)
             throw new InvalidInputException("Use a lowercase practice slug with single hyphens.");
@@ -272,7 +272,7 @@ public class PracticeService {
                 null);
     }
 
-    /** A draft practice takes the folder as its next, current version. Call it in a session that sees drafts. */
+    /** A draft practice takes the folder as its next, current version. */
     @Transactional
     public PracticeVersion updateDraft(WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document) {
         lock(ctx);
@@ -303,7 +303,7 @@ public class PracticeService {
         practice.activate();
         practice.setFeedbackMode(FeedbackMode.OFF);
         var group = practice.getGroup();
-        practice.setPosition(practices.findMaxPosition(ctx.id(), group == null ? null : group.getId()) + 1);
+        practice.setPosition(practices.findMaxPositionWithDrafts(ctx.id(), group == null ? null : group.getId()) + 1);
         practices.save(practice);
         record(ctx, practice, before);
         return practice;
@@ -431,23 +431,21 @@ public class PracticeService {
     public Practice takeOverDraft(
             WorkspaceContext ctx, Practice draft, CatalogPracticeDocument document, String commit) {
         lock(ctx);
-        return drafts.withDrafts(() -> {
-            var before = PracticeDefinitionSnapshot.of(draft, mapper);
-            versions.append(
-                    draft,
-                    document.definition(),
-                    SecurityUtils.getCurrentAccountId().orElse(null),
-                    commit);
-            var group = group(ctx, document.groupSlug());
-            draft.setGroup(group);
-            draft.activate();
-            draft.setFeedbackMode(FeedbackMode.OFF);
-            draft.setEditedIn(PracticeEditedIn.REPOSITORY);
-            draft.setPosition(practices.findMaxPosition(ctx.id(), group == null ? null : group.getId()) + 1);
-            practices.save(draft);
-            record(ctx, draft, before);
-            return draft;
-        });
+        var before = PracticeDefinitionSnapshot.of(draft, mapper);
+        versions.append(
+                draft,
+                document.definition(),
+                SecurityUtils.getCurrentAccountId().orElse(null),
+                commit);
+        var group = group(ctx, document.groupSlug());
+        draft.setGroup(group);
+        draft.activate();
+        draft.setFeedbackMode(FeedbackMode.OFF);
+        draft.setEditedIn(PracticeEditedIn.REPOSITORY);
+        draft.setPosition(practices.findMaxPositionWithDrafts(ctx.id(), group == null ? null : group.getId()) + 1);
+        practices.save(draft);
+        record(ctx, draft, before);
+        return draft;
     }
 
     private Practice draft(WorkspaceContext ctx, String slug) {

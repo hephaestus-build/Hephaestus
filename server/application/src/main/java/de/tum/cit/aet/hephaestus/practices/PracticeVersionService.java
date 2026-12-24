@@ -30,7 +30,6 @@ public class PracticeVersionService {
     private final PracticeVersionRepository versions;
     private final JsonMapper mapper;
     private final SourceContractPins pins;
-    private final PracticeDrafts drafts;
     private final PracticeIdentities identities;
     private final PracticeReviewDigest digests;
 
@@ -98,7 +97,7 @@ public class PracticeVersionService {
             @Nullable String sourceCommit,
             boolean fromCatalog) {
         Practice locked = practices
-                .findByIdForUpdate(practice.getId())
+                .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
         var definition = fromCatalog
                 ? pins.forCatalog(definitionOf(locked.getCurrentVersion()), requested)
@@ -132,7 +131,7 @@ public class PracticeVersionService {
     @Transactional
     public PracticeVersion tryOut(Practice practice, PracticeDefinition requested, @Nullable Long createdByAccountId) {
         Practice locked = practices
-                .findByIdForUpdate(practice.getId())
+                .findWithDraftsByIdForUpdate(practice.getId())
                 .orElseThrow(() -> new EntityNotFoundException("Practice", practice.getSlug()));
         var definition = asEdit(locked, requested);
         JsonNode tree = mapper.valueToTree(definition);
@@ -229,9 +228,8 @@ public class PracticeVersionService {
                 .setParameter("identity", key)
                 .setParameter("class", identities.comparabilityClass(key, digests.of(definition)))
                 .executeUpdate();
-        // Read with drafts visible, so a new draft is found too, with its version and group loaded.
-        return drafts.withDrafts(() -> practices.findByWorkspaceIdAndSlug(workspace, slug))
-                .orElseThrow();
+        // A new draft is found too, with its version and group loaded.
+        return practices.findWithDraftsByWorkspaceIdAndSlug(workspace, slug).orElseThrow();
     }
 
     /**

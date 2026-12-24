@@ -18,7 +18,6 @@ import static org.mockito.Mockito.when;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.practices.DefinitionTestFixtures;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeQuestion;
@@ -55,7 +54,6 @@ import java.util.Optional;
 import java.util.Set;
 import java.util.TreeMap;
 import java.util.concurrent.atomic.AtomicLong;
-import java.util.function.Supplier;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.test.util.ReflectionTestUtils;
@@ -88,7 +86,6 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     private final PracticeRepositorySettingRepository settings = mock(PracticeRepositorySettingRepository.class);
     private final PracticeService practices = mock(PracticeService.class);
     private final PracticeRepository rows = mock(PracticeRepository.class);
-    private final PracticeDrafts drafts = mock(PracticeDrafts.class);
     private final PracticeGroupRepository groups = mock(PracticeGroupRepository.class);
     private final PracticeVersionService versions = mock(PracticeVersionService.class);
     private final PracticeTrials trials = mock(PracticeTrials.class);
@@ -107,7 +104,6 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
                 settings,
                 practices,
                 rows,
-                drafts,
                 groups,
                 versions,
                 trials,
@@ -120,9 +116,7 @@ class PracticeRepositorySyncTest extends BaseUnitTest {
     @BeforeEach
     void setUp() {
         current(SET_AT);
-        when(rows.findByWorkspaceId(7L)).thenReturn(existing);
-        when(drafts.withDrafts(any()))
-                .thenAnswer(call -> call.<Supplier<?>>getArgument(0).get());
+        when(rows.findWithDraftsByWorkspaceId(7L)).thenReturn(existing);
         when(versions.definitionOf(any()))
                 .thenAnswer(call -> MAPPER.treeToValue(
                         call.<PracticeVersion>getArgument(0).getDefinition(), PracticeDefinition.class));

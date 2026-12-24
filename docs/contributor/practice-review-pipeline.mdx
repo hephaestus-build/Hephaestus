@@ -2638,11 +2638,14 @@ A developer's disagreement does not mark a result automatically.
 
 ### Draft practices
 
-A draft practice has `practice.state` `DRAFT`. The Hibernate filter `Practice.ACTIVE` is on in every session, so no entity query sees a draft: no selection, schedule, scan, member view or MCP read tool.
-`PracticeDrafts` turns the filter off only for the admin paths that save, try, list, activate and delete drafts.
+A draft practice has `practice.state` `DRAFT`. Each query of `PracticeRepository` names the state, so a draft reaches no selection, schedule, scan, member view or MCP tool that reads practices in use.
+A query that includes drafts has `WithDrafts` in its name. The admin paths that save, try, activate and delete drafts use these queries. Trials and the reads of recorded reviews use them too.
 
-Native SQL bypasses the filter. `DraftPracticeFilterArchTest` fails on a native read of `practice` that does not say `state = 'ACTIVE'`.
-It exempts only the classes that it names.
+Do not hide drafts with a Hibernate filter. While a filter is enabled in a session, Hibernate does not keep the plan of a query, and it translates each query again on every call.
+
+`DraftPracticeFilterArchTest` fails on a method of `PracticeRepository` that names neither the state nor drafts, on a read of practices in another repository or through the entity manager, on an inherited read such as `findAll`, on a new association that leads to practices, and on an enabled Hibernate filter.
+It also fails on a native read of `practice` that does not say `state = 'ACTIVE'`.
+It exempts only the native reads in the classes that it names.
 They read practices only through results or scan memberships, or delete a purged workspace's practices.
 
 A version that `PracticeVersionService.tryOut` saves beside a practice in use has `tried` set. It never becomes current. The version at a point in time, the previous definition, the version history and the practice page leave tried versions out.

@@ -18,11 +18,12 @@ public interface PracticeVersionRepository extends JpaRepository<PracticeVersion
 
     Optional<PracticeVersion> findByIdAndWorkspaceId(Long id, Long workspaceId);
 
+    /** The named versions with their practices, draft practices too: a review keeps the versions that it was given. */
     @Query("""
         SELECT v FROM PracticeVersion v JOIN FETCH v.practice p
         WHERE v.workspaceId = :workspaceId AND p.workspace.id = :workspaceId AND v.id IN :ids
         """)
-    List<PracticeVersion> findWithPractices(long workspaceId, Collection<Long> ids);
+    List<PracticeVersion> findWithPracticesAndDrafts(long workspaceId, Collection<Long> ids);
 
     @Query("""
         SELECT new de.tum.cit.aet.hephaestus.practices.PracticeVersionRepository$DigestAt(v.id, v.practice.id, v.reviewDigest)

@@ -456,7 +456,7 @@ class ReviewClosureIntegrationTest extends AbstractResultAdmissionIntegrationTes
 
     /**
      * A deleted issue or repository removes the item while its review can still run (#5550). However the job ended, its
-     * settlement must finish: retention and workspace removal wait for it. Every session hides a draft practice, but its
+     * settlement must finish: retention and workspace removal wait for it. Selection never sees a draft practice, but its
      * trial settles the same.
      */
     @ParameterizedTest

@@ -4,7 +4,6 @@ import de.tum.cit.aet.hephaestus.platform.errors.EntityNotFoundException;
 import de.tum.cit.aet.hephaestus.platform.errors.InvalidInputException;
 import de.tum.cit.aet.hephaestus.platform.runtime.ConditionalOnServerRole;
 import de.tum.cit.aet.hephaestus.practices.PracticeDefinition;
-import de.tum.cit.aet.hephaestus.practices.PracticeDrafts;
 import de.tum.cit.aet.hephaestus.practices.PracticeFiles;
 import de.tum.cit.aet.hephaestus.practices.PracticeGroupRepository;
 import de.tum.cit.aet.hephaestus.practices.PracticeRepository;
@@ -57,7 +56,6 @@ class PracticeRepositorySync {
     private final PracticeRepositorySettingRepository settings;
     private final PracticeService practices;
     private final PracticeRepository rows;
-    private final PracticeDrafts drafts;
     private final PracticeGroupRepository groups;
     private final PracticeVersionService versions;
     private final PracticeTrials trials;
@@ -88,7 +86,7 @@ class PracticeRepositorySync {
                     HttpStatus.CONFLICT, "Another sync finished while the folders were read. Sync again.");
         var results = new ArrayList<PracticeSyncResultDTO>();
         if (tree.problems().isEmpty()) {
-            Map<String, Practice> existing = drafts.withDrafts(() -> rows.findByWorkspaceId(ctx.id())).stream()
+            Map<String, Practice> existing = rows.findWithDraftsByWorkspaceId(ctx.id()).stream()
                     .collect(Collectors.toMap(Practice::getSlug, Function.identity()));
             tree.unreadable().forEach((slug, problems) -> results.add(invalid(slug, problems)));
             reads.forEach((slug, read) -> {

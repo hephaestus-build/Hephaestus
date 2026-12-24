@@ -346,6 +346,27 @@ A mandatory trial invites empty runs.
 
 `McpWriteToolsIntegrationTest#shouldPutADraftInUseThroughEitherDoorAndSayWhetherATrialFinished` fails when the two doors differ.
 
+## Amendment of 2026-12-24: queries name the state, and no filter hides drafts
+
+**Status of this amendment:** Accepted (the coordinator, 2026-12-24).
+
+Decision 7 said that the entity carries a framework filter on the state.
+Hibernate does not keep the plan of a query while a filter is enabled in the session, whatever the query reads.
+The filter was enabled in every session, so the server translated each HQL read into SQL again on every call.
+
+- The filter is gone. Each query of the practice repository names the state, or has `WithDrafts` in its name.
+- What a draft reaches does not change.
+
+`DraftPracticeFilterArchTest` fails on:
+
+- a query of the practice repository that names neither;
+- a read of practices in another repository, or through the entity manager;
+- an inherited read, such as `findAll`, that the test does not name with a reason;
+- an association that leads to practices, other than from their versions;
+- an enabled Hibernate filter.
+
+`PracticeRepositoryIntegrationTest#shouldLeaveADraftOutOfEveryReadOfPracticesInUse` fails when a read of practices in use returns a draft.
+
 ## Revisit trigger
 
 Revisit when:
