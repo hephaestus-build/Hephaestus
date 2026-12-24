@@ -48,14 +48,13 @@ import org.springframework.test.web.reactive.server.WebTestClient;
 class SignedInApiReadCostIntegrationTest extends RealAuthIntegrationTest {
     /**
      * The routes that answer this fixture with another status than 200 by design: it connects no Outline, Slack or
-     * GitLab account, sets no practice repository, has no exportable scan or public onboarding.
+     * GitLab account, has no exportable scan or public onboarding.
      * Every other route must answer 200, so a route that fails at both sizes cannot drop out of both measurements.
      */
     private static final Map<String, Integer> NOT_OK = Map.of(
             "exportReviewSarif", 409,
             "getGitLabRepositorySelection", 409,
             "getOutlineApiKeyStatus", 404,
-            "getPracticeRepository", 204,
             "getPublicActivityOnboarding", 404,
             "getSlackScopes", 412,
             "listOutlineCollectionCandidates", 404,

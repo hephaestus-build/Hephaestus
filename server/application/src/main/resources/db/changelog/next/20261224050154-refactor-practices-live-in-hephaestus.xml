@@ -1,0 +1,36 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog xmlns="http://www.liquibase.org/xml/ns/dbchangelog" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog https://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-latest.xsd">
+    <changeSet id="1798088514000-1" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="The practice table does not have the column that says where a practice is edited, or the change log does not have the columns that this change writes. No row changed.">
+            <columnExists tableName="practice" columnName="edited_in"/>
+            <columnExists tableName="practice" columnName="workspace_id"/>
+            <columnExists tableName="practice" columnName="slug"/>
+            <columnExists tableName="config_audit_event" columnName="workspace_id"/>
+            <columnExists tableName="config_audit_event" columnName="entity_id"/>
+            <columnExists tableName="config_audit_event" columnName="changed_keys"/>
+        </preConditions>
+        <comment>A practice is edited in Hephaestus only (ADR 0199). Each practice that a repository edited gets one system entry in the change log of its workspace, so an admin sees since when they can edit it. The practice, its versions and the stored setting of the practice repository do not change.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+INSERT INTO public.config_audit_event (workspace_id, actor_kind, entity_type, entity_id, action, changed_keys, old_value, new_value)
+SELECT p.workspace_id, 'SYSTEM', 'PRACTICE_DEFINITION', p.id::text, 'UPDATED', ARRAY['editedIn'],
+       jsonb_build_object('slug', p.slug, 'editedIn', 'REPOSITORY'),
+       jsonb_build_object('slug', p.slug, 'editedIn', 'HEPHAESTUS')
+FROM public.practice p WHERE p.edited_in = 'REPOSITORY';
+]]></sql>
+        <rollback>
+            <comment>The change log is append-only, so the entries stay. This change set changed no practice.</comment>
+        </rollback>
+    </changeSet>
+    <changeSet id="1798088514000-2" author="hephaestus">
+        <preConditions onFail="HALT" onError="HALT" onFailMessage="The practice table does not have the column that says where a practice is edited. No row changed.">
+            <columnExists tableName="practice" columnName="edited_in"/>
+        </preConditions>
+        <comment>The column goes, because every practice is edited in Hephaestus. The check on it goes with it.</comment>
+        <sql splitStatements="false"><![CDATA[
+SET LOCAL lock_timeout = '5s';
+ALTER TABLE practice DROP COLUMN edited_in;
+]]></sql>
+        <rollback><stop>The upgrade removed where each practice is edited. To go back, restore the database backup from before the upgrade.</stop></rollback>
+    </changeSet>
+</databaseChangeLog>

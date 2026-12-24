@@ -266,14 +266,6 @@ public interface ReviewRepository extends JpaRepository<Review, UUID>, ReviewQue
         """, nativeQuery = true)
     List<TriedVersionRow> versionsWithFinishedTrial(long workspaceId, Collection<Long> versionIds, long requesterId);
 
-    @Query(value = """
-        SELECT EXISTS (SELECT 1 FROM review r
-            JOIN review_practice p ON p.workspace_id = r.workspace_id AND p.review_id = r.id
-            WHERE r.workspace_id = :workspaceId AND r.origin = 'TRIAL' AND p.status = 'DONE'
-              AND p.practice_version_id IN (:versionIds))
-        """, nativeQuery = true)
-    boolean existsTrialRunToTheEnd(long workspaceId, Collection<Long> versionIds);
-
     @Modifying
     @Query(value = """
         DELETE FROM review WHERE workspace_id = :workspaceId AND origin = 'TRIAL' AND id IN (

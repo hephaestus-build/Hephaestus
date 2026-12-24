@@ -174,12 +174,6 @@
 		"removeWhen": "CatalogOriginNote and currentDefinition move to admin/practice-editor."
 	},
 	{
-		"id": "practices>accounts:use-practice-repository>ConfirmAccessDialog",
-		"owner": "practices",
-		"reason": "A product module of practices uses ConfirmAccessDialog from accounts.",
-		"removeWhen": "ConfirmAccessDialog moves to the shared base."
-	},
-	{
 		"id": "practices>reviews:PracticeIntro>practice-profile-blocks",
 		"owner": "practices",
 		"reason": "A product module of practices uses practice-profile-blocks from reviews.",

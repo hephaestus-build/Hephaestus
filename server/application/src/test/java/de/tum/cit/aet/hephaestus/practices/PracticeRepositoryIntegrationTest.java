@@ -68,7 +68,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
         assertThat(queries.inUseById(workspace, ids)).containsOnlyKeys(id);
         assertThat(labels.assignedPractices(workspace, ids))
                 .containsOnlyKeys(id)
-                .containsEntry(id, new AssignedPractice(own.getSlug(), own.getEditedIn()));
+                .containsEntry(id, new AssignedPractice(own.getSlug()));
         assertThat(queries.versions(workspace, pins)).containsOnlyKeys(pin);
         assertThat(labels.scanScopes(workspace, pins)).containsOnlyKeys(pin);
         assertThat(labels.versionsWithCurrentDigest(workspace, pins)).containsExactly(pin);
@@ -134,7 +134,6 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                 0,
                 null,
                 PracticeState.DRAFT,
-                null,
                 null));
         long id = draft.getId();
         long pin = Objects.requireNonNull(draft.getCurrentVersion().getId());
@@ -144,7 +143,7 @@ class PracticeRepositoryIntegrationTest extends AbstractWorkspaceIntegrationTest
                     .containsExactly(id);
             assertThat(labels.versionsWithCurrentDigest(workspace, Set.of(pin))).containsExactly(pin);
             assertThat(labels.assignedPractices(workspace, Set.of(id)))
-                    .containsEntry(id, new AssignedPractice(draft.getSlug(), draft.getEditedIn()));
+                    .containsEntry(id, new AssignedPractice(draft.getSlug()));
             assertThat(trial.current().id()).isEqualTo(pin);
             assertThat(queries.versions(workspace, Set.of(pin))).containsEntry(pin, trial.current());
             assertThat(practices.findByWorkspaceIdAndIdIn(workspace, Set.of(id)))

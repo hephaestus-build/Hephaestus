@@ -3,7 +3,7 @@ import { definitionFor } from "@/components/common/status-def";
 
 import type { Practice, PracticeDefinitionOptions, PracticeVersion } from "@/api/types.gen";
 import { PRACTICE_DEFINITION_FIELDS } from "@/areas/practices/admin/practices/practice-definition-fields";
-import { practiceSetupLevelFor } from "@/areas/practices/admin/practices/practice-search";
+import { practiceFormLevel } from "@/areas/practices/admin/practices/practice-search";
 import { PracticeDefinitionSkeleton } from "@/areas/practices/admin/practices/PracticeSkeletons";
 import { WorkspacePracticeDefinition } from "@/areas/practices/admin/practices/WorkspacePracticeDefinition";
 import { InlineLink } from "@/components/common/InlineLink";
@@ -91,15 +91,11 @@ export function PracticeLevel({
 							<Link
 								to="/w/$workspaceSlug/admin/practices"
 								params={{ workspaceSlug }}
-								search={{
-									detail: [detailStackKey(practiceSetupLevelFor(practice.slug, practice.editedIn))],
-								}}
+								search={{ detail: [detailStackKey(practiceFormLevel(practice.slug))] }}
 							/>
 						}
 					>
-						{practice.editedIn === "REPOSITORY"
-							? "Open in Practice setup"
-							: "Edit in Practice setup"}
+						Edit in Practice setup
 					</InlineLink>
 				)
 			}
@@ -243,8 +239,7 @@ function versionEvent(version: PracticeVersion): SheetEvent {
 				)}
 				{version.sourceCommit !== null && (
 					<span className="block">
-						Read from the practice repository at commit{" "}
-						<code>{version.sourceCommit.slice(0, 7)}</code>.
+						Read from a repository at commit <code>{version.sourceCommit.slice(0, 7)}</code>.
 					</span>
 				)}
 			</>

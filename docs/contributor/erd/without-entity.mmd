@@ -68,6 +68,17 @@ erDiagram
         TIMESTAMPTZ last_read_at
     }
 
+    WorkspacePracticeRepository {
+        BIGINT workspace_id PK,FK
+        VARCHAR(255) directory "NOT NULL"
+        BIGINT repository_item_id "NOT NULL"
+        BIGINT revision "NOT NULL"
+        TIMESTAMPTZ updated_at "NOT NULL"
+        VARCHAR(64) sync_commit
+        JSONB sync_report
+        TIMESTAMPTZ synced_at
+    }
+
     Account["Account · Accounts"]
     MentorRequest["MentorRequest · Mentor"]
     Workspace["Workspace · Workspaces"]
@@ -75,6 +86,7 @@ erDiagram
     %% Relationships
     %% One-to-One relationships
     Account ||--|| AccountPublicActivityHiddenByDefault : has
+    Workspace ||--|| WorkspacePracticeRepository : has
 
     %% One-to-Many relationships
     MentorRequest ||--o{ ReplyCoverage : references
