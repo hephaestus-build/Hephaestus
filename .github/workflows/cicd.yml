@@ -2349,7 +2349,6 @@ jobs:
             exit 1
           fi
 
-          # A skipped preflight is a missing release verdict, not a successful one.
           if [[ "${{ needs.detect-changes.outputs.rename-only }}" == "true" ]]; then
             for result in "${{ needs.Security.result }}" "${{ needs.server-package.result }}" "${{ needs.Build.result }}"; do
               if [[ "$result" != "success" ]]; then
@@ -2360,8 +2359,10 @@ jobs:
             done
           fi
 
-          if [[ "${{ needs.detect-changes.outputs.release-candidate == 'true' && needs.Release-preflight.result != 'success' }}" == "true" ]]; then
-            echo "The release candidate requires a successful release evidence preflight; this run's was '${{ needs.Release-preflight.result }}'."
+          # A run that generates release evidence leaves the scan of its images to the preflight. So a skipped
+          # preflight is a missing verdict for every event. `release-preflight` includes each release candidate.
+          if [[ "${{ needs.detect-changes.outputs.release-preflight == 'true' && needs.Release-preflight.result != 'success' }}" == "true" ]]; then
+            echo "This run requires a successful release evidence preflight; it was '${{ needs.Release-preflight.result }}'."
             echo "status=failure" >> $GITHUB_OUTPUT
             exit 1
           fi
@@ -2372,15 +2373,11 @@ jobs:
             echo "status=failure" >> $GITHUB_OUTPUT
             exit 1
           fi
-          if [[ "$MERGE_GROUP" == true && "${{ needs.detect-changes.outputs.release-preflight == 'true' && needs.Release-preflight.result != 'success' }}" == true ]]; then
-            echo "This merge group changes what the release evidence reads and requires a successful release evidence preflight; it was '${{ needs.Release-preflight.result }}'."
-            echo "status=failure" >> $GITHUB_OUTPUT
-            exit 1
-          fi
 
-          # A skipped release check is a missing verdict for a change to what it guards, once this run
-          # published its images. A run that publishes none (a draft, a light layer, a fork) skips both
-          # on purpose, and a rename-only head skips both through should_skip.
+          # A skipped release check or Kubernetes stage is a missing verdict for a change to what it guards,
+          # once this run pushed its images. A run that pushes none (a draft, a light layer, a fork) skips
+          # them on purpose, and a rename-only head skips them through should_skip. A push skips Kubernetes on
+          # purpose when it reuses the images of its merge group.
           if [[ "${{ needs.Image-build.result == 'success' && needs.detect-changes.outputs.publishable == 'true' && needs.detect-changes.outputs.should_skip != 'true' }}" == true ]]; then
             if [[ "${{ needs.detect-changes.outputs.chart-upgrade == 'true' && needs.Chart-upgrade.result != 'success' }}" == true ]]; then
               echo "This change touches the chart or its upgrade drill and requires a successful chart upgrade; it was '${{ needs.Chart-upgrade.result }}'."
@@ -2389,6 +2386,11 @@ jobs:
             fi
             if [[ "${{ needs.detect-changes.outputs.sandbox-qualification == 'true' && needs.Sandbox-qualification.result != 'success' }}" == true ]]; then
               echo "This change touches the agent runtime, the sandbox or its qualification and requires a successful sandbox qualification; it was '${{ needs.Sandbox-qualification.result }}'."
+              echo "status=failure" >> $GITHUB_OUTPUT
+              exit 1
+            fi
+            if [[ "${{ github.event_name != 'push' && needs.detect-changes.outputs.kubernetes == 'true' && needs.Kubernetes.result != 'success' }}" == true ]]; then
+              echo "This change touches the Kubernetes installation and requires a successful Kubernetes stage; it was '${{ needs.Kubernetes.result }}'."
               echo "status=failure" >> $GITHUB_OUTPUT
               exit 1
             fi
@@ -2419,7 +2421,6 @@ jobs:
             require upstream-images "${{ needs.detect-changes.outputs.release-images }}" "${{ needs.detect-changes.outputs.release-preflight }}" "${{ needs.detect-changes.outputs.unfiltered }}"
             require Image-build "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
             require Docker "${{ needs.detect-changes.outputs.server-image }}" "${{ needs.detect-changes.outputs.agent-images }}" "${{ needs.detect-changes.outputs.postgres-image }}" "${{ needs.detect-changes.outputs.docker-config }}" "${{ needs.detect-changes.outputs.kubernetes }}" "${{ needs.detect-changes.outputs.all-images }}"
-            require Kubernetes "${{ needs.detect-changes.outputs.kubernetes }}"
           fi
 
           # Unknown or missing results must not produce a passing verdict.

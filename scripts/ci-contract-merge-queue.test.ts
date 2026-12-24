@@ -3282,7 +3282,10 @@ void test(
 			Build: { result: "cancelled" },
 			"detect-changes": { result: "success", outputs: {} },
 		};
-		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), { needs });
+		const shell = expandExpressions(runScript(workflow, gate, "Evaluate CI results"), {
+			needs,
+			github: { event_name: "merge_group" },
+		});
 		for (const [counts, status, verdict] of [
 			["0\n1", "0", "failure"],
 			["0\n0", "0", "cancelled"],

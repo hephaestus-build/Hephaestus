@@ -435,8 +435,12 @@ export function render(
 	shell: string,
 	results: Readonly<Record<string, string>>,
 	outputs: Readonly<Record<string, string>>,
+	run: { readonly event?: string; readonly digests?: string } = {},
 ): string {
 	const value = (operand: string): string => {
+		if (operand === "github.event_name") {
+			return run.event ?? "pull_request";
+		}
 		const result = /^needs\.(?<job>[\w-]+)\.result$/u.exec(operand)?.groups?.job;
 		if (result !== undefined) {
 			const conclusion = results[result];
@@ -445,9 +449,8 @@ export function render(
 		}
 		// A build that succeeded handed over the digests that it pushed, and a fork pushes none.
 		if (operand === "needs.Image-build.outputs.amd64-digests") {
-			return results["Image-build"] === "success" && outputs.publishable === "true"
-				? "digests"
-				: "";
+			const pushed = results["Image-build"] === "success" && outputs.publishable === "true";
+			return run.digests ?? (pushed ? "digests" : "");
 		}
 		const output = /^needs\.detect-changes\.outputs\.(?<name>[\w-]+)$/u.exec(operand)?.groups?.name;
 		if (output !== undefined) {
@@ -975,5 +978,4 @@ export const OUTPUTS_BY_STAGE: Record<string, readonly string[]> = {
 		"kubernetes",
 		"all-images",
 	],
-	Kubernetes: ["kubernetes"],
 };

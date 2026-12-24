@@ -879,4 +879,48 @@ void describe("ci-contract: draft tier", () => {
 			assert.equal(run.outputs.status, "success");
 		},
 	);
+
+	void test(
+		"the CI Status Gate asks a pull request for the Kubernetes stage only when it built its images",
+		{ skip: !bashRunsRunnerSteps() },
+		async () => {
+			const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+			const change = filterOutputs(["deploy/chart/hephaestus/templates/postgresql.yaml"]);
+			assert.equal(change.kubernetes, "true");
+			const gate = async (
+				{ outputs, results }: ReturnType<typeof simulate>,
+				changed: Record<string, string> = {},
+			) => {
+				const judged = Object.fromEntries(
+					needsOf(cicd, "all-ci-passed").map((name) => [name, results[name] ?? ""]),
+				);
+				const all = { ...judged, ...changed };
+				const run = await runStep(render(verdict, all, outputs), {
+					NEEDS: JSON.stringify(jobsOf(all)),
+					MERGE_GROUP: "false",
+				});
+				return run.outputs.status;
+			};
+			const ready = simulate({ draft: false, full: "false" }, change);
+			assert.equal(ready.results.Kubernetes, "success");
+			assert.equal(await gate(ready), "success");
+			assert.equal(await gate(ready, { Kubernetes: "skipped" }), "failure");
+			// The stage skips itself when the build gave no digest of the server image. The gate then refuses the run.
+			const withoutServer = jobRuns(cicd, "Kubernetes", "pull_request", {
+				"detect-changes": { result: "success", outputs: ready.outputs },
+				"Image-build": { result: "success", outputs: { "amd64-digests": '{"agent":"sha256:a"}' } },
+			});
+			assert.equal(withoutServer, false);
+			for (const [name, pullRequest] of Object.entries({
+				fork: { draft: false, full: "false", fork: true },
+				draft: { draft: true, full: "false" },
+				"light layer": { draft: false, full: "false", layer: true },
+			} satisfies Record<string, PullRequest>)) {
+				const run = simulate(pullRequest, change);
+				assert.equal(run.outputs.kubernetes, "true", name);
+				assert.equal(run.results.Kubernetes, "skipped", name);
+				assert.equal(await gate(run), "success", name);
+			}
+		},
+	);
 });

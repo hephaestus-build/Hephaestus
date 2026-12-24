@@ -6,7 +6,16 @@ import { data, Evaluator, Lexer, Parser } from "@actions/expressions";
 import { Minimatch } from "minimatch";
 import { isMap, isSeq, parseDocument } from "yaml";
 
-import { expandExpressions, jobRuns } from "./ci-contract-support.ts";
+import {
+	bashRunsRunnerSteps,
+	expandExpressions,
+	jobRuns,
+	jobsOf,
+	needsOf,
+	render,
+	runScript,
+	runStep,
+} from "./ci-contract-support.ts";
 
 // The Kubernetes legs and the release preflight install every image under the
 // run's commit. Jobs put an image there by building it, by reusing the merge group's build on a push,
@@ -551,6 +560,11 @@ function run(entry: Case) {
 	};
 }
 
+let simulated: { entry: Case; result: ReturnType<typeof run> }[] | undefined;
+/** Every case with its run, evaluated once for the tests that read them all. */
+const everyRun = () =>
+	(simulated ??= Array.from(cases(), (entry) => ({ entry, result: run(entry) })));
+
 for (const event of ["pull_request", "merge_group"]) {
 	// The container helper also starts the images that the upgrade and startup checks run; the two wait
 	// scripts only reach the drills and the database jobs.
@@ -666,8 +680,7 @@ function assertPublication(
 
 void test("a job that installs every image runs exactly when its event needs it and the run has put every image there", () => {
 	const reached = new Set<string>();
-	for (const entry of cases()) {
-		const result = run(entry);
+	for (const { entry, result } of everyRun()) {
 		assertPublication(entry, result);
 		const { present, built, packaged, expected, consumers } = result;
 		assert.ok(
@@ -724,6 +737,86 @@ void test("a job that installs every image runs exactly when its event needs it 
 		"Sandbox-qualification on workflow_dispatch",
 	]);
 });
+
+// What selects these stages in the gate. Every other output is off, so few of the runs differ.
+const SELECT_CONSUMERS = [
+	"publishable",
+	"should_skip",
+	"kubernetes",
+	"release-preflight",
+	"chart-upgrade",
+	"sandbox-qualification",
+];
+
+// The gate must know every image stage that a run needs, and accept each one that the event leaves out on
+// purpose: on a fork, a draft, a rename-only head, and a push that reuses the images of its merge group.
+void test(
+	"the gate is green when every selected image stage passed, and red when one of them was skipped",
+	{ skip: !bashRunsRunnerSteps() },
+	async () => {
+		const verdict = runScript(cicd, ["jobs", "all-ci-passed"], "Evaluate CI results");
+		const read = verdict
+			.matchAll(/needs\.detect-changes\.outputs\.(?<name>[\w-]+)/gu)
+			.map(({ groups }) => [String(groups?.name), "false"] as const);
+		const off = Object.fromEntries(read);
+		const gated = needsOf(cicd, "all-ci-passed");
+		interface Judged {
+			event: string;
+			outputs: Record<string, string>;
+			results: Record<string, string>;
+			digests: string;
+		}
+		const runs = new Map<string, Judged & { label: string }>();
+		for (const { entry, result } of everyRun()) {
+			if (entry.skip === "package-fails" || entry.skip === "docker-fails") {
+				continue;
+			}
+			const { needs, consumers } = result;
+			const detected = needs["detect-changes"]?.outputs ?? {};
+			const judged = {
+				event: entry.event,
+				outputs: Object.fromEntries(
+					SELECT_CONSUMERS.map((name) => {
+						assert.ok(detected[name] !== undefined, `${name} is a detect-changes output`);
+						return [name, detected[name]];
+					}),
+				),
+				results: Object.fromEntries(
+					["Image-build", "Docker", ...CONSUMERS].map((name) => [
+						name,
+						needs[name]?.result ?? (consumers[name] === true ? "success" : "skipped"),
+					]),
+				),
+				digests: needs["Image-build"]?.outputs?.["amd64-digests"] === "" ? "" : "digests",
+			};
+			runs.set(JSON.stringify(judged), { ...judged, label: describeCase(entry) });
+		}
+		const fails = async ({ event, outputs, results, digests }: Judged) => {
+			const all = { ...Object.fromEntries(gated.map((name) => [name, "success"])), ...results };
+			const shell = render(verdict, all, { ...off, ...outputs }, { event, digests });
+			const gate = await runStep(shell, {
+				NEEDS: JSON.stringify(jobsOf(all)),
+				MERGE_GROUP: String(event === "merge_group"),
+			});
+			return gate.failed;
+		};
+		const demanded = new Set<string>();
+		for (const { label, ...judged } of runs.values()) {
+			assert.equal(await fails(judged), false, label);
+			for (const stage of CONSUMERS.filter((name) => judged.results[name] === "success")) {
+				// A push to main runs the drills only when no merge group did, and the gate does not ask for them.
+				if (stage === "Kubernetes" && judged.event === "push") {
+					continue;
+				}
+				demanded.add(`${stage} on ${judged.event}`);
+				const skipped = { ...judged, results: { ...judged.results, [stage]: "skipped" } };
+				assert.equal(await fails(skipped), true, `${stage} skipped on ${label}`);
+			}
+		}
+		// Each of the four stages on a pull request, in a merge group and in a manual run.
+		assert.equal(demanded.size, 12, [...demanded].join(", "));
+	},
+);
 
 void test("a new advisory snapshot builds every image on both platforms before it merges, and none after", () => {
 	const paths = ["security/advisory-database.json"];
