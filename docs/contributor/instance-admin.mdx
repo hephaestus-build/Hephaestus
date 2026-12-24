@@ -69,7 +69,7 @@ Instance metadata endpoints under `/admin`, all gated by `hasAuthority('app_admi
 | `GET`/`PUT /admin/llm/personal` (`adminGetPersonalAiSettings`, `adminUpdatePersonalAiSettings`) | The models and the two monthly budgets of personal conversations, which have no workspace. `PUT` replaces all four values and needs the `ETag` of the last read in `If-Match`. Every field is required: `null` clears it. Without a model, or with a budget cleared, personal conversations are off. Audited as `LLM_SETTINGS_CHANGED`. |
 | `GET /admin/llm/usage` (`adminGetLlmUsageReport`) | Cross-workspace monthly LLM usage and budget report, split by purse (shared models vs each workspace's own provider). |
 | `PUT /admin/workspaces/{workspaceSlug}/llm/budget` (`adminUpdateWorkspaceLlmBudget`) | Choose a workspace's monthly budget for **shared-model** spend: an amount in `monthlyBudgetUsd`, or no limit with `{"unlimited": true}`. A null amount alone gets 422 `budget-choice-required`. There is no `DELETE` mapping. It returns 405. The workspace's cap on its own provider is a different endpoint under `/workspaces/**`, set by the workspace's own admin. |
-| `GET /admin/settings` / `PATCH /admin/settings/silent-mode` | Read or change the instance-wide outbound delivery brake. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither, but the passkey check of instance administration applies to both. |
+| `GET /admin/settings` / `PATCH /admin/settings/silent-mode` | Read or change the instance-wide outbound delivery brake. Releasing requires `If-Match` with the ETag returned by `GET`, so a stale browser cannot release a newer incident response. It also needs a recent sign-in. Engaging needs neither. Where instance administration needs a passkey, engaging accepts a check inside `adminMaxAge`, and releasing needs a new one. |
 | `GET`/`PUT /admin/settings/public-address` (`adminGetPublicAddress`, `adminConfirmPublicAddress`) | Read or confirm the public address that the database belongs to. `PUT` names the configured address, needs the last `ETag` in `If-Match` and a recent sign-in, and ends a hold. Audited as `PUBLIC_ADDRESS_CONFIRMED`. |
 | `POST /admin/settings/public-address/hold` (`adminHoldProviderChanges`) | Stop changes to webhooks and tokens at the providers until the next confirmation. Needs a recent sign-in. Audited as `PROVIDER_CHANGES_HELD`. |
 
@@ -103,9 +103,12 @@ Removing the connection is exempt, because adding it again asks for a recent sig
 
 It also applies when an instance admin turns silent mode off, because every workspace can then write to people again.
 Turning silent mode on does not ask for a recent sign-in.
-When the instance administration needs a passkey, both changes need a passkey check younger than the same window.
-One handler serves both, so it declares the exemption, and `InstanceSettingsService.releaseSilentMode` carries the requirement.
-A refusal records `SILENT_MODE_CHANGED`.
+When the instance administration needs a passkey, turning silent mode off needs a passkey check younger than the same window.
+Turning it on accepts a passkey check inside `adminMaxAge`, as a read does.
+One handler serves both, so it declares `@RecentSignInExempt` and `@EarlierPasskeyCheckSuffices`, and `InstanceSettingsService.releaseSilentMode` carries both requirements.
+
+A refusal for the sign-in records `SILENT_MODE_CHANGED`.
+A refusal for the passkey records `PASSKEY_VERIFIED` with the result `FAILURE`.
 
 The completed OAuth login stamps the standard `auth_time` claim once.
 Every rotation copies it unchanged.
